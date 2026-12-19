@@ -1,4 +1,4 @@
-# LumaOS 0.9 · ARM64-Kernel
+# LumaOS 0.9.1 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -22,6 +22,10 @@ Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch6
 
 Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o`, `kernel.o` und `programs.o`. Das [zweite Build-Skript](build_program.sh) erzeugt dafür aus dem eigenen Quellcode zwei eigenständig gelinkte Programme für EL0. Beide Programme und die trainierten Gewichte liegen in einem schreibgeschützten ELF-Segment. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
 
+## Externe ARM64-Programme
+
+`python3 -B demo_apps.py` installiert `echo` und `summe` auf einem temporären verschlüsselten Laufwerk und öffnet die App-Konsole. Für dauerhafte Installationen und eigene ELF-Dateien siehe [Programme für das Linux-ABI](linux/README.md). Der [Lader](linux/runtime.rs) richtet auf CPU 0 die ASID 138 ein. Der [Dispatcher](linux.rs) erkennt für diese Prozesse ausschließlich `svc #0` mit den dokumentierten Linux-Aufrufnummern. Die eingebetteten Desktop-Apps verwenden weiterhin ihre eigene Schnittstelle.
+
 ## Die Konsole
 
 `sh Start.command` startet den [Systemagenten](Agent.md). Bei der ersten Verwendung fragt der Starter zweimal nach der neuen Passphrase. Später wird sie zum Entsperren abgefragt. Am Prompt `Luma >` zeigt `hilfe` die verfügbaren Aufträge und `ende` öffnet den Kernelmonitor. Für einen direkten Einstieg in den Monitor `python3 -B launch.py --monitor` verwenden. Der [Starter](launch.py) läuft auf dem Entwicklungsrechner. Die Dateiverschlüsselung, die Agentenfunktionen und die Modellausführung laufen im Gast.
@@ -30,6 +34,7 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 
 | Taste | Funktion |
 |---|---|
+| `A` | [App-Konsole](linux/README.md) auf verschlüsseltem LumaFS öffnen. `liste` zeigt die Pakete, `start summe 17 25` startet ein installiertes Programm und `ende` kehrt zum Monitor zurück. |
 | `f` | Eine Adresse für den [Textbrowser](Browser.md) eingeben, etwa `luma://start`. |
 | `0` | Aktives ESP-AT-WLAN trennen. Im Desktop übernimmt F12 diese Funktion. |
 | `n` | Kernzahl, Matrixzeilen und Zeitmessung der letzten Modellanfrage. |
@@ -78,7 +83,7 @@ Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer.
 
 Der [Agentendienst](agent.rs) erstellt für jeden Auftrag einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
-Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Nur für diesen Prozess wird FP/SIMD freigeschaltet. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
+Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Unter den eingebetteten Programmen wird FP/SIMD nur für diesen Prozess freigeschaltet. Externe ARM64-Programme erhalten einen eigenen FP/SIMD-Kontext. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
 
 - **Eingebettetes Modell.** Bei `LUMALM01` liegen die Gewichte ab `0x90000000`. Obergrenzen sind 512 MiB Gewichte und 64 MiB privater Arbeitsbereich. Der Kernel berechnet die Zahl benötigter Arbeitsseiten anhand der Dimensionen.
 - **Externe GGUF-Datei.** Der [Modelltreiber](model_disk.rs) identifiziert beim Start genau ein schreibgeschütztes VirtIO-Blockgerät. Er überträgt vollständige Sektoren per DMA in Blöcken von bis zu 1 MiB ab der physischen Adresse `0x200000000`. Der [Starter](boot.py) stellt die bis zu 511 restlichen Bytes über den [QEMU-Lader](https://www.qemu.org/docs/master/system/generic-loader.html) bereit. Der Prozessdienst bildet die Datei nur im Modellprozess ab. Für vollständige GiB reicht je ein L1-Eintrag, für den Rest verwendet er 2-MiB-Blöcke und bis zu eine letzte Seitentabelle. Die 48 MiB für Zwischenergebnisse und den KV-Cache beginnen bei `0x81000000`. Die Dateigröße ist auf 8 GiB begrenzt. Die [Modellbeschreibung](llm/README.md) nennt die weiteren Formatgrenzen.
@@ -116,6 +121,8 @@ Im [Mehrkerntest](tasks/parallel.rs) umfasst eine Runde 16 Zuteilungen je CPU. D
 ```sh
 python3 verify.py
 python3 verify.py --trace --stress 32
+python3 -B linux/test_elf.py
+python3 -B test_apps.py
 python3 -B test_scheduler.py
 python3 test_volume.py
 python3 test_persistence.py

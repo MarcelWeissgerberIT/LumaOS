@@ -1,4 +1,4 @@
-"""LumaOS 0.9 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.9.1 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -22,6 +22,7 @@ import termios
 import tty
 
 import boot
+import app_launch
 from volume import KERNEL, ROOT, SIZE
 
 DISK = ROOT / 'data' / 'LumaFS-0.6.img'
@@ -312,7 +313,7 @@ def seed_tls(uart):
 
 
 @contextlib.contextmanager
-def running(args, tmp, key, wifi=None, tls=False):
+def running(args, tmp, key, wifi=None, tls=False, stderr=None):
     # Schlüssel und frische 128 Zufallsbits über eine anonyme Pipe.
     # Auf der Kommandozeile stehen nur Modus, Adressen und Dateinamen.
     args = args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio']
@@ -323,8 +324,7 @@ def running(args, tmp, key, wifi=None, tls=False):
         credentials = wifi_credentials()
         args += boot.flag(0xca000000, 0x57494649)
         args += ['-chardev', 'serial,id=esp,path=' + str(path).replace(',', ',,'), '-serial', 'chardev:esp']
-    proc = subprocess.Popen(args,
-                            cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    proc = subprocess.Popen(args, cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
     try:
         uart = boot.Uart(proc)
         uart.until(b'KEY READY\r\n')
@@ -378,16 +378,25 @@ def relay(uart, terminal):
 def start(opts, disk=DISK, password=ask):
     incoming = opts.import_file
     outgoing = opts.export_file
-    if bool(outgoing) != bool(opts.to) or (opts.name is not None and not incoming):
-        raise ValueError('--export-file braucht --to, --name gehört zu --import-file.')
+    installing = opts.install_app is not None
+    cmd = app_launch.command(opts)
+    app_mode = installing or cmd is not None or opts.apps
+    if opts.apps:
+        opts.terminal = True
+    if bool(outgoing) != bool(opts.to) or (opts.name is not None and not incoming and not installing):
+        raise ValueError('--export-file braucht --to, --name gehört zu --import-file oder --install-app.')
     if opts.to and os.path.lexists(opts.to):
         raise ValueError('Das Exportziel existiert bereits.')
     moving = incoming is not None or outgoing is not None
     targets = pin_targets(opts)
     tls = bool(targets)
     network = opts.network or opts.mac_wifi
+    if app_mode and (network or opts.wifi_serial or opts.model or opts.monitor):
+        raise ValueError('App-Befehle offline ohne Zusatzmodell oder Monitor starten.')
     if moving and (network or opts.wifi_serial):
         raise ValueError('Dateitransfer erfordert einen Start ohne Netzwerk.')
+    if cmd is not None and not os.path.lexists(disk):
+        raise ValueError('Noch kein LumaFS-Laufwerk vorhanden. Zuerst eine App installieren oder normal starten.')
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
@@ -395,7 +404,12 @@ def start(opts, disk=DISK, password=ask):
         args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=network)
         if tls:
             args += pinned_servers(tmp, targets)
-        if moving:
+        if installing:
+            args += app_launch.install(tmp, opts.install_app, opts.name)
+            args += ['-display', 'none']
+        elif cmd is not None:
+            args += app_launch.request(tmp, cmd) + ['-display', 'none']
+        elif moving:
             args += transfer(tmp, incoming, outgoing or opts.name or incoming.name)
             args += ['-display', 'none', '-qmp', 'unix:monitor,server=on,wait=off']
         elif opts.terminal:
@@ -403,13 +417,26 @@ def start(opts, disk=DISK, password=ask):
         else:
             args += graphics(tmp)
         with volume(disk, password) as (actual, key, new, publish):
-            if new and moving and (outgoing or import_previous(disk.parent)):
+            if new and cmd is not None:
+                raise ValueError('Noch kein LumaFS-Laufwerk vorhanden. Zuerst eine App installieren oder normal starten.')
+            if new and (moving or installing) and (outgoing or import_previous(disk.parent)):
                 raise ValueError('Vor dem Transfer einmal regulär mit dem neuen Laufwerk starten.')
-            if new and not moving:
+            if new and not moving and not installing:
                 args += import_previous(disk.parent)
             if opts.mac_wifi:
                 args += mac_wifi()
-            with running(args + drive(actual), tmp, key, opts.wifi_serial, tls) as uart:
+            diagnostics = app_launch.diagnostics(tmp) if installing or cmd is not None else contextlib.nullcontext()
+            with diagnostics as log, running(args + drive(actual), tmp, key, opts.wifi_serial, tls, log) as uart:
+                if installing:
+                    app_launch.check_install(uart)
+                    publish()
+                    print('App installiert  ' + (opts.name or opts.install_app.name))
+                    return
+                if cmd is not None:
+                    code = app_launch.result(uart)
+                    if opts.remove_app:
+                        print('App entfernt  ' + opts.remove_app)
+                    return code
                 if moving:
                     uart.until(b'TRANSFER IN ' if incoming else b'TRANSFER OUT ', 180)
                     size = int(uart.until(b'\r\n'), 16)
@@ -426,9 +453,11 @@ def start(opts, disk=DISK, password=ask):
                 if opts.terminal:
                     uart.until(b'release A/B')
                     uart.until(b'\n')
-                    if not opts.monitor:
+                    if opts.apps:
+                        uart.send(b'A')
+                    elif not opts.monitor:
                         uart.send(b'o')
-                    print('o öffnet den Agenten. ende kehrt zum Monitor zurück. Strg+C beendet QEMU.', flush=True)
+                    print('A öffnet die App-Konsole, o den Agenten. ende kehrt zum Monitor zurück. Strg+C beendet QEMU.', flush=True)
                 relay(uart, opts.terminal)
 
 
@@ -451,6 +480,7 @@ def options(terminal=False):
     p.add_argument('--tls-host', help='Vertrauensziel für TLS, Host oder Host:Port')
     p.add_argument('--tls-cert', type=Path, help='Vorab geprüftes Serverzertifikat als DER oder PEM')
     group = p.add_mutually_exclusive_group()
+    app_launch.options(group)
     group.add_argument('--import-file', type=Path, help='Eine Datei in LumaFS anlegen')
     group.add_argument('--export-file', help='Eine Datei als Klartext exportieren')
     p.add_argument('--name', help='Zielpfad im LumaFS-Laufwerk')
@@ -462,7 +492,9 @@ def run(opts):
     if opts.monitor:
         opts.terminal = True
     try:
-        start(opts)
+        status = start(opts)
+        if status:
+            raise SystemExit(status)
     except KeyboardInterrupt:
         pass
     except (OSError, EOFError, RuntimeError, ValueError, subprocess.SubprocessError) as error:

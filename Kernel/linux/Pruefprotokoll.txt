@@ -1,0 +1,156 @@
+LumaOS 0.9.1 · ARM64-Programme
+QEMU virt, vier virtuelle CPUs. Synthetische Daten und temporäre LumaFS-Laufwerke.
+Kein physischer Apple-Start. Codex CLI und Claude Code wurden nur am Paketkopf untersucht.
+
+Build und Anwendungstests im Ordner Kernel
+sh build.sh
+shasum -a 256 build/kernel.elf
+python3 -B linux/test_elf.py
+python3 -B test_apps.py
+shasum -a 256 build/linux/echo build/linux/summe
+
+virt.o
+cpu.o
+user.o
+kernel.o
+programs.o
+1deda77bae812cbca0b824dde433e605715bbd726e77e8bfb32607362cf5674a  build/kernel.elf
+ELF PASS | 87 cases, 18392 bounded prefixes, echo, summe
+APP INSTALL PASS | ARM64 ELF, restart, argv, BSS, stderr, status, no overwrite, W^X
+APP ABI PASS | cortex-a53 | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames
+APP ABI PASS | cortex-a72 | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames
+APP REMOVE PASS | no stale launch, raw imports ignored, unrelated files preserved
+APP COPY PASS | unchanged ELF, uppercase path, damaged ELF refused at launch
+b532d70cc03473037405ffece262998983712ba43849cbc7980f26134c587eb8  build/linux/echo
+f94e340443a5bce682d2c8c4d602ffb5593dc4ddb5663cdf04a47d422a9b2d65  build/linux/summe
+
+Unabhängiger Referenzlauf der beiden Binärdateien auf ARM64-Linux
+linux/examples/test_linux.sh. Die erweiterten Argumenttests und die geschlossenen
+Ausgabekanäle gelten nur für diesen Referenzlauf.
+
+Linux 7.3.9-0-virt aarch64
+f94e340443a5bce682d2c8c4d602ffb5593dc4ddb5663cdf04a47d422a9b2d65  /summe
+b532d70cc03473037405ffece262998983712ba43849cbc7980f26134c587eb8  /echo
+Test 1   ./summe 17 25   Exit 0
+Test 2   ./summe 0   Exit 0
+Test 3   ./summe 0002 0000 5 5   Exit 0
+Test 4   ./summe 18446744073709551614 1   Exit 0
+Test 5   ./summe 18446744073709551615   Exit 0
+Test 6   ./summe   Exit 2
+Test 7   ./summe 4 foo   Exit 2
+Test 8   ./summe -1   Exit 2
+Test 9   ./summe    Exit 2
+Test 10   ./summe 18446744073709551616   Exit 3
+Test 11   ./summe 18446744073709551615 1   Exit 3
+Test 12   ./summe 20000000000000000000   Exit 3
+Test 13   ./echo   Exit 0
+Test 14   ./echo Alpha Beta   Exit 0
+Test 15   ./echo Hallo Luma  Grüße   Exit 0
+LINUX ABI REFERENCE PASS    15 comparisons and 2 closed output checks
+[    0.681074] reboot: Power down
+
+Vergleich der ELF-Programmköpfe
+python3 -B linux/check_cli.py build/linux/echo build/linux/summe --reference
+
+'echo' | 8656 Byte | ELF machine=183 type=2 | 5 PHDR
+  PT_LOAD 3 | 16384 Byte in Seiten | Ende exklusiv 0x203001
+  Keine der untersuchten Hürden erkannt. Die vollständige ELF-Prüfung erfolgt im Gast.
+'summe' | 8712 Byte | ELF machine=183 type=2 | 4 PHDR
+  PT_LOAD 2 | 8192 Byte in Seiten | Ende exklusiv 0x202000
+  Keine der untersuchten Hürden erkannt. Die vollständige ELF-Prüfung erfolgt im Gast.
+Codex CLI 0.179.0 | 309405088 Byte | ELF machine=183 type=2 | 6 PHDR
+  PT_LOAD 2 | 309977088 Byte in Seiten | Ende exklusiv 0x12ba7c10
+  Erkannte Hindernisse | 16-MiB-Grenze, LumaFS-Dateigrenze, Adressfenster, PT_TLS (5320 Byte), GNU_EH_FRAME, GNU_RELRO
+Claude Code 2.1.353 (glibc) | 348186184 Byte | ELF machine=183 type=2 | 22 PHDR
+  PT_LOAD 11 | 350310400 Byte in Seiten | Ende exklusiv 0x196a0000
+  Erkannte Hindernisse | 16-MiB-Grenze, LumaFS-Dateigrenze, mehr als 16 Programmköpfe, Adressfenster, PT_INTERP '/lib/ld-linux-aarch64.so.1', 0x6fb00002, PT_TLS (12256 Byte), PT_DYNAMIC, GNU_RELRO, GNU_EH_FRAME, GNU_STACK mit Zusatzanforderungen
+Claude Code 2.1.353 (musl) | 339571736 Byte | ELF machine=183 type=2 | 18 PHDR
+  PT_LOAD 9 | 341577728 Byte in Seiten | Ende exklusiv 0x18640000
+  Erkannte Hindernisse | 16-MiB-Grenze, LumaFS-Dateigrenze, mehr als 16 Programmköpfe, Adressfenster, PT_INTERP '/lib/ld-musl-aarch64.so.1', 0x6fb00002, PT_TLS (12232 Byte), PT_DYNAMIC, GNU_EH_FRAME, GNU_STACK mit Zusatzanforderungen
+
+Kernel, Scheduler und Laufwerke
+
+python3 -B verify.py --stress 8
+ELF PASS | 2731544 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
+ELF PASS | user_entry 0x400ca000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4018e000
+cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x305ed multi=0x1f99d hz=0x3b9aca0 restored=0x7dfc
+cortex-a53 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
+cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
+cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a53 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
+cortex-a53 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a53 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+cortex-a53 | MULTI PASS | all four scheduler counters advanced twice
+cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
+cortex-a53 | LM PASS | 5 generations, 3 rejections, frame balance OK
+cortex-a53 | MONITOR PASS | 2 pool tests | 9 EL0 replays | 8 SMP/IPC and model replays | frame balance OK
+cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x34bc0 multi=0x21ff2 hz=0x3b9aca0 restored=0x7dfc
+cortex-a72 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
+cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
+cortex-a72 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a72 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
+cortex-a72 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a72 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+cortex-a72 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+cortex-a72 | MULTI PASS | all four scheduler counters advanced twice
+cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
+cortex-a72 | LM PASS | 5 generations, 3 rejections, frame balance OK
+cortex-a72 | MONITOR PASS | 2 pool tests | 9 EL0 replays | 8 SMP/IPC and model replays | frame balance OK
+python3 -B test_scheduler.py
+SCHEDULER RECOVERY PASS | cortex-a53 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER RECOVERY PASS | cortex-a72 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER STALL PASS | cortex-a53 | 256 dispatches, 0x423
+SCHEDULER STALL PASS | cortex-a72 | 256 dispatches, 0x423
+python3 -B test_persistence.py
+PERSISTENCE PASS | A72 speichern | A53 neu starten und lesen | 5 exFAT-Dateien
+MIGRATION PASS | separate private 0.5 image | 0.4 unchanged
+FILES PASS | Upgrade, Verzeichnisbaum, Kopieren, Verschieben, Löschen und Neustart
+FILES PROTECTION PASS | vier Defekte und fünf Strukturfehler bei korrekten Summen
+PROTECTION PASS | fremde Daten, falsche Größe, Schreibschutz und 7 Beschädigungen unverändert
+python3 -B test_volume.py
+LumaFS export and import | PASS | 32 MiB | 786432 words OK
+LumaFS rejection | PASS | 6 altered images rejected by kernel
+python3 -B test_vault.py --large
+VAULT WRITE PASS | 3145851 Bytes, Teiländerung über Blockgrenze, Kopie
+VAULT COMMIT PASS | Abbruch vor Veröffentlichung, bisherige Generation erneut geöffnet
+VAULT READ PASS | Neustart mit A53, Inhalt und Datenträger geprüft
+VAULT PROTECTION PASS | falscher Schlüssel, Generation, Nonce, Tag, Metadaten, Daten
+VAULT IMPORT PASS | 0.5-Notiz, Unterordner, Texte und leere Datei
+VAULT LARGE PASS | 120 MiB, Kopie, Teiländerung, Platzgrenze, Lesetest nach Neustart
+
+Desktop, Agent und Browser
+Der GGUF-Pfad ist auf den Dateinamen verkürzt. test_mac_wifi.py lief mit drei
+lokalen Tests erfolgreich durch. Es fand kein Test des physischen Funkchips statt.
+
+python3 -B desktop.py --check
+DESKTOP PASS | local text, suggestion, drag, resize, snap, maximize, restore, focus, workspaces
+FILES UI PASS | create, edit, save, rename, copy, cut, paste, conflict, cancel, delete
+PERSISTENCE PASS | restart, NOTE.TXT, Arbeit.txt, folder search, pixel comparisons, save via mouse
+FALLBACK PASS | relative mouse, rejected disk unchanged, volatile editing
+python3 -B test_mac_wifi.py
+python3 -B test_agent_dialog.py --desktop
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+WORKSPACE PASS | 3 shortcuts, side-by-side project, 6 app targets
+PROJECT GUI PASS | F5, search, follow-up, scoped note
+PROJECT DIALOG PASS | German, citations, ranking, follow-ups, bounds, isolation, restart
+python3 -B test_system.py --fixture test.gguf
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+AGENT PASS | EL0 planner, live status, local generation, paths, no overwrite, frame balance
+LumaFS hat 2097466 Bytes übertragen.
+GUI AGENT PASS | encrypted disk, create, open, search, preview, switch desktop, text
+AGENT PASS | EL0 planner, live status, local generation, paths, no overwrite, frame balance
+LumaFS hat 2097466 Bytes übertragen.
+SYSTEM PASS | shared disk, binary round trip, private permissions, wrong passphrase rejected
+python3 -B test_browser.py
+BROWSER TEXT PASS | entities, hidden content, malformed tag, page boundary, scheme, frames
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+LumaFS hat 67 Bytes übertragen.
+BROWSER TABS PASS | CSS, cursor, 3 tabs, find next, forward, no background fetch
+BROWSER GUI PASS | F9, back, confirmed link, scroll, encrypted HTML, background job, F10

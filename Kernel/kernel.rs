@@ -1,4 +1,4 @@
-//! LumaOS 0.9. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.9.1. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -77,6 +77,7 @@ mod crypto;
 mod display;
 mod input;
 mod language;
+mod linux;
 mod net;
 mod program;
 mod storage;
@@ -100,7 +101,7 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.9 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.9.1 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
     crypto::test(&mut frames);
@@ -118,6 +119,7 @@ pub extern "C" fn kernel_main() -> ! {
     tasks::infer_test(&mut frames, kernel);
     program::test(&mut frames, kernel);
     language::test(&mut frames, kernel);
+    linux::batch(&mut frames, kernel);
     if gui {
         desktop::run(&mut frames, kernel);
     }
@@ -133,6 +135,7 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
         let c = agent::wait_key(frames, kernel);
         match c {
             104 => help(),
+            65 => linux::console(frames, kernel),
             110 => language::stats(),
             102 => browser::console(frames, kernel),
             48 => wifi::disconnect(),
@@ -207,7 +210,7 @@ fn result(ok: bool) {
     }
 }
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | A apps | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
 }
 

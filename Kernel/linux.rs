@@ -1,0 +1,321 @@
+//! Ein enges Linux/AArch64-Profil für manuell gestartete Konsolenprogramme.
+//! Kein Dateipfad, SVC oder Puffer wird an ein Hostsystem weitergereicht.
+use crate::{
+    agent, lumafs as fs,
+    memory::{byte, put, read, write, Frames, SYSTEM},
+    vault,
+};
+#[path = "linux/elf.rs"]
+mod elf;
+#[path = "linux/packages.rs"]
+mod packages;
+#[path = "linux/runtime.rs"]
+mod runtime;
+
+// CPU 0 führt höchstens eine Anwendung synchron aus. Nur EL1 kann auf
+// diese Ausgabepuffer zugreifen. Ein Byte je Ausgabebyte hält den Kanal.
+const USED: u64 = 0xcf00_0000;
+const OUT: u64 = USED + 4096;
+const MAX_OUT: u64 = 16384;
+const FD: u64 = OUT + MAX_OUT;
+const REQUEST: u64 = 0xc300_f000;
+const LIMIT: u64 = 16 << 20;
+const HEADER: u64 = 32;
+const IMAGE: u64 = 0xe000_0000; // Transfer-/Migrationspuffer nach Abschluss des Imports
+const BAD_ARGS: u64 = 256;
+const NOT_INSTALLED: u64 = 261;
+const STORAGE: u64 = 262;
+const INVALID: u64 = 263;
+const EXISTS: u64 = 264;
+
+fn get(p: u64) -> u64 {
+    unsafe { byte(p) }
+}
+fn set(p: u64, c: u64) {
+    unsafe { put(p, c) }
+}
+fn out(c: u64) {
+    unsafe { crate::uart_byte(c) }
+}
+fn error(n: u64) -> u64 {
+    0u64 - n
+}
+
+fn append(fd: u64, src: u64, n: u64) {
+    let pos = unsafe { read(USED) };
+    vault::copy(OUT + pos, src, n);
+    let mut i = 0u64;
+    while i < n {
+        set(FD + pos + i, fd);
+        i = i + 1;
+    }
+    unsafe { write(USED, pos + n) }
+}
+
+// Keine Umwandlung eines Gastzeigers in einen Kernelzeiger. Bei einem
+// Fehler sind die bis dahin kopierten Teilstücke nicht sichtbar.
+fn send(table: u64, fd: u64, ptr: u64, len: u64, deadline: u64) -> u64 {
+    let base = unsafe { read(USED) };
+    if len > MAX_OUT - base {
+        return error(27);
+    }
+    if len != 0 && (ptr >= 0x40000000 || len > 0x40000000 - ptr) {
+        return error(14);
+    }
+    let mut n = 0u64;
+    while n < len {
+        let at = ptr + n;
+        let src = runtime::resolve(table, at, false);
+        if src == 0 || runtime::expired(deadline) {
+            unsafe { write(USED, base) }
+            return error(14);
+        }
+        let page = 4096 - (at & 4095);
+        let chunk = if len - n < page { len - n } else { page };
+        append(fd, src, chunk);
+        n = n + chunk;
+    }
+    len
+}
+
+// Linux iovec, jeweils zwei 64-Bit-Felder. Auch nicht ausgerichtete
+// Deskriptoren und der Wechsel auf eine neue Seite sind zulässig.
+fn vectors(table: u64, fd: u64, ptr: u64, count: u64, deadline: u64) -> u64 {
+    if count > 64 {
+        return error(22);
+    }
+    if count == 0 {
+        return 0;
+    }
+    if ptr >= 0x40000000 || count * 16 > 0x40000000 - ptr {
+        return error(14);
+    }
+    let start = unsafe { read(USED) };
+    let mut i = 0u64;
+    while i < count {
+        let mut a = 0u64;
+        let mut b = 0u64;
+        let mut j = 0u64;
+        while j < 16 {
+            let p = runtime::resolve(table, ptr + i * 16 + j, false);
+            if p == 0 {
+                unsafe { write(USED, start) }
+                return error(14);
+            }
+            if j < 8 {
+                a = a | (get(p) << (j * 8));
+            } else {
+                b = b | (get(p) << ((j - 8) * 8));
+            }
+            j = j + 1;
+        }
+        let r = send(table, fd, a, b, deadline);
+        if r != b || r > MAX_OUT {
+            unsafe { write(USED, start) }
+            return r;
+        }
+        i = i + 1;
+    }
+    unsafe { read(USED) - start }
+}
+
+fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
+    let nr = unsafe { read(ctx + 64) } & 0xffff_ffff;
+    let fd = unsafe { read(ctx) } & 0xffff_ffff;
+    let p = unsafe { read(ctx + 8) };
+    let n = unsafe { read(ctx + 16) };
+    let result = match nr {
+        93 | 94 => return 1, // exit, exit_group
+        63 => {
+            if fd == 0 {
+                0
+            } else {
+                error(9)
+            }
+        } // stdin meldet EOF
+        64 | 66 => {
+            if fd != 1 && fd != 2 {
+                error(9)
+            } else if nr == 64 {
+                send(table, fd, p, n, deadline)
+            } else {
+                vectors(table, fd, p, n, deadline)
+            }
+        }
+        _ => error(38), // ENOSYS
+    };
+    unsafe { write(ctx, result) }
+    0
+}
+
+pub fn install(name: u64, n: u64, size: u64) {
+    let result = packages::install(name, n, size);
+    if size <= LIMIT {
+        vault::clear(IMAGE, size + HEADER);
+    }
+    say!(b"APP INSTALL \0");
+    crate::hex(result);
+    crate::newline();
+}
+
+fn nibble(x: u64) {
+    out(if x < 10 { 48 + x } else { 87 + x });
+}
+fn output(machine: bool) {
+    let len = unsafe { read(USED) };
+    let mut i = 0u64;
+    let mut line = true;
+    if machine {
+        say!(b"APP DATA \0");
+    }
+    while i < len {
+        let c = get(OUT + i);
+        if machine {
+            // Nur Hex-Ziffern im Protokoll, auch wenn ein Programm die
+            // Zeichenfolge der Statusmeldung in seiner Ausgabe verwendet.
+            nibble(get(FD + i));
+            nibble(c >> 4);
+            nibble(c & 15);
+        } else {
+            if line {
+                say!(b"| \0");
+            }
+            line = c == 10;
+            if line {
+                crate::newline();
+            } else {
+                out(if c >= 32 && c < 127 { c } else { 63 });
+            }
+        }
+        i = i + 1;
+    }
+    if machine || !line {
+        crate::newline();
+    }
+    vault::clear(OUT, MAX_OUT * 2);
+    unsafe { write(USED, 0) }
+}
+
+fn equal(p: u64, word: u64, n: u64) -> bool {
+    let mut i = 0u64;
+    while i < n {
+        if get(p + i) != get(word + i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
+    if !fs::encrypted() {
+        return STORAGE;
+    }
+    if n == 0 || n > 133 {
+        return BAD_ARGS;
+    }
+    let mut i = 0u64;
+    while i < n {
+        if get(p + i) < 32 || get(p + i) > 126 {
+            return BAD_ARGS;
+        }
+        i = i + 1;
+    }
+    if n == 5 && equal(p, b"liste" as *const _ as u64, 5) {
+        return packages::list();
+    }
+    if n > 10 && equal(p, b"entfernen " as *const _ as u64, 10) {
+        return packages::remove(p + 10, n - 10);
+    }
+    if n > 6 && equal(p, b"start " as *const _ as u64, 6) {
+        return packages::start(frames, kernel, p + 6, n - 6);
+    }
+    BAD_ARGS
+}
+
+fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
+    let before = frames.free;
+    unsafe { write(USED, 0) }
+    let result = action(frames, kernel, p, n);
+    crate::ensure(frames.free == before, 0xb90);
+    output(machine);
+    if machine {
+        say!(b"APP STATUS \0");
+        crate::hex(result);
+        crate::newline();
+        return;
+    }
+    match result {
+        0 => say!(b"OK\r\n\0"),
+        BAD_ARGS => say!(b"Erwartet: liste, start NAME [ARG ...], entfernen NAME oder ende\r\n\0"),
+        257 => say!(b"Zu wenig Speicher.\r\n\0"),
+        258 => say!(b"Zeitlimit erreicht.\r\n\0"),
+        259 => say!(b"Ausnahme im Programm. Schutzraum geschlossen.\r\n\0"),
+        260 => say!(b"Unzulaessiger Aufruf oder zu viele Aufrufe. Vom Kernel gestoppt.\r\n\0"),
+        NOT_INSTALLED => say!(b"App nicht installiert.\r\n\0"),
+        STORAGE => say!(b"Verschluesseltes LumaFS erforderlich.\r\n\0"),
+        INVALID => say!(b"Ungueltiges Programmpaket.\r\n\0"),
+        _ => {
+            say!(b"Exit \0");
+            crate::hex(result);
+            crate::newline();
+        }
+    }
+}
+
+pub fn batch(frames: &mut Frames, kernel: u64) {
+    if unsafe { read(REQUEST) } == 0x4c554d4141505031 {
+        execute(
+            frames,
+            kernel,
+            REQUEST + 16,
+            unsafe { read(REQUEST + 8) },
+            true,
+        );
+        vault::clear(REQUEST, 160);
+        unsafe { crate::park() }
+    }
+}
+pub fn console(frames: &mut Frames, kernel: u64) {
+    if !fs::encrypted() {
+        say!(b"Verschluesseltes LumaFS erforderlich.\r\n\0");
+        return;
+    }
+    let buf = frames.need(SYSTEM);
+    say!(b"Apps | liste | start NAME [ARG ...] | entfernen NAME | ende\r\n\0");
+    loop {
+        say!(b"Apps > \0");
+        let mut n = 0u64;
+        let mut bad = false;
+        loop {
+            let c = agent::wait_key(frames, kernel);
+            if c == 10 || c == 13 {
+                break;
+            }
+            if c == 8 || c == 127 {
+                if n > 0 {
+                    n = n - 1;
+                    say!(b"\x08 \x08\0");
+                }
+            } else if c >= 32 && c < 127 && n < 133 {
+                set(buf + n, c);
+                out(c);
+                n = n + 1;
+            } else {
+                bad = true;
+            }
+        }
+        crate::newline();
+        if bad {
+            say!(b"Zu lang oder ungueltige Zeichen.\r\n\0");
+            continue;
+        }
+        if n == 4 && equal(buf, b"ende" as *const _ as u64, 4) {
+            break;
+        }
+        if n > 0 {
+            execute(frames, kernel, buf, n, false);
+        }
+    }
+    frames.put(SYSTEM, buf);
+    say!(b"APPS END\r\n\0");
+}

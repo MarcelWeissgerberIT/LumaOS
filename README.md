@@ -1,12 +1,12 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9
+# LumaOS 0.9.1
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9 im ARM64-Gast. Die untere Glasleiste öffnet sechs Apps.](Desktop/LumaOS-0.9.png)
 
-[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
 **Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
 
@@ -27,6 +27,16 @@ python3 desktop.py
 2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+
+### Neu in 0.9.1 · Eigene Programme installieren
+
+Der Rust-Kernel lädt kleine, statische Linux-Programme für ARM64 direkt aus dem verschlüsselten LumaFS. Die [App-Konsole](Kernel/linux/README.md) startet jedes Programm in einem eigenen Adressraum. Die Schnittstelle deckt fünf Systemaufrufe teilweise ab. **Codex CLI und Claude Code lassen sich damit noch nicht installieren oder starten.** Der [Vergleich der Originalpakete](Kernel/linux/README.md#codex-cli-und-claude-code) zeigt die nächsten Schritte.
+
+Für eine Sitzung mit einem temporären Laufwerk im Ordner `Kernel` starten. Die Demo installiert zwei separate Programme, berechnet `17 + 25` und öffnet die App-Konsole. Dort `start echo Hallo LumaOS` oder `start summe 100 23` eingeben. Strg+C beendet die Demo.
+
+```sh
+python3 -B demo_apps.py
+```
 
 ### Neu in 0.9
 
@@ -54,8 +64,9 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.9 |
+| Bereich | Geprüft in der Reihe 0.9 |
 |---|---|
+| Konsolenprogramme | Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
 | Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
@@ -73,6 +84,8 @@ Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.
 
 ```sh
 python3 -B verify.py --boot
+python3 -B linux/test_elf.py
+python3 -B test_apps.py
 python3 -B test_scheduler.py
 python3 -B desktop.py --check
 python3 -B test_vault.py --large
@@ -103,7 +116,7 @@ Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 bis 15 GiB Gast
 
 LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
 
-Die mitgelieferten Anwendungen werden beim Build eingebettet. Eine freie App-Installation, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus. Für die eigene Kryptografie sind die [Tests und Grenzen](Kernel/crypto/README.md) dokumentiert. Vor dem Einsatz mit sensiblen Daten ist eine unabhängige Prüfung nötig.
+Die sechs Desktop-Apps werden beim Build eingebettet. Nachinstallierbar sind bisher nur [Konsolenprogramme mit einem eingeschränkten Linux-ABI](Kernel/linux/README.md) im virtuellen ARM64-Gast. Die Installation grafischer Apps, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus. Für die eigene Kryptografie sind die [Tests und Grenzen](Kernel/crypto/README.md) dokumentiert. Vor dem Einsatz mit sensiblen Daten ist eine unabhängige Prüfung nötig.
 
 Der [Systementwurf](Systementwurf.md) beschreibt den weiteren Ausbau. Die [Agentenkonsole im Browser](Agentenkonsole.html) ist eine getrennte Offline-Demo.
 

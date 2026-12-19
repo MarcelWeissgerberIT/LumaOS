@@ -77,7 +77,8 @@ const TIMEOUT: u64 = 1u64 << 32;
 const DENIED: u64 = 2u64 << 32;
 const INTERRUPT: u64 = 3u64 << 32;
 
-// CPU 0 verwaltet diese zehn ASIDs exklusiv. Der Scheduler nutzt 1..64.
+// CPU 0 verwaltet die ASIDs 128..137 und für externe Apps 138.
+// Der Scheduler nutzt 1..64.
 // Löschen eines Bits erst nach vollständiger TLB-Invalidierung.
 extern "C" {
     static mut __program_asids: u64;

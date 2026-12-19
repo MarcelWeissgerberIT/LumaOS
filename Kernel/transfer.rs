@@ -53,6 +53,10 @@ pub fn boot() {
         && fs::persistent()
         && (unsafe { read(VAULT + 56) }) == 0
     {
+        if action == 3 {
+            crate::linux::install(REQUEST + 24, n, len);
+            unsafe { crate::park() }
+        }
         let path = agent::resolve(REQUEST + 24, n, REQUEST + 256);
         if action == 1
             && path.len != 0

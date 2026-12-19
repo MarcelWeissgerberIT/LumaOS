@@ -4,6 +4,8 @@
 
 Aus diesem Auftrag soll ein lokales Modell eine eigenständig startbare App erstellen. Nach der Installation funktioniert der Zähler auch bei beendetem Modell und ohne Netzwerk. Die folgenden Schritte beschreiben das Entwicklungsziel.
 
+In 0.9.1 gibt es bereits einen separaten Weg für selbst kompilierte [ARM64-Konsolenprogramme](Kernel/linux/README.md). Der lokale Agent erstellt und installiert solche Binärdateien nicht automatisch.
+
 ## Vom Auftrag zur App
 
 1. **Entwurf.** Das Modell erzeugt lesbaren, deklarativen Quelltext und ein Manifest. Der Quelltext beschreibt Daten, Ansichten und erlaubte Zustandsänderungen. Im Manifest stehen Name, Version, benötigte Laufzeitversion, Speicherbedarf und angeforderte Rechte.
