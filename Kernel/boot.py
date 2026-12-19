@@ -24,7 +24,7 @@ def blob(at, path):
     return ['-device', f'loader,file={path},addr={at:#x},force-raw=on']
 
 
-def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None):
+def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False):
     if not kernel.is_file():
         raise ValueError('Kernel fehlt. Zuerst sh build.sh ausführen.')
     ram = 8192
@@ -64,9 +64,18 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None):
                     raise ValueError('GGUF während des Öffnens verändert.')
                 dst.write(data)
             extra += blob(8 * GIB + aligned, last)
+    if cores not in (0, 1, 4):
+        raise ValueError('Für den Decoder sind ein oder vier Kerne möglich.')
+    if cores:
+        extra += flag(0xc300d018, cores)
+    if network:
+        extra += ['-global', 'virtio-mmio.force-legacy=false',
+                  '-netdev', 'user,id=internet,ipv6=off', '-device', 'virtio-net-device,netdev=internet']
+    else:
+        extra += ['-nic', 'none']
     return [emulator(), '-machine', 'virt,gic-version=2', '-cpu', cpu,
             '-accel', 'tcg,thread=multi', '-m', str(ram), '-smp', '4',
-            '-nodefaults', '-monitor', 'none', '-nic', 'none', '-kernel', str(kernel)] + extra
+            '-nodefaults', '-monitor', 'none', '-kernel', str(kernel)] + extra
 
 
 class Uart:

@@ -206,7 +206,7 @@ def shape_guest():
     with tempfile.TemporaryDirectory() as work:
         tree = Path(work) / 'Kernel'
         shutil.copytree(ROOT.parent, tree, ignore=shutil.ignore_patterns(
-            'build', '.*', '__pycache__', '*.img', '*.pyc'))
+            'build', '.*', '__pycache__', '*.img', '*.pyc', 'data', '*.gguf', '*.raw'))
         (tree / 'llm/model.bin').write_bytes(large)
         subprocess.run(['sh', 'build.sh'], cwd=tree, check=True)
         subprocess.run([sys.executable, '-B', 'verify.py', '--boot'], cwd=tree, check=True)
@@ -238,16 +238,15 @@ def evaluate(predict):
     print(f'REFERENCE PASS | {len(seen)} held-out prompts | {matched} exact target matches')
 
 
-def guest():
+def guest(cores):
     # Derselbe serielle Dialog und dieselbe ELF-Prüfung wie beim Kerneltest.
     sys.path.insert(0, str(ROOT.parent))
     import verify
+    from boot import machine
     verify.verify_elf()
     for cpu in ('cortex-a53', 'cortex-a72'):
-        cmd = [os.getenv('QEMU') or 'qemu-system-aarch64', '-machine', 'virt,gic-version=2',
-               '-accel', 'tcg,thread=multi', '-cpu', cpu, '-m', '8192', '-smp', '4',
-               '-nographic', '-nodefaults', '-monitor', 'none', '-serial', 'stdio',
-               '-nic', 'none', '-kernel', str(verify.image)]
+        cmd = machine(cores=cores, cpu=cpu, kernel=verify.image)
+        cmd += ['-serial', 'stdio', '-display', 'none']
         process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
             with selectors.DefaultSelector() as reader:
@@ -256,10 +255,15 @@ def guest():
                 monitor.help()
 
                 def predict(prompt):
-                    monitor.send('e' + prompt + '\r')
+                    monitor.send('e' + prompt + '\rni')
                     require(monitor.line() == 'Luma LM > ' + prompt, 'console input')
                     line = monitor.line()
-                    monitor.expect('i', f'FREE FRAMES={verify.FREE:#x}')
+                    report = monitor.line()
+                    require(report.startswith(f'LM STATS cores={cores:#x} rows='), report)
+                    rows = tuple(int(v, 16) for v in report.split('rows=')[1].split()[0].split(','))
+                    require(len(rows) == 4 and min(rows[:cores]) > 0 and not any(rows[cores:]),
+                            f'unexpected core activity {rows}')
+                    require(monitor.line() == f'FREE FRAMES={verify.FREE:#x}', 'frame balance')
                     if line == 'LM EMPTY':
                         return ''
                     require(line.startswith('LM TEXT '), 'console output ' + line)
@@ -267,7 +271,7 @@ def guest():
 
                 evaluate(predict)
                 monitor.expect('q', 'PARKED')
-                print(f'GUEST PASS | {cpu} | frame balance after each request')
+                print(f'GUEST PASS | {cpu} | cores={cores} | activity and frame balance per request')
         finally:
             process.terminate()
             try:
@@ -280,13 +284,13 @@ def guest():
 def main():
     require((MAGIC, V, D, H, L, C, WIDTH, FLAGS) ==
             (b'LUMALM01', 469, 48, 96, 1, 48, 32, 0), 'model header')
-    if sys.argv[1:] == ['--guest']:
-        guest()
+    if sys.argv[1:] in (['--guest'], ['--guest', '--cores', '1'], ['--guest', '--cores', '4']):
+        guest(int(sys.argv[-1]) if len(sys.argv) > 2 else 1)
         return
     if sys.argv[1:] == ['--shape-guest']:
         shape_guest()
         return
-    require(len(sys.argv) == 1, 'usage: python3 check.py [--guest | --shape-guest]')
+    require(len(sys.argv) == 1, 'usage: python3 check.py [--guest [--cores 1|4] | --shape-guest]')
     require(platform.machine().lower() in ('aarch64', 'arm64'), 'ARM64 host required')
     with tempfile.TemporaryDirectory() as work:
         runner = build(Path(work))

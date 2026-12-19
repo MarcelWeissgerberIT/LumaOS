@@ -1,5 +1,5 @@
-//! VirtIO-MMIO v2 auf QEMUs virt-Board. Je Gerät eine geteilte Queue 0.
-//! CPU 0 besitzt die Ringe exklusiv. Drei Seiten pro Gerät im EL1-RAM.
+//! VirtIO-MMIO v2 auf QEMUs virt-Board. Eine Queue, bei Netzwerken zwei.
+//! CPU 0 besitzt die Ringe exklusiv. Drei Seiten pro Queue im EL1-RAM.
 //! DMA und MMIO: OASIS VirtIO 1.2, Abschnitte 2.7 und 4.2.
 use crate::memory::{read, write};
 
@@ -49,6 +49,10 @@ pub fn features(b: u64) -> u64 {
     reg(b, 0x10)
 }
 pub fn init(b: u64, q: u64, n: u64, bits: u64) -> bool {
+    init_queues(b, q, n, bits, false)
+}
+
+pub fn init_queues(b: u64, q: u64, n: u64, bits: u64, pair: bool) -> bool {
     if n == 0 || n > 128 || (n & (n - 1)) != 0 || q & 4095 != 0 || b == 0 {
         return false;
     }
@@ -77,7 +81,14 @@ pub fn init(b: u64, q: u64, n: u64, bits: u64) -> bool {
     if reg(b, 0x70) != 11 {
         return false;
     }
-    set(b, 0x30, 0);
+    if !ring(b, 0, q, n) || (pair && !ring(b, 1, q + 12288, n)) {
+        return false;
+    }
+    set(b, 0x70, 15);
+    reg(b, 0x70) == 15
+}
+fn ring(b: u64, index: u64, q: u64, n: u64) -> bool {
+    set(b, 0x30, index);
     if reg(b, 0x44) != 0 || reg(b, 0x34) < n {
         return false;
     }
@@ -99,11 +110,7 @@ pub fn init(b: u64, q: u64, n: u64, bits: u64) -> bool {
         i = i + 1;
     }
     set(b, 0x44, 1);
-    if reg(b, 0x44) != 1 {
-        return false;
-    }
-    set(b, 0x70, 15);
-    reg(b, 0x70) == 15
+    reg(b, 0x44) == 1
 }
 pub fn desc(q: u64, id: u64, addr: u64, len: u64, flags: u64, next: u64) {
     unsafe {
@@ -118,8 +125,11 @@ pub fn submit(q: u64, id: u64, n: u64) {
     put(q + 4098, idx + 1);
 }
 pub fn kick(b: u64) {
+    notify(b, 0);
+}
+pub fn notify(b: u64, index: u64) {
     fence();
-    set(b, 0x50, 0);
+    set(b, 0x50, index);
 }
 // Leseposition am Ende der Treiberseite, außerhalb des normierten Rings.
 // Länge in den oberen 32 Bits. Null bedeutet, dass kein Ergebnis vorliegt.

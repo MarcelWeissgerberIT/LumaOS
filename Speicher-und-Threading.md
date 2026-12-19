@@ -1,10 +1,12 @@
 # Speicher und Threading in LumaOS
 
-## Stand in Version 0.6
+## Stand in Version 0.7
 
 Im [ARM64-Kernel](Kernel/README.md) teilen sich vier virtuelle CPUs die Arbeit. Jede führt einen eigenen Scheduler mit lokaler Warteschlange und Timer aus. Der Mehrkerntest startet vier Prozesse mit je vier Threads pro CPU. Der [Prüflauf](Kernel/Pruefprotokoll.txt) erfasst die CPU-Kennungen und die Timer-Interrupts pro Kern. Die Lastverteilung ist vorgegeben. Automatisches Verschieben von Aufgaben zwischen Kernen ist ein Entwicklungsziel.
 
 Der Kernel trennt die Prozessspeicher über die MMU. Er verwaltet 4-KiB-Seiten und prüft beim Freigeben den Besitzer. Die Tests erschöpfen den Seitenvorrat vorübergehend und kontrollieren anschließend die Freigabe und Bereinigung. Der Modellspeicher nutzt einen getrennten Pool von 4 GiB für 2-MiB-Blöcke. Der [Speichertest](LLM-Sandbox.md) reserviert 8 GiB virtuell und belegt davon höchstens 6 MiB mit synthetischen Gewichten.
+
+Der [Decoder](Kernel/llm/README.md) nutzt für eine einzelne GGUF-Anfrage vier Threads in einem gemeinsamen Modellprozess. Auf getrennten Stacks berechnen sie unterschiedliche Zeilen derselben Matrix. CPU 0 prüft nach jeder Rückkehr die Ergebnisse und gibt die gemeinsamen Seiten erst frei, wenn alle Threads angehalten sind.
 
 Die folgenden Abschnitte beschreiben den Zielzustand für alle unterstützten Geräte.
 

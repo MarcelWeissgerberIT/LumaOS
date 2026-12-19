@@ -70,6 +70,18 @@ pub fn plan(d: u64) -> u64 {
         set(d + PLAN_OFFSET, n);
         return LIST;
     }
+    if is!(p, cmd, b"wache\0") || is!(p, cmd, b"sichere\0") {
+        return WATCH;
+    }
+    if is!(p, cmd, b"entwurf\0") {
+        return DRAFT;
+    }
+    if is!(p, size, b"aufgaben\0") {
+        return JOBS;
+    }
+    if is!(p, size, b"stopp\0") {
+        return STOP;
+    }
     if is!(p, cmd, b"projekt\0") {
         return PROJECT;
     }
@@ -124,6 +136,8 @@ pub fn plan(d: u64) -> u64 {
             FILES
         } else if is!(arg, len, b"luma\0") {
             LUMA
+        } else if is!(arg, len, b"web\0") || is!(arg, len, b"browser\0") {
+            WEB
         } else {
             return INVALID;
         };

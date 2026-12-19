@@ -232,7 +232,7 @@ fn k_product(block: u64, kind: u64, x: u64) -> f32 {
     total
 }
 
-fn product(a: u64, kind: u64, x: u64, n: u64) -> f32 {
+pub(crate) fn product(a: u64, kind: u64, x: u64, n: u64) -> f32 {
     if kind == 0 {
         return dot(a, x, n);
     }
@@ -267,15 +267,7 @@ fn product(a: u64, kind: u64, x: u64, n: u64) -> f32 {
     total
 }
 fn matrix(slot: u64, n: u64, rows: u64, x: u64, out: u64) {
-    let mut p = word(slot);
-    let ty = word(slot + 8);
-    let stride = word(slot + 16);
-    let mut i = 0u64;
-    while i < rows {
-        set(out + 4 * i, product(p, ty, x, n));
-        p = p + stride;
-        i = i + 1;
-    }
+    crate::parallel::calculate(word(slot), word(slot + 8), n, rows, x, out, word(slot + 16));
 }
 fn norm(m: &Model, x: u64, slot: u64, out: u64) {
     let scale = 1.0 / sqrt(m.eps + dot(x, x, m.d) / (m.d as f32));
@@ -464,19 +456,5 @@ pub(super) fn step(m: &Model, id: u64, t: u64, predict: bool) -> u64 {
     } else {
         m.table + 64
     };
-    let mut top = 0.0f32;
-    let mut next = NONE;
-    j = 0;
-    while j < m.vocab {
-        let score = product(word(out) + j * word(out + 16), word(out + 8), y, d);
-        if !(score > 0.0 - 1.0e30 && score < 1.0e30) {
-            return NONE;
-        }
-        if j == 0 || score > top {
-            next = j;
-            top = score;
-        }
-        j = j + 1;
-    }
-    next
+    crate::parallel::calculate(word(out), word(out + 8), d, m.vocab, y, 0, word(out + 16))
 }

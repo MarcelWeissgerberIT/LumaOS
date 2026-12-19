@@ -1,4 +1,4 @@
-"""LumaOS 0.6 auf QEMU starten. Alle Dateien bleiben lokal."""
+"""LumaOS 0.7 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import contextlib
 import fcntl
@@ -182,17 +182,43 @@ def export(tmp, size, target):
         os.link(dst.name, target)
 
 
+def wifi_credentials():
+    if not sys.stdin.isatty():
+        raise ValueError('Die WLAN-Anmeldung erfordert ein interaktives Terminal.')
+    ssid = getpass.getpass('WLAN-Name  ').encode('ascii')
+    password = getpass.getpass('WLAN-Kennwort  ').encode('ascii')
+    if not (1 <= len(ssid) <= 32 and 8 <= len(password) <= 63) or any(
+            c < 32 or c > 126 or c in b'",\\' for c in ssid + password):
+        raise ValueError('WLAN erfordert druckbares ASCII ohne Komma, Anführungszeichen oder Backslash.')
+    return bytes((len(ssid), len(password))) + ssid + password
+
+
 @contextlib.contextmanager
-def running(args, tmp, key):
+def running(args, tmp, key, wifi=None):
     # Schlüssel und frische 128 Zufallsbits über eine anonyme Pipe.
     # Auf der Kommandozeile stehen nur Modus, Adressen und Dateinamen.
-    proc = subprocess.Popen(args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio'],
+    args = args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio']
+    if wifi is not None:
+        path = wifi.resolve(strict=True)
+        if not stat.S_ISCHR(path.stat().st_mode):
+            raise ValueError('Als WLAN-Schnittstelle ein serielles Gerät auswählen.')
+        credentials = wifi_credentials()
+        args += boot.flag(0xca000000, 0x57494649)
+        args += ['-chardev', 'serial,id=esp,path=' + str(path).replace(',', ',,'), '-serial', 'chardev:esp']
+    proc = subprocess.Popen(args,
                             cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
     try:
         uart = boot.Uart(proc)
         uart.until(b'KEY READY\r\n')
         uart.send(key + secrets.token_bytes(16))
         uart.until(b'UNLOCK PASS\r\n', 120)
+        if wifi is not None:
+            uart.until(b'WIFI READY\r\n')
+            uart.send(credentials)
+            del credentials
+            uart.until(b'WIFI ')
+            print('WLAN verbunden.' if uart.until(b'\r\n') == b'CONNECTED\r\n'
+                  else 'WLAN-Verbindung fehlgeschlagen. LumaOS bleibt offline.', flush=True)
         yield uart
     finally:
         boot.stop(proc)
@@ -237,11 +263,13 @@ def start(opts, disk=DISK, password=ask):
     if opts.to and os.path.lexists(opts.to):
         raise ValueError('Das Exportziel existiert bereits.')
     moving = incoming is not None or outgoing is not None
+    if moving and (opts.network or opts.wifi_serial):
+        raise ValueError('Dateitransfer erfordert einen Start ohne Netzwerk.')
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
-        args = boot.machine(opts.model, opts.tokens, tmp=tmp)
+        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=opts.network)
         if moving:
             args += transfer(tmp, incoming, outgoing or opts.name or incoming.name)
             args += ['-display', 'none', '-qmp', 'unix:monitor,server=on,wait=off']
@@ -254,7 +282,7 @@ def start(opts, disk=DISK, password=ask):
                 raise ValueError('Vor dem Transfer einmal regulär mit dem neuen Laufwerk starten.')
             if new and not moving:
                 args += import_previous(disk.parent)
-            with running(args + drive(actual), tmp, key) as uart:
+            with running(args + drive(actual), tmp, key, opts.wifi_serial) as uart:
                 if moving:
                     uart.until(b'TRANSFER IN ' if incoming else b'TRANSFER OUT ', 180)
                     size = int(uart.until(b'\r\n'), 16)
@@ -266,6 +294,8 @@ def start(opts, disk=DISK, password=ask):
                 uart.until(b'READY ')
                 publish()
                 print(f'LumaFS entsperrt  {disk}', flush=True)
+                if opts.network or opts.wifi_serial:
+                    print('HTTP ist unverschlüsselt. Nur mit Testdaten verwenden.', flush=True)
                 if opts.terminal:
                     uart.until(b'release A/B')
                     uart.until(b'\n')
@@ -282,6 +312,11 @@ def options(terminal=False):
     p.add_argument('--monitor', action='store_true', help='Direkt zum Kernelmonitor')
     p.add_argument('--model', type=Path, help='Lokales GGUF v3 für den EL0-Decoder')
     p.add_argument('--tokens', type=int, default=8, help='GGUF-Ausgabelimit von 1 bis 64')
+    p.add_argument('--cores', type=int, choices=(1, 4), default=0,
+                   help='Kerne pro Inferenz, standardmäßig vier bei GGUF und einer beim kleinen Modell')
+    net = p.add_mutually_exclusive_group()
+    net.add_argument('--network', action='store_true', help='VirtIO-Netz für unverschlüsseltes HTTP aktivieren')
+    net.add_argument('--wifi-serial', type=Path, help='Serielles ESP-AT-Modul für WLAN, 115200 Baud')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--import-file', type=Path, help='Eine Datei in LumaFS anlegen')
     group.add_argument('--export-file', help='Eine Datei als Klartext exportieren')

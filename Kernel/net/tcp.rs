@@ -1,0 +1,246 @@
+//! Begrenzter TCP-Client nach RFC 9293 für genau einen HTTP-Abruf.
+//! Stop-and-wait für kurze GETs, kumulative ACKs und Reihenfolgeprüfung.
+//! Keine Listener, keine dauerhaften Verbindungen, keine Offloads.
+use super::*;
+
+const FIN: u64 = 1;
+const SYN: u64 = 2;
+const RST: u64 = 4;
+const PSH: u64 = 8;
+const ACK: u64 = 16;
+
+struct Client {
+    peer: u64,
+    remote: u64,
+    local: u64,
+    seq: u64,
+    ack: u64,
+    mss: u64,
+}
+
+impl Client {
+    fn send(&self, flags: u64, src: u64, n: u64) -> bool {
+        if !online() {
+            return false;
+        }
+        let p = link::PAYLOAD;
+        let h = if flags & SYN != 0 { 24u64 } else { 20u64 };
+        if n > 1460 || h + n > 1480 {
+            return false;
+        }
+        put16(p, self.local);
+        put16(p + 2, self.remote);
+        put32(p + 4, self.seq);
+        put32(p + 8, self.ack);
+        set(p + 12, h << 2);
+        set(p + 13, flags);
+        put16(p + 14, 16384);
+        put32(p + 16, 0);
+        if h == 24 {
+            put32(p + 20, 0x0204_05b4);
+        }
+        copy(p + h, src, n);
+        link::send(self.peer, 6, h + n)
+    }
+
+    fn recv(&self, until: u64, p: &mut u64) -> u64 {
+        while ticks() < until {
+            let n = link::packet(self.peer, 6, until, p);
+            if n == 0 {
+                break;
+            }
+            let h = (b(*p + 12) >> 4) << 2;
+            if h >= 20 && h <= n && u16be(*p) == self.remote && u16be(*p + 2) == self.local {
+                return n;
+            }
+        }
+        0
+    }
+
+    fn options(&mut self, mut p: u64, end: u64) -> bool {
+        while p < end {
+            let kind = b(p);
+            if kind == 0 {
+                break;
+            }
+            if kind == 1 {
+                p = p + 1;
+                continue;
+            }
+            if p + 2 > end {
+                return false;
+            }
+            let len = b(p + 1);
+            if len < 2 || p + len > end {
+                return false;
+            }
+            if kind == 2 {
+                if len != 4 {
+                    return false;
+                }
+                let mss = u16be(p + 2);
+                if mss < 64 {
+                    return false;
+                }
+                self.mss = if mss > 1460 { 1460 } else { mss };
+            }
+            p = p + len;
+        }
+        true
+    }
+
+    fn connect(&mut self) -> bool {
+        let mut attempt = 0u64;
+        let mut p = 0u64;
+        while attempt < 3 {
+            if !self.send(SYN, 0, 0) {
+                return false;
+            }
+            let until = ticks() + second();
+            while self.recv(until, &mut p) != 0 {
+                let flags = b(p + 13);
+                if flags & ACK == 0 || u32be(p + 8) != (self.seq + 1) & MASK {
+                    continue;
+                }
+                if flags & RST != 0 {
+                    return false;
+                }
+                if flags & (SYN | FIN) != SYN {
+                    continue;
+                }
+                if !self.options(p + 20, p + ((b(p + 12) >> 4) << 2)) {
+                    return false;
+                }
+                self.ack = (u32be(p + 4) + 1) & MASK;
+                self.seq = (self.seq + 1) & MASK;
+                return self.send(ACK, 0, 0);
+            }
+            attempt = attempt + 1;
+        }
+        false
+    }
+
+    fn close(&mut self, finished: bool) {
+        if !self.send(FIN | ACK, 0, 0) || finished {
+            return;
+        }
+        self.seq = (self.seq + 1) & MASK;
+        let mut p = 0u64;
+        let until = ticks() + (second() >> 4);
+        while self.recv(until, &mut p) != 0 {
+            if b(p + 13) & RST != 0 {
+                return;
+            }
+            if b(p + 13) & FIN != 0 && u32be(p + 4) == self.ack {
+                self.ack = (self.ack + 1) & MASK;
+                self.send(ACK, 0, 0);
+                return;
+            }
+        }
+    }
+
+    fn exchange(&mut self, size: u64, dst: u64, cap: u64) -> u64 {
+        let mut reader = http::Reader::new();
+        let mut received = 0u64;
+        let mut sent = 0u64;
+        let mut retries = 0u64;
+        let mut p = 0u64;
+        let end = ticks() + second() * 6;
+        while ticks() < end {
+            let left = size - sent;
+            let n = if left > self.mss { self.mss } else { left };
+            if n > 0 {
+                if retries >= 3 || !self.send(PSH | ACK, REQUEST + sent, n) {
+                    break;
+                }
+                retries = retries + 1;
+            }
+            let deadline = ticks() + second();
+            let until = if n == 0 || deadline > end {
+                end
+            } else {
+                deadline
+            };
+            while ticks() < until {
+                let len = self.recv(until, &mut p);
+                if len == 0 {
+                    break;
+                }
+                let flags = b(p + 13);
+                let seq = u32be(p + 4);
+                if flags & RST != 0 {
+                    if seq == self.ack {
+                        return error(4);
+                    }
+                    continue;
+                }
+                let h = (b(p + 12) >> 4) << 2;
+                let fin = flags & FIN != 0;
+                // Ein erneut gesendetes Segment kann bereits bestätigte und
+                // neue Daten enthalten. Bei einer Lücke wird skip modulo
+                // 2^32 größer als jede mögliche Segmentlänge.
+                let skip = (self.ack - seq) & MASK;
+                if flags & ACK == 0
+                    || flags & SYN != 0
+                    || skip > len - h
+                    || (skip > 0 && skip == len - h && !fin)
+                {
+                    if !self.send(ACK, 0, 0) {
+                        return error(4);
+                    }
+                    continue;
+                }
+                let delta = (u32be(p + 8) - self.seq) & MASK;
+                if delta > n {
+                    continue;
+                }
+                if delta > 0 {
+                    sent = sent + delta;
+                    self.seq = (self.seq + delta) & MASK;
+                    retries = 0;
+                }
+                let data = len - h - skip;
+                if data > 0 || fin {
+                    if data > WINDOW - received {
+                        self.send(RST | ACK, 0, 0);
+                        return error(6);
+                    }
+                    copy(RESPONSE + received, p + h + skip, data);
+                    received = received + data;
+                    self.ack = (self.ack + data + if fin { 1 } else { 0 }) & MASK;
+                    if reader.consume(received, fin, dst, cap) {
+                        if status() == 200 {
+                            self.close(fin);
+                        } else {
+                            self.send(RST | ACK, 0, 0);
+                        }
+                        return reader.result;
+                    }
+                    if !self.send(ACK, 0, 0) {
+                        return error(4);
+                    }
+                }
+                if delta > 0 {
+                    break;
+                }
+            }
+        }
+        self.send(RST | ACK, 0, 0);
+        error(4)
+    }
+}
+
+pub(super) fn fetch(peer: u64, remote: u64, size: u64, dst: u64, cap: u64) -> u64 {
+    let mut client = Client {
+        peer,
+        remote,
+        local: port(),
+        seq: ticks() & MASK,
+        ack: 0,
+        mss: 536,
+    };
+    if !client.connect() {
+        return error(4);
+    }
+    client.exchange(size, dst, cap)
+}

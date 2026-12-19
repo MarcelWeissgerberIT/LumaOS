@@ -386,9 +386,61 @@ fn render() {
     }
     sums(TABLE, END - TABLE, EXT + 8, true);
 }
-fn finish() -> bool {
+// Flüchtige Änderungszähler pro Knoten. Nur bestätigte Transaktionen zählen.
+// Nach Löschen und Wiederverwenden derselben ID gilt ein anderer Lebenszyklus.
+const CHANGE: u64 = 0xce00_1000;
+const LIFE: u64 = 0xce00_2000;
+pub fn revision(id: u64) -> u64 {
+    if id >= LIMIT {
+        0
+    } else {
+        unsafe { read(CHANGE + id * 8) }
+    }
+}
+pub fn generation(id: u64) -> u64 {
+    if id >= LIMIT {
+        0
+    } else {
+        unsafe { read(LIFE + id * 8) }
+    }
+}
+fn mark_change(mut id: u64) {
+    let mut i = 0u64;
+    while i < LIMIT && id < LIMIT {
+        unsafe {
+            write(CHANGE + id * 8, revision(id) + 1);
+        }
+        if id == ROOT {
+            break;
+        }
+        id = up(id);
+        i = i + 1;
+    }
+}
+fn finish(id: u64) -> bool {
     render();
-    storage::commit(true)
+    if !storage::commit(true) {
+        return false;
+    }
+    mark_change(id);
+    true
+}
+// Beschränke die automatische Kopie auf ein kleines Arbeitsverzeichnis.
+pub fn watchable(id: u64) -> bool {
+    if !encrypted() || id == ROOT || kind(id) == 0 {
+        return false;
+    }
+    let mut bytes = 0u64;
+    let mut count = 0u64;
+    let mut i = 1u64;
+    while i < LIMIT {
+        if kind(i) != 0 && below(i, id) {
+            bytes = bytes + length(i);
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count <= 32 && bytes <= 8388608
 }
 
 fn set_name(id: u64, src: u64, n: u64) {
@@ -415,7 +467,7 @@ pub fn create(p: u64, src: u64, n: u64, dir: bool) -> u64 {
         write(row(id) + 8, p);
     }
     set_name(id, src, n);
-    if finish() {
+    if finish(id) {
         id
     } else {
         0
@@ -437,19 +489,26 @@ pub fn write_file(id: u64, src: u64, n: u64) -> bool {
     unsafe {
         write(row(id) + 16, n);
     }
-    finish()
+    finish(id)
 }
 
 pub fn remove(id: u64) -> bool {
     if !storage::online() || id == ROOT || kind(id) == 0 || count(id) != 0 || !storage::begin() {
         return false;
     }
+    let old = up(id);
     if kind(id) == LARGE {
         vault::erase(id);
     }
     reset(row(id), 64);
     reset(block(id), CLUSTER);
-    finish()
+    if !finish(old) {
+        return false;
+    }
+    unsafe {
+        write(LIFE + id * 8, generation(id) + 1);
+    }
+    true
 }
 
 pub fn rename(id: u64, src: u64, n: u64) -> bool {
@@ -462,7 +521,7 @@ pub fn rename(id: u64, src: u64, n: u64) -> bool {
         return false;
     }
     set_name(id, src, n);
-    finish()
+    finish(id)
 }
 
 pub fn move_to(id: u64, p: u64) -> bool {
@@ -475,10 +534,15 @@ pub fn move_to(id: u64, p: u64) -> bool {
     {
         return false;
     }
+    let old = up(id);
     unsafe {
         write(row(id) + 8, p);
     }
-    finish()
+    if !finish(id) {
+        return false;
+    }
+    mark_change(old);
+    true
 }
 
 fn mapped(id: u64) -> u64 {
@@ -542,7 +606,7 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
         }
         i = i + 1;
     }
-    if finish() {
+    if finish(mapped(id)) {
         mapped(id)
     } else {
         0

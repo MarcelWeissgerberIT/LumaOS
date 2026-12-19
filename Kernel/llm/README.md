@@ -1,4 +1,4 @@
-# LumaOS 0.6 · Lokale Sprachmodelle in EL0
+# LumaOS 0.7 · Lokale Sprachmodelle in EL0
 
 Ohne Modellpfad startet LumaOS mit einem kleinen deutschen Modell. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
 
@@ -12,6 +12,41 @@ python3 -B launch.py --monitor --model tinyllama.Q4_0.gguf --tokens 2
 Den Dateinamen durch den lokalen Pfad ersetzen. Im Monitor **e** drücken, `The capital of France is` eingeben und Enter drücken. Beim getesteten TinyLlama entstand die Fortsetzung `Paris.`. Das Beispiel nutzt rohe Textfortsetzung. Der Decoder wertet keine Chat-Vorlagen aus. Jeder Aufruf beginnt ohne Verlauf. Ein Modellwechsel erfordert einen neuen Start. Die externen Beispieldateien sind im Repository nicht enthalten.
 
 [Der Starter](../boot.py) prüft den Dateikopf und öffnet die Datei schreibgeschützt. VirtIO-Block überträgt volle Sektoren in den Gast. Bis zu 511 Restbytes übernimmt der QEMU-Lader. Der [Prozessdienst](../program.rs) stellt die Gewichte nur lesbar und ohne Ausführungsrecht bereit. Die Quelldatei sollte während des Starts unverändert bleiben.
+
+## Eine Anfrage auf vier virtuellen CPUs
+
+Der Starter verwendet für GGUF vier Threads und für das kleine eingebaute Modell einen Thread. Mit `--cores 1` oder `--cores 4` lässt sich die Wahl für beide Formate ändern. Das virtuelle Board hat in beiden Fällen vier CPUs. Im Monitor zeigt **n** nach einer Generierung die Zahl der Threads, die Matrixzeilen je CPU und die Laufzeit in Timer-Takten. Die Zeit in Millisekunden ist `1000 × ticks / hz`.
+
+- Der [Kernel](../program.rs) startet für eine Anfrage einen EL0-Prozess. Seine Threads teilen die Gewichte, die privaten Zwischenergebnisse und den KV-Cache. Jeder hat einen eigenen 64-KiB-Stack mit unzugeordneter Schutzseite, einen Registerkontext und einen eigenen Timer. Drei zusätzliche Stacks kosten zusammen 192 KiB.
+- [CPU 0](parallel.rs) liest das Modell, bereitet Vektoren vor und verteilt zusammenhängende Zeilenbereiche. Sie rechnet selbst ein Viertel mit. Matrizen mit weniger als 8.192 Elementen bleiben auf CPU 0. Die Ausgabeprojektion wird schon ab vier Zeilen verteilt. Die Rechenreihenfolge innerhalb einer Zeile bleibt gleich. Bei gleichen Ausgabewerten gewinnt die niedrigste Token-ID.
+- Die Threads veröffentlichen Arbeit und Ergebnisse mit ARM-Release-/Acquire-Operationen im eigenen Adressraum. Die [SMP-Steuerung](../smp.rs) in EL1 prüft die CPU-IDs und wartet auf die Rückkehr aller Threads, bevor sie den Adressraum freigibt. Die gemeinsame Frist beträgt acht Sekunden für das eingebettete Modell und 600 Sekunden für GGUF. Bei einem Threadfehler wird die Anfrage verworfen.
+- Der Aufruf ist synchron. Während der Berechnung können die zusätzlichen Threads aktiv auf die nächste Matrix warten. Das beansprucht CPU-Zeit auch während der seriellen Teile. Es gibt keine automatische Lastregelung. Mehrere Modellanfragen laufen nacheinander.
+
+Beim Start vergleicht der [Selbsttest](../language.rs) die Antworten des eingebauten Modells mit einem und vier Threads bytegenau. Er prüft die identische Gesamtzahl berechneter Matrixzeilen, Beiträge aller vier CPUs, die frühe Rückkehr bei leerer Tokenfolge und die freigegebenen Seiten. Die Zeile `LM SMP PASS` enthält die Messwerte dieser Einzelanfrage. Die Zeilenzähler dienen der Diagnose und verleihen keine Rechte.
+
+### Reproduzierbarer Zeitvergleich
+
+```sh
+sh build.sh
+python3 -B llm/bench.py --pairs 2 --runs 5
+python3 -B llm/bench.py stories15M-q8_0.gguf --prompt 'Once upon a time' --tokens 8 --pairs 2 --runs 3
+python3 -B llm/bench.py tinyllama.Q4_0.gguf --prompt 'The capital of France is' --tokens 2 --expect 'Paris.' --pairs 1 --runs 1 --warmup 0
+python3 -B llm/fault_check.py
+```
+
+[Der Vergleich](bench.py) prüft bei jedem Durchlauf den Antworttext, die Zeilenverteilung und den freien Seitenbestand. Die Zeitmessung um `Program::run` umfasst die Übergabe an die Threads, das Lesen der Modellstruktur, Tokenisierung, Promptverarbeitung, Generierung und Zusammenführung. Boot, Einlesen der Datei vom Laufwerk, Aufbau und Abbau des Adressraums sowie serielle Übertragung liegen außerhalb dieser Messung. `uart_ms` erfasst zusätzlich den gesamten Dialog vom Senden der Frage bis zur Seitenabfrage auf dem Host.
+
+Im Entwicklungsstand 0.7 mit QEMU 11.2.0, `virt`, Cortex-A72 und vier virtuellen CPUs unter `tcg,thread=multi` ergaben sich folgende Mediane. Die zwei ersten Versuchsreihen verwenden vier VM-Starts in der Reihenfolge 1, 4, 4, 1 mit jeweils einem ungewerteten Aufwärmlauf.
+
+| Eingabe und Modell | Messungen je Modus | 1 Thread | 4 Threads | Verhältnis 1 zu 4 | Zeilen pro CPU im Viererbetrieb |
+| --- | ---: | ---: | ---: | ---: | --- |
+| `Was ist ein Kernel?` · LUMALM01 | 10 | 2,365 ms | 1,819 ms | 1,30 | 4.914 / 1.170 / 1.170 / 1.180 |
+| `Once upon a time` · Stories15M Q8_0, 8 Tokens | 6 | 742,008 ms | 220,970 ms | 3,36 | je 115.168 |
+| `The capital of France is` · TinyLlama Q4_0, 2 Tokens | 1 | 44,475 s | 12,102 s | 3,67 | je 684.160 |
+
+Stories15M benötigte einzeln 735,178 bis 749,217 ms und parallel 200,427 bis 230,832 ms. Einschließlich Konsolendialog lagen die Mediane bei 756,789 und 233,251 ms. Bei einer Wiederholung der Reihe für das kleine eingebaute Modell verschoben sich die Mediane auf 2,659 und 2,033 ms. TinyLlama ist ein einzelner Vergleich ohne Aufwärmlauf. Die Ergebnisse hängen vom Emulator und der Auslastung des Entwicklungsrechners ab. Sie lassen keine Aussage über native Geschwindigkeit, Energieverbrauch oder einen Vergleich mit macOS zu.
+
+[Der Fehlertest](fault_check.py) baut eine temporäre Kopie mit zwei gezielt ausgelösten Fehlern im Decoder. Auf Cortex-A53 und Cortex-A72 brach eine Ausnahme auf CPU 2 die Anfrage vorzeitig ab. Eine Endlosschleife auf CPU 3 endete nach rund acht Sekunden durch den Timer. Die nächste Anfrage nach jedem Fehler lieferte auf allen vier CPUs wieder dieselbe Antwort und Zeilensumme. Nach jedem Aufruf waren 32.252 Seiten frei.
 
 ## Unterstützter GGUF-Ausschnitt
 
@@ -111,7 +146,7 @@ Die ersten 64 Bytes tragen die Kennung `LUMALM01` und sieben vorzeichenlose 64-B
 
 Die Matrizen folgen in dieser Reihenfolge aufeinander. Zuerst kommen Tokenvektoren `V×D` und Positionsvektoren `C×D`. Je Schicht folgen vier Projektionen `D×D` für Query, Key, Value und Attention-Ausgabe sowie `H×D` und `D×H` für das zweite Netz. Den Abschluss bildet die Ausgabeprojektion `V×D`.
 
-Die fünf Argumente von `generate` sind Modelladresse, exakte Dateigröße, Adresse der Datenseite, Adresse des Arbeitsspeichers und dessen Kapazität in Bytes. Die Datenseite enthält bei Offset 0 die Länge als u64, bei 8 den Prompt und bei 136 die Ausgabe. Für GGUF enthält Offset 392 zusätzlich das Tokenlimit als u64. Die drei Bereiche müssen getrennt und auf acht Bytes ausgerichtet sein.
+Die fünf Argumente von `generate` sind Modelladresse, exakte Dateigröße, Adresse der Datenseite, Adresse des Arbeitsspeichers und dessen Kapazität in Bytes. Die Datenseite enthält bei Offset 0 die Länge als u64, bei 8 den Prompt und bei 136 die Ausgabe. Für GGUF enthält Offset 392 zusätzlich das Tokenlimit als u64. Im Gast stehen ab Offset 400 die Threadzahl und ab Offset 512 das Postfach bis ausschließlich Offset 1152. Nur im Gast ruft der Kernel die drei Arbeitsthreads mit Modelladresse null und CPU-ID im zweiten Argument auf. Die drei Bereiche müssen getrennt und auf acht Bytes ausgerichtet sein.
 
 Der Decoder braucht `4 × (4D + H + C + 2LCD)` Bytes für Zwischenergebnisse und den KV-Cache. Beim eingebetteten Modell sind das 19.776 Bytes. Für das eingebettete Format begrenzt der Gast die Gewichte auf 512 MiB und den Arbeitsbereich auf 64 MiB. Zusätzlich gelten die verfügbare Seitenzahl und die Laufzeitgrenze. Größere kompatible Modelle müssen beim Build eingebettet werden. Für externe GGUF-Dateien gelten die oben aufgeführten Grenzen.
 
@@ -123,14 +158,15 @@ Im Verzeichnis `Kernel` mit der [Werkzeugkette des Kernels](../README.md) ausfü
 python3 -B llm/check.py
 sh build.sh
 python3 -B verify.py --boot
-python3 -B llm/check.py --guest
+python3 -B llm/check.py --guest --cores 1
+python3 -B llm/check.py --guest --cores 4
 python3 -B llm/check.py --shape-guest
 ```
 
 [Das Prüfprogramm](check.py) lieferte folgende Ergebnisse.
 
 - Auf dem ARM64-Host stimmte die Trainingsdatei bytegenau überein. Fehlerhafte Dateigrößen, ein ungültiger Header, ungültige Zeichen und ein um ein Byte zu kleiner Arbeitsbereich wurden abgewiesen. Markierungen hinter den Puffern blieben intakt. Bei genullter Ausgabeprojektion erzeugte der Decoder keine Antwort.
-- Im Gast liefen auf Cortex-A53 und Cortex-A72 jeweils 609 Anfragen nacheinander. Nach jeder Anfrage meldete die Konsole wieder 32.252 freie Seiten. Alle 577 Trainingseingaben ergaben den Zieltext.
+- Im Gast liefen auf Cortex-A53 und Cortex-A72 jeweils 609 Anfragen mit einem und weitere 609 mit vier Threads. Nach jeder Anfrage bestätigte der Test die Arbeit auf den gewählten CPUs und 32.252 freie Seiten. Alle 577 Trainingseingaben ergaben den Zieltext.
 - Bei 32 weiteren Formulierungen prüfte der Test nach der Tokenisierung, dass keine im Training vorkam. Alle 32 Ausgaben stimmten auf beiden CPU-Modellen und dem Host mit einer separaten Python-Rechnung ohne KV-Cache und mit doppelter Genauigkeit überein. **30 von 32** trafen den vorgesehenen Zieltext. Das ist eine kleine Entwicklungsstichprobe.
 - Auf „Was macht der Kernel mit dem Speicher?“ antwortete das Modell mit einer Erklärung des Arbeitsspeichers. Bei „Wie finde ich den freien RAM?“ entstand der fehlerhafte Satz „Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.“
 - Der letzte Aufruf ergänzt in einer temporären Kopie 26 Schichten mit Nullmatrizen. Die resultierenden 27 Schichten belegen als Datei 2.195.040 Bytes und benötigen 499.008 Bytes Arbeitsbereich. Beide Gasttypen bestanden damit fünf Generierungen und drei Ablehnungen. Dieser Test prüft die Adressierung über die 2-MiB-Grenze und die variablen Dimensionen. Er erlaubt keine Aussage zur Qualität eines größer trainierten Modells.

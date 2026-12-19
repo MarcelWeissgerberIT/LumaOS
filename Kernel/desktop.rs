@@ -16,7 +16,7 @@ fn minw(id: u64) -> u64 {
     }
 }
 fn minh(id: u64) -> u64 {
-    if id == LUMA {
+    if id == LUMA || id == WEB {
         508
     } else if id == FILES {
         488
@@ -56,7 +56,7 @@ impl Window {
             h,
             desk: 0,
             order: 0,
-            proc: Program::create(frames, kernel, id),
+            proc: Program::create(frames, kernel, if id == WEB { WEB_PROCESS } else { id }),
             failed: false,
             old_x: 0,
             old_y: 0,
@@ -89,6 +89,7 @@ struct Desktop {
     help: Window,
     files: Window,
     agent: Window,
+    web: Window,
     desk: u64,
     serial: u64,
     drag: u64,
@@ -110,6 +111,7 @@ fn name(id: u64) -> u64 {
         SYSTEM_APP => b"System\0" as *const _ as u64,
         HELP => b"Hilfe\0" as *const _ as u64,
         FILES => b"Dateien\0" as *const _ as u64,
+        WEB => b"Web\0" as *const _ as u64,
         _ => b"Luma\0" as *const _ as u64,
     }
 }
@@ -119,7 +121,8 @@ fn dock(i: u64) -> u64 {
         1 => FILES,
         2 => NOTES,
         3 => SYSTEM_APP,
-        _ => HELP,
+        4 => HELP,
+        _ => WEB,
     }
 }
 fn inside(x: u64, y: u64, a: u64, b: u64, w: u64, h: u64) -> bool {
@@ -141,6 +144,7 @@ impl Desktop {
             SYSTEM_APP => &self.system,
             HELP => &self.help,
             FILES => &self.files,
+            WEB => &self.web,
             _ => &self.agent,
         }
     }
@@ -150,6 +154,7 @@ impl Desktop {
             SYSTEM_APP => &mut self.system,
             HELP => &mut self.help,
             FILES => &mut self.files,
+            WEB => &mut self.web,
             _ => &mut self.agent,
         }
     }
@@ -157,7 +162,7 @@ impl Desktop {
         let mut n = 1u64;
         let mut order = 0u64;
         let mut result = NONE;
-        while n <= 5 {
+        while n <= WEB {
             let win = self.window(n);
             if win.desk == self.desk && win.order > order {
                 order = win.order;
@@ -171,7 +176,7 @@ impl Desktop {
         let mut n = 1u64;
         let mut id = NONE;
         let mut best = self.serial + 1;
-        while n <= 5 {
+        while n <= WEB {
             let win = self.window(n);
             if win.desk == self.desk && win.order > order && win.order < best {
                 best = win.order;
@@ -182,7 +187,7 @@ impl Desktop {
         id
     }
     fn raise(&mut self, id: u64) {
-        if id == NONE || id > 5 {
+        if id == NONE || id > WEB {
             return;
         }
         self.serial = self.serial + 1;
@@ -219,6 +224,9 @@ impl Desktop {
             129 => self.raise(NOTES),
             130 => self.raise(SYSTEM_APP),
             131 => self.raise(FILES),
+            136 => self.raise(WEB),
+            137 => crate::agent::stop(),
+            139 => crate::wifi::disconnect(),
             132 => self.raise(LUMA),
             133 => self.switch(if self.desk == 3 { 1 } else { self.desk + 1 }),
             138 => {
@@ -246,14 +254,14 @@ impl Desktop {
             self.switch(1 + div(x - 470, 140));
             return;
         }
-        if inside(x, y, 18, 235, 66, 280) {
+        if inside(x, y, 18, 235, 66, 336) {
             self.raise(dock(div(y - 235, 56)));
             return;
         }
         let mut z = 0u64;
         let mut id = NONE;
         let mut i = 1u64;
-        while i <= 5 {
+        while i <= WEB {
             let win = self.window(i);
             if win.desk == self.desk && win.order > z && inside(x, y, win.x, win.y, win.w, win.h) {
                 z = win.order;
@@ -351,7 +359,7 @@ impl Desktop {
         begin();
         panel(18, 16, 177, 46, 16, INK);
         label!(40, 32, WHITE, b"LumaOS\0");
-        label!(128, 32, PEACH, b"0.6\0");
+        label!(128, 32, PEACH, b"0.7\0");
         panel(470, 16, 420, 46, 16, INK);
         panel(475 + (self.desk - 1) * 140, 20, 130, 38, 12, LIT);
         rect(515 + (self.desk - 1) * 140, 56, 48, 3, PEACH);
@@ -360,11 +368,15 @@ impl Desktop {
         label!(762, 32, WHITE, b"03 Modelle\0");
         panel(1106, 16, 236, 46, 16, INK);
         panel(1123, 34, 10, 10, 5, MINT);
-        label!(1146, 32, WHITE, b"Lokal  /  ARM64\0");
-        panel(18, 228, 66, 294, 19, INK);
+        match crate::browser::network() {
+            2 => label!(1146, 32, WHITE, b"WLAN   /  ARM64\0"),
+            1 => label!(1146, 32, WHITE, b"Netz   /  ARM64\0"),
+            _ => label!(1146, 32, WHITE, b"Lokal  /  ARM64\0"),
+        }
+        panel(18, 228, 66, 350, 19, INK);
         let front = self.front();
         let mut i = 0u64;
-        while i < 5 {
+        while i < WEB {
             let n = dock(i);
             let y = 235 + 56 * i;
             if n == front {
@@ -374,7 +386,11 @@ impl Desktop {
             if win.order != 0 && win.desk == self.desk {
                 panel(20, y + 18, 4, 20, 2, PEACH);
             }
-            symbol(39, y + 16, n);
+            if n == WEB {
+                label!(34, y + 21, MINT, b"Web\0");
+            } else {
+                symbol(39, y + 16, n);
+            }
             i = i + 1;
         }
         let mut id = self.after(0);
@@ -389,7 +405,7 @@ impl Desktop {
             32,
             727,
             SOFT,
-            b"F1 Hilfe     F2 Notizen     F3 System     F4 Dateien     F5 Luma     F6 Wechseln\0"
+            b"F1 Hilfe   F2 Notizen   F3 System   F4 Dateien   F5 Luma   F6 Wechseln   F9 Web\0"
         );
         if lumafs::persistent() && lumafs::encrypted() {
             label!(1060, 727, MINT, b"LumaFS verschluesselt\0");
@@ -414,7 +430,11 @@ impl Desktop {
             20,
             if active { CARD } else { INK },
         );
-        symbol(x + 21, y + 15, id);
+        if id == WEB {
+            label!(x + 18, y + 21, MINT, b"//\0");
+        } else {
+            symbol(x + 21, y + 15, id);
+        }
         text(x + 58, y + 21, name(id), WHITE, 2);
         if active {
             rect(x + 58, y + 51, 54, 3, PEACH);
@@ -452,7 +472,7 @@ impl Desktop {
 }
 // Mit maskierten IRQs aus WFI zurückkehren. Die lokale Timerleitung vor
 // jedem EL0-Wechsel wieder deaktivieren und den Pending-Zustand löschen.
-fn idle() {
+pub fn idle() {
     unsafe {
         asm!("mrs x9, cntfrq_el0","lsr x9,x9,#8","msr cntp_tval_el0,x9",
              "mov x9,#1","msr cntp_ctl_el0,x9","isb","wfi",
@@ -468,6 +488,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         system: Window::new(frames, kernel, SYSTEM_APP, 575, 133, 584, 403),
         help: Window::new(frames, kernel, HELP, 450, 172, 624, 418),
         files: Window::new(frames, kernel, FILES, 446, 113, 776, 520),
+        web: Window::new(frames, kernel, WEB, 364, 101, 862, 576),
         agent: Window::new(frames, kernel, LUMA, 133, 129, 620, 526),
         desk: 1,
         serial: 0,
@@ -484,6 +505,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         clip: 0,
         source: 0,
     };
+    ui.home(frames.free);
     ui.load(0);
     wallpaper();
     ui.raise(LUMA);
@@ -491,10 +513,10 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     pointer(ui.mx, ui.my, true);
     say!(b"READY desktop devices=\0");
     crate::hex(count);
-    say!(b" apps=5 isolated=5\r\n\0");
+    say!(b" apps=6 isolated=6\r\n\0");
     loop {
         let mut n = 0u64;
-        let mut dirty = false;
+        let mut dirty = crate::agent::tick(frames, kernel);
         let x = ui.mx;
         let y = ui.my;
         while n < 32 {
@@ -512,7 +534,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
             }
             n = n + 1;
         }
-        if n == 0 {
+        if n == 0 && !dirty {
             idle();
         } else {
             if dirty {

@@ -3,6 +3,7 @@
 use super::{byte, dot, exp_neg, get, put, set, sqrt, word};
 mod format;
 mod layers;
+pub(super) use self::layers::product;
 mod tokens;
 
 // Adressraum innerhalb des vom Aufrufer übergebenen Arbeitsspeichers.

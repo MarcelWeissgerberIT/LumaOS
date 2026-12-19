@@ -4,6 +4,10 @@ use crate::app_abi::LM;
 use crate::memory::{byte, put, write, Frames, SYSTEM};
 use crate::program::Program;
 pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> u64 {
+    request(frames, kernel, input, n, out, 0)
+}
+
+fn request(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64, embedded: u64) -> u64 {
     if n == 0 || n > 128 {
         return 0;
     }
@@ -16,7 +20,16 @@ pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) 
         i = i + 1;
     }
     let before = frames.free;
-    let mut process = Program::create(frames, kernel, LM);
+    let count = if embedded == 0 {
+        crate::program::cores()
+    } else {
+        embedded
+    };
+    let mut process = if embedded == 0 {
+        Program::create(frames, kernel, LM)
+    } else {
+        Program::embedded(frames, kernel, count)
+    };
     let at = process.page(0);
     if at == 0 {
         return 0;
@@ -29,7 +42,18 @@ pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) 
             i = i + 1;
         }
     }
+    let start = now();
     let mut bytes = process.run();
+    let elapsed = now() - start;
+    unsafe {
+        write(log(), count);
+        write(log() + 8, elapsed);
+        i = 0;
+        while i < 4 {
+            write(log() + 16 + 8 * i, process.rows(i));
+            i = i + 1;
+        }
+    }
     if bytes > 256 {
         bytes = 0;
     }
@@ -59,7 +83,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     let mut bad = false;
     say!(b"Luma LM > \0");
     loop {
-        let c = unsafe { crate::uart_get() };
+        let c = crate::agent::wait_key(frames, kernel);
         if c == 10 || c == 13 {
             break;
         }
@@ -98,4 +122,100 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     }
     crate::newline();
     frames.put(SYSTEM, buf);
+}
+
+// Messungen liegen im reinen EL1-Bereich der SMP-Steuerseite. Nur der
+// Bootkern startet Anfragen und liest diese Daten nach dem Join.
+extern "C" {
+    static __smp_state: u8;
+}
+fn log() -> u64 {
+    (&raw const __smp_state) as u64 + 1152
+}
+fn now() -> u64 {
+    let ticks: u64;
+    unsafe {
+        asm!("isb","mrs {},cntpct_el0",out(reg)ticks,options(nostack));
+    }
+    ticks
+}
+fn hz() -> u64 {
+    let n: u64;
+    unsafe {
+        asm!("mrs {},cntfrq_el0",out(reg)n,options(nostack));
+    }
+    n
+}
+fn last(offset: u64) -> u64 {
+    unsafe { crate::memory::read(log() + offset) }
+}
+fn rows(cpu: u64) -> u64 {
+    last(16 + 8 * cpu)
+}
+fn print_rows() {
+    let mut i = 0u64;
+    while i < 4 {
+        if i != 0 {
+            say!(b",\0");
+        }
+        crate::hex(rows(i));
+        i = i + 1;
+    }
+}
+pub fn stats() {
+    say!(b"LM STATS cores=\0");
+    crate::hex(last(0));
+    say!(b" rows=\0");
+    print_rows();
+    say!(b" ticks=\0");
+    crate::hex(last(8));
+    say!(b" hz=\0");
+    crate::hex(hz());
+    crate::newline();
+}
+pub fn test(frames: &mut Frames, kernel: u64) {
+    let before = frames.free;
+    let page = frames.need(SYSTEM);
+    let text = b"Was ist ein Kernel?" as *const _ as u64;
+    // Auch vor der ersten Projektion müssen die drei Threads nach einer
+    // leeren Tokenfolge zurückkehren. Die anschließende Anfrage nutzt
+    // dieselbe ASID in einem frischen Adressraum.
+    crate::ensure(
+        request(frames, kernel, b"!!!" as *const _ as u64, 3, page, 4) == 0,
+        0xa4b,
+    );
+    let n = request(frames, kernel, text, 19, page, 1);
+    let time = last(8);
+    let total = rows(0);
+    crate::ensure(
+        n > 0 && n <= 256 && total > 0 && rows(1) == 0 && rows(2) == 0 && rows(3) == 0,
+        0xa46,
+    );
+    let m = request(frames, kernel, text, 19, page + 256, 4);
+    crate::ensure(
+        m == n && last(0) == 4 && rows(0) + rows(1) + rows(2) + rows(3) == total,
+        0xa47,
+    );
+    crate::ensure(
+        rows(0) > 0 && rows(1) > 0 && rows(2) > 0 && rows(3) > 0,
+        0xa48,
+    );
+    let mut i = 0u64;
+    while i < n {
+        crate::ensure(unsafe { byte(page + i) == byte(page + 256 + i) }, 0xa49);
+        i = i + 1;
+    }
+    frames.put(SYSTEM, page);
+    crate::ensure(before == frames.free, 0xa4a);
+    say!(b"LM SMP PASS cores=4 same=1 rows=\0");
+    print_rows();
+    say!(b" single=\0");
+    crate::hex(time);
+    say!(b" multi=\0");
+    crate::hex(last(8));
+    say!(b" hz=\0");
+    crate::hex(hz());
+    say!(b" restored=\0");
+    crate::hex(frames.free);
+    crate::newline();
 }

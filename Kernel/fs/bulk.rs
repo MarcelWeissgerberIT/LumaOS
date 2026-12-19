@@ -73,7 +73,7 @@ pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
         storage::abort();
         return 0;
     }
-    if finish() {
+    if finish(id) {
         id
     } else {
         0
@@ -109,7 +109,7 @@ pub fn write_at(id: u64, src: u64, n: u64, offset: u64) -> bool {
         unsafe {
             write(row(id) + 16, len);
         }
-        return finish();
+        return finish(id);
     }
     if !vault::available(vault::blocks_for(len)) {
         return false;
@@ -132,7 +132,7 @@ pub fn write_at(id: u64, src: u64, n: u64, offset: u64) -> bool {
             write(row(id), LARGE);
             write(row(id) + 16, len);
         }
-        finish()
+        finish(id)
     };
     vault::clear(tmp, len);
     ok

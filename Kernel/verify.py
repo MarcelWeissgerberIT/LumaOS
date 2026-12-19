@@ -1,4 +1,4 @@
-"""LumaOS 0.6. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
+"""LumaOS 0.7. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
 import argparse
 import os
 from pathlib import Path
@@ -417,7 +417,7 @@ def test_monitor(m, cpu, stress, trace):
     m.trace = trace
     lines = m.help()
     m.trace = False
-    require(any(s.startswith('LumaOS 0.6 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
+    require(any(s.startswith('LumaOS 0.7 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
     start = next((i for i, line in enumerate(lines) if line.startswith('CORE ')), None)
     require(start is not None, 'missing SMP reports')
     first = lines[:start]
@@ -430,7 +430,14 @@ def test_monitor(m, cpu, stress, trace):
     require('CRYPTO PASS RFC8439 XChaCha20-Poly1305 seal open reject' in first, 'AEAD self-test')
     ticks = verify_el0(first, FREE)
     core_ticks = verify_smp(lines[start:start + CPUS + 2])
-    require(lines[-1] == 'PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 '
+    benchmark = lines.pop()
+    result = re.fullmatch(r'LM SMP PASS cores=4 same=1 rows=(0x[0-9a-f]+(?:,0x[0-9a-f]+){3}) '
+                          r'single=(0x[0-9a-f]+) multi=(0x[0-9a-f]+) hz=(0x[0-9a-f]+) '
+                          f'restored={FREE:#x}', benchmark)
+    require(result and all(int(v, 16) > 0 for v in result[1].split(',') + list(result.groups()[1:])),
+            'four-core decoder')
+    print(f'{cpu} | {benchmark}')
+    require(lines[-1] == 'PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 '
             f'denied=7 restored={FREE:#x}', 'protected apps and runtime')
     print(f'{cpu} | {lines.pop()}')
     require(lines[-1] == f'INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored={FREE:#x}', 'protected classifier')

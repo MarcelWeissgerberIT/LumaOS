@@ -1,0 +1,212 @@
+//! Ein synchroner HTTP-Client für das optionale VirtIO-Netzgerät.
+//! Nur CPU 0 und je ein expliziter Abruf. Keine Hintergrundverbindungen.
+//! IPv4-Konfiguration für QEMUs User-Netz, ohne DHCP.
+use crate::memory::{byte, put, read, write};
+use crate::virtio;
+
+#[path = "net/dns.rs"]
+mod dns;
+#[path = "net/http.rs"]
+mod http;
+#[path = "net/link.rs"]
+mod link;
+#[path = "net/tcp.rs"]
+mod tcp;
+
+// Alle Adressen liegen im nicht ausführbaren EL1-Bereich.
+const BASE: u64 = 0xc800_0000;
+const STATE: u64 = BASE + 0x8000;
+const DEVICE: u64 = STATE;
+const STATUS: u64 = STATE + 8;
+const MAC: u64 = STATE + 16;
+const ROUTER: u64 = STATE + 24;
+const PORT: u64 = STATE + 32;
+const ID: u64 = STATE + 40;
+const OUT: u64 = BASE + 0x20000 + 12;
+const IN: u64 = BASE + 0x21000;
+const REQUEST: u64 = BASE + 0x22000;
+const RESPONSE: u64 = BASE + 0x30000;
+const WINDOW: u64 = 65535;
+const OUR_IP: u64 = 0x0a00_020f;
+const GATEWAY: u64 = 0x0a00_0202;
+const DNS: u64 = 0x0a00_0203;
+const MASK: u64 = 0xffff_ffff;
+const LIMIT: u64 = 0xffff_ffff_ffff_ffff;
+
+fn at(p: u64) -> u64 {
+    unsafe { read(p) }
+}
+fn save(p: u64, v: u64) {
+    unsafe {
+        write(p, v);
+    }
+}
+fn b(p: u64) -> u64 {
+    unsafe { byte(p) }
+}
+fn set(p: u64, v: u64) {
+    unsafe {
+        put(p, v);
+    }
+}
+fn u16be(p: u64) -> u64 {
+    (b(p) << 8) | b(p + 1)
+}
+fn u32be(p: u64) -> u64 {
+    (u16be(p) << 16) | u16be(p + 2)
+}
+fn put16(p: u64, v: u64) {
+    set(p, v >> 8);
+    set(p + 1, v);
+}
+fn put32(p: u64, v: u64) {
+    put16(p, v >> 16);
+    put16(p + 2, v);
+}
+fn copy(dst: u64, src: u64, n: u64) {
+    let mut i = 0u64;
+    while i < n {
+        set(dst + i, b(src + i));
+        i = i + 1;
+    }
+}
+fn eq(a: u64, c: u64, n: u64) -> bool {
+    let mut i = 0u64;
+    while i < n {
+        if b(a + i) != b(c + i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+fn fold(c: u64) -> u64 {
+    if c >= 65 && c <= 90 {
+        c + 32
+    } else {
+        c
+    }
+}
+fn text_eq(p: u64, n: u64, pattern: u64) -> bool {
+    let mut i = 0u64;
+    while i < n {
+        if b(pattern + i) == 0 || fold(b(p + i)) != b(pattern + i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    b(pattern + i) == 0
+}
+fn ticks() -> u64 {
+    let v: u64;
+    unsafe {
+        asm!("isb","mrs {}, cntpct_el0",out(reg)v,options(nostack));
+    }
+    v
+}
+fn second() -> u64 {
+    let v: u64;
+    unsafe {
+        asm!("mrs {}, cntfrq_el0",out(reg)v,options(nostack));
+    }
+    v
+}
+fn idle() {
+    unsafe {
+        asm!("yield", options(nostack));
+    }
+}
+fn port() -> u64 {
+    let value = (at(PORT) + 1) & 0x3fff;
+    save(PORT, value);
+    value + 49152
+}
+fn usable(ip: u64) -> bool {
+    let head = ip >> 24;
+    head > 0 && head < 224 && ip != OUR_IP && ip != 0x0a00_02ff && ip != 0x0a00_0200
+}
+
+pub fn init() {
+    if crate::smp::id() != 0 {
+        return;
+    }
+    save(DEVICE, 0);
+    save(STATUS, 0);
+    let dev = virtio::find(1, 0);
+    if dev == 0 {
+        return;
+    }
+    if virtio::find(1, dev + 0x200) != 0 || !link::start(dev) {
+        virtio::set(dev, 0x70, 0);
+        say!(b"NET OFFLINE\r\n\0");
+        return;
+    }
+    save(PORT, ticks() & 0x3fff);
+    save(ID, 1);
+    save(DEVICE, dev);
+    say!(b"NET READY virtio-net IPv4=10.0.2.15\r\n\0");
+}
+pub fn online() -> bool {
+    crate::smp::id() == 0 && at(DEVICE) != 0 && virtio::reg(at(DEVICE), 0x70) == 15
+}
+pub fn status() -> u64 {
+    at(STATUS)
+}
+fn error(code: u64) -> u64 {
+    save(STATUS, code);
+    0
+}
+
+// Der Browserdienst stellt getrennte, tatsächlich zugängliche EL1-Puffer.
+// Ausgabe erst nach vollständiger Prüfung des HTTP-Nachrichtenrahmens.
+pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
+    if crate::smp::id() != 0 {
+        return 0;
+    }
+    let n = fetch(url, len, dst, cap);
+    // Nur die privaten Arbeitskopien löschen. Der Empfangsring gehört
+    // weiterhin dem Gerät. Sendedaten erst nach abgeschlossener DMA.
+    let mut p = if online() { OUT - 12 } else { IN };
+    while p < BASE + 0x24000 {
+        save(p, 0);
+        p = p + 8;
+    }
+    p = RESPONSE;
+    while p < BASE + 0x43000 {
+        save(p, 0);
+        p = p + 8;
+    }
+    n
+}
+
+fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
+    if !online() {
+        return error(1);
+    }
+    if url == 0
+        || len == 0
+        || len > 512
+        || url > LIMIT - len
+        || dst == 0
+        || cap == 0
+        || dst > LIMIT - cap
+    {
+        return error(2);
+    }
+    let mut target = http::Target::new();
+    if !target.parse(url, len) {
+        return error(2);
+    }
+    if target.ip == 0 {
+        target.ip = dns::resolve(target.host, target.name_len);
+        if !usable(target.ip) {
+            return error(3);
+        }
+    }
+    if !link::route(target.ip) {
+        return error(4);
+    }
+    let size = target.request();
+    let limit = if cap > 8192 { 8192 } else { cap };
+    tcp::fetch(target.ip, target.port, size, dst, limit)
+}

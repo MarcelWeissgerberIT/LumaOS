@@ -1,6 +1,6 @@
-# LumaOS 0.6 · Desktop
+# LumaOS 0.7 · Desktop
 
-![Zwei Fenster auf der Arbeitsfläche Studio. Luma hat ein Projekt vorbereitet. Die Dateien-App zeigt Plan.txt und zwei weitere Ordner.](LumaOS-0.6.png)
+![Zwei Fenster auf der Arbeitsfläche Studio. Luma überwacht das Projekt Aurora. Web zeigt die interne Startseite.](LumaOS-0.7.png)
 
 Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png) liefert den Landschaftsausschnitt und die Symbole. Der [Renderer](../Kernel/paint.rs) setzt den Hintergrund, die Fenster, die eigene 5×7-Schrift und den Mauszeiger im Gast zusammen. Der Code-Lizenzhinweis im Hauptverzeichnis bezieht sich auf Programmcode. Die ursprüngliche Grafik ist ein gesonderter Higgsfield-Entwurf.
 
@@ -23,6 +23,12 @@ Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`,
 
 ![Textfortsetzung mit TinyLlama Q4_0 im ARM64-Gast. Die Dateiansicht zeigt eine importierte Datei mit 12 MiB.](LumaOS-0.6-GGUF.png)
 
+## Aufgaben und Web
+
+Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Die Kopfzeile zeigt die Zahl der fertigen Kopien. `aufgaben` meldet den letzten Stand. Der separate Auftrag `entwurf Text.txt Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
+
+**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Start, Adresse und Los liegen in einer Zeile. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Bei aktiviertem Testnetz ist nur unverschlüsseltes HTTP verfügbar.
+
 ## Fenster
 
 | Aktion | Wirkung |
@@ -33,6 +39,9 @@ Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`,
 | `+`, `-` oder F11 | Maximieren oder die vorherige Größe und Position wiederherstellen |
 | Klick auf ein Fenster oder Tab | Fokus wechseln und Fenster nach vorn holen |
 | `x` oder Esc | Fenster ausblenden. Bei aktivem Dateidialog bricht Esc zuerst den Dialog ab. |
+| F9 | Web öffnen |
+| F10 | Die aktuelle Agentenaufgabe beenden |
+| F12 | Das serielle WLAN-Modul abmelden |
 | F1 bis F5 | Hilfe, Notizen, System, Dateien oder Luma öffnen |
 | F6 oder Klick auf eine Arbeitsfläche | Zwischen Studio, Code und Modelle wechseln |
 

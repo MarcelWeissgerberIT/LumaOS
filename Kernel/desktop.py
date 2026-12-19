@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LumaOS 0.6 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
+"""LumaOS 0.7 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
 import launch
 import json
 import os
@@ -111,7 +111,7 @@ def file_action(vm, key, op, status=1):
 
 def test(args, tmp, disk):
     # Die Testprozesse verwenden ausschließlich ein privates Wegwerfabbild.
-    ready = 'READY desktop devices=0x2 apps=5 isolated=5'
+    ready = 'READY desktop devices=0x2 apps=6 isolated=6'
     with Guest(args, tmp) as vm:
         vm.wait(ready)
         check('STORAGE NEW' in vm.log(), 'LumaFS fehlt')

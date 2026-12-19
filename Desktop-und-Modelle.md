@@ -1,6 +1,6 @@
 # LumaOS · Desktop, WLAN und lokale Modelle
 
-Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.6](Kernel/README.md) hat einen [bedienbaren Desktop](Desktop/README.md) mit drei Arbeitsflächen, fünf isolierten Apps, einem [lokalen Klassifikator](Kernel/Intent.md) und einem [Systemagenten](Kernel/Agent.md) mit Unterstützung für [lokale GGUF-Dateien](Kernel/llm/README.md). WLAN-Treiber und der automatische Modelldownload stehen aus.
+Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.7](Kernel/README.md) hat einen [bedienbaren Desktop](Desktop/README.md) mit drei Arbeitsflächen, sechs isolierten Apps, einem [lokalen Klassifikator](Kernel/Intent.md) und einem [Systemagenten](Kernel/Agent.md) mit Unterstützung für [lokale GGUF-Dateien](Kernel/llm/README.md). Der [erste WLAN-Treiber](Kernel/wifi/README.md) spricht ein serielles ESP-AT-Modul an. Der automatische Modelldownload steht aus.
 
 **Anforderungen an das Rust-Betriebssystem.** Auf jedem unterstützten Gerät sollen Entwickler und erfahrene Agentennutzer sehen, welcher Prozess gerade arbeitet, welche Daten er verwenden darf und ob etwas das Gerät verlässt. Die folgenden Funktionen sind geplant.
 
@@ -40,6 +40,7 @@ Der Netzwerkdienst erkennt Adapter, sucht Netze und verwaltet Verbindungen. Zuga
 
 | Adapterklasse | Prüfung vor Freigabe | Stand dieses Entwurfs |
 |---|---|---|
+| ESP32 mit ESP-AT über PL011 | Anmelden, HTTP, Fehler und Abmelden | In QEMU mit simulierter Gegenstelle geprüft. Funkversuch steht aus. |
 | Integriertes WLAN am Mac mit M5 Max | Gerätezuordnung, Firmware, Speicherisolation, Verbindungsaufbau und Aufwachen | Offen, auch [Asahi führt WLAN hier als TBA](https://asahilinux.org/docs/platform/feature-support/m5/) |
 | Interne PCIe- oder SDIO-Adapter | Je Chipsatz und Revision suchen, verbinden, trennen und erneut verbinden | Je Modell zu prüfen |
 | USB-WLAN-Adapter | Zusätzlich im Betrieb anstecken und während eines Transfers entfernen | Je Modell zu prüfen |

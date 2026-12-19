@@ -1,10 +1,10 @@
-# LumaOS 0.6 · ARM64-Kernel
+# LumaOS 0.7 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
 ## Start
 
-Das Ziel ist `virt,gic-version=2` mit vier CPUs und standardmäßig 8 GiB Gast-RAM. Bei großen GGUF-Dateien erhöht der Starter das RAM auf bis zu 15 GiB. Desktop und Terminal teilen das verschlüsselte LumaFS-Laufwerk. Die reinen Boot- und Mehrkerntests kommen ohne Laufwerk aus. Beide Modi starten ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
+Das Ziel ist `virt,gic-version=2` mit vier CPUs und standardmäßig 8 GiB Gast-RAM. Bei großen GGUF-Dateien erhöht der Starter das RAM auf bis zu 15 GiB. Desktop und Terminal teilen das verschlüsselte LumaFS-Laufwerk. Die reinen Boot- und Mehrkerntests kommen ohne Laufwerk aus. Beide Modi starten standardmäßig offline. Für Tests bietet der Starter wahlweise [VirtIO-Ethernet](Netzwerk.md) oder einen [seriellen WLAN-Adapter](wifi/README.md) an. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
 
 ```sh
 sh build.sh
@@ -22,10 +22,13 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 `sh Start.command` startet den [Systemagenten](Agent.md). Bei der ersten Verwendung fragt der Starter zweimal nach der neuen Passphrase. Später wird sie zum Entsperren abgefragt. Am Prompt `Luma >` zeigt `hilfe` die verfügbaren Aufträge und `ende` öffnet den Kernelmonitor. Für einen direkten Einstieg in den Monitor `python3 -B launch.py --monitor` verwenden. Der [Starter](launch.py) läuft auf dem Entwicklungsrechner. Die Dateiverschlüsselung, die Agentenfunktionen und die Modellausführung laufen im Gast.
 
-Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Im seriellen Modus versteht das Hauptmenü einzelne Tasten ohne Eingabetaste. Nur der Eingabemodus von Luma liest eine Zeile. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
+Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Im seriellen Modus versteht das Hauptmenü einzelne Tasten ohne Eingabetaste. Der Agent, der Decoder, die App-Suche und der Browser haben eine eigene Zeileneingabe. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
 
 | Taste | Funktion |
 |---|---|
+| `f` | Eine Adresse für den [Textbrowser](Browser.md) eingeben, etwa `luma://start`. |
+| `0` | Aktives ESP-AT-WLAN trennen. Im Desktop übernimmt F12 diese Funktion. |
+| `n` | Kernzahl, Matrixzeilen und Zeitmessung der letzten Modellanfrage. |
 | `o` | Den Systemagenten öffnen. Die Oberfläche bleibt aktiv, bis `ende` eingegeben wird. |
 | `k` | Den Inhalt der großen verschlüsselten Dateien prüfen. Nur die Testkonfiguration von [test_vault.py](test_vault.py) schaltet die schreibenden Proben frei. |
 | `j` | Dauerbetrieb aller vier lokalen Scheduler mit 64 Threads. `s` zeigt vier fortlaufende Zähler in CPU-Reihenfolge. `x` stoppt alle vier Warteschlangen und prüft die Freigabe. |
@@ -56,7 +59,7 @@ Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite
 
 ## Apps, Systemagent und Decoder
 
-Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien und Luma fünf eigene Seitentabellen mit den ASIDs 128 bis 132. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Jede Instanz erhält private Daten von 32 KiB ab `0x80080000` und einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
+Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Web sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Jede Instanz erhält private Daten von 32 KiB ab `0x80080000` und einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
 
 Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
 
@@ -66,7 +69,8 @@ Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer.
 | System | Angaben wie die Zahl freier Seiten anzeigen |
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
-| Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der vier übrigen Apps öffnen |
+| Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
+| Web | Interne Seiten laden, HTML der Datei-App lesen und eine ausdrücklich ausgelöste HTTP-Anfrage stellen |
 
 Der [Agentendienst](agent.rs) erstellt für jeden Auftrag einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
@@ -77,7 +81,9 @@ Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Nur für diesen Pro
 
 Beide Gewichtstypen sind nur lesbar und nicht ausführbar. Das GGUF-Laufwerk wird ausschließlich beim Start gelesen und bleibt vom beschreibbaren LumaFS getrennt. Die Entschlüsselung des Dateisystems schützt keine externen Modelldateien auf dem Host.
 
-Diese Programme laufen synchron auf CPU 0. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde, den eingebetteten Decoder auf acht Sekunden und die GGUF-Berechnung auf 600 Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
+Der [lokale Auftragsdienst](agent/jobs.rs) führt fällige Schritte in der Desktop- und Konsolenschleife aus. Nur der Browserprozess darf einen URL-Abruf beantragen. Der [Browserdienst](browser.rs) akzeptiert HTTP im Desktop bei Enter oder einem Klick auf Los. Der [Parser](apps/browser.rs) arbeitet in EL0. Ein eigener EL1-Puffer ab `0xcd000000` überbrückt die beiden getrennten physischen Dokumentseiten. Auftragszustand und flüchtige Änderungszähler belegen den Bereich ab `0xce000000`.
+
+Desktop und Agent laufen auf CPU 0. Die Inferenz kann vier EL0-Threads desselben Prozesses auf den vier CPUs nutzen. Der [Decoder](llm/README.md) teilt Matrixzeilen zwischen ihnen auf. Die GGUF-Voreinstellung ist vier, für LumaLM ist sie eins. Der Starter akzeptiert `--cores 1` und `--cores 4`. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde, den eingebetteten Decoder auf acht Sekunden und die GGUF-Berechnung auf 600 Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
 
 ## Systemaufrufe und Nachrichten der Scheduler-Tests
 

@@ -1,10 +1,10 @@
-# LumaOS 0.6
+# LumaOS 0.7
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Auf dem Desktop und im Terminal kann Luma ein Projekt einrichten, Dateien lesen und den Systemzustand prüfen. Ein lokaler Transformer erzeugt Text. Der Rust-Kernel, seine Treiber, die Apps und der Decoder laufen ohne externe Bibliotheken.
+LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Luma überwacht auf Wunsch einen Projektordner und legt bei Änderungen selbstständig neue Versionen an. Ein lokales Sprachmodell kann Entwürfe direkt in LumaFS speichern. Der eigene Textbrowser öffnet HTML-Dateien und kleine HTTP-Seiten. Der Rust-Kernel, seine Treiber, die Apps und der Decoder laufen ohne externe Bibliotheken.
 
-![Aufnahme aus dem ARM64-Gast. Luma hat das Projekt Aurora samt Plan.txt angelegt. Daneben zeigt die Datei-App das Projekt und zwei anschließend ergänzte Ordner.](Desktop/LumaOS-0.6.png)
+![Aufnahme aus dem laufenden ARM64-Gast. Links überwacht Luma das Projekt Aurora. Rechts ist die interne Startseite im Textbrowser geöffnet.](Desktop/LumaOS-0.7.png)
 
-[Systemagent](Kernel/Agent.md) · [Desktop](Desktop/README.md) · [GGUF und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+[Systemagent](Kernel/Agent.md) · [Browser](Kernel/Browser.md) · [VirtIO-Netz](Kernel/Netzwerk.md) · [WLAN](Kernel/wifi/README.md) · [Desktop](Desktop/README.md) · [GGUF und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
 
 ## Ausprobieren
 
@@ -22,7 +22,14 @@ python3 desktop.py
 3. **F5** öffnet Luma. **F8** zeigt den aktuellen Systemzustand. Für eine Frage **Leeren** wählen und `Was ist ein Kernel?` eingeben. Die Pfeile in der Titelleiste ordnen zwei Fenster nebeneinander an.
 4. QEMU beenden. Im selben Verzeichnis `sh Start.command` starten und das Laufwerk entsperren. Mit `lies Aurora/Plan.txt` die gespeicherte Fassung im Terminal lesen. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-**Bestehende Daten** bleiben beim Umstieg erhalten. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
+### Neue Funktionen ausprobieren
+
+- **Agent** · Nach `projekt Aurora` mit F5 zu Luma wechseln, **Leeren** wählen und `wache Aurora` eingeben. Sobald die erste Kopie fertig ist, `notiz Aurora/Skizze.txt Eine Idee` ausführen. `aufgaben` zeigt die neueste Sicherung an. F10 oder `stopp` beendet den Auftrag. Pro Auftrag legt Luma höchstens vier Versionen auf demselben Laufwerk an.
+- **Lokale KI** · `entwurf Antwort.txt Was ist ein Kernel?` plant einen Textentwurf. Nach der Fertigmeldung zeigt `lies Antwort.txt` den gespeicherten Text. Ein bereits belegter Name bleibt geschützt.
+- **Web** · F9 öffnet `luma://start`. Über F4 lassen sich eigene `.html`-Dateien mit bis zu 8.192 Bytes öffnen. Der Browser liest einen Teil von HTML und führt keine Skripte aus.
+- **Netzwerk** · Für ein Testnetz entweder `python3 desktop.py --network` mit VirtIO-Ethernet oder `--wifi-serial GERÄTEPFAD` mit einem ESP32 und passender ESP-AT-Firmware verwenden. Der WLAN-Treiber wurde an einer simulierten Gegenstelle geprüft. Funkbetrieb und internes Mac-WLAN sind ungetestet bzw. noch nicht implementiert. **HTTP ist unverschlüsselt.** Der Browser unterstützt kein HTTPS. Keine Zugangsdaten oder privaten Inhalte im Browser verwenden.
+
+**Bestehende Daten** bleiben beim Umstieg erhalten. Das verschlüsselte Laufwerk aus 0.6 wird unverändert weiterverwendet. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
 ## Eigene Gewichte laden
 
@@ -33,14 +40,18 @@ python3 -B desktop.py --model /pfad/zum/modell.gguf --tokens 8
 python3 -B launch.py --model /pfad/zum/modell.gguf --tokens 8
 ```
 
-Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet ohne Netzwerkkarte.
+Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet standardmäßig ohne Netzwerkkarte.
+
+Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Mit Stories15M Q8_0 und acht Ausgabetokens sank der Median der Decoderzeit im [Prüflauf](Kernel/Pruefprotokoll.txt) von 742 auf 221 ms. Die Texte waren identisch. Jede Variante lief nach dem Aufwärmen sechsmal unter QEMU auf dem simulierten Cortex-A72. Modellimport und VM-Start sind darin nicht enthalten. Die Messung gilt für diesen Versuchsaufbau.
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.6 |
+| Bereich | Geprüft in 0.7 |
 |---|---|
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
-| Desktop | Fünf isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
+| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS und HTTP mit ausdrücklicher Bestätigung. |
+| Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
+| Desktop | Sechs isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
 | Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |
 | Schutzräume | Jede App hat eigene Seitentabellen, private Daten und einen eigenen Stack. Der [Fenstermanager](Kernel/desktop/service.rs) prüft Zeichenaufträge und vermittelt Datei- und Modellzugriffe nach Absender. |
 | LumaFS | XChaCha20-Poly1305 schützt Verzeichnisdaten und Inhalte. Der Test schreibt, kopiert und liest eine Datei mit 120 MiB nach einem Neustart. |
@@ -59,6 +70,11 @@ python3 -B test_vault.py --large
 python3 -B llm/gguf_check.py --fixture build/test.gguf
 python3 -B test_gguf.py build/test.gguf Hi --tokens 2 --expect 'gelb gelb'
 python3 -B test_system.py --fixture build/test.gguf
+python3 -B test_agent.py --fixture build/test.gguf
+python3 -B test_network.py
+python3 -B test_browser.py
+python3 -B test_wlan.py
+python3 -B llm/fault_check.py
 ```
 
 ## Entwicklungsstand

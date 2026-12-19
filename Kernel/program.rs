@@ -1,4 +1,4 @@
-//! Feste EL0-Abbilder auf CPU 0. Die Instanzen besitzen je einen eigenen
+//! Feste EL0-Abbilder, deren Lebensdauer CPU 0 verwaltet. Die Instanzen besitzen je einen eigenen
 //! Adressraum, private Datenseiten und einen 64-KiB-Stack mit Schutzlücke.
 //! Der Aufruf ist synchron. Nur svc #0 mit x8=0 beendet ihn regulär.
 //! Weder Dateipfade noch Adressen aus dem Gast werden in EL1 dereferenziert.
@@ -27,6 +27,20 @@ const TOP: u64 = 0x80200000;
 const STACK: u64 = 16;
 const MODEL: u64 = 6;
 pub const AGENT: u64 = 9;
+pub const BROWSER: u64 = 10;
+pub fn cores() -> u64 {
+    match unsafe { read(CONFIG + 24) } {
+        1 => 1,
+        4 => 4,
+        _ => {
+            if gguf() == 0 {
+                1
+            } else {
+                4
+            }
+        }
+    }
+}
 // Der Loader stellt GGUF oberhalb des Testpools bereit. Keine dieser
 // physischen Seiten ist in der gemeinsamen EL1-Tabelle abgebildet.
 const EXTERNAL: u64 = 0x200000000;
@@ -63,7 +77,7 @@ const TIMEOUT: u64 = 1u64 << 32;
 const DENIED: u64 = 2u64 << 32;
 const INTERRUPT: u64 = 3u64 << 32;
 
-// CPU 0 verwaltet diese neun ASIDs exklusiv. Der Scheduler nutzt 1..64.
+// CPU 0 verwaltet diese zehn ASIDs exklusiv. Der Scheduler nutzt 1..64.
 // Löschen eines Bits erst nach vollständiger TLB-Invalidierung.
 extern "C" {
     static mut __program_asids: u64;
@@ -257,19 +271,64 @@ impl Program {
         unsafe { read(self.ctx + 352) }
     }
 
-    /// 1..5 sind Desktop-Apps, 6 ist das Sprachmodell. Eine Instanz pro ID.
+    fn threads(&self) -> u64 {
+        unsafe { read(self.ctx + 376) }
+    }
+
+    pub fn rows(&self, cpu: u64) -> u64 {
+        // Bei einem abgebrochenen Auftrag kann x0 noch einen Zwischenwert
+        // enthalten. Nur nach einem regulären SVC als Zähler veröffentlichen.
+        if self.ctx == 0 || self.mode() != MODEL || self.fault() != 0 || cpu >= self.threads() {
+            return 0;
+        }
+        unsafe {
+            // Der erste Thread liefert die Ausgabelänge in x0, die übrigen
+            // liefern die Zahl ihrer Zeilen jeweils selbst beim SVC.
+            if cpu == 0 {
+                read(self.page(0) + 512 + 128 + 24)
+            } else {
+                read(self.ctx + cpu * 512)
+            }
+        }
+    }
+
+    /// Eine Instanz pro ID. Der Browser verwendet das App-Abbild.
+
     pub fn create(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
-        ensure((mode >= 1 && mode <= MODEL) || mode == AGENT, 0xb03);
+        ensure(
+            (mode >= 1 && mode <= MODEL) || mode == AGENT || mode == BROWSER,
+            0xb03,
+        );
         Self::load(frames, kernel, mode)
     }
 
     fn load(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
-        ensure(crate::smp::id() == 0 && mode > 0 && mode <= AGENT, 0xb04);
+        let n = if mode == MODEL { cores() } else { 1 };
+        Self::configured(frames, kernel, mode, n, false)
+    }
+
+    pub fn embedded(frames: &mut Frames, kernel: u64, n: u64) -> Self {
+        Self::configured(frames, kernel, MODEL, n, true)
+    }
+
+    fn configured(
+        frames: &mut Frames,
+        kernel: u64,
+        mode: u64,
+        threads: u64,
+        embedded: bool,
+    ) -> Self {
+        ensure(crate::smp::id() == 0 && mode > 0 && mode <= BROWSER, 0xb04);
+        ensure(threads == 1 || (mode == MODEL && threads == 4), 0xb42);
         let count = pages(mode);
         let model = has_model(mode);
         let asid = 127 + mode;
         let bit = 1u64 << mode;
-        let ext = if mode == MODEL { gguf() } else { 0u64 };
+        let ext = if mode == MODEL && !embedded {
+            gguf()
+        } else {
+            0u64
+        };
         let weights = if ext > 0 { ext } else { weight_bytes() };
         let extra_table = if ext & (GIB - 1) != 0 { 1u64 } else { 0 };
         let scratch = if ext > 0 {
@@ -288,7 +347,8 @@ impl Program {
         };
         // Vollständiger Bedarf vor jeder Reservierung auf CPU 0. So muss
         // bei einer Ablehnung kein teilweise aufgebauter Baum abgebaut werden.
-        let needed = 4 + STACK + count + extra + extra_table + scratch + ((scratch + 511) >> 9);
+        let needed =
+            4 + STACK * threads + count + extra + extra_table + scratch + ((scratch + 511) >> 9);
         unsafe {
             let available = __program_asids & bit == 0 && frames.free >= needed;
             if mode == MODEL && (!available || scratch == 0) {
@@ -326,10 +386,18 @@ impl Program {
                 );
                 i = i + 1;
             }
-            i = 1;
-            while i <= STACK {
-                write(l3 + PAGE - i * 8, frames.need(asid) | USER_RW);
-                i = i + 1;
+            let mut cpu = 0u64;
+            while cpu < threads {
+                i = 1;
+                while i <= STACK {
+                    // Ein nicht gesetzter L3-Eintrag trennt benachbarte Stacks.
+                    write(
+                        l3 + PAGE - (cpu * (STACK + 1) + i) * 8,
+                        frames.need(asid) | USER_RW,
+                    );
+                    i = i + 1;
+                }
+                cpu = cpu + 1;
             }
         }
         if mode == TEST_APP || mode == TEST_MODEL {
@@ -382,6 +450,7 @@ impl Program {
             write(ctx + 320, l3);
             write(ctx + 328, tail);
             write(ctx + 352, scratch);
+            write(ctx + 376, threads);
         }
         Self { ctx }
     }
@@ -396,14 +465,22 @@ impl Program {
     /// Die privaten Seiten bleiben zwischen Aufrufen erhalten. Nach Fehlern
     /// ist nur noch das Freigeben und Neuerstellen einer Instanz zulässig.
     pub fn run(&mut self) -> u64 {
-        if self.ctx == 0 || self.fault() != 0 || (self.mode() > MODEL && self.mode() != AGENT) {
+        if self.ctx == 0
+            || self.fault() != 0
+            || (self.mode() > MODEL && self.mode() != AGENT && self.mode() != BROWSER)
+        {
             return FAILED;
         }
         if self.mode() == MODEL {
             let ext = unsafe { read(self.ctx + 368) };
-            if ext > 0 {
-                unsafe {
-                    write(self.page(0) + 392, tokens());
+            unsafe {
+                let data = self.page(0);
+                write(data + 392, if ext > 0 { tokens() } else { 0 });
+                write(data + 400, self.threads());
+                let mut offset = 512u64;
+                while offset < 1152 {
+                    write(data + offset, 0);
+                    offset = offset + 8;
                 }
             }
             self.dispatch(
@@ -455,6 +532,15 @@ impl Program {
                 hz >> 1
             };
             let deadline = now + ticks;
+            let team = self.threads() == 4;
+            if team {
+                crate::smp::start_model(
+                    ctx,
+                    self.root() | ((127 + MODEL) << 48),
+                    deadline,
+                    self.page(0),
+                );
+            }
             let trap = if model {
                 run_model(ctx, deadline)
             } else {
@@ -465,6 +551,14 @@ impl Program {
             asm!("mrs {}, esr_el1","mrs {}, far_el1",out(reg)esr,out(reg)far,options(nostack));
             mmu::switch(self.kernel());
             timer_stop();
+            let joined = !team || crate::smp::finish_model(self.page(0));
+            if model {
+                ensure(model_registers_clean() == 1, 0xb43);
+            }
+            if !joined {
+                write(ctx + 336, INTERRUPT);
+                return FAILED;
+            }
             if trap == 1 {
                 write(ctx + 336, TIMEOUT);
             } else if trap != 0 {
@@ -475,7 +569,7 @@ impl Program {
             } else if esr & 65535 != 0
                 || read(ctx + 64) != 0
                 // PC nach svc aus dem festen EL0-Einstieg in build_program.sh.
-                || ((self.mode() <= MODEL || self.mode() == AGENT) && read(ctx + 256) != CODE + 12)
+                || ((self.mode() <= MODEL || self.mode() == AGENT || self.mode()==BROWSER) && read(ctx + 256) != CODE + 12)
             {
                 write(ctx + 336, DENIED);
             } else {
@@ -505,10 +599,17 @@ impl Program {
             frames.put(asid, self.page(i));
             i = i + 1;
         }
-        i = 1;
-        while i <= STACK {
-            frames.put(asid, unsafe { read(self.l3() + PAGE - i * 8) } & MASK);
-            i = i + 1;
+        let mut cpu = 0u64;
+        while cpu < self.threads() {
+            i = 1;
+            while i <= STACK {
+                frames.put(
+                    asid,
+                    unsafe { read(self.l3() + PAGE - (cpu * (STACK + 1) + i) * 8) } & MASK,
+                );
+                i = i + 1;
+            }
+            cpu = cpu + 1;
         }
         release_scratch(frames, asid, self.l2(), self.scratch());
         let partial = unsafe { read(self.ctx + 360) };
@@ -580,6 +681,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     let mut c = checked_app(frames, kernel, 3);
     let mut d = checked_app(frames, kernel, 4);
     let mut e = checked_app(frames, kernel, 5);
+    let mut browser = checked_app(frames, kernel, BROWSER);
     let mut guest = Program::load(frames, kernel, TEST_APP);
     let mut model = Program::load(frames, kernel, TEST_MODEL);
     ensure(
@@ -624,8 +726,41 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     finish_app(&mut c, frames);
     finish_app(&mut d, frames);
     finish_app(&mut e, frames);
+    finish_app(&mut browser, frames);
     ensure(frames.free == before, 0xb2e);
-    say!(b"PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 denied=7 restored=\0");
+    say!(b"PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=\0");
     crate::hex(before);
     crate::newline();
+}
+
+// Sekundärkerne betreten genau dasselbe EL0-Abbild wie CPU 0. Die
+// Startregister unterscheiden nur die Rolle und den jeweiligen Stack.
+// Die Ablaufzeit ist auf allen vier CPUs dieselbe absolute Timer-Deadline.
+pub fn worker(cpu: u64, kernel: u64, ctx: u64, ttbr: u64, deadline: u64) -> bool {
+    ensure(cpu == crate::smp::id() && cpu > 0 && cpu < 4, 0xb40);
+    unsafe {
+        let mut i = 0u64;
+        while i < 288 {
+            write(ctx + i, 0);
+            i = i + 8;
+        }
+        write(ctx + 8, cpu);
+        write(ctx + 16, DATA);
+        write(ctx + 248, TOP - cpu * (STACK + 1) * PAGE);
+        write(ctx + 256, CODE);
+        write(ctx + 264, 0x340);
+        timer_init();
+        mmu::switch(ttbr);
+        let trap = run_model(ctx, deadline);
+        let esr: u64;
+        asm!("mrs {},esr_el1",out(reg)esr,options(nostack));
+        mmu::switch(kernel);
+        timer_stop();
+        ensure(model_registers_clean() == 1, 0xb41);
+        trap == 0
+            && esr >> 26 == 0x15
+            && esr & 65535 == 0
+            && read(ctx + 64) == 0
+            && read(ctx + 256) == CODE + 12
+    }
 }

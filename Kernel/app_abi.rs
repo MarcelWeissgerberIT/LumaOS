@@ -1,4 +1,4 @@
-//! ABI zwischen EL1 und den fünf EL0-Apps. Größen und Offsets sind Bytes.
+//! ABI zwischen EL1 und den sechs EL0-Apps. Größen und Offsets sind Bytes.
 //! Jede Nachricht und jeder Zeichenauftrag liegt in genau einer 4-KiB-Seite.
 pub const NOTES: u64 = 1;
 pub const SYSTEM_APP: u64 = 2;
@@ -75,3 +75,19 @@ pub const DOCUMENT_SIZE: u64 = 152;
 pub const DOCUMENT_OFFSET: u64 = 160;
 pub const PROJECT: u64 = 32;
 pub const BUSY: u64 = 168;
+
+// Die sechste Fenster-ID ist unabhängig von der Prozess-ID des Decoders.
+pub const WEB: u64 = 6;
+pub const WEB_PROCESS: u64 = 10;
+pub const FETCH: u64 = 14;
+pub const NETWORK: u64 = 176;
+pub const JOB: u64 = 184;
+pub const WATCH: u64 = 33;
+pub const JOBS: u64 = 34;
+pub const STOP: u64 = 35;
+pub const DRAFT: u64 = 36;
+pub const URL_LIMIT: u64 = 512;
+pub const BODY_LIMIT: u64 = 8192;
+pub const LOCAL_PAGE: u64 = 8;
+pub const LOCAL_FILE: u64 = 9;
+pub const PROGRESS: u64 = 192;

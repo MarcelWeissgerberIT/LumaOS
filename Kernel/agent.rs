@@ -134,6 +134,8 @@ macro_rules! add {
         $out.label($text as *const _ as u64);
     }};
 }
+mod jobs;
+pub use self::jobs::{job, progress, stop, tick};
 pub struct Answer {
     pub n: u64,
     pub kind: u64,
@@ -318,7 +320,14 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             } else {
                 add!(out, b"\nLumaLM  /  lokal\0");
             }
-            add!(out, b"\nNetzwerk  /  aus\0");
+            match crate::browser::network() {
+                2 => add!(out, b"\nNetzwerk  /  WLAN\0"),
+                1 => add!(out, b"\nNetzwerk  /  Ethernet\0"),
+                _ => add!(out, b"\nNetzwerk  /  aus\0"),
+            }
+        }
+        WATCH | JOBS | STOP | DRAFT => {
+            jobs::command(&mut out, action, arg, len);
         }
         PROJECT => {
             let tmp = frames.need(SYSTEM);
@@ -334,7 +343,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             if !gui {
                 add!(out, b"Diese Aktion braucht den Desktop.\0");
             } else if target > 0
-                && ((action == DESK && target <= 3) || (action == OPEN_APP && target <= 5))
+                && ((action == DESK && target <= 3) || (action == OPEN_APP && target <= WEB))
             {
                 answer.target = target;
                 add!(out, b"Geoeffnet  /  \0");
@@ -342,7 +351,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
         }
         GUIDE => {
-            add!(out,b"status  /  liste  /  lies PFAD\nprojekt NAME  /  ordner PFAD\nnotiz PFAD TEXT\noeffne APP  /  desktop 1 bis 3\nfrage TEXT  /  ende\0");
+            add!(out,b"status  /  liste  /  lies PFAD\nprojekt NAME  /  ordner PFAD\nnotiz PFAD TEXT  /  wache PFAD\nentwurf PFAD FRAGE  /  aufgaben  /  stopp\noeffne APP  /  desktop 1 bis 3\nfrage TEXT  /  ende\0");
         }
         END_CHAT => {
             add!(out, b"Sitzung beendet.\0");
@@ -366,7 +375,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         let mut n = 0u64;
         let mut invalid = false;
         loop {
-            let c = unsafe { crate::uart_get() };
+            let c = wait_key(frames, kernel);
             if c == 10 || c == 13 {
                 break;
             }
@@ -413,4 +422,25 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     }
     frames.put(SYSTEM, buf);
     say!(b"AGENT END\r\n\0");
+}
+
+// Während auf Tastatureingaben gewartet wird, laufen fällige Aufträge auf
+// CPU 0. Der Timer weckt den Kern auch ohne weitere Eingabe wieder auf.
+pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
+    loop {
+        tick(frames, kernel);
+        // Kurze UART-Bursts ohne kompletten Timerzyklus zwischen zwei Bytes.
+        let mut budget = 32u64;
+        while budget > 0 {
+            let flags: u64;
+            unsafe {
+                asm!("ldr {0:w}, [{1}]",out(reg)flags,in(reg)0x09000018u64,options(nostack));
+            }
+            if flags & 16 == 0 {
+                return unsafe { crate::uart_get() };
+            }
+            budget = budget - 1;
+        }
+        crate::desktop::idle();
+    }
 }

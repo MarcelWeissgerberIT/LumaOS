@@ -1,4 +1,4 @@
-//! LumaOS 0.6. Ein gemeinsames schreibgeschütztes Programm, fünf getrennte
+//! LumaOS 0.7. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
 //! Instanzen. Kein Zugriff auf Framebuffer, Laufwerk oder Eingabegeräte.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
@@ -170,6 +170,7 @@ mod editor;
 mod files;
 mod planner;
 use editor::Editor;
+mod browser;
 fn notes(ui: &App) {
     let s = ui.s;
     let mut e = Editor::new(ui, 4096);
@@ -301,6 +302,23 @@ fn assistant(ui: &App) {
         } else {
             label!(ui, 26, 79, MINT, b"Systemagent  /  LumaLM  /  Lokal\0");
         }
+        let job = get(ui.d + JOB);
+        if job != 0 {
+            if job == 1 {
+                ui.num(ui.w - 46, 79, PEACH, get(ui.d + PROGRESS));
+            }
+            ui.label(
+                ui.w - 120,
+                79,
+                PEACH,
+                match job {
+                    1 => ptr!(b"Wache\0"),
+                    2 => ptr!(b"Entwurf\0"),
+                    3 => ptr!(b"Fertig\0"),
+                    _ => ptr!(b"Pruefen\0"),
+                },
+            );
+        }
         ui.panel(24, 111, ui.w - 48, 108, 12, 0x0b1e26);
         if e.len == 0 {
             label!(ui, 42, 131, SOFT, b"Frage oder Auftrag eingeben ...\0");
@@ -336,7 +354,7 @@ fn assistant(ui: &App) {
             label!(ui, 26, 288, SOFT, b"F7      Eine App vorschlagen\0");
             label!(ui, 26, 328, SOFT, b"F8      Systemstatus abrufen\0");
             if e.len == 0 {
-                label!(ui, 26, 371, PEACH, b"Beispiel   projekt Atlas\0");
+                label!(ui, 26, 371, PEACH, b"projekt Atlas   /   wache Atlas\0");
             }
             if e.len > 64 {
                 label!(ui, 26, 365, PEACH, b"App-Suche bis 64 Zeichen\0");
@@ -363,15 +381,24 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    label!(ui, 26, 88, WHITE, b"LumaOS 0.6\0");
+    label!(ui, 26, 88, WHITE, b"LumaOS 0.7\0");
     label!(ui, 26, 132, MINT, b"ARM64     4 Kerne     VirtIO\0");
     ui.panel(26, 166, ui.w - 52, 1, 0, LINE);
     label!(ui, 26, 193, SOFT, b"Freie 4-KiB-Seiten\0");
     ui.num(ui.w - 166, 193, WHITE, get(ui.d + FREE));
     label!(ui, 26, 228, SOFT, b"Desktop-Prozesse\0");
-    label!(ui, ui.w - 166, 228, WHITE, b"5 x EL0\0");
+    label!(ui, ui.w - 166, 228, WHITE, b"6 x EL0\0");
     label!(ui, 26, 263, SOFT, b"Netzwerk\0");
-    label!(ui, ui.w - 166, 263, MINT, b"Offline\0");
+    ui.label(
+        ui.w - 166,
+        263,
+        MINT,
+        match get(ui.d + NETWORK) {
+            2 => ptr!(b"WLAN\0"),
+            1 => ptr!(b"VirtIO Net\0"),
+            _ => ptr!(b"Offline\0"),
+        },
+    );
     label!(ui, 26, 298, SOFT, b"LumaFS\0");
     ui.label(
         ui.w - 166,
@@ -412,13 +439,7 @@ fn help(ui: &App) {
     label!(ui, 26, 190, SOFT, b"Strg+S    Text speichern\0");
     label!(ui, 26, 224, SOFT, b"F6        Arbeitsflaeche wechseln\0");
     label!(ui, 26, 258, SOFT, b"F8        Systemstatus in Luma\0");
-    label!(
-        ui,
-        26,
-        292,
-        SOFT,
-        b"F7        Eine App finden und starten\0"
-    );
+    label!(ui, 26, 292, SOFT, b"F9        Web und lokale HTML-Seiten\0");
     ui.button(ui.w - 194, ui.h - 64, 170, ptr!(b"Luma oeffnen\0"), true);
 }
 #[no_mangle]
@@ -442,6 +463,7 @@ pub extern "C" fn update(id: u64, data: u64) -> u64 {
         return 1;
     }
     match id {
+        WEB_PROCESS => browser::update(&ui),
         NOTES => notes(&ui),
         SYSTEM_APP => info(&ui),
         HELP => help(&ui),

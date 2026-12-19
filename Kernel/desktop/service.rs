@@ -49,6 +49,7 @@ impl Window {
         set(d + ACTIVE, enabled(focused));
         set(d + FREE, free);
         set(d + ONLINE, enabled(lumafs::persistent()));
+        set(d + NETWORK, crate::browser::network());
         set(d + IS_SEALED, enabled(lumafs::encrypted()));
         set(d + OP, 0);
         set(d + NPAINT, 0);
@@ -124,6 +125,10 @@ impl Window {
     }
 }
 impl Desktop {
+    pub(super) fn home(&mut self, free: u64) {
+        let n = crate::browser::home(&self.web.proc);
+        self.web.send(LOAD, n, LOCAL_PAGE, false, free);
+    }
     pub(super) fn load(&mut self, id: u64) -> bool {
         self.load_at(id, 0)
     }
@@ -183,6 +188,8 @@ impl Desktop {
     }
     pub(super) fn prepare(&self, id: u64) {
         if id == LUMA {
+            set(self.agent.proc.page(0) + JOB, agent::job());
+            set(self.agent.proc.page(0) + PROGRESS, agent::progress());
             set(self.agent.proc.page(0) + IS_GGUF, crate::program::gguf());
         } else if id == NOTES {
             let name = self.notes.proc.page(0) + NAME;
@@ -297,6 +304,14 @@ impl Desktop {
         if op == OPEN {
             if dir {
                 self.folder = id;
+            } else if crate::browser::html_file(id) {
+                let bytes = crate::browser::file(&self.web.proc, id);
+                if bytes > BODY_LIMIT {
+                    return 2;
+                }
+                self.web.send(LOAD, bytes, LOCAL_FILE, false, 0);
+                self.raise(WEB);
+                say!(b"WM WEB LumaFS\r\n\0");
             } else {
                 if self.document != id && dirty {
                     return 3;
@@ -345,7 +360,7 @@ impl Desktop {
         frames: &mut Frames,
         kernel: u64,
     ) {
-        if id == 0 || id > 5 {
+        if id == 0 || id > WEB {
             return;
         }
         self.prepare(id);
@@ -363,7 +378,24 @@ impl Desktop {
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == NOTES && op == BROWSE && self.document != 0 && lumafs::size(self.document) > 4096 {
+        if id == WEB && op == FETCH && (ev == CLICK || (ev == KEY && (a == 13 || a == 140))) {
+            let page = crate::browser::fetch(
+                &self.web.proc,
+                n,
+                (ev == KEY && a == 13)
+                    || (ev == CLICK
+                        && a >= self.web.w - 100
+                        && a < self.web.w - 20
+                        && b >= 70
+                        && b < 110),
+            );
+            reply = page.n;
+            extra = page.status;
+        } else if id == NOTES
+            && op == BROWSE
+            && self.document != 0
+            && lumafs::size(self.document) > 4096
+        {
             let size = lumafs::size(self.document);
             let next = if arg == 0 && self.offset >= 4096 {
                 self.offset - 4096

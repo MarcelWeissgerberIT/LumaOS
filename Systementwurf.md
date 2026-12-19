@@ -1,19 +1,21 @@
-# LumaOS 0.6 · Systementwurf
+# LumaOS 0.7 · Systementwurf
 
-LumaOS ist ein eigenständig entwickeltes Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Die Version 0.6 ist ein bootfähiger ARM64-Kernel für QEMU. Die grafische [Agentenkonsole](Agentenkonsole.html) läuft als separates Experiment im Browser des Entwicklungsrechners.
+LumaOS ist ein eigenständig entwickeltes Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Die Version 0.7 ist ein bootfähiger ARM64-Kernel für QEMU. Die grafische [Agentenkonsole](Agentenkonsole.html) läuft als separates Experiment im Browser des Entwicklungsrechners.
 
 ## Was der Kernel heute kann
 
 Der [Kernel](Kernel/README.md) startet mit eigener Startroutine in der virtuellen Maschine. Er besteht aus eigenem Rust-Code und ARM64-Assembler. Zielbibliotheken, ein dynamischer Lader und Dienste des Entwicklungsrechners sind für das Kernelabbild nicht erforderlich. Compiler und Emulator bleiben externe Entwicklungswerkzeuge.
 
-| Bereich | Geprüfter Umfang in 0.6 |
+| Bereich | Geprüfter Umfang in 0.7 |
 |---|---|
 | Prozessisolation | Die Speicherverwaltung trennt private virtuelle Adressräume mit 4-KiB-Seiten. Bei einem verbotenen Zugriff stoppt der betroffene Testprozess samt Threads. Andere Prozesse laufen weiter. |
 | Mehrkernbetrieb | Vier virtuelle CPUs haben jeweils einen eigenen Scheduler, eine eigene Warteschlange und einen lokalen Timer. Der Test verteilt 16 Prozesse mit insgesamt 64 Threads auf die vier CPUs. |
 | Kommunikation zwischen Prozessen (IPC) | Ein begrenzter Kanal überträgt 1.024 Testnachrichten in der Reihenfolge des Eingangs. Der Test prüft auch den Zugriff ohne Recht und den Entzug eines Rechts. |
-| Desktop | Der [Fenstermanager](Desktop/README.md) verwaltet fünf Apps in eigenen EL0-Adressräumen. Fenster lassen sich auf drei Arbeitsflächen verschieben, anordnen und in der Größe ändern. Maus und Tastatur liefern VirtIO-Ereignisse. |
-| Lokales Modell | Ein [Rust-Decoder](Kernel/llm/README.md) verarbeitet das eingebettete Modell oder eine externe GGUF-v3-Datei für dichte Llama-Modelle. Ein separater [Klassifikator](Kernel/Intent.md) schlägt passende Apps vor. Beide Modelle arbeiten lokal in eigenen Prozessen. |
-| Systemagent | Der [Agent](Kernel/Agent.md) erkennt Aufträge über Desktop und Terminal und legt zum Beispiel ein Projekt mit einer Arbeitsnotiz an. |
+| Desktop | Der [Fenstermanager](Desktop/README.md) verwaltet sechs Apps in eigenen EL0-Adressräumen. Fenster lassen sich auf drei Arbeitsflächen verschieben, anordnen und in der Größe ändern. Maus und Tastatur liefern VirtIO-Ereignisse. |
+| Web | Der [Textbrowser](Kernel/Browser.md) zeigt interne Seiten, lokale HTML-Dokumente und kleine HTTP-Antworten in einer eigenen EL0-Instanz. |
+| Netz | [VirtIO-Netzwerk](Kernel/Netzwerk.md) für QEMU und ein [serieller ESP-AT-Treiber](Kernel/wifi/README.md) mit simulierter Gegenstelle. Der Standardstart ist offline. |
+| Lokales Modell | Ein [Rust-Decoder](Kernel/llm/README.md) verarbeitet das eingebettete Modell oder eine externe GGUF-v3-Datei für dichte Llama-Modelle. Ein separater [Klassifikator](Kernel/Intent.md) schlägt passende Apps vor. Beide Modelle arbeiten lokal in eigenen Prozessen. Der Decoder verteilt Matrixzeilen auf bis zu vier CPUs. |
+| Systemagent | Der [Agent](Kernel/Agent.md) erkennt Aufträge über Desktop und Terminal und erstellt auf Auftrag selbstständig Versionen eines Projekts oder lokale Textentwürfe. |
 | LumaFS | Auf dem [verschlüsselten VirtIO-Laufwerk](Kernel/LumaFS.md) bleiben Verzeichnisbäume und Dateien bis 120 MiB nach einem Neustart erhalten. |
 | Modellspeicher | Der Kernel reserviert 8 GiB virtuellen Adressraum. Ein physischer Pool von 4 GiB liefert Blöcke von 2 MiB. Zwei Leser teilen sich im Test bis zu 6 MiB synthetische Gewichte. |
 
@@ -23,7 +25,7 @@ Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) dokumentiert die Ergebnisse für
 
 - **[Agentenkonsole im Browser](Agentenkonsole.html).** Die Datei lokal öffnen. An erfundenen Daten lassen sich eine Diagnose, zwei Projektfreigaben und die Vorschau einer Zähler-App durchspielen. Grafik und eingebettetes Terminal teilen sich eine Sitzung. Die [Bauanleitung](Labor/Konsole/README.md) erklärt auch die separate Terminalfassung.
 - **[Speicher und Threading](Labor/Messung/README.md).** 3.888 Messungen eines Matrix-Vektor-Produkts unter macOS zeigen, wie sich die Threadzahl auf unterschiedliche Aufgaben auswirkt. Sie liefern einen Vergleichspunkt für die spätere Optimierung.
-- Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) aus 0.3 liefert die Higgsfield-Grafiken für die [aktuelle Oberfläche](Desktop/LumaOS-0.6.png).
+- Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) aus 0.3 liefert die Higgsfield-Grafiken für die [aktuelle Oberfläche](Desktop/LumaOS-0.7.png).
 
 ## Ziele der weiteren Entwicklung
 

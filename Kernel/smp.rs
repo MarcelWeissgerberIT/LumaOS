@@ -72,6 +72,11 @@ pub extern "C" fn secondary_main(cpu: u64, root: u64) -> ! {
 fn execute(cpu: u64, root: u64) {
     let s = slot(cpu);
     ensure(id() == cpu, 0x407);
+    let ctx = load(s + 72);
+    if ctx != 0 {
+        model_job(cpu, root, s, ctx);
+        return;
+    }
     unsafe {
         let mut pool = Frames::borrowed(read(s + 8), PAGES);
         let irqs = tasks::run_parallel(&mut pool, root, cpu, read(s + 16), read(s + 24));
@@ -186,4 +191,61 @@ fn run_all(frames: &mut Frames, root: u64, page: u64, epoch: u64) {
         }
         cpu = cpu + 1;
     }
+}
+
+// CPU 0 teilt nur Registerkontexte und TTBR0 eines schon vollständig
+// aufgebauten EL0-Prozesses zu. Die Seitenverwaltung bleibt auf CPU 0.
+// Der normale Scheduler und ein solcher synchroner Auftrag überschneiden
+// sich nicht. Die 256-Byte-Slots sind für EL0 nicht zugänglich.
+pub fn start_model(ctx: u64, ttbr: u64, deadline: u64, data: u64) {
+    ensure(id() == 0, 0x431);
+    let mut cpu = 1u64;
+    while cpu < CPUS {
+        let s = slot(cpu);
+        let state = load(s);
+        ensure((state == IDLE || state == DONE) && load(s + 72) == 0, 0x432);
+        unsafe {
+            write(s + 72, ctx + 512 * cpu);
+            write(s + 80, ttbr);
+            write(s + 88, deadline);
+            write(s + 96, data);
+            write(s + 104, 0);
+        }
+        signal(s, RUN);
+        cpu = cpu + 1;
+    }
+}
+
+fn model_job(cpu: u64, root: u64, s: u64, ctx: u64) {
+    unsafe {
+        let data = read(s + 96);
+        let ok = crate::program::worker(cpu, root, ctx, read(s + 80), read(s + 88));
+        write(s + 32, mpidr());
+        write(s + 104, if ok { 1 } else { 0 });
+        if !ok {
+            // Der Hauptthread erkennt neben jeder erwarteten Quittung
+            // auch einen Fehler. Keine Benutzeradresse wird in EL1 übernommen.
+            signal(data + 512 + 128 * (cpu + 1), 0xffffffffffffffff);
+        }
+    }
+}
+
+pub fn finish_model(data: u64) -> bool {
+    // STOP ist auch bei fehlerhafter Eingabe oder frühem Ende des
+    // Hauptthreads erforderlich. Erst nach allen DONE ist Abbau erlaubt.
+    signal(data + 512, 0xffffffffffffffff);
+    let mut ok = true;
+    let mut cpu = 1u64;
+    while cpu < CPUS {
+        let s = slot(cpu);
+        await_state(s, DONE);
+        unsafe {
+            if read(s + 32) & 255 != cpu || read(s + 104) != 1 {
+                ok = false;
+            }
+            write(s + 72, 0);
+        }
+        cpu = cpu + 1;
+    }
+    ok
 }

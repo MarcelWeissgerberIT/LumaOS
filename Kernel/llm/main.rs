@@ -11,6 +11,7 @@ macro_rules! asm {
 }
 
 mod gguf;
+mod parallel;
 
 #[lang = "div"]
 pub trait Div<Rhs = Self> {
@@ -135,11 +136,7 @@ fn dot(a: u64, b: u64, n: u64) -> f32 {
     z
 }
 fn linear(m: u64, n: u64, a: u64, x: u64, y: u64) {
-    let mut i = 0u64;
-    while i < m {
-        set(y + 4 * i, dot(a + 4 * i * n, x, n));
-        i = i + 1;
-    }
+    parallel::calculate(a, 0, n, m, x, y, 4 * n);
 }
 fn residual(x: u64, out: u64, n: u64) {
     let mut j = 0u64;
@@ -270,18 +267,7 @@ impl Decoder {
         }
         // Greedy-Decoding. Das Maximum der Logits ist auch das Maximum
         // der Wahrscheinlichkeiten. Eine zweite Softmax ist dafür unnötig.
-        let mut best = 0u64;
-        let mut high = dot(mat, x, d);
-        j = 1;
-        while j < self.words {
-            let logit = dot(mat + stride * j, x, d);
-            if logit > high {
-                best = j;
-                high = logit;
-            }
-            j = j + 1;
-        }
-        best
+        parallel::calculate(mat, 0, d, self.words, x, 0, stride)
     }
 
     fn respond(&self, input: u64, len: u64, output: u64) -> u64 {
@@ -320,7 +306,7 @@ impl Decoder {
             if id == END {
                 return size;
             }
-            if id < 3 {
+            if id < 3 || id >= self.words {
                 return 0;
             }
             let token = self.vocab + 32 * id;
@@ -357,8 +343,10 @@ impl Decoder {
 // Der Aufrufer verwendet die Ausgabe nur bei einer positiven Rückgabelänge.
 #[no_mangle]
 pub extern "C" fn generate(model: u64, bytes: u64, data: u64, scratch: u64, capacity: u64) -> u64 {
-    if model == 0
-        || data == 0
+    if model == 0 {
+        return parallel::worker(bytes, data);
+    }
+    if data == 0
         || scratch == 0
         || (model | data | scratch) & 7 != 0
         || bytes < 64
