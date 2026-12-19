@@ -188,6 +188,7 @@ fn stream(t: u64, obj: u64, p: u64, n: u64, send: bool, flags: u64) -> u64 {
         let ok = abi::transfer(t, p, DATA, got, true);
         vault::clear(DATA, got);
         if ok {
+            session::received(at(obj + 24) >> 24);
             got
         } else {
             error(14)

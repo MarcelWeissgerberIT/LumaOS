@@ -1,6 +1,7 @@
 """python3 -B linux/test_bridge.py. Hostprotokoll ohne VM, Netzwerk oder Anmeldung."""
 import contextlib
 import io
+import json
 from pathlib import Path
 import stat
 import struct
@@ -11,10 +12,12 @@ from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import codex
+import codex_changes
 
 
 READY = b'CODEX READY\r\n'
 ASK = b'CODEX KEY\r\n'
+PROMPT = b'CODEX PROMPT\r\n'
 DONE = b'APP STATUS 0x0\r\n'
 SAMPLE = 'Beispiel-1234'
 
@@ -191,7 +194,12 @@ class BridgeTest(unittest.TestCase):
         actions = (['device'], ['login', '--online'], ['logout', '--online'],
                    ['status', '--online'], ['device', '--online', '--share', 'dummy.txt'],
                    ['login', '--share', 'dummy.txt'], ['status', '--share', 'dummy.txt'],
-                   ['logout', '--share', 'dummy.txt'])
+                   ['logout', '--share', 'dummy.txt'], ['shell', '--online'],
+                   ['ask'], ['edit', '--write', 'dummy.txt'], ['edit', '--online'],
+                   ['edit', '--online', '--share', 'dummy.txt'],
+                   ['ask', '--online', '--write', 'dummy.txt'],
+                   ['start', '--write', 'dummy.txt'], ['login', '--write', 'dummy.txt'],
+                   ['device', '--online', '--write', 'dummy.txt'])
         for args in actions:
             opts = codex.options().parse_args(args)
             with self.subTest(args=args), self.assertRaises(ValueError):
@@ -213,6 +221,150 @@ class BridgeTest(unittest.TestCase):
                 codex.start(opts, disk=disk, prompt=self.prompt)
             vm.assert_not_called()
         self.prompt.assert_not_called()
+
+    def test_query_and_result_order(self):
+        response = b'LUMA RESULT 0x20 0x1 0x0 61\r\n'
+        for action, lines, sent in (
+            ('shell', PROMPT, False),
+            ('shell', READY + response, False),
+            ('shell', READY + ASK, False),
+            ('ask', b'CODEX SIGNIN\r\n', False),
+            ('ask', READY + PROMPT, False),
+            ('ask', READY + response, False),
+            ('ask', PROMPT + PROMPT, True),
+            ('ask', PROMPT + response, True),
+            ('ask', PROMPT + READY + b'TTY 41\r\n', True),
+            ('ask', PROMPT + READY + b'APP STATUS 0x109\r\n', True),
+            ('edit', PROMPT + READY + PROMPT, True),
+            ('edit', PROMPT + READY + b'LUMA RESULT 0x1 0x1 0x0 61\r\n', True),
+            ('edit', PROMPT + READY + response + response, True),
+            ('edit', PROMPT + READY + b'LUMA RESULT wrong\r\n', True),
+        ):
+            with self.subTest(action=action, lines=lines):
+                uart = UART(lines + DONE)
+                query = None if action == 'shell' else b'Frage'
+                result = codex.Results(action, question=query)
+                with self.assertRaises(ValueError):
+                    codex.exchange(uart, action, self.view if action == 'shell' else None,
+                                   self.prompt, result)
+                self.assertEqual(uart.sent, [struct.pack('<I', len(query)), query] if sent else [])
+        self.assertEqual(self.view.frames, [])
+        self.prompt.assert_not_called()
+
+    def test_shell_grants_and_proposal(self):
+        self.check_results('shell', 0)
+
+    def test_ask_answer_only(self):
+        self.check_results('ask', 0)
+
+    def test_edit_proposal_only(self):
+        self.check_results('edit', 0)
+
+    def test_nonzero_exit_drops_even_complete_results(self):
+        for action in ('ask', 'edit', 'shell'):
+            for code in (1, 130):
+                with self.subTest(action=action, status=code):
+                    self.check_results(action, code)
+
+    def check_results(self, action, status):
+        query = action != 'shell'
+        editing = action != 'ask'
+        args = [action, '--share', 'lese.txt']
+        if query:
+            args.append('--online')
+        if editing:
+            args.extend(['--write', 'ziel.txt'])
+        opts = codex.options().parse_args(args)
+        question = Mock(return_value='Was ändert sich?')
+        display = Mock()
+        files = codex.codex_project.RECORD.pack(17, 4, b'/project/lese.txt', b'Info')
+        if editing:
+            files += codex.codex_project.RECORD.pack(17, 3, b'/project/ziel.txt', b'Alt')
+        changes = Mock(snapshot=files, mask=2, count=2)
+        changes.review.return_value = 1
+        data = {'shell': b'Neu\n', 'ask': 'Grüße'.encode(),
+                'edit': b'{"changes":[{"index":1,"text":"Neu\\n"}]}'}[action]
+        frame = f'LUMA RESULT {32 if query else 1:#x} {len(data):#x} 0x0 {data.hex()}\r\n'
+        uart = UART((PROMPT if query else b'') + READY + frame.encode()
+                    + f'APP STATUS {status:#x}\r\n'.encode())
+        send = uart.send
+
+        def guarded_send(data):
+            self.assertEqual(uart.line, PROMPT)
+            send(data)
+
+        uart.send = guarded_send
+
+        @contextlib.contextmanager
+        def running(argv, tmp, key, stderr):
+            self.assertNotIn('ziel.txt', ' '.join(argv))
+            self.assertNotIn(question.return_value, ' '.join(argv))
+            meta = struct.unpack('<8Q', (tmp / 'session').read_bytes())
+            self.assertEqual(meta[1:3], (7, 1) if query else (6, 0))
+            self.assertEqual(meta[6:], (0, 2) if query else (2, 0))
+            command = (tmp / 'app.cmd').read_bytes()[16:]
+            if query:
+                # Nur die Anfrage trägt Momentaufnahmen. Der Modellprozess
+                # bekommt weder Projektlaufwerk noch Schreibmaske.
+                self.assertEqual(command, b'start codex exec --ephemeral --skip-git-repo-check '
+                                 b'--ignore-user-config -s read-only -o /tmp/answer -')
+                self.assertFalse((tmp / 'project').exists())
+                self.assertNotIn('0xcd800090', ' '.join(argv))
+            else:
+                self.assertEqual(command, b'start lsh')
+                self.assertEqual((tmp / 'project').read_bytes(), files)
+                self.assertIn(codex.boot.flag(0xcd800090, 2)[1], argv)
+            yield uart
+            # Erst nach dem Sitzungsende darf irgendein Ergebnis erscheinen.
+            display.assert_not_called()
+            changes.stage.assert_not_called()
+            changes.review.assert_not_called()
+
+        with tempfile.TemporaryDirectory() as name, contextlib.ExitStack() as stack:
+            disk = Path(name) / 'disk'
+            disk.touch()
+            volume = contextlib.nullcontext((disk, b'test', False, None))
+            stack.enter_context(patch.object(codex.launch, 'volume', return_value=volume))
+            stack.enter_context(patch.object(codex.launch, 'running', running))
+            stack.enter_context(patch.object(codex.launch, 'drive', return_value=[]))
+            machine = stack.enter_context(patch.object(codex.boot, 'machine', return_value=[]))
+            create = stack.enter_context(patch.object(codex_changes, 'Changes', return_value=changes))
+            snapshot = stack.enter_context(patch.object(codex.codex_project, 'snapshot', return_value=files))
+            certs = stack.enter_context(patch.object(codex, 'certificate_bundle', return_value=b'CA'))
+            code = codex.start(opts, disk=disk, prompt=self.prompt, terminal=Screen,
+                               question=question, display=display)
+        self.assertEqual(code, status)
+        self.assertEqual(machine.call_args.kwargs['network'], query)
+        self.assertEqual(certs.call_count, int(query))
+        self.prompt.assert_not_called()
+        if editing:
+            create.assert_called_once_with(['lese.txt'], ['ziel.txt'])
+            snapshot.assert_not_called()
+        else:
+            create.assert_not_called()
+            snapshot.assert_called_once_with(['lese.txt'])
+        if query:
+            question.assert_called_once()
+            self.assertEqual(len(uart.sent), 2)
+            self.assertEqual(uart.sent[0], struct.pack('<I', len(uart.sent[1])))
+            request = json.loads(uart.sent[1].decode().split('\n')[-1])
+            self.assertEqual(request['instruction'], question.return_value)
+            self.assertEqual([x['writable'] for x in request['files']], [False, True] if editing else [False])
+        else:
+            question.assert_not_called()
+            self.assertEqual(uart.sent, [])
+        if status:
+            display.assert_not_called()
+            changes.stage.assert_not_called()
+            changes.review.assert_not_called()
+        elif editing:
+            changes.stage.assert_called_once_with(1, b'Neu\n')
+            changes.review.assert_called_once_with()
+            display.assert_called_once_with('Übernommene Dateien  1')
+        else:
+            changes.stage.assert_not_called()
+            changes.review.assert_not_called()
+            display.assert_called_once_with('Grüße')
 
     def test_ca_bundle_only_public_and_bounded(self):
         marker = b'-----BEGIN CERTIFICATE-----'

@@ -1,6 +1,7 @@
 //! Privates RAM-Dateisystem eines Prozesses auf CPU 0. Nur die Sitzung darf
 //! ausgewählte Dateien und Startdaten einspielen oder auth.json übernehmen.
-//! Der Gast kann ausschließlich im Home-Verzeichnis und in /tmp schreiben.
+//! Der Gast schreibt in sein Home-Verzeichnis und in /tmp. Unter /project
+//! darf er nur den Inhalt einzeln freigegebener RAM-Kopien bearbeiten.
 //! Symlinks werden gespeichert und ausgelesen, niemals verfolgt.
 use super::{abi, error, get, session, set, tty};
 use crate::memory::{read, write};
@@ -35,6 +36,10 @@ const DB_END: u64 = LARGE + DB_LIMIT * DB_COUNT;
 const AUTH_LIMIT: u64 = 32752;
 const SHM: u64 = 0xcfe80000;
 const SHM_USED: u64 = END + 4096;
+// Nach den Datenbankplätzen. Anzahl und bis zu 32 Knoten in der Reihenfolge
+// der erfolgreichen EL1-Importe. reset() löscht auch diese Tabelle.
+const PROJECT_INDEX: u64 = SHM_USED + 128;
+const PROJECT_RW: u64 = 3;
 const CWD: u64 = 0xffffff9c;
 const INVALID: u64 = 0xffffffffffffffff;
 macro_rules! text {
@@ -45,6 +50,7 @@ macro_rules! text {
 const DIR: u64 = 0o40000;
 const FILE: u64 = 0o100000;
 const LINK: u64 = 0o120000;
+const PATH_ONLY: u64 = 0x200000;
 const INT: u64 = 0xffffffff;
 
 fn r(p: u64) -> u64 {
@@ -192,6 +198,9 @@ fn identity(node: u64) -> bool {
 // SQLite verwendet auch sofort entlinkte, namenlose Zwischendateien.
 // Authentifizierung, Projektdateien und SHM-Puffer behalten ihre Grenzen.
 fn maximum(node: u64) -> u64 {
+    if r(node + 8) == PROJECT {
+        return LIMIT;
+    }
     if identity(node) {
         return AUTH_LIMIT;
     }
@@ -243,6 +252,16 @@ fn cwd() -> u64 {
 }
 fn writable(node: u64) -> bool {
     node == HOME || node == TEMP || (node >= FIRST && node < END && r(node + 8) != PROJECT)
+}
+// Getrennt von writable(): Eine Datenfreigabe erlaubt weder chmod noch
+// Verzeichnisänderungen, Shared Memory oder größere Datenbankbereiche.
+fn write_data(node: u64) -> bool {
+    writable(node)
+        || (session::active()
+            && r(node + 8) == PROJECT
+            && r(node) == (FILE | 0o600)
+            && r(extra(node)) == 0
+            && r(extra(node) + 8) == PROJECT_RW)
 }
 fn changeable(node: u64) -> bool {
     node >= FIRST && writable(node) && r(node + 8) != 0 && r(r(node + 8)) & 0o300 == 0o300
@@ -371,19 +390,14 @@ pub(super) fn seed(path: u64, len: u64, src: u64, n: u64) -> bool {
             }
             i = i + 1;
         }
-        let mut files = 0u64;
-        let mut p = FIRST;
-        while p < END {
-            if r(p + 8) == PROJECT {
-                files = files + 1;
-            }
-            p = p + 256;
-        }
+        let files = r(PROJECT_INDEX);
         let item = vacant();
         if files >= 32 || item == END {
             return false;
         }
         install(item, PROJECT, FILE | 0o400, name, size);
+        w(PROJECT_INDEX + 8 + files * 8, item);
+        w(PROJECT_INDEX, files + 1);
         item
     } else {
         return false;
@@ -393,6 +407,62 @@ pub(super) fn seed(path: u64, len: u64, src: u64, n: u64) -> bool {
     }
     w(node + 16, n);
     true
+}
+
+fn project_node(index: u64) -> u64 {
+    if !session::active() || index >= 32 || index >= r(PROJECT_INDEX) {
+        return 0;
+    }
+    let node = r(PROJECT_INDEX + 8 + index * 8);
+    if node < FIRST
+        || node >= END
+        || node & 255 != 0
+        || kind(node) != FILE
+        || r(node + 8) != PROJECT
+        || r(node + 16) > LIMIT
+        || r(extra(node)) != 0
+    {
+        return 0;
+    }
+    node
+}
+
+/// Nur EL1 kann eine bestehende Projektkopie dieser Sitzung freigeben.
+pub(super) fn permit(index: u64) -> bool {
+    let node = project_node(index);
+    if node == 0 {
+        return false;
+    }
+    w(extra(node) + 8, PROJECT_RW);
+    w(node, FILE | 0o600);
+    true
+}
+
+/// dst ist ein von EL1 reservierter 64-KiB-Ausgabepuffer. Zugriffsfehler
+/// liefern INVALID ohne Ausgabe. Eine leere Datei ist ein gültiges Ergebnis.
+pub(super) fn project(index: u64, dst: u64) -> u64 {
+    let node = project_node(index);
+    if node == 0 || !write_data(node) || dst == 0 || dst > INVALID - LIMIT {
+        return INVALID;
+    }
+    let len = r(node + 16);
+    copy(dst, data(node), len);
+    len
+}
+
+/// Festes Ziel von codex exec -o /tmp/answer. Keine Pfadauflösung über
+/// den Gast und kein Folgen von Links. dst umfasst wie bei project 64 KiB.
+pub(super) fn answer(dst: u64) -> u64 {
+    if !session::active() || kind(TEMP) != DIR || dst == 0 || dst > INVALID - LIMIT {
+        return INVALID;
+    }
+    let node = child(TEMP, text!(b"answer"), 6);
+    if node < FIRST || kind(node) != FILE || identity(node) || r(node + 16) > LIMIT {
+        return INVALID;
+    }
+    let len = r(node + 16);
+    copy(dst, data(node), len);
+    len
 }
 
 // 0 ist ausschließlich „nicht vorhanden“. Ungültige Typen und leere oder
@@ -659,7 +729,10 @@ fn open(at: u64, flags: u64, mode: u64) -> u64 {
     let access = flags & 3;
     let create = flags & 64 != 0;
     let directory = flags & 0x4000 != 0;
-    if flags & 0xacec3 != flags
+    // O_PATH öffnet einen Bezugspunkt für openat, ohne Dateizugriff.
+    let path_only = flags & PATH_ONLY != 0;
+    if (path_only && (!session::active() || flags & 0x2ac000 != flags))
+        || (!path_only && flags & 0xacfc3 != flags)
         || access == 3
         || (directory && create)
         || (flags & 512 != 0 && access == 0)
@@ -692,10 +765,13 @@ fn open(at: u64, flags: u64, mode: u64) -> u64 {
     if kind(node) == DIR && access != 0 {
         return error(21);
     }
-    if access != 0 && !writable(node) {
+    if access != 0 && !write_data(node) {
         return error(30);
     }
-    if !new && ((access != 1 && r(node) & 0o400 == 0) || (access != 0 && r(node) & 0o200 == 0)) {
+    if !path_only
+        && !new
+        && ((access != 1 && r(node) & 0o400 == 0) || (access != 0 && r(node) & 0o200 == 0))
+    {
         return error(13);
     }
     if flags & 512 != 0 {
@@ -705,8 +781,8 @@ fn open(at: u64, flags: u64, mode: u64) -> u64 {
     let f = slot(fd);
     w(f, node);
     w(f + 8, 0);
-    w(f + 16, flags & 0x2cc03);
-    w(f + 24, flags >> 19);
+    w(f + 16, flags & 0x22cc03);
+    w(f + 24, (flags >> 19) & 1);
     w(f + 32, 0);
     fd
 }
@@ -772,7 +848,7 @@ fn statfs(t: u64, p: u64, node: u64) -> u64 {
     w(TMP + 56, 1);
     w(TMP + 64, 223);
     w(TMP + 72, 4096);
-    w(TMP + 80, if writable(node) { 14 } else { 15 });
+    w(TMP + 80, if write_data(node) { 14 } else { 15 });
     if abi::transfer(t, p, TMP, 120, true) {
         0
     } else {
@@ -901,6 +977,9 @@ fn file(nr: u64, t: u64, fd: u64, p: u64, n: u64, off: u64) -> u64 {
     let size = r(node + 16);
     let flags = r(f + 16);
     let mut pos = r(f + 8);
+    if flags & PATH_ONLY != 0 && nr != 80 && nr != 57 && !(nr == 25 && p >= 1 && p <= 3) {
+        return error(9);
+    }
     match nr {
         25 => {
             return match p {
@@ -946,7 +1025,7 @@ fn file(nr: u64, t: u64, fd: u64, p: u64, n: u64, off: u64) -> u64 {
             if flags & 3 == 0 || kind(node) != FILE {
                 return error(22);
             }
-            if !writable(node) {
+            if !write_data(node) {
                 return error(30);
             }
             if p > maximum(node) {
@@ -1020,14 +1099,14 @@ fn file(nr: u64, t: u64, fd: u64, p: u64, n: u64, off: u64) -> u64 {
     if !output && flags & 1024 != 0 {
         pos = size;
     }
-    if !output && !writable(node) {
+    if !output && !write_data(node) {
         return error(30);
     }
     let end = if output { size } else { maximum(node) };
     if pos >= end {
         return if output { 0 } else { error(27) };
     }
-    if !output && identity(node) && n > end - pos {
+    if !output && (identity(node) || r(node + 8) == PROJECT) && n > end - pos {
         return error(27);
     }
     let len = if n < end - pos { n } else { end - pos };
@@ -1154,6 +1233,14 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
         }
         let mut len = 0u64;
         while get(TARGET + len) != 0 {
+            // Keine Projektverweise in einem privaten Alias ablegen.
+            if session::active()
+                && (len == 0 || get(TARGET + len - 1) == 47)
+                && equal(TARGET + len, text!(b"project"), 7)
+                && (get(TARGET + len + 7) == 0 || get(TARGET + len + 7) == 47)
+            {
+                return error(1);
+            }
             len = len + 1;
         }
         if len == 0 {

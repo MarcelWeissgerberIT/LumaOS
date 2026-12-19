@@ -10,6 +10,7 @@ asm_bin=${CLANG:-clang}
 host=$("$rustc_bin" -vV | sed -n 's/^host: //p')
 sysroot=$("$rustc_bin" --print sysroot)
 linker=${LLD:-"$sysroot/lib/rustlib/$host/bin/rust-lld"}
+sh linux/shell/build.sh
 sh build_program.sh
 mkdir -p build
 cd build

@@ -458,7 +458,8 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64, deadline: u64) -> u64 {
     let fd = a & 0xffffffff;
     let result = match nr {
         23 | 25 | 29 | 57 | 62 | 63 | 73 | 80
-            if session::interactive() && (nr == 73 || fd <= 2 || (fd >= 48 && fd <= 55)) =>
+            if (session::interactive() || session::asking())
+                && (nr == 73 || fd <= 2 || (fd >= 48 && fd <= 55)) =>
         {
             put(ctx + TTY_TIME, 0);
             let r = tty::call(nr, ctx, t);

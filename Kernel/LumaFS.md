@@ -16,6 +16,8 @@ Das neue Format trägt die Gastkennung `LVAULT07`. Frühere LumaOS-Versionen kö
 
 Ab 0.9.3 nutzt der [Sitzungsstarter](linux/Codex.md) bei `LVAULT07` die letzten 32 KiB der authentisierten Metadaten ab Offset `0x188000`. Der Blockindex endet bei `0x184800`. Hinter Kennung und Länge stehen höchstens 32.752 Bytes für eine einzige Identität. Dieser Bereich ist keinem regulären Dateipfad zugeordnet. Ein App-Export enthält keine dort gespeicherte Anmeldung. Ein vollständiges Abbild oder Backup enthält sie verschlüsselt.
 
+Die lokale Shell erhält keinen Zugriff auf den Anmeldebereich. Ihre Projektkopien sowie die Frage und Antwort von `ask` oder `edit` liegen nur für die Sitzung im Gast-RAM. Die bestätigte [Übernahme](linux/Codex.md#projektänderungen-prüfen) ersetzt die zuvor ausgewählte Datei auf dem Entwicklungsrechner.
+
 Vor einer Deinstallation bei Bedarf `python3 -B codex.py logout` ausführen. Das Entfernen des Programmpakets behält die Identität. Eine lokale Abmeldung entfernt sie aus der aktiven Generation. Vorherige Generationen, Kopien und Backups können frühere Anmeldedaten enthalten. Das lokale Abmelden widerruft keinen API-Schlüssel beim Anbieter.
 
 ## Start und erste Datei

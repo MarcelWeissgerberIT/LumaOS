@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Konsole der geprüften Codex CLI im LumaOS-Gast. Standardmäßig offline."""
+"""LumaOS · Lokale Shell und originale Codex CLI. Standardmäßig offline."""
 import argparse
 import contextlib
 import getpass
@@ -16,6 +16,7 @@ import warnings
 import app_launch
 import boot
 import codex_project
+from codex_results import QUERY, Results, request
 from codex_terminal import Console
 import launch
 
@@ -26,6 +27,9 @@ COMMANDS = {
     'status': (3, 'codex login status'),
     'logout': (4, 'codex logout'),
     'device': (5, 'codex login --device-auth'),
+    'shell': (6, 'lsh'),
+    'ask': (7, QUERY),
+    'edit': (7, QUERY),
 }
 HEADER = struct.Struct('<8Q')
 MAGIC = 0x4c554d41434c4931
@@ -34,11 +38,15 @@ MAGIC = 0x4c554d41434c4931
 def options():
     p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     p.add_argument('action', nargs='?', choices=COMMANDS, default='start',
-                   help='login liest einen API-Schlüssel verdeckt. device startet die Geräteanmeldung.')
+                   help='start öffnet Codex, shell startet lsh offline. device startet die Geräteanmeldung. '
+                        'login liest einen API-Schlüssel verdeckt. status und logout arbeiten lokal. '
+                        'ask stellt eine Frage, edit fordert Änderungsvorschläge an.')
     p.add_argument('--online', action='store_true',
-                   help='Für start oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
+                   help='Für start, ask, edit oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
     p.add_argument('--share', action='append', metavar='DATEI', default=[],
-                   help='Einzelne Textdatei schreibgeschützt nach /project kopieren. Wiederholbar.')
+                   help='Textdatei zum Lesen freigeben. Bei ask und edit geht der ganze Text an OpenAI.')
+    p.add_argument('--write', action='append', metavar='DATEI', default=[],
+                   help='Für shell oder edit Änderungen an einer bestehenden Datei zur Prüfung zulassen.')
     return p
 
 
@@ -74,7 +82,7 @@ def certificate_bundle():
     raise ValueError('Kein geeignetes System-CA-Bündel vorhanden. Online-Start abgebrochen.')
 
 
-def exchange(uart, action, console, prompt):
+def exchange(uart, action, console, prompt, results=None):
     """Eingaben nur zwischen Freigabe und Exit. Keine Ausgabe fremder Bootzeilen."""
     ready = False
     asked = False
@@ -98,7 +106,17 @@ def exchange(uart, action, console, prompt):
         line = uart.until(b'\n', seconds)[:-1].removesuffix(b'\r')
         if b'\r' in line:
             raise ValueError('Ungültiger Zeilenabschluss der seriellen Konsole.')
-        if line == b'CODEX KEY':
+        if line == b'CODEX SIGNIN':
+            raise ValueError('Keine Anmeldung. Bitte zuerst device --online oder login verwenden.')
+        if line == b'CODEX PROMPT':
+            if ready or results is None or action not in ('ask', 'edit'):
+                raise ValueError('Unerwartete Frageanforderung.')
+            results.send(uart)
+        elif line.startswith(b'LUMA RESULT'):
+            if not ready or results is None:
+                raise ValueError('Unerwartete Rückgabe.')
+            results.accept(line)
+        elif line == b'CODEX KEY':
             if action != 'login' or asked or ready:
                 raise ValueError('Unerwartete Anmeldeanforderung.')
             asked = True
@@ -117,6 +135,10 @@ def exchange(uart, action, console, prompt):
             if not re.fullmatch(rb'APP STATUS 0x[0-9a-f]{1,16}', line):
                 raise ValueError('Ungültige Statusmeldung.')
             status = int(line.split()[-1], 16)
+            if status == 266:
+                raise ValueError('Keine Daten vom Anmelde- oder Modelldienst empfangen.')
+            if status == 265:
+                raise ValueError('Keine vollständige Modellantwort erhalten.')
             if status == 263:
                 raise ValueError('Sitzung abgelehnt. Codex-Version, Daten und Startparameter prüfen.')
             if status > 255 or not ready:
@@ -124,20 +146,41 @@ def exchange(uart, action, console, prompt):
             return status
 
 
-def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, terminal=Console):
+def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, terminal=Console,
+          question=input, display=print):
     action = opts.action
-    if opts.online and action not in ('start', 'device'):
+    if opts.online and action not in ('start', 'device', 'ask', 'edit'):
         raise ValueError('Für diese Aktion bleibt der Netzwerkzugriff gesperrt.')
     if action == 'device' and not opts.online:
         raise ValueError('Für die Geräteanmeldung bitte device --online verwenden.')
-    if opts.share and action != 'start':
-        raise ValueError('Projektfreigaben sind nur beim interaktiven Start möglich.')
+    if action in ('ask', 'edit') and not opts.online:
+        raise ValueError('Für Modellanfragen ist --online erforderlich.')
+    if opts.share and action not in ('start', 'shell', 'ask', 'edit'):
+        raise ValueError('Diese Aktion erlaubt keine Projektfreigaben.')
+    if opts.write and action not in ('shell', 'edit'):
+        raise ValueError('Schreibfreigaben sind für shell und edit verfügbar.')
+    if action == 'edit' and not opts.write:
+        raise ValueError('Für edit mindestens eine Zieldatei mit --write freigeben.')
     if not disk.exists():
+        if action == 'shell':
+            raise ValueError('Bitte zuerst die Shell mit launch.py --install-app build/linux/lsh installieren.')
         raise ValueError('Bitte zuerst die originale CLI in LumaFS installieren.')
     mode, command = COMMANDS[action]
-    screen = terminal() if action in ('start', 'device') else None
+    screen = terminal() if action in ('start', 'device', 'shell') else None
     cols, rows = screen.size() if screen else (100, 30)
-    files = codex_project.snapshot(opts.share)
+    changes = None
+    if opts.write:
+        from codex_changes import Changes
+        changes = Changes(opts.share, opts.write)
+    files = changes.snapshot if changes else codex_project.snapshot(opts.share)
+    mask = changes.mask if changes else 0
+    query = None
+    if action in ('ask', 'edit'):
+        query = request(question('Änderungswunsch  ' if mask else 'Frage  '), files, mask)
+        # Die Momentaufnahmen sind in der Anfrage. Der Modellprozess erhält
+        # keine beschreibbaren Dateien, auch nicht im Gast.
+        files = b''
+    results = Results(action, changes, query)
     ca = certificate_bundle() if opts.online else b''
     with tempfile.TemporaryDirectory(prefix='luma-cli-') as name, launch.volume(disk, password) as volume:
         actual, key, new, _ = volume
@@ -147,7 +190,9 @@ def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, termina
         args = boot.machine(tmp=tmp, network=opts.online) + ['-display', 'none']
         args += app_launch.request(tmp, 'start ' + command)
         metadata = HEADER.pack(MAGIC, mode, opts.online, int(time.time()), cols, rows,
-                               len(opts.share), len(ca))
+                               0 if query else len(opts.share) + len(opts.write), len(ca))
+        if mask and not query:
+            args += boot.flag(0xcd800090, mask)
         for addr, label, content in ((0xcd800000, 'session', metadata), (0xcd900000, 'project', files),
                                      (0xcdc00000, 'ca', ca)):
             if content:
@@ -158,7 +203,10 @@ def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, termina
         with app_launch.diagnostics(tmp) as log, launch.running(args + launch.drive(actual), tmp, key, stderr=log) as uart:
             (tmp / 'project').unlink(missing_ok=True)
             with screen if screen else contextlib.nullcontext():
-                return exchange(uart, action, screen, prompt)
+                status = exchange(uart, action, screen, prompt, results)
+    if status == 0:
+        results.finish(display)
+    return status
 
 
 def main():
@@ -167,7 +215,16 @@ def main():
         raise ValueError('Bitte ein interaktives Terminal verwenden.')
     if opts.online:
         print('Online · Eingaben und freigegebene Inhalte können an OpenAI übertragen werden.')
-    if opts.action in ('start', 'device'):
+    if opts.action in ('ask', 'edit'):
+        print('Die Anfrage kann Kontingent verbrauchen oder Kosten verursachen.')
+        if opts.share or opts.write:
+            print('Vollständige Texte für die Anfrage')
+            for path in opts.share + opts.write:
+                print('  ' + ascii(path))
+    if opts.write:
+        print('Nur bestätigte Dateien werden ersetzt. Besondere ACLs und erweiterte Attribute '
+              'können dabei verloren gehen.')
+    if opts.action in ('start', 'device', 'shell'):
         print('Zum Abbrechen Strg+] drücken. Die Sitzung dauert höchstens 15 Minuten.')
     code = start(opts)
     if code == 0:
@@ -181,8 +238,11 @@ def main():
         print('Keine Anmeldung erkannt. Bei Bedarf mit login oder device --online anmelden.')
     elif code == 130:
         print('Sitzung abgebrochen.')
+    elif code and opts.action in ('ask', 'edit'):
+        print(f'Keine Modellantwort (Status {code}). Anmeldung, Kontingent und Verbindung prüfen. '
+              'Keine Änderungen übernommen.', file=sys.stderr)
     elif code:
-        print(f'Codex wurde mit Status {code} beendet.', file=sys.stderr)
+        print(f'Programm mit Status {code} beendet. Keine Änderungen übernommen.', file=sys.stderr)
     return code
 
 

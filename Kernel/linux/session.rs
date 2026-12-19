@@ -1,10 +1,23 @@
 //! Ein einmaliger Auftrag aus dem Startprotokoll. Nur der geprüfte ARM64-
 //! Build darf die Identität lesen. Keine Freigaben an --run-app vererben.
 use super::*;
+#[path = "../build/linux/lsh_hash.rs"]
+mod lsh_hash;
 const BASE: u64 = 0xcd800000;
 const MODE: u64 = BASE + 8;
 const AUTH: u64 = BASE + 4096;
-const KEY: u64 = BASE + 0x10000;
+const KEY: u64 = BASE + 0x30000;
+const BUFFER: u64 = BASE + 0x80000;
+const WRITE_MASK: u64 = BASE + 144;
+// Bit pro fest zugeordnetem Dienst. Ein TCP-Empfang allein beweist
+// weder eine Anmeldung noch den Inhalt der TLS-geschützten Antwort.
+const CONTACT: u64 = BASE + 152;
+pub(super) fn received(id: u64) {
+    if online() && id >= 1 && id <= 3 {
+        w(CONTACT, r(CONTACT) | (1u64 << id));
+    }
+}
+const QUESTION_LIMIT: u64 = 262144;
 const PROJECT: u64 = BASE + 0x100000;
 const CA: u64 = BASE + 0x400000;
 const ENABLED: u64 = BASE + 64;
@@ -24,10 +37,10 @@ pub(super) fn active() -> bool {
     r(ENABLED) == 1
 }
 pub(super) fn interactive() -> bool {
-    active() && (r(MODE) == 1 || r(MODE) == 5)
+    active() && (r(MODE) == 1 || r(MODE) == 5 || r(MODE) == 6)
 }
 pub(super) fn online() -> bool {
-    active() && r(BASE + 16) == 1
+    active() && r(BASE + 16) == 1 && (r(MODE) == 1 || r(MODE) == 5 || r(MODE) == 7)
 }
 pub(super) fn epoch() -> u64 {
     if active() {
@@ -38,6 +51,12 @@ pub(super) fn epoch() -> u64 {
 }
 pub(super) fn login() -> bool {
     active() && r(MODE) == 2
+}
+pub(super) fn asking() -> bool {
+    active() && r(MODE) == 7
+}
+fn shell() -> bool {
+    active() && r(MODE) == 6
 }
 fn length(p: u64) -> u64 {
     let mut n = 0u64;
@@ -64,12 +83,20 @@ pub(super) fn environment(top: u64, va: u64, list: u64) -> u64 {
     p
 }
 fn approved(src: u64, n: u64, args: u64, len: u64) -> bool {
+    if r(MODE) == 6 {
+        if n == 0 || n != lsh_hash::SIZE || len != 3 || !equal(args, b"lsh" as *const _ as u64, 3) {
+            return false;
+        }
+        crate::net::digest(src, n, DIGEST);
+        return equal(DIGEST, lsh_hash::digest(), 32);
+    }
     let command = match r(MODE) {
         1 => b"codex --no-daemon\0" as *const _ as u64,
         2 => b"codex login --with-api-key\0" as *const _ as u64,
         3 => b"codex login status\0" as *const _ as u64,
         4 => b"codex logout\0" as *const _ as u64,
         5 => b"codex login --device-auth\0" as *const _ as u64,
+        7=>b"codex exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only -o /tmp/answer -\0" as *const _ as u64,
         _ => return false,
     };
     if len != length(command) || !equal(args, command, len) || n != 309405088 {
@@ -81,7 +108,15 @@ fn approved(src: u64, n: u64, args: u64, len: u64) -> bool {
 fn seed() -> bool {
     let count = r(BASE + 48);
     let bytes = r(BASE + 56);
-    if count > 32 || (count != 0 && r(MODE) != 1) || bytes > 524288 {
+    let mask = r(WRITE_MASK);
+    if count > 32
+        || (count != 0 && r(MODE) != 1 && !shell())
+        || bytes > 524288
+        || (mask >> count) != 0
+        || (mask != 0 && !shell())
+        || (r(BASE + 16) != 0 && !online())
+        || (!online() && bytes != 0)
+    {
         return false;
     }
     let mut i = 0u64;
@@ -92,17 +127,21 @@ fn seed() -> bool {
             || r(f + 8) > 65536
             || !equal(f + 16, b"/project/" as *const _ as u64, 9)
             || !home::seed(f + 16, r(f), f + 80, r(f + 8))
+            || (mask & (1u64 << i) != 0 && !home::permit(i))
         {
             return false;
         }
         i = i + 1;
     }
+    // Die Shell erhält nie Anmeldedaten, Netz oder das Home der CLI.
+    if shell() {
+        return true;
+    }
     if online() {
         let hosts =
             b"192.0.2.1 api.openai.com\n192.0.2.2 auth.openai.com\n192.0.2.3 chatgpt.com\n\0"
                 as *const _ as u64;
-        if (!interactive() && r(MODE) != 5)
-            || bytes == 0
+        if bytes == 0
             || !home::seed(b"/etc/hosts" as *const _ as u64, 10, hosts, length(hosts))
             || !home::seed(
                 b"/etc/ssl/certs/ca-certificates.crt" as *const _ as u64,
@@ -114,7 +153,7 @@ fn seed() -> bool {
             return false;
         }
     }
-    if r(MODE) == 5 && !online() {
+    if (r(MODE) == 5 || asking()) && !online() {
         return false;
     }
     let n = vault::load_identity(SAVED, CAP);
@@ -133,6 +172,33 @@ fn seed() -> bool {
         )
     {
         return false;
+    }
+    if asking() {
+        if n == 0 {
+            say!(b"CODEX SIGNIN\r\n\0");
+            return false;
+        }
+        say!(b"CODEX PROMPT\r\n\0");
+        let mut size = 0u64;
+        i = 0;
+        while i < 4 {
+            size = size | (unsafe { crate::uart_get() } << (8 * i));
+            i = i + 1;
+        }
+        if size == 0 || size > QUESTION_LIMIT {
+            return false;
+        }
+        i = 0;
+        while i < size {
+            let c = unsafe { crate::uart_get() };
+            if c == 0 {
+                return false;
+            }
+            set(KEY + i, c);
+            i = i + 1;
+        }
+        w(LEN, size);
+        w(OFFSET, 0);
     }
     if login() {
         say!(b"CODEX KEY\r\n\0");
@@ -157,7 +223,7 @@ fn seed() -> bool {
     true
 }
 pub(super) fn stdin(t: u64, p: u64, n: u64) -> u64 {
-    if !login() {
+    if !login() && !asking() {
         return 0;
     }
     let at = r(OFFSET);
@@ -178,6 +244,7 @@ pub(super) fn prepare(src: u64, n: u64, args: u64, len: u64) -> bool {
         }
         w(ENABLED, 1);
     }
+    w(CONTACT, 0);
     home::init();
     internet::reset();
     tty::init();
@@ -189,9 +256,68 @@ pub(super) fn prepare(src: u64, n: u64, args: u64, len: u64) -> bool {
     }
     true
 }
+// Keine frei wählbaren Rückgabepfade. Nur Indizes der ursprünglichen
+// Freigabe und der reservierte Antwortkanal 32. Auch leere Dateien erhalten
+// einen Rahmen. Erst ein erfolgreicher Prozessstatus erlaubt die Übernahme.
+fn frames(index: u64, n: u64) {
+    let mut at = 0u64;
+    loop {
+        say!(b"LUMA RESULT \0");
+        crate::hex(index);
+        out(32);
+        crate::hex(n);
+        out(32);
+        crate::hex(at);
+        out(32);
+        let mut chunk = 0u64;
+        while at < n && chunk < 1024 {
+            let c = get(BUFFER + at);
+            nibble(c >> 4);
+            nibble(c & 15);
+            at = at + 1;
+            chunk = chunk + 1;
+        }
+        crate::newline();
+        if at == n {
+            break;
+        }
+    }
+    vault::clear(BUFFER, n);
+}
+fn export() -> u64 {
+    if asking() {
+        let n = home::answer(BUFFER);
+        if n == 0 || n > 65536 {
+            return 265;
+        }
+        frames(32, n);
+    }
+    let mut i = 0u64;
+    while i < r(BASE + 48) {
+        if r(WRITE_MASK) & (1u64 << i) != 0 {
+            let n = home::project(i, BUFFER);
+            if n > 65536 {
+                return STORAGE;
+            }
+            let f = PROJECT + i * 65616;
+            if n != r(f + 8) || !equal(BUFFER, f + 80, n) {
+                frames(i, n);
+            }
+        }
+        i = i + 1;
+    }
+    0
+}
 pub(super) fn finish(mut status: u64) -> u64 {
     if active() {
-        if status == 0 && (login() || r(MODE) == 5 || r(MODE) == 4 || interactive()) {
+        // Kein Erfolgsstatus ohne Daten vom passenden Dienst. Erst der
+        // erfolgreiche CLI-Exit mit Identität bzw. Antwort schließt die Sitzung.
+        if status == 0
+            && ((r(MODE) == 5 && r(CONTACT) & 4 == 0) || (asking() && r(CONTACT) & 10 == 0))
+        {
+            status = 266;
+        }
+        if status == 0 && !shell() && r(MODE) != 3 {
             let n = home::auth(AUTH, CAP);
             if n > CAP
                 || (n == 0 && (login() || r(MODE) == 5))
@@ -200,6 +326,9 @@ pub(super) fn finish(mut status: u64) -> u64 {
             {
                 status = STORAGE;
             }
+        }
+        if status == 0 {
+            status = export();
         }
         // Anmeldedaten und selbst die gekürzte Schlüsselausgabe nie protokollieren.
         if !interactive() {

@@ -1,12 +1,12 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.3
+# LumaOS 0.9.4
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9 im ARM64-Gast. Die untere Glasleiste öffnet sechs Apps.](Desktop/LumaOS-0.9.png)
 
-[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
+[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
 **Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
 
@@ -28,22 +28,30 @@ python3 desktop.py
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-### Neu in 0.9.3 · Interaktives Codex-Terminal
+### Neu in 0.9.4 · Shell, Codex und Projektänderungen
 
-Die originale [Codex CLI](https://github.com/openai/codex) 0.179.0 läuft im virtuellen ARM64-Gast. Im Terminal lassen sich freigegebene Dateien über `@` suchen, mit `/status` Sitzungsdetails anzeigen und mit `/exit` die Sitzung beenden. LumaOS bringt dafür einen eigenen Terminaltreiber mit. Codex wird separat installiert und enthält eigene Abhängigkeiten.
+Die neue [Rust-Shell `lsh`](Kernel/linux/shell/main.rs) läuft im ARM64-Gast. Sie bleibt offline und hat keinen Zugang zur Codex-Anmeldung. Zum Ausprobieren im Ordner `Kernel` nach dem Build die VM beenden und ein vorhandenes Laufwerk sichern.
 
-Im Verzeichnis `Kernel` nach dem Build zuerst die VM beenden und ein vorhandenes Laufwerk sichern. Die [Erstinstallation](Kernel/linux/README.md#dauerhaft-installieren) kann es von 256 auf 512 MiB vergrößern. Ist der geprüfte Build aus 0.9.2 bereits installiert, entfallen die ersten beiden Befehle.
+```sh
+python3 -B launch.py --install-app build/linux/lsh
+python3 -B codex.py shell --share README.md --write Notizen.txt
+```
+
+`Notizen.txt` muss bereits existieren. In der Shell zeigen `ls` und `cat Notizen.txt` den aktuellen Stand. Mit `append Notizen.txt Erster Versuch` eine Zeile ergänzen und mit `exit` beenden. Erst jetzt erscheint der Vergleich mit dem Original. Jede Änderung braucht ein eigenes `ja`.
+
+Die originale [Codex CLI](https://github.com/openai/codex) 0.179.0 wird separat installiert. Die [Erstinstallation](Kernel/linux/README.md#dauerhaft-installieren) kann das LumaFS von 256 auf 512 MiB vergrößern. Ist der geprüfte Build schon installiert, entfallen die ersten beiden Schritte.
 
 ```sh
 python3 -B linux/fetch_codex.py
 python3 -B launch.py --install-app build/linux/codex
-python3 -B codex.py status
-python3 -B codex.py start --share README.md
+python3 -B codex.py device --online
+python3 -B codex.py ask --online
+python3 -B codex.py edit --online --write Notizen.txt
 ```
 
-Die [Anleitung zur Anmeldung und Freigabe](Kernel/linux/Codex.md) beschreibt die Geräteanmeldung mit `python3 -B codex.py device --online` und die verdeckte lokale API-Schlüsseleingabe mit `python3 -B codex.py login`. Nur `--online` erlaubt Dienstverbindungen. Dabei können Eingaben und freigegebene Inhalte an OpenAI gehen. `--share` kopiert einzelne Textdateien schreibgeschützt nach `/project`. Das eigene System ist experimentell. Für vertrauliche Daten fehlt eine unabhängige Sicherheitsprüfung.
+Die [Sitzungsanleitung](Kernel/linux/Codex.md) erläutert Geräteanmeldung, API-Schlüssel, interaktives Terminal und Einzelanfragen. Mit `--online` kann die CLI Fragen und freigegebene Texte über TLS an OpenAI senden. Der Dienst erhält lesbare Inhalte. Anfragen können Kosten verursachen. `edit` gibt dem Modell nur Kopien. Die Übernahme prüft Datei, Rechte und Inhalt vor dem Ersetzen. Verwende unkritische Dateien. Eine unabhängige Sicherheitsprüfung steht aus.
 
-Die [Prüfung](Kernel/linux/Pruefprotokoll-0.9.3.txt) umfasst die lokale Anmeldung mit Testwert und den Empfang der Anmeldeadresse über HTTPS. Ein echtes Konto, Modellantworten, Shell-Befehle und Projektänderungen sind nicht Bestandteil dieses Nachweises. Die frühere [Offline-Demo](Kernel/linux/README.md#demo-auf-einem-temporären-laufwerk) für `--version` und `--help` bleibt verfügbar.
+**[Stand der Prüfung](Kernel/linux/Pruefprotokoll-0.9.4.txt)** · Die CLI hat die OpenAI-Anmeldeadresse abgerufen. Für `ask` und `edit` hat ein lokaler TLS-Testserver zwei zufällige Antworten geliefert. Die Bestätigung mit einem persönlichen Konto und eine echte Modellantwort von OpenAI stehen aus.
 
 ### Beispielprogramme aus 0.9.1
 
@@ -81,7 +89,7 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 
 | Bereich | Geprüft in der Reihe 0.9 |
 |---|---|
-| Konsolenprogramme | 0.9.3 ergänzt die interaktive [Codex-Sitzung](Kernel/linux/Codex.md). Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
+| Konsolenprogramme | 0.9.4 ergänzt die eigene Shell, Modellanfragen und Änderungen mit Einzelbestätigung. 0.9.3 ergänzt die interaktive [Codex-Sitzung](Kernel/linux/Codex.md). Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
 | Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |

@@ -71,13 +71,25 @@ pub(super) fn open(flags: u64) -> u64 {
 }
 pub(super) fn writable(fd: u64) -> bool {
     let o = object(fd);
-    session::interactive() && o != 0 && r(o) & 3 != 0
+    (session::interactive() || session::asking()) && o != 0 && r(o) & 3 != 0
 }
 pub(super) fn reset() {
     vault::clear(BASE, 0x20000);
 }
 pub(super) fn init() {
     reset();
+    // Bei codex exec sind stdin und die beiden Ausgaben getrennte Pipes.
+    // Auch nach F_DUPFD_CLOEXEC kein Zugriff auf den interaktiven UART.
+    if session::asking() {
+        let mut fd = 0u64;
+        while fd < 3 {
+            let o = OBJECTS + 16 * fd;
+            w(o, if fd == 0 { 0 } else { 1 });
+            attach(fd, o, false);
+            fd = fd + 1;
+        }
+        return;
+    }
     if !session::interactive() {
         return;
     }
@@ -154,6 +166,9 @@ fn flush() {
 // In Zeilenmodus nur bis zum nächsten Zeilenabschluss lesen. LINE markiert
 // auch ein einzelnes VEOF, das ein leeres read zurückgeben soll.
 pub(super) fn ready() -> bool {
+    if session::asking() {
+        return true;
+    } // Daten oder sofortiges EOF
     if !session::interactive() {
         return false;
     }
@@ -386,7 +401,10 @@ fn poll(ctx: u64, t: u64, p: u64, n: u64, ts: u64) -> u64 {
         let got = if fd >> 31 != 0 {
             0
         } else if object(fd) != 0 {
-            events & (0x104 | if input { 0x41 } else { 0 })
+            let access = r(object(fd)) & 3;
+            events
+                & ((if access != 0 { 0x104 } else { 0 })
+                    | if input && access != 1 { 0x41 } else { 0 })
         } else if fd >= 16 && fd < 48 {
             events::readiness(fd, events)
         } else {
@@ -405,7 +423,7 @@ fn poll(ctx: u64, t: u64, p: u64, n: u64, ts: u64) -> u64 {
     }
 }
 pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
-    if !session::interactive() {
+    if !session::interactive() && !session::asking() {
         return error(9);
     }
     let a = r(ctx);
@@ -444,6 +462,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
             }
             _ => error(22),
         },
+        29 if session::asking() => error(25),
         29 => ioctl(t, o, b & 0xffffffff, c),
         57 => {
             w(slot(fd), 0);
@@ -454,6 +473,13 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
             0
         }
         62 => error(29),
+        63 if session::asking() => {
+            if r(o) & 3 == 0 {
+                session::stdin(t, b, c)
+            } else {
+                error(9)
+            }
+        }
         63 => {
             let n = receive(ctx, t, o, b, c);
             if n != WAIT {
@@ -471,6 +497,13 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
                 i = i + 8;
             }
             abi::store(t, b, 8, 1);
+            if session::asking() {
+                abi::store(t, b + 8, 8, o - OBJECTS + 1);
+                abi::store(t, b + 16, 4, 0x1180);
+                abi::store(t, b + 20, 4, 1);
+                abi::store(t, b + 56, 4, 4096);
+                return 0;
+            }
             abi::store(t, b + 8, 8, 3);
             abi::store(t, b + 16, 4, 0x21b6);
             abi::store(t, b + 20, 4, 1);

@@ -1,0 +1,107 @@
+LumaOS 0.9.4 · Shell, Codex und Projektfreigaben
+
+Getestet im ARM64-Gast von QEMU virt mit vier CPUs und 8 GiB.
+Codex und lsh laufen jeweils als eigener EL0-Prozess auf CPU 0.
+QEMU 11.2.0, rustc 1.87.0-nightly (287487624), Python 3.9.6.
+Die Codex CLI ist eine separat installierte Anwendung.
+Die Prüfungen verwenden temporäre Datenträger und synthetische Dateien.
+Eine Anmeldung mit einem persönlichen Konto war nicht Teil der Prüfung.
+
+Alle Aufrufe im Verzeichnis Kernel
+sh build.sh
+python3 -B linux/fetch_codex.py
+python3 -B linux/test_terminal.py
+python3 -B linux/test_project.py
+python3 -B linux/test_bridge.py
+python3 -B linux/test_changes.py
+python3 -B linux/test_results.py
+python3 -B linux/test_uart.py
+
+In den sechs Testgruppen bestanden 9 + 7 + 17 + 10 + 14 + 7 = 64 Fälle.
+Zu den Negativtests gehören geänderte Datei- und Ordneridentitäten,
+Links, fehlende Schreibrechte, Abbruch, ungültige Kanäle, fehlerhafte
+Reihenfolge, doppelte Schlüssel, unzulässige Steuerzeichen und eine
+blockierte Eingabe-Pipe. Bei einem Fehlerstatus gibt der Starter auch
+vollständig übertragene Vorschläge nicht zur Übernahme frei.
+
+SHA-256 des Original-ELF, der projektspezifischen Shell und des Kernels
+ee3d5dc0b4aa3dd3ad758d580b91dac0e88a464d24e49c4e506d965969bbf6ac  build/linux/codex
+c9b1408bf524c34ab3b87c0fd1d5eb8e4e902cfa308f4dc50d624959e05825b5  build/linux/lsh
+472704b0c2d5f4d69757df9b44748e8cf87485a9b58aacff5cfc1e46817d653b  build/kernel.elf
+
+Shell und Projektfreigaben
+python3 -B test_shell.py
+LSH PASS | offline | PTY | review
+LSH PASS | offline | PTY | cancel
+LSH PASS | offline | PTY | conflict
+LSH PASS | offline | PTY | interrupt
+
+Das Testprogramm installiert lsh auf einem eigenen verschlüsselten Laufwerk
+und startet vier getrennte Sitzungen. Es prüft den Dateiinhalt und Modus,
+schutzwürdige Nachbardateien, die Ablehnung neuer Dateien, das Fehlen
+temporärer Rückstände und die Wiederherstellung des Terminals.
+Die Bestätigung erfolgt pro Datei. Es gibt keine gemeinsame Transaktion
+über mehrere Dateien. ACLs und erweiterte Attribute werden nicht garantiert.
+
+Antwortkanal und Änderungen ohne persönliches Konto
+python3 -B test_answers.py
+Übernommene Dateien  1
+ANSWERS PASS · Originale CLI im Gast, lokales TLS 1.3, ask und edit.
+
+Der Test baut eine getrennte Kernelkopie mit einem einzigen lokalen Ziel.
+Nur dort verweist die CLI mit -c openai_base_url auf model.luma.invalid.
+Ein temporäres Zertifikat und Testdaten werden für den Lauf neu erzeugt.
+Die CLI selbst bleibt unverändert. Die Testgegenstelle prüft SNI, Host,
+den künstlichen Schlüssel und zwei verschiedene Benutzeranfragen. Nur
+die zweite enthält die ausgewählte Beispieldatei. Sie liefert zufällige,
+vorher im Gast unbekannte Texte als Ereignisstrom im Responses-Format.
+Die erste Antwort muss exakt passen. Bei der zweiten bestätigt der Test
+ausschließlich die erwartete Änderung an einer eigenen temporären Datei.
+Die manuelle Bestätigung über eine PTY wird im Shell-Test geprüft.
+
+Anmeldegrenzen
+Der lokale Testserver enthält kein Sprachmodell. Es wurde weder ein
+persönliches OpenAI-Konto verbunden noch eine Modellanfrage an OpenAI
+geschickt. Die Annahme eines Gerätecodes, eine Token-Erneuerung und
+eine echte Modellantwort bleiben unbestätigt. Für einen späteren Test
+nach eigener Anmeldung existiert python3 -B test_live.py --online.
+Die Anfrage kann Kontingent verbrauchen oder Kosten verursachen.
+Ohne --online gab der Test SKIP zurück.
+
+Weitere erfolgreiche Prüfungen
+python3 -B verify.py --boot
+python3 -B test_network.py
+python3 -B test_https.py
+python3 -B desktop.py --check
+python3 -B test_agent_dialog.py --desktop
+python3 -B test_codex.py
+python3 -B linux/test_elf.py --codex build/linux/codex
+
+Die Tests umfassen beide virtuellen CPU-Profile Cortex-A53 und Cortex-A72,
+Datei- und Fensterbedienung, Netzwerk und TLS, Installation und Export
+des unveränderten Codex-ELF, --version, --help und Deinstallation.
+Sie belegen keinen nativen Start dieser Sitzung auf Apple-Hardware.
+
+Originale Geräteanfrage und lokale Anmeldedaten
+python3 -B test_session.py --device-check
+
+Die CLI hat über den normalen, unveränderten Netzwerkpfad die OpenAI-
+Anmeldeadresse geliefert. Der Test bricht vor der Freigabe ab und prüft
+nach einem Neustart, dass keine Anmeldung vorliegt. Erst anschließend
+wird ein zufälliger, künstlicher Schlüssel offline eingegeben. Der Test
+sucht im verschlüsselten Laufwerk nach diesem Klartext und prüft den
+Status nach Neustart sowie die Trennung von anderen Gastprogrammen.
+Der Code für die Geräteanmeldung und die Terminalausgabe werden nicht
+aufgezeichnet.
+CODEX IDENTITY PASS | altered ELF refused before key input
+CODEX DEVICE PASS | HTTPS prompt received, cancelled before approval
+CODEX LOGIN PASS | synthetic stdin, no plaintext match, reboot, ordinary profile denied
+CODEX PROJECT PASS | selected filename visible through @probe
+CODEX STATUS PASS | session panel opened by keyboard
+CODEX TTY PASS | PTY, /project, @probe, /status, /exit 0, termios restored
+CODEX LOGOUT PASS | no local identity after reboot
+
+Zusätzlich bestanden die Prüfungen für virtuelle Speicherbereiche,
+Threads, die App-Schnittstelle, Scheduler, IPC, Systemagent, Browser,
+LumaFS-Migration und den 120-MiB-Dateitest mit Kopie, Teiländerung
+und erneutem Lesen nach Neustart.

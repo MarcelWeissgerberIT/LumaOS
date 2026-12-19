@@ -84,9 +84,37 @@ class Uart:
         self.p = process
         self.pending = b''
 
-    def send(self, data):
-        self.p.stdin.write(data)
-        self.p.stdin.flush()
+    def send(self, data, seconds=60):
+        """Eine Frist für die ganze Nachricht, auch nach Teilübertragungen.
+
+        Diese Pipe hat nur einen Schreiber. Direkte, ungepufferte Zugriffe
+        verhindern auch ein blockierendes flush beim Beenden des Gasts.
+        Bei Abbruch kann ein Präfix angekommen sein, daher Sitzung beenden.
+        """
+        end = time.monotonic() + seconds
+        fd = self.p.stdin.fileno()
+        blocking = os.get_blocking(fd)
+        try:
+            if blocking:
+                os.set_blocking(fd, False)
+            with memoryview(data).cast('B') as payload:
+                sent = 0
+                while sent < len(payload):
+                    if time.monotonic() >= end:
+                        raise TimeoutError('Zeitlimit beim Senden an den Gast.')
+                    try:
+                        n = os.write(fd, payload[sent:])
+                    except BlockingIOError:
+                        left = max(0, end - time.monotonic())
+                        if not select.select([], [fd], [], left)[1]:
+                            raise TimeoutError('Zeitlimit beim Senden an den Gast.') from None
+                        continue
+                    if not n:
+                        raise BrokenPipeError('Serielle Eingabe geschlossen.')
+                    sent += n
+        finally:
+            if blocking:
+                os.set_blocking(fd, True)
 
     def until(self, marker, seconds=60):
         end = time.monotonic() + seconds

@@ -136,7 +136,8 @@ fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
     let fd = unsafe { read(ctx) } & 0xffff_ffff;
     let p = unsafe { read(ctx + 8) };
     let n = unsafe { read(ctx + 16) };
-    let console = session::interactive() && (fd <= 2 || (fd >= 48 && fd <= 55));
+    let console =
+        (session::interactive() || session::asking()) && (fd <= 2 || (fd >= 48 && fd <= 55));
     let result = match nr {
         63 if fd == 0 && !console => session::stdin(table, p, n),
         64 | 66 if console && !tty::writable(fd) => error(9),
@@ -146,7 +147,9 @@ fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
         _ => return abi::call(nr, ctx, table, deadline),
     };
     if console && result <= MAX_OUT {
-        tty::send(fd, OUT, result);
+        if session::interactive() {
+            tty::send(fd, OUT, result);
+        }
         vault::clear(OUT, result);
         unsafe { write(USED, 0) }
     }
