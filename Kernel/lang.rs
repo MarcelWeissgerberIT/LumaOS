@@ -85,3 +85,8 @@ impl PartialOrd for u64 {
         *self >= *o
     }
 }
+
+// Muster mit benannten u64-Konstanten, etwa die Fenster-IDs.
+#[lang = "structural_peq"]
+pub trait StructuralPartialEq {}
+impl StructuralPartialEq for u64 {}

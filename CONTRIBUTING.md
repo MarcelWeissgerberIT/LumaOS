@@ -4,7 +4,7 @@
 
 Der selbst entwickelte Programmcode in diesem Repository einschließlich Kernel, Systemprogrammen, Labor und Prüfwerkzeugen steht unter der **GNU General Public License, Version 3** (`GPL-3.0-only`). Der vollständige Lizenztext liegt in [LICENSE](LICENSE). Beiträge zu diesen Komponenten sollen unter derselben Lizenz stehen. Der Code kommt ohne Gewährleistung im Umfang der Lizenzbedingungen.
 
-Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Version 0.3 enthält noch keinen solchen Netzwerkdienst.
+Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Version 0.4 enthält noch keinen solchen Netzwerkdienst.
 
 ## Offizieller App-Katalog
 
@@ -14,6 +14,6 @@ Der geplante Katalog nimmt ausschließlich quelloffene Anwendungen auf. Für jed
 
 1. Beschreibe das beobachtbare Problem und den Testfall.
 2. Halte den Zielkernel frei von fremden Bibliotheken. Dokumentiere Werkzeuge, die ausschließlich auf dem Entwicklungsrechner laufen.
-3. Baue den Kernel neu und führe in `Kernel/` mindestens `python3 verify.py --boot` aus. Bei Änderungen an LumaFS kommt `python3 test_volume.py` hinzu.
+3. Baue den Kernel neu und führe in `Kernel/` mindestens `python3 verify.py --boot` aus. Änderungen an LumaFS mit `python3 test_volume.py` und `python3 test_persistence.py` prüfen. Für den Desktop gibt es `python3 desktop.py --check`, für das Modell `python3 intent_check.py`.
 4. Prüfe bei neuen Rechten, wie der Kernel einen unzulässigen Zugriff, den Widerruf und eine Wiederverwendung desselben Prozessplatzes behandelt.
 5. Teile nur synthetische Testdaten und bereinigte Protokolle. Private Modellgewichte, Zugangsdaten und lokale Laufwerksabbilder gehören nicht ins Repository.

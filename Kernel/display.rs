@@ -1,4 +1,4 @@
-//! Optionales Standbild. Der QEMU-Lader legt nur die Pixeldaten ab.
+//! Die VM lädt die Higgsfield-Textur. EL1 zeichnet auf einen eigenen Bildschirm.
 //! Der Gast sucht das ramfb-Gerät im fw_cfg-Verzeichnis und richtet es ein.
 //! Alle Register und Deskriptoren dieser Schnittstelle sind big-endian.
 use crate::ensure;
@@ -6,9 +6,10 @@ use crate::memory::byte;
 use crate::memory::{write, Frames, SYSTEM};
 const IO: u64 = 0x0902_0000;
 const REQUEST: u64 = 0xc200_0010;
-const SCREEN: u64 = 0xc400_0000;
-const WIDTH: u64 = 2720;
-const HEIGHT: u64 = 1530;
+pub const ATLAS: u64 = 0xc400_0000;
+pub const SCREEN: u64 = 0xc600_0000;
+pub const WIDTH: u64 = 1360;
+pub const HEIGHT: u64 = 768;
 
 fn select(key: u64) {
     unsafe {
@@ -66,9 +67,9 @@ fn big(value: u64) -> u64 {
     }
     out
 }
-pub fn init(frames: &mut Frames) {
+pub fn init(frames: &mut Frames) -> bool {
     if unsafe { crate::memory::read(REQUEST) } != 0x4c554d41 {
-        return;
+        return false;
     }
     let key = directory();
     ensure(key >= 32, 0x800);
@@ -99,5 +100,6 @@ pub fn init(frames: &mut Frames) {
         asm!("dsb sy", options(nostack));
     }
     frames.put(SYSTEM, dma);
-    say!(b"DISPLAY PASS ramfb 2720x1530 XR24 static\r\n\0");
+    say!(b"DISPLAY PASS ramfb 1360x768 XR24 desktop\r\n\0");
+    true
 }

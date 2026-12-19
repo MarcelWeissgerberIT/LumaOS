@@ -397,3 +397,6 @@ pub use self::weights::test as weights;
 pub unsafe fn poll_uart() -> u64 {
     uart_try()
 }
+
+mod intent;
+pub use self::intent::{infer, infer_test};

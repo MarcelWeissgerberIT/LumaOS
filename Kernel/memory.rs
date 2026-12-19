@@ -212,3 +212,8 @@ pub unsafe fn byte(addr: u64) -> u64 {
     asm!("ldrb {0:w}, [{1}]", out(reg)v, in(reg)addr, options(nostack,preserves_flags));
     v
 }
+
+#[inline(always)]
+pub unsafe fn put(addr: u64, value: u64) {
+    asm!("strb {0:w}, [{1}]", in(reg)value, in(reg)addr, options(nostack,preserves_flags));
+}

@@ -1,20 +1,20 @@
-LumaOS 0.3 | QEMU virt | GICv2 | 4 vCPUs | TCG multi | 8192 MiB
-rustc 1.87.0-nightly (287487624 2025-02-28)
-Apple clang version 21.0.0 (clang-2100.4.1.1)
+LumaOS 0.4 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | kein Netz
 QEMU emulator version 11.2.0
-Python 3.9.6
+rustc 1.87.0-nightly (287487624 2025-02-28)
+
 sh build.sh
 virt.o
 cpu.o
 user.o
 kernel.o
-520a494d3e29e15b867c5f82377163db8f38fcfa54e62e9352e30d92ca6919f7  build/kernel.elf
-python3 verify.py --trace --stress 32
-ELF PASS | 61632 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o
+b61c87b804a67bb9de29618291ea30dd443780935a92167b2490543fd2ea4047  build/kernel.elf
+
+python3 -B verify.py --trace --stress 32
+ELF PASS | 98296 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o
 ELF PASS | 3 LOAD segments RX/R/RW | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x4008b000 | EL0 2432 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4014f000
-LumaOS 0.3 | AArch64 EL1 | virt GICv2 | 4 CPUs
+ELF PASS | user_entry 0x40093000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40157000
+LumaOS 0.4 | AArch64 EL1 | virt GICv2 | 4 CPUs
 MMU PASS 4K TTBR0 EL1-RX WXN EL0-NX-data
 ONLINE cpus=4
 LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB
@@ -47,8 +47,10 @@ MODEL FAULT esr=0x92000005 far=0x1000000000
 MODEL FAULT esr=0x9200004e far=0x1000000000
 MODEL FAULT esr=0x8200000e far=0x11ffe00000
 MODEL PASS virtual=8GiB pool=4GiB block=2MiB peak=6MiB readers=2 faults=4 restored=0x7dfc
-READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | j multicore | q park
+INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
+READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | c Luma | g intent | j multicore | q park
 s status | a/b claim | w write A | x/y release A/B
+cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
 cortex-a53 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
 cortex-a53 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
@@ -59,9 +61,9 @@ cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
 > j
 MULTI live cores=4 threads=64 | s counts | x leave
 > s
-MULTI turns=0x10,0x10,0x10,0x10
+MULTI turns=0x12,0x12,0x12,0x12
 > s
-MULTI turns=0x21,0x21,0x21,0x21
+MULTI turns=0x24,0x24,0x24,0x24
 > x
 MULTI closed restored=0x7dfc
 > i
@@ -75,49 +77,51 @@ cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 f
 > l
 LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave
 > s
-LIVE A running irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
-LIVE B running irqs=0x5 counters=0x572147,0x2a4677,0x2b9b0a,0x2c39d7
+LIVE A running irqs=0x6 counters=0x4900ba,0x47a4fb,0x21edcf,0x209273
+LIVE B running irqs=0x6 counters=0x499614,0x46f4fe,0x247cd3,0x2480a5
 > p
 LIVE A paused
 > s
-LIVE A paused irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
-LIVE B running irqs=0x7 counters=0x572147,0x591dc2,0x571b1c,0x2c39d7
+LIVE A paused irqs=0x7 counters=0x4900ba,0x47a4fb,0x48f583,0x209273
+LIVE B running irqs=0x7 counters=0x499614,0x46f4fe,0x495e01,0x2480a5
 > s
-LIVE A paused irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
-LIVE B running irqs=0x11 counters=0xdbbde0,0xb0dfae,0xaed315,0xa15e5c
+LIVE A paused irqs=0x7 counters=0x4900ba,0x47a4fb,0x48f583,0x209273
+LIVE B running irqs=0x14 counters=0xb7f096,0xb4fa61,0xb56eb6,0xb1fc1c
 > c
 LIVE A continued
 > s
-LIVE A running irqs=0xc counters=0x84ba7b,0x716f82,0x833dfd,0x84c2a8
-LIVE B running irqs=0x18 counters=0xfb18dc,0x10736f2,0x104a4ca,0xf1cf98
+LIVE A running irqs=0xd counters=0x932d0d,0x6a325c,0x6b3c6d,0x6171e2
+LIVE B running irqs=0x1a counters=0xf8f63a,0xfbbefe,0xd4a654,0xce6053
 > f
 LIVE A fault requested
 LIVE stopped pid=0x1 threads=0x4 esr=0x9200000f far=0x40080000
 > s
 LIVE A off
-LIVE B running irqs=0x1a counters=0x12791ea,0x132460d,0x104a4ca,0xf1cf98
+LIVE B running irqs=0x1b counters=0xf8f63a,0xfbbefe,0xf417a4,0xce6053
 > s
 LIVE A off
-LIVE B running irqs=0x24 counters=0x17fec45,0x189af66,0x188803a,0x179329b
+LIVE B running irqs=0x27 counters=0x15e95a9,0x169b490,0x1615e8c,0x13521b0
 > n
 LIVE A created
 > s
-LIVE A running irqs=0x6 counters=0x549151,0x565927,0x2c6953,0x2c09a6
-LIVE B running irqs=0x2b counters=0x1cd713c,0x1de7a2e,0x1e0f9e7,0x1a52ea0
+LIVE A running irqs=0x6 counters=0x4829d8,0x4699e5,0x24da29,0x24f14a
+LIVE B running irqs=0x2e counters=0x1a84508,0x1ade284,0x18657d4,0x17e85cf
 > k
 LIVE A killed
 > s
 LIVE A off
-LIVE B running irqs=0x2c counters=0x1cd713c,0x1de7a2e,0x1e0f9e7,0x1d12494
+LIVE B running irqs=0x2f counters=0x1a84508,0x1ade284,0x1aa1426,0x17e85cf
 > s
 LIVE A off
-LIVE B running irqs=0x38 counters=0x2496666,0x25c3eb6,0x260a3a6,0x24b6b1a
+LIVE B running irqs=0x3b counters=0x2168ed5,0x2197215,0x2225495,0x1eca3a6
 > x
 LIVE closed restored=0x7dfc
 > i
 FREE FRAMES=0x7dfc
 cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a53 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
+cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a72 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
 cortex-a72 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
 cortex-a72 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
@@ -126,30 +130,46 @@ cortex-a72 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
 cortex-a72 | MULTI PASS | all four scheduler counters advanced twice
 cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
 cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a72 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
 
-python3 desktop.py --check
-DISPLAY PASS | QMP screendump | 2720 x 1530 | 4161600 pixels match the PNG
+python3 -B intent_train.py
+Training reproduziert · 160 Beispiele · 222 Merkmale
+Abweichung bei „ich suche die Dokumentation“ · Soll 3 · Modell 4
+Abweichung bei „welche laufwerke sind verbunden“ · Soll 4 · Modell 0
+Entwicklungsbeispiele · 38 von 40 richtig
 
-python3 test_volume.py --mac
+python3 -B intent_check.py
+INTENT COMPARE PASS | 214 Fälle je CPU-Modell | Cortex-A53 und A72
+
+python3 -B test_volume.py --mac
 LumaFS export and import | PASS | 32 MiB | 786432 words OK
 macOS fsck_exfat -n | PASS
 macOS read-only mount | PASS | 3 files | 786432 words OK
 LumaFS rejection | PASS | 6 altered images rejected by kernel
 
-python3 volume.py check build/LumaFS.img
-LUMAFS IMPORT PASS
-CHECK PASS | 33554432 Bytes | build/LumaFS.img
+python3 -B test_persistence.py --mac
+PERSISTENCE PASS | A72 speichern | A53 neu starten und lesen | 5 exFAT-Dateien
+MAC PASS | fsck_exfat -n
+MAC PASS | NOTE.TXT und LUMA.SYS schreibgeschützt gelesen
+PROTECTION PASS | fremde Daten, falsche Größe, Schreibschutz und 7 Beschädigungen unverändert
 
-Linux read-only interop | Alpine Linux 3.25.1 aarch64 | Linux 7.3.9-0-virt
-QEMU 11.2.0 | virtio-blk readonly=on | no network
-SHA-256 of tested image before and after the test
-8eedcb481c066ec74de6381bc3f01ba2ba681cee985f6ed0c6633d2f6e9583fe  LumaFS.img
+LumaFS 0.4 | Alpine Linux 3.25.1 aarch64 | Linux 7.3.9-0-virt
+QEMU 11.2.0 | virtio-blk readonly=on | -nic none
 /dev/vda /vol exfat ro,relatime,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro 0 0
-      140 README.TXT
-      144 MODEL.IDX
-  6291456 WEIGHTS.BIN
-README.TXT: OK
-WEIGHTS.BIN: OK
-MODEL.IDX: OK
+NOTE.TXT (11 Bytes, LumaOS 0.4 plus LF) und LUMA.SYS (512 Bytes, LUMAST04)
+Bytevergleich mit unabhängig erzeugten Sollwerten bestanden.
+SHA-256 des 32-MiB-Abbilds vor und nach dem Linux-Test identisch
+fb49f71498f28247fb0c063d590c6f72bbd57e46ccd7202a13bcab64b8efdfe3
+SHA-256 der fünf Dateien in Linux geprüft
+da91ad68f111e3b9d3a4753ea9b42fcb812a68d6262a6e472b6834e971ceb33f  README.TXT
+0852ed462c49f067e018f3eeed014f06b9144fd9d57da1fda1005118318e22f5  WEIGHTS.BIN
+30cfcd2887e63c611d8db2a5b7804276d696b16486ce7d2e20aaf3f0c20a8599  MODEL.IDX
+f17ec4752fe257756ce8c7b7e923017b6ed04b1db129082732e39b63a568c6de  NOTE.TXT
+27dcc966becbcfe138d18fba17452de7d2c1f278e3efb0086adebb3aa438df4e  LUMA.SYS
 LINUX READ-ONLY PASS
+
+python3 -B desktop.py --check
+DESKTOP PASS | keyboard, pointer, EL0 inference, confirmation, drag, snap, focus, close, workspaces
+PERSISTENCE PASS | fresh QEMU process, NOTE.TXT, pixel comparison, second save via mouse
+FALLBACK PASS | relative mouse, rejected disk unchanged, volatile editing

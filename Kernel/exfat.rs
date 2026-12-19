@@ -1,11 +1,11 @@
-//! exFAT 1.00 für das exklusive RAM-Laufwerk von LumaFS.
+//! exFAT 1.00 für LumaFS im RAM und auf dem dedizierten VirtIO-Laufwerk.
 //! https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification
 //!
 //! Festes Profil mit einem FAT, einem Wurzelcluster und fortlaufend
 //! angelegten Dateien ohne FAT-Kette. Keine Löschungen, Unterverzeichnisse
-//! oder nachträglichen Größenänderungen. Alle Operationen laufen auf CPU 0.
-//! Der Kernel stellt 32 MiB direkt abgebildetes, beschreibbares RAM ab base
-//! und einen lesbaren statischen ASCII-Namen bereit. Keine EL0-Zeiger.
+//! oder Fragmentierung. Nur NOTE.TXT kann innerhalb eines Clusters wachsen.
+//! Der Kernel stellt 32 MiB RAM oder den begrenzten, belegten Präfix und
+//! einen lesbaren statischen ASCII-Namen bereit. Keine EL0-Zeiger.
 
 pub const SIZE: u64 = 33_554_432;
 const SECTOR: u64 = 512;
@@ -17,7 +17,7 @@ const FIRST_DATA: u64 = 0x20_0000;
 // und Wurzelverzeichnis. Cluster 5 beginnt genau bei 2 MiB.
 const BITMAP: u64 = FIRST_DATA - 3 * CLUSTER;
 const UPPER: u64 = BITMAP + CLUSTER;
-const ROOT: u64 = UPPER + CLUSTER;
+pub const ROOT: u64 = UPPER + CLUSTER;
 const CLUSTERS: u64 = (SIZE - BITMAP) >> 12;
 const MAP_SIZE: u64 = (CLUSTERS + 7) >> 3;
 const UPPER_SIZE: u64 = 260;
@@ -26,10 +26,7 @@ const LIMIT: u64 = 0xffff_ffff_ffff_ffff;
 
 use crate::memory::byte;
 
-#[inline(always)]
-pub unsafe fn put(addr: u64, value: u64) {
-    asm!("strb {0:w}, [{1}]", in(reg)value, in(reg)addr, options(nostack,preserves_flags));
-}
+pub use crate::memory::put;
 
 fn get(addr: u64, width: u64) -> u64 {
     let mut i = 0u64;
@@ -372,7 +369,12 @@ impl Directory {
 }
 
 pub fn create(base: u64, name: u64, len: u64, size: u64) -> u64 {
-    if size == 0 || size > SIZE - FIRST_DATA {
+    append(base, SIZE, name, len, size)
+}
+
+// Begrenzte Variante für den Cache. scan liest ausschließlich bis ROOT+CLUSTER.
+pub fn append(base: u64, mapped: u64, name: u64, len: u64, size: u64) -> u64 {
+    if mapped < FIRST_DATA || mapped > SIZE || size == 0 || size > SIZE - FIRST_DATA {
         return 0;
     }
     let mut dir = Directory::new();
@@ -386,6 +388,9 @@ pub fn create(base: u64, name: u64, len: u64, size: u64) -> u64 {
     let at = dir.entry;
     let count = (size + CLUSTER - 1) >> 12;
     let data = base + BITMAP + dir.used * CLUSTER;
+    if BITMAP + (dir.used + count) * CLUSTER > mapped {
+        return 0;
+    }
     clear(data, count * CLUSTER);
     // 8.1. Zunächst VolumeDirty, dann die Belegung und zuletzt der Dateisatz.
     set(base + 106, 2, 2);
@@ -431,4 +436,30 @@ pub fn open(base: u64, name: u64, len: u64, size: &mut u64) -> u64 {
     }
     *size = dir.size;
     dir.found
+}
+
+// Das feste Persistenzprofil besitzt eine reproduzierbare Seriennummer.
+// Das bestehende RAM-Austauschformat behält seine eigene Seriennummer.
+pub fn storage_boot(base: u64) {
+    boot_region(base, 0x4c554d34);
+    boot_region(base + 12 * SECTOR, 0x4c554d34);
+}
+
+// Der vierte Dateisatz beginnt nach den drei Systemeinträgen und den drei
+// Modelldateien. Er liegt vollständig im ersten Sektor des Stammverzeichnisses.
+// Keine FAT- oder Bitmap-Änderung, da genau ein Cluster belegt bleibt.
+pub fn resize_note(base: u64, size: u64) -> bool {
+    if size == 0 || size > CLUSTER {
+        return false;
+    }
+    let mut dir = Directory::new();
+    let name = b"NOTE.TXT" as *const _ as u64;
+    let at = base + ROOT + 96 + 3 * SET_SIZE;
+    if !dir.scan(base, name, 8) || dir.found == 0 || dir.size > CLUSTER || !same_name(at, name, 8) {
+        return false;
+    }
+    set(at + 40, 8, size);
+    set(at + 56, 8, size);
+    set(at + 2, 2, sum16(at, SET_SIZE, true));
+    true
 }

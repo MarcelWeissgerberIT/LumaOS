@@ -63,6 +63,7 @@ pub fn init(frames: &mut Frames) -> u64 {
         write(root + 24, 0xc0000000 | K_RW | 1);
         write(devices + 64 * 8, 0x08000000 | MMIO);
         write(devices + 72 * 8, 0x09000000 | MMIO);
+        write(devices + 80 * 8, 0x0a000000 | MMIO);
         write(ram, first | TABLE);
         let mut pa = 0x40080000u64;
         while pa < BASE {

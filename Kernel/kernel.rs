@@ -1,4 +1,4 @@
-//! LumaOS 0.3. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.4. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -71,6 +71,12 @@ pub extern "C" fn fatal_exception(esr: u64, far: u64, pc: u64, vector: u64) -> !
 }
 
 mod display;
+mod input;
+mod storage;
+mod virtio;
+#[macro_use]
+mod paint;
+mod desktop;
 mod exfat;
 mod ipc;
 mod lumafs;
@@ -82,16 +88,20 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.3 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.4 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
-    display::init(&mut frames);
+    let gui = display::init(&mut frames);
     smp::init(kernel);
     lumafs::init();
     frames.test(kernel, tasks::pressure);
     tasks::test(&mut frames, kernel);
     smp::test(&mut frames, kernel);
     tasks::weights(&mut frames, kernel);
+    tasks::infer_test(&mut frames, kernel);
+    if gui {
+        desktop::run(&mut frames, kernel);
+    }
     monitor(&mut frames, kernel)
 }
 
@@ -104,6 +114,9 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
         let c = unsafe { uart_get() };
         match c {
             104 => help(),
+            112 => lumafs::probe_note(),
+            103 => tasks::infer_test(frames, kernel),
+            99 => classify(frames, kernel),
             108 => tasks::live(frames, kernel),
             105 => {
                 say!(b"FREE FRAMES=\0");
@@ -168,6 +181,49 @@ fn result(ok: bool) {
     }
 }
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | j multicore | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | c Luma | g intent | j multicore | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
+}
+
+// Eine Eingabe pro Aufruf. Auch zu lange Zeilen bis zum Ende konsumieren,
+// damit deren Rest niemals als Monitorbefehle interpretiert wird.
+fn classify(frames: &mut memory::Frames, kernel: u64) {
+    let buf = frames.need(memory::SYSTEM);
+    let mut n = 0u64;
+    let mut bad = false;
+    say!(b"Luma > \0");
+    loop {
+        let c = unsafe { uart_get() };
+        if c == 13 || c == 10 {
+            break;
+        }
+        if c == 8 || c == 127 {
+            if n > 0 {
+                n = n - 1;
+                say!(b"\x08 \x08\0");
+            }
+        } else if c >= 32 && c < 127 && n < 64 {
+            unsafe {
+                memory::put(buf + n, c);
+                uart_byte(c);
+            }
+            n = n + 1;
+        } else {
+            bad = true;
+        }
+    }
+    newline();
+    let result = if bad {
+        0u64
+    } else {
+        tasks::infer(frames, kernel, buf, n)
+    };
+    frames.put(memory::SYSTEM, buf);
+    match result {
+        1 => say!(b"LUMA Notizen\r\n\0"),
+        2 => say!(b"LUMA System\r\n\0"),
+        3 => say!(b"LUMA Hilfe\r\n\0"),
+        4 => say!(b"LUMA Dateien\r\n\0"),
+        _ => say!(b"LUMA Kein Vorschlag\r\n\0"),
+    }
 }

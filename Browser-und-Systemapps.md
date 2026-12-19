@@ -1,6 +1,6 @@
 # Datei- und Webbrowser mit eigenen Systemapps
 
-Die folgenden Anforderungen gehören zum [Systementwurf für LumaOS](Systementwurf.md). Die Ansicht „Browser“ in der [separaten Simulation](Agentenkonsole.html) zeigt nur Beispieldaten. Der Kernel 0.3 enthält weder einen Webbrowser noch ein Dateisystem. LumaFS ist der Entwurf für die künftige lokale Dateiverwaltung.
+Die folgenden Anforderungen gehören zum [Systementwurf für LumaOS](Systementwurf.md). Die Ansicht „Browser“ in der [separaten Simulation](Agentenkonsole.html) zeigt nur Beispieldaten. Der Kernel 0.4 enthält eine einfache Dateiansicht und kann eine Notiz auf [LumaFS](Kernel/LumaFS.md) speichern. Ein Webbrowser steht aus.
 
 **Der Entwurf setzt eine vollständig selbst entwickelte Softwareplattform voraus.** Kernel, Treiber, Systemdienste, App-Plattform, Browser und mitgelieferte Apps sollen ohne ein anderes Betriebssystem und ohne fremde Laufzeitbibliotheken arbeiten. Das schließt eingebettete Webansichten anderer Systeme, übernommene Browser-Engines und externe Rust-Pakete aus. Öffentliche Standards dienen als Spezifikationen. Die Implementierung entsteht im eigenen Projekt.
 

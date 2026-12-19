@@ -1,8 +1,9 @@
-//! LumaFS 0.3. Austauschbare exFAT-Dateien, eigener Index für dünn belegte
-//! Gewichte. Alle Bearbeitungen laufen nur in der RAM-Kopie auf CPU 0.
+//! LumaFS 0.4. Austauschbares Modellprofil im RAM, zusätzlich ein eigener
+//! exFAT-Datenträger mit Notiz. Ausschließlicher Zugriff durch CPU 0.
 use crate::memory::{read, write};
 use crate::model::{Model, BASE, BLOCK, SIZE};
-use crate::{ensure, exfat};
+use crate::storage::{CACHE, PREFIX};
+use crate::{ensure, exfat, storage};
 
 const DISK: u64 = 0xc0000000;
 const MAGIC: u64 = 0x31305346414d554c; // LUMAFS01, little endian
@@ -235,6 +236,7 @@ pub fn init() {
         write(idx + HEADER + 8, 0);
     }
     test();
+    storage::start(DISK);
 }
 pub fn test() {
     let mut catalog = Catalog::new();
@@ -243,4 +245,157 @@ pub fn test() {
         0x70d,
     );
     say!(b"LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB\r\n\0");
+}
+
+// Der Cache enthält genau den belegten Präfix des eigenen 32-MiB-Profils.
+// Drei unveränderte Modelldateien, NOTE.TXT und der Längen-/Prüfsummensatz.
+pub const NOTE: u64 = 0x802000;
+const NOTE_BYTES: u64 = 4096;
+const STATE: u64 = CACHE + NOTE + NOTE_BYTES;
+const MARK: u64 = 0x34305453414d554c; // LUMAST04
+fn note_name() -> u64 {
+    b"NOTE.TXT" as *const _ as u64
+}
+
+fn copy(dst: u64, src: u64, length: u64) {
+    let mut i = 0u64;
+    while i < length {
+        unsafe {
+            exfat::put(dst + i, crate::memory::byte(src + i));
+        }
+        i = i + 1;
+    }
+}
+
+pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
+    let mut length = 0u64;
+    if !blank {
+        if unsafe { read(loaded + NOTE_BYTES) } != MARK {
+            return false;
+        }
+        length = unsafe { read(loaded + NOTE_BYTES + 8) };
+        if length > NOTE_BYTES {
+            return false;
+        }
+    }
+    let mut i = 0u64;
+    while i < NOTE {
+        unsafe {
+            write(CACHE + i, read(template + i));
+        }
+        i = i + 8;
+    }
+    exfat::storage_boot(CACHE);
+    if exfat::append(CACHE, PREFIX, note_name(), 8, 1) != CACHE + NOTE
+        || exfat::append(CACHE, PREFIX, b"LUMA.SYS" as *const _ as u64, 8, 512) != STATE
+    {
+        return false;
+    }
+    // Nur die begrenzten Textdaten stammen vom Medium. Die Metadaten
+    // werden unabhängig erzeugt und danach mit dem ganzen Medium verglichen.
+    update_note(loaded, length)
+}
+
+pub fn update_note(src: u64, length: u64) -> bool {
+    // NoFatChain verlangt eine positive Dateilänge. Für ein leeres
+    // Textfeld steht ein einzelnes LF auf dem Volume, die Nutzlänge ist 0.
+    let bytes = if length == 0 { 1 } else { length };
+    if length > NOTE_BYTES || !exfat::resize_note(CACHE, bytes) {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < NOTE_BYTES {
+        unsafe {
+            write(CACHE + NOTE + i, 0);
+        }
+        i = i + 8;
+    }
+    if length == 0 {
+        unsafe {
+            exfat::put(CACHE + NOTE, 10);
+        }
+    } else {
+        copy(CACHE + NOTE, src, length);
+    }
+    unsafe {
+        write(STATE, MARK);
+        write(STATE + 8, length);
+    }
+    sums(CACHE + NOTE, NOTE_BYTES, STATE + 16, true) && sums(STATE, 32, STATE + 32, true)
+}
+
+pub fn persistent() -> bool {
+    storage::online()
+}
+
+// Beide Adressen kommen ausschließlich aus der privilegierten Oberfläche.
+// Der Aufrufer garantiert für len bzw. capacity zugängliche Speicherbereiche.
+pub fn save_note(src: u64, len: u64) -> bool {
+    if len > NOTE_BYTES || (len != 0 && src == 0) || src > 0xffff_ffff_ffff_ffff - len {
+        return false;
+    }
+    storage::save(src, len)
+}
+
+pub fn load_note(dst: u64, capacity: u64) -> u64 {
+    if !persistent() || dst == 0 {
+        return 0;
+    }
+    let len = unsafe { read(STATE + 8) };
+    if len > capacity || len > NOTE_BYTES || dst > 0xffff_ffff_ffff_ffff - len {
+        return 0;
+    }
+    let mut size = 0u64;
+    let data = exfat::open(CACHE, note_name(), 8, &mut size);
+    if data != CACHE + NOTE
+        || size != (if len == 0 { 1 } else { len })
+        || unsafe { read(STATE) } != MARK
+        || !sums(STATE, 32, STATE + 32, false)
+        || !sums(data, NOTE_BYTES, STATE + 16, false)
+    {
+        return 0;
+    }
+    copy(dst, data, len);
+    len
+}
+
+// UART-Test. Bestehende fremde oder eigene Notizen bleiben erhalten.
+pub fn probe_note() {
+    if !persistent() {
+        say!(b"STORAGE OFFLINE\r\n\0");
+        return;
+    }
+    let text = b"LumaOS 0.4\n" as *const _ as u64;
+    let dst = storage::PROBE;
+    let len = load_note(dst, NOTE_BYTES);
+    if len == 0 && unsafe { read(STATE + 8) } == 0 {
+        if !save_note(text, 11) {
+            say!(b"STORAGE WRITE ERROR\r\n\0");
+        }
+        return;
+    }
+    let mut i = 0u64;
+    while i < 11
+        && i < len
+        && unsafe { crate::memory::byte(dst + i) == crate::memory::byte(text + i) }
+    {
+        i = i + 1;
+    }
+    if i == 11 && len == 11 {
+        say!(b"STORAGE READ PASS note bytes=0xb\r\n\0");
+    } else {
+        say!(b"STORAGE READ existing note preserved\r\n\0");
+    }
+}
+
+// Nur die Namen der fünf Einträge des eingehängten Profils werden im
+// Dateifenster abgefragt. Für die RAM-Variante fehlen die beiden letzten.
+pub fn file_length(name: u64, len: u64) -> u64 {
+    let mut size = 0u64;
+    let base = if persistent() { CACHE } else { DISK };
+    if exfat::open(base, name, len, &mut size) == 0 {
+        0
+    } else {
+        size
+    }
 }

@@ -1,6 +1,6 @@
 # Schutzräume und Agentenkonsole
 
-Der [Kernel 0.3](Kernel/README.md) von LumaOS prüft bereits einen Nachrichtenkanal zwischen Prozessen. Der [Test](Kernel/Pruefprotokoll.txt) überträgt 1.024 Nachrichten bei 16 Plätzen und prüft Reihenfolge, Ablehnung und Widerruf. Die hier beschriebenen Agentenrollen gehören zur [separaten Simulation](Agentenkonsole.html). Ihre Anbindung an die Kernelkanäle ist geplant.
+Der [Kernel 0.4](Kernel/README.md) von LumaOS prüft bereits einen Nachrichtenkanal zwischen Prozessen. Der [Test](Kernel/Pruefprotokoll.txt) überträgt 1.024 Nachrichten bei 16 Plätzen und prüft Reihenfolge, Ablehnung und Widerruf. Die hier beschriebenen Agentenrollen gehören zur [separaten Simulation](Agentenkonsole.html). Ihre Anbindung an die Kernelkanäle ist geplant.
 
 ## Ein Sicherheitsmodell für unterschiedliche Geräte
 

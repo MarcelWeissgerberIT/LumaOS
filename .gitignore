@@ -2,6 +2,7 @@
 __pycache__/
 *.pyc
 /Kernel/build/
+/Kernel/data/
 /Labor/Konsole/Agentenkonsole-macOS-arm64
 *.img
 *.o

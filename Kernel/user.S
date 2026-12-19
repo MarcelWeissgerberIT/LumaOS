@@ -19,6 +19,8 @@
 .endm
 
 user_entry:
+    cmp x0, #40
+    b.hs .Lintent
     cmp x0,#30
     b.hs .Lweights
     cmp x0, #20
@@ -367,4 +369,6 @@ user_entry:
     b .Lkernel_read
 .include "../weights.inc"
 .include "../ipc.inc"
+.include "../intent.inc"
 .size user_entry, .-user_entry
+.include "../intent_weights.inc"

@@ -1,6 +1,6 @@
 # LumaOS · Desktop, WLAN und lokale Modelle
 
-Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.3](Kernel/README.md) nutzt eine serielle Konsole. Die native grafische Oberfläche, WLAN-Treiber und die Modelllaufzeit stehen noch aus.
+Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.4](Kernel/README.md) hat einen [bedienbaren Desktop](Desktop/README.md) mit drei Arbeitsflächen und einem [lokalen Klassifikator](Kernel/Intent.md). WLAN-Treiber und die Laufzeit für generative Sprachmodelle stehen aus.
 
 **Anforderungen an das Rust-Betriebssystem.** Auf jedem unterstützten Gerät sollen Entwickler und erfahrene Agentennutzer sehen, welcher Prozess gerade arbeitet, welche Daten er verwenden darf und ob etwas das Gerät verlässt. Die folgenden Funktionen sind geplant.
 

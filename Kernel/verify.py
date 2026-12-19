@@ -1,4 +1,4 @@
-"""LumaOS 0.3. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
+"""LumaOS 0.4. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
 import argparse
 import os
 from pathlib import Path
@@ -397,7 +397,7 @@ def test_monitor(m, cpu, stress, trace):
     m.trace = trace
     lines = m.help()
     m.trace = False
-    require(any(s.startswith('LumaOS 0.3 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
+    require(any(s.startswith('LumaOS 0.4 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
     start = next((i for i, line in enumerate(lines) if line.startswith('CORE ')), None)
     require(start is not None, 'missing SMP reports')
     first = lines[:start]
@@ -409,7 +409,9 @@ def test_monitor(m, cpu, stress, trace):
     check_pool(pools[0], FREE)
     ticks = verify_el0(first, FREE)
     core_ticks = verify_smp(lines[start:start + CPUS + 2])
-    verify_model(lines[start + CPUS + 2:])
+    require(lines[-1] == f'INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored={FREE:#x}', 'protected classifier')
+    verify_model(lines[start + CPUS + 2:-1])
+    print(f'{cpu} | {lines[-1]}')
     print(f'{cpu} | BOOT PASS | EL0 IRQs {ticks} | 13 processes | 9 expected faults | {FREE} free frames')
     print(f'{cpu} | SMP PASS | EL0 timer IRQs per core {core_ticks} | 4 queues | 64 threads')
     print(f'{cpu} | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO')
@@ -447,6 +449,15 @@ def test_monitor(m, cpu, stress, trace):
     test_live(m)
     m.trace = False
     print(f'{cpu} | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | {FREE} free frames')
+    for text, app in [('Schreib eine Notiz', 'Notizen'), ('Wie viel Speicher ist frei', 'System'),
+                      ('Was kann ich tun', 'Hilfe'), ('Zeig mir meine Dateien', 'Dateien'),
+                      ('wie wird das wetter morgen', 'Kein Vorschlag'),
+                      ('Hilfe'.ljust(64) + 'q', 'Kein Vorschlag')]:
+        m.send('c' + text + '\r')
+        require(m.line() == 'Luma > ' + text[:64].rstrip(), 'UART prompt or input length')
+        require(m.line() == 'LUMA ' + app, 'wrong serial inference result')
+        m.expect('i', f'FREE FRAMES={FREE:#x}')
+    print(f'{cpu} | LUMA PASS | 6 console requests, frame balance OK')
     m.expect('q', 'PARKED')
     print(f'{cpu} | MONITOR PASS | 2 pool tests | {(stress or 0) + 1} EL0 replays | '
           f'{repeats} SMP/IPC and model replays | frame balance OK')

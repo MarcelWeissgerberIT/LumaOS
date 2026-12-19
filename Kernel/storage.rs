@@ -1,0 +1,234 @@
+//! Ein einzelnes VirtIO-Blockgerät auf QEMU virt, MMIO v2, Queue 0.
+//! OASIS VirtIO 1.2, Abschnitt 5.2. CPU 0 sendet immer genau einen
+//! Auftrag. Die DMA-Ziele liegen ausschließlich in reserviertem EL1-RAM.
+use crate::exfat::{put, SIZE};
+use crate::memory::{byte, read, write};
+use crate::virtio::{desc, features, find, init, kick, pop, reg, set, submit};
+
+const QUEUE: u64 = 0xc300_0000;
+const N: u64 = 8;
+const REQUEST: u64 = QUEUE + 0x3000;
+const STATUS: u64 = REQUEST + 16;
+const DEVICE: u64 = REQUEST + 64;
+const BUFFER: u64 = QUEUE + 0x20000;
+const CHUNK: u64 = 0x20000;
+const SECTOR: u64 = 512;
+const IN: u64 = 0;
+const OUT: u64 = 1;
+const FLUSH: u64 = 4;
+const F_RO: u64 = 1 << 5;
+const F_FLUSH: u64 = 1 << 9;
+
+// Die vollständige belegte Region des 0.4-Profils passt in den Cache.
+// Die restlichen Sektoren müssen bei jedem Vergleich genau Null enthalten.
+pub const CACHE: u64 = 0xc340_0000;
+pub const PREFIX: u64 = 0x804000;
+pub const PROBE: u64 = 0xc300_8000;
+
+fn capacity_ok(dev: u64) -> bool {
+    let generation = reg(dev, 0xfc);
+    let sectors = reg(dev, 0x100) | (reg(dev, 0x104) << 32);
+    generation == reg(dev, 0xfc) && sectors == SIZE >> 9
+}
+
+fn now() -> u64 {
+    let ticks: u64;
+    unsafe {
+        asm!("isb", "mrs {}, cntpct_el0", out(reg)ticks, options(nostack));
+    }
+    ticks
+}
+
+fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
+    if dev == 0 || !capacity_ok(dev) || reg(dev, 0x70) != 15 {
+        return false;
+    }
+    if op == FLUSH {
+        if offset != 0 || length != 0 {
+            return false;
+        }
+    } else if (op != IN && op != OUT)
+        || length == 0
+        || length > CHUNK
+        || (length | offset) & (SECTOR - 1) != 0
+        || offset > SIZE - length
+        || (op == OUT && offset + length > PREFIX)
+    {
+        return false;
+    }
+    // Erstes Wort entspricht dem LE32-Auftragstyp und 32 reservierten Nullbits.
+    unsafe {
+        write(REQUEST, op);
+        write(REQUEST + 8, offset >> 9);
+        put(STATUS, 0xff);
+    }
+    desc(QUEUE, 0, REQUEST, 16, 1, if op == FLUSH { 2 } else { 1 });
+    if op != FLUSH {
+        let pa = if op == IN { BUFFER } else { CACHE + offset };
+        desc(QUEUE, 1, pa, length, if op == IN { 3 } else { 1 }, 2);
+    }
+    desc(QUEUE, 2, STATUS, 1, 2, 0);
+    submit(QUEUE, 0, N);
+    kick(dev);
+    let start = now();
+    let hz: u64;
+    unsafe {
+        asm!("mrs {}, cntfrq_el0", out(reg)hz, options(nostack));
+    }
+    loop {
+        let result = pop(dev, QUEUE, N);
+        if result != 0 {
+            let returned = if op == IN { length + 1 } else { 1 };
+            return result == ((returned << 32) | 1) && unsafe { byte(STATUS) } == 0;
+        }
+        if now() - start > 3 * hz {
+            return false;
+        }
+        unsafe {
+            asm!("yield", options(nostack));
+        }
+    }
+}
+
+fn flush(dev: u64) -> bool {
+    request(dev, FLUSH, 0, 0)
+}
+
+// Erst nach der vollständigen Prüfung darf der Treiber überhaupt schreiben.
+// Ein fehlgeschlagener Leseauftrag kann nie eine Formatierung auslösen.
+fn matches(dev: u64, blank: bool) -> bool {
+    let mut offset = 0u64;
+    while offset < SIZE {
+        if !request(dev, IN, offset, CHUNK) {
+            return false;
+        }
+        let mut i = 0u64;
+        while i < CHUNK {
+            let expected = if blank || offset + i >= PREFIX {
+                0
+            } else {
+                unsafe { read(CACHE + offset + i) }
+            };
+            if unsafe { read(BUFFER + i) } != expected {
+                return false;
+            }
+            i = i + 8;
+        }
+        offset = offset + CHUNK;
+    }
+    true
+}
+
+fn initialize(dev: u64) -> bool {
+    // Sektor 0 wird erst nach den Nutzdaten und der ersten FLUSH-Barriere
+    // veröffentlicht. Ein abgebrochener Erststart bleibt erkennbar.
+    let mut offset = SECTOR;
+    while offset < PREFIX {
+        let n = if PREFIX - offset > CHUNK {
+            CHUNK
+        } else {
+            PREFIX - offset
+        };
+        if !request(dev, OUT, offset, n) {
+            return false;
+        }
+        offset = offset + n;
+    }
+    flush(dev) && request(dev, OUT, 0, SECTOR) && flush(dev)
+}
+
+fn mount(dev: u64, template: u64) -> bool {
+    if features(dev) & F_RO != 0 || !init(dev, QUEUE, N, F_FLUSH) || !capacity_ok(dev) {
+        return false;
+    }
+    // Der Header der Notiz entscheidet nur, welche Prüfung versucht wird.
+    // Die Längen und alle Daten (auch Leerraum und der letzte Sektor)
+    // werden vor dem ersten Schreibzugriff separat geprüft.
+    if !request(dev, IN, crate::lumafs::NOTE, 8192) {
+        return false;
+    }
+    let blank = unsafe { read(BUFFER + 4096) } == 0;
+    if !crate::lumafs::prepare_disk(template, BUFFER, blank) || !matches(dev, blank) {
+        return false;
+    }
+    if blank {
+        if !initialize(dev) || !matches(dev, false) {
+            return false;
+        }
+        say!(b"STORAGE NEW exFAT=32MiB virtio-blk flush=on\r\n\0");
+    } else {
+        say!(b"STORAGE OPEN exFAT=32MiB virtio-blk flush=on\r\n\0");
+    }
+    true
+}
+
+fn disable(dev: u64) {
+    unsafe {
+        write(DEVICE, 0);
+    }
+    // Keine weiteren Requests oder Zugriffe auf den DMA-Puffer nach Fehlern.
+    set(dev, 0x70, 0);
+    let mut limit = 100000u64;
+    while reg(dev, 0x70) != 0 && limit > 0 {
+        limit = limit - 1;
+    }
+    say!(b"STORAGE DENIED image or device unavailable\r\n\0");
+}
+
+pub fn start(template: u64) {
+    unsafe {
+        write(DEVICE, 0);
+    }
+    let dev = find(2, 0);
+    if dev == 0 {
+        return;
+    }
+    if find(2, dev + 0x200) != 0 || !mount(dev, template) {
+        disable(dev);
+        return;
+    }
+    unsafe {
+        write(DEVICE, dev);
+    }
+}
+
+pub fn online() -> bool {
+    crate::smp::id() == 0 && unsafe { read(DEVICE) } != 0
+}
+
+pub fn save(src: u64, length: u64) -> bool {
+    if !online() {
+        return false;
+    }
+    let dev = unsafe { read(DEVICE) };
+    // Vor jedem Speichern das komplette Medium erneut mit dem zuletzt
+    // geprüften Zustand vergleichen. Ein fremdes Medium bleibt unangetastet.
+    if !matches(dev, false) || !crate::lumafs::update_note(src, length) {
+        disable(dev);
+        return false;
+    }
+    // VolumeDirty und PercentInUse sind aus der Boot-Prüfsumme ausgenommen.
+    unsafe {
+        put(CACHE + 106, 2);
+    }
+    let persisted = request(dev, OUT, 0, SECTOR)
+        && flush(dev)
+        && request(dev, OUT, crate::lumafs::NOTE, 4096 + SECTOR)
+        && request(dev, OUT, crate::exfat::ROOT, SECTOR)
+        && flush(dev);
+    if !persisted {
+        disable(dev);
+        return false;
+    }
+    unsafe {
+        put(CACHE + 106, 0);
+    }
+    if !request(dev, OUT, 0, SECTOR) || !flush(dev) || !matches(dev, false) {
+        disable(dev);
+        return false;
+    }
+    say!(b"STORAGE SAVED note bytes=\0");
+    crate::hex(length);
+    crate::newline();
+    true
+}

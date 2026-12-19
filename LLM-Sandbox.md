@@ -4,9 +4,9 @@ Ergänzung zum [Systementwurf](Systementwurf.md). Die folgenden Beispiele bezieh
 
 ## Was der Kernel bereits prüft
 
-[LumaOS 0.3](Kernel/README.md) reserviert 8 GiB virtuellen Modellspeicher. Ein separater Pool von 4 GiB stellt physische Blöcke von 2 MiB bereit. Im [Prüflauf](Kernel/Pruefprotokoll.txt) verwenden zwei Leser dieselben geschützten Testdaten. In der Spitze sind drei Blöcke mit insgesamt 6 MiB synthetischen Gewichten belegt. Der Test erfasst vier erwartete Zugriffsfehler und kontrolliert nach der Freigabe den freien Seitenbestand.
+[LumaOS 0.4](Kernel/README.md) reserviert 8 GiB virtuellen Modellspeicher. Ein separater Pool von 4 GiB stellt physische Blöcke von 2 MiB bereit. Im [Prüflauf](Kernel/Pruefprotokoll.txt) verwenden zwei Leser dieselben geschützten Testdaten. In der Spitze sind drei Blöcke mit insgesamt 6 MiB synthetischen Gewichten belegt. Der Test erfasst vier erwartete Zugriffsfehler und kontrolliert nach der Freigabe den freien Seitenbestand.
 
-Eine Modelllaufzeit, ein Tokenizer und die eigentliche Inferenz stehen noch aus. Die folgenden Anforderungen beschreiben den geplanten Ausbau.
+Beim [ersten lokalen Modell](Kernel/Intent.md) berechnet ein EL0-Prozess aus Zeichenfolgen einen Vorschlag für eine App. Eine generative Sprachmodell-Laufzeit und der zugehörige Tokenizer stehen aus. Die folgenden Anforderungen beschreiben den geplanten Ausbau.
 
 ## Feste Anforderungen
 

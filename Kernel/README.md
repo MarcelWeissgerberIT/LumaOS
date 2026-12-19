@@ -1,10 +1,10 @@
-# LumaOS 0.3 · ARM64-Kernel
+# LumaOS 0.4 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
 ## Start
 
-Das Ziel ist `virt,gic-version=2` mit vier CPUs und 8 GiB Gast-RAM, ohne Gastlaufwerke und ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
+Das Ziel ist `virt,gic-version=2` mit vier CPUs und 8 GiB Gast-RAM. Der serielle Modus nutzt keine Gastlaufwerke. Beide Modi starten ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
 
 ```sh
 sh build.sh
@@ -12,7 +12,7 @@ python3 verify.py --boot
 sh Start.command
 ```
 
-Optional startet `python3 desktop.py` die VM mit dem [statischen Desktopbild](../Desktop/README.md). Der [Framebuffer-Treiber](display.rs) richtet die Anzeige im Kernel ein. Die serielle Konsole bleibt der Eingabekanal.
+Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und einem eigenen 32-MiB-Laufwerk. Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) ruft für Modellvorschläge denselben geschützten Prozess auf wie die serielle Konsole.
 
 Der [Build](build.sh) verwendet den Zieltyp `aarch64-unknown-none-softfloat`. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
 
@@ -20,7 +20,7 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Die Konsole
 
-Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Die Konsole versteht einzelne Tasten ohne Eingabetaste. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
+Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Im seriellen Modus versteht das Hauptmenü einzelne Tasten ohne Eingabetaste. Nur der Eingabemodus von Luma liest eine Zeile. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
 
 | Taste | Funktion |
 |---|---|
@@ -28,6 +28,9 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 | `u` | Vierkerntest mit individuellen Timerwerten und anschließender Kommunikation zwischen zwei Kernen. |
 | `l` | Interaktiver Isolationstest mit zwei Prozessen auf CPU 0. `s` zeigt vier Zähler je Prozess. `p` pausiert A, `c` setzt A fort. `f` löst einen echten Zugriff auf die geschützte Adresse `0x40080000` aus. A wird beendet, B rechnet weiter. `n` erzeugt A neu, `k` beendet A gezielt, `x` verlässt den Versuch. |
 | `v` | Gemeinsame Modellblöcke, Budget, Entzug, Schreibschutz und Ausführungsverbot prüfen. |
+| `c` | Eine lokale Anfrage an [Luma](Intent.md) eingeben. Eingabetaste schließt die Zeile ab. Die serielle Konsole zeigt den Vorschlag an. |
+| `g` | Klassifikation, ungültige Eingaben, Schreibschutz und Freigabe prüfen. |
+| `p` | Datenträgertest für die separate Test-VM mit VirtIO-Laufwerk. Schreibt bei leerer Notiz eine Testzeile. Im normalen seriellen Modus erscheint `STORAGE OFFLINE`. |
 | `d` | Index und Nutzdaten des [LumaFS-Laufwerks](LumaFS.md) prüfen. |
 | `m`, `r`, `t` | Vollständiger Seitentest, 13 EL0-Testprozesse oder 64 Threads auf einem einzelnen Kern als Vergleich. |
 | `i` | Zahl der freien Seiten im allgemeinen Pool. Bei freier Testseite sind es nach den Prüfungen `0x7dfc`, also 32.252 Seiten. |
@@ -67,9 +70,12 @@ Ein [IPC-Kanal](ipc.rs) enthält bis zu 16 Nachrichten. Nur der Kernel legt eine
 python3 verify.py
 python3 verify.py --trace --stress 32
 python3 test_volume.py
+python3 test_persistence.py
+python3 intent_train.py
+python3 intent_check.py
 python3 desktop.py --check
 ```
 
 Ohne Optionen prüft [verify.py](verify.py) die ELF-Struktur, die Linkereingaben, Speichersegmente, Symbole, Registerroutinen und Stackgrenzen. Mit `--boot` folgen beide CPU-Modelle. `--trace` zeigt einen Start und die Monitordialoge. `--stress N` wiederholt Prozess-, Mehrkern-, Kanal- und Modelltests N-mal pro CPU-Modell. Das [Protokoll](Pruefprotokoll.txt) enthält den getesteten Stand und die freien Seiten nach den Läufen.
 
-Der Kernel lädt noch keine externen Programme. FP und SIMD sind für EL0 gesperrt. Es gibt keine automatische Lastmigration, keine produktive LLM-Laufzeit und keinen Treiber für reale Massenspeicher. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.
+Der Kernel lädt noch keine externen Programme. FP und SIMD sind für EL0 gesperrt. Der [lokale Klassifikator](Intent.md) läuft in einem eigenen EL0-Prozess. Die eingebauten Fenster laufen noch mit Kernelrechten. Automatische Lastmigration, eine generative LLM-Laufzeit und Treiber für physische Massenspeicher stehen aus. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.
