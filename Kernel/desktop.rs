@@ -357,9 +357,10 @@ impl Desktop {
     }
     fn draw(&mut self, free: u64) {
         begin();
-        panel(18, 16, 177, 46, 16, INK);
-        label!(40, 32, WHITE, b"LumaOS\0");
-        label!(128, 32, PEACH, b"0.7\0");
+        panel(18, 16, 196, 46, 16, INK);
+        brand(38, 27);
+        label!(74, 32, WHITE, b"LumaOS\0");
+        label!(158, 32, PEACH, b"0.8\0");
         panel(470, 16, 420, 46, 16, INK);
         panel(475 + (self.desk - 1) * 140, 20, 130, 38, 12, LIT);
         rect(515 + (self.desk - 1) * 140, 56, 48, 3, PEACH);

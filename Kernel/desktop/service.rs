@@ -309,6 +309,7 @@ impl Desktop {
                 if bytes > BODY_LIMIT {
                     return 2;
                 }
+                set(self.web.proc.page(0) + TLS_OK, 0);
                 self.web.send(LOAD, bytes, LOCAL_FILE, false, 0);
                 self.raise(WEB);
                 say!(b"WM WEB LumaFS\r\n\0");

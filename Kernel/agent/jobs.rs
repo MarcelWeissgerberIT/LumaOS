@@ -22,6 +22,16 @@ const WRITING: u64 = 2;
 const DONE: u64 = 3;
 const ERROR: u64 = 4;
 const MAX_VERSIONS: u64 = 4;
+const PLANNING: u64 = 5;
+#[path = "goal.rs"]
+mod goal;
+
+// Modelltext darf keine lokal als Browserdokument erkennbare Datei erzeugen.
+fn markup(path: &Path) -> bool {
+    let n = path.len;
+    (n >= 5 && same(path.name + n - 5, b".html" as *const _ as u64, 5))
+        || (n >= 4 && same(path.name + n - 4, b".htm" as *const _ as u64, 4))
+}
 
 fn val(p: u64) -> u64 {
     unsafe { read(p) }
@@ -50,7 +60,7 @@ fn later() {
 }
 fn reset() {
     let mut i = 0u64;
-    while i < 2048 {
+    while i < 4096 {
         save(STATE + i, 0);
         i = i + 8;
     }
@@ -63,6 +73,10 @@ pub fn stop() {
     say!(b"JOB CANCELLED\r\n\0");
 }
 fn report(out: &mut Text) {
+    if goal::recorded() {
+        goal::report(out);
+        return;
+    }
     match job() {
         WATCHING => add!(out, b"Wache aktiv\0"),
         WRITING => add!(out, b"Entwurf geplant\0"),
@@ -98,12 +112,16 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
         report(out);
         return;
     }
-    if job() == WATCHING || job() == WRITING {
+    if job() == WATCHING || job() == WRITING || job() == PLANNING {
         add!(out, b"Aufgabe laeuft. Erst stopp eingeben.\0");
         return;
     }
     if !fs::encrypted() {
         add!(out, b"Entsperrtes, verschluesseltes LumaFS erforderlich.\0");
+        return;
+    }
+    if action == GOAL {
+        goal::start(out, src, n);
         return;
     }
     let mut len = 0u64;
@@ -118,6 +136,10 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     let watch = action == WATCH;
     if watch && !fs::watchable(path.id) {
         add!(out, b"wache PFAD  /  bis 32 Eintraege und 8 MiB\0");
+        return;
+    }
+    if !watch && markup(&path) {
+        add!(out, b"HTML-Ziel gesperrt. Bitte .txt verwenden.\0");
         return;
     }
     if !watch && (path.len == 0 || path.id != 0 || prompt >= n) {
@@ -144,9 +166,9 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     later();
     report(out);
 }
-fn snapshot(id: u64) -> bool {
+fn copy_version(id: u64) -> u64 {
     if !fs::watchable(id) {
-        return false;
+        return 0;
     }
     let buf = NAME + 32;
     let stem = b"Stand-000\0" as *const _ as u64;
@@ -159,7 +181,7 @@ fn snapshot(id: u64) -> bool {
     loop {
         seq = seq + 1;
         if seq > 999 {
-            return false;
+            return 0;
         }
         set(buf + 6, 48 + div(seq, 100));
         set(buf + 7, 48 + div(seq, 10) - 10 * div(seq, 100));
@@ -170,7 +192,7 @@ fn snapshot(id: u64) -> bool {
     }
     let dest = fs::copy_to(id, 0, buf, 9);
     if dest == 0 || find(0, buf, 9, TMP) != dest {
-        return false;
+        return 0;
     }
     i = 0;
     while i < 9 {
@@ -178,6 +200,12 @@ fn snapshot(id: u64) -> bool {
         i = i + 1;
     }
     save(SEQ, seq);
+    dest
+}
+fn snapshot(id: u64) -> bool {
+    if copy_version(id) == 0 {
+        return false;
+    }
     save(REV, fs::revision(id));
     save(NUM, val(NUM) + 1);
     if val(NUM) >= MAX_VERSIONS {
@@ -189,7 +217,7 @@ fn snapshot(id: u64) -> bool {
     true
 }
 fn draft(frames: &mut Frames, kernel: u64, path: &Path) -> bool {
-    if path.len == 0 || path.id != 0 || path.folder != val(ID) {
+    if path.len == 0 || path.id != 0 || path.folder != val(ID) || markup(path) {
         return false;
     }
     let n = language::generate(frames, kernel, INPUT, val(INPUT_LEN), OUTPUT);
@@ -218,8 +246,15 @@ pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
     }
     let changed = wlan && !crate::wifi::online();
     let state = job();
-    if (state != WATCHING && state != WRITING) || now() < val(DEADLINE) {
+    if (state != WATCHING && state != WRITING && state != PLANNING) || now() < val(DEADLINE) {
         return changed;
+    }
+    if state == PLANNING {
+        goal::step(frames, kernel);
+        // Auch nach einer langen Inferenz bleibt ein Eingabeintervall
+        // vor der nächsten Aktion. Abbruch kann den Schreibschritt stoppen.
+        later();
+        return true;
     }
     later();
     let id = val(ID);

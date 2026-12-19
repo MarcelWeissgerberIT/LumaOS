@@ -1,7 +1,9 @@
 //! EL0-Textbrowser. Die Seiten 3 und 4 bilden zusammen ein Dokument.
 //! Die sichtbaren Zeilen speichern nur Offsets in diesem Dokument.
-//! Keine externen Ressourcen, Skripte oder automatischen Folgeanfragen.
+//! Inline-Skripte nur nach F7. Kein automatischer Abruf weiterer Ressourcen.
 use super::*;
+#[path = "javascript.rs"]
+mod javascript;
 
 const EDIT_LEN: u64 = 0;
 const SIZE: u64 = 8;
@@ -47,7 +49,7 @@ fn quote(c: u64) -> bool {
 }
 
 // Attribute mit oder ohne Anführungszeichen. Das Ende des Tags ist exklusiv.
-fn href(body: u64, mut p: u64, end: u64) -> u64 {
+fn attr(body: u64, mut p: u64, end: u64, name: u64) -> u64 {
     while p < end {
         while p < end && space(byte(p)) {
             p = p + 1;
@@ -56,7 +58,7 @@ fn href(body: u64, mut p: u64, end: u64) -> u64 {
         while p < end && !space(byte(p)) && byte(p) != 61 {
             p = p + 1;
         }
-        let link = eq(key, p - key, ptr!(b"href\0"));
+        let link = eq(key, p - key, name);
         while p < end && space(byte(p)) {
             p = p + 1;
         }
@@ -186,7 +188,7 @@ fn entity(p: u64, end: u64) -> u64 {
     ((i - p) << 8) | c
 }
 
-fn layout(ui: &App, skip: u64, rows: u64) -> u64 {
+fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
     let body = ui.d + BODY;
     let end = body + min(get(ui.s + SIZE), BODY_LIMIT);
     let mut p = body;
@@ -247,28 +249,63 @@ fn layout(ui: &App, skip: u64, rows: u64) -> u64 {
             }
             let stop = p;
             p = p + 1;
-            let hidden = if eq(start, n, ptr!(b"script\0")) {
-                1u64
-            } else if eq(start, n, ptr!(b"style\0")) {
-                2
-            } else if eq(start, n, ptr!(b"head\0")) {
-                3
-            } else if eq(start, n, ptr!(b"title\0")) {
-                4
-            } else {
-                0
-            };
-            if hide != 0 {
-                if close && hidden == hide {
-                    hide = 0;
+            // Derselbe Tokenstrom dient dem Zeichnen und dem Aufbau des
+            // kleinen DOM. Skriptquellen sind ausschließlich rohe Textbereiche.
+            if !close {
+                let script = eq(start, n, ptr!(b"script\0"));
+                let raw = if script {
+                    ptr!(b"script\0")
+                } else if eq(start, n, ptr!(b"style\0")) {
+                    ptr!(b"style\0")
+                } else if eq(start, n, ptr!(b"title\0")) {
+                    ptr!(b"title\0")
+                } else if eq(start, n, ptr!(b"textarea\0")) {
+                    ptr!(b"textarea\0")
+                } else if eq(start, n, ptr!(b"noscript\0")) {
+                    ptr!(b"noscript\0")
+                } else if eq(start, n, ptr!(b"iframe\0")) {
+                    ptr!(b"iframe\0")
+                } else if eq(start, n, ptr!(b"template\0")) {
+                    ptr!(b"template\0")
+                } else if eq(start, n, ptr!(b"xmp\0")) {
+                    ptr!(b"xmp\0")
+                } else if eq(start, n, ptr!(b"noembed\0")) {
+                    ptr!(b"noembed\0")
+                } else if eq(start, n, ptr!(b"noframes\0")) {
+                    ptr!(b"noframes\0")
+                } else {
+                    0u64
+                };
+                if eq(start, n, ptr!(b"plaintext\0")) {
+                    break;
                 }
-            } else if hidden != 0 {
-                if !close {
-                    hide = hidden;
+                if raw != 0 {
+                    let last = javascript::close(p, end, raw, n);
+                    if last == end {
+                        break;
+                    }
+                    if scan && script {
+                        javascript::script(ui, attrs, stop, p, last);
+                    }
+                    p = last + 2 + n;
+                    while p < end && byte(p) != 62 {
+                        p = p + 1;
+                    }
+                    p = min(end, p + 1);
+                    continue;
                 }
+            }
+            if eq(start, n, ptr!(b"head\0")) {
+                hide = if close { 0 } else { 1 };
+            } else if hide != 0 {
+                continue;
             } else if eq(start, n, ptr!(b"a\0")) {
                 line.flush(ui);
-                line.link = if close { 0 } else { href(body, attrs, stop) };
+                line.link = if close {
+                    0
+                } else {
+                    attr(body, attrs, stop, ptr!(b"href\0"))
+                };
             } else if n == 2
                 && (byte(start) | 32) == 104
                 && byte(start + 1) >= 49
@@ -293,6 +330,13 @@ fn layout(ui: &App, skip: u64, rows: u64) -> u64 {
                 || eq(start, n, ptr!(b"hr\0"))
             {
                 line.flush(ui);
+            }
+            if !close && hide == 0 && line.link == 0 {
+                if scan {
+                    javascript::element(ui, start, n, attrs, stop, p, end);
+                } else {
+                    p = javascript::paint(ui, &mut line, p);
+                }
             }
             continue;
         }
@@ -352,7 +396,13 @@ fn link(ui: &App, meta: u64) {
         if byte(src) == 47 && n > 1 && byte(src + 1) == 47 {
             return;
         }
-        prefix = 7;
+        if len >= 8 && eq(base, 8, ptr!(b"https://\0")) {
+            prefix = 8;
+        } else if eq(base, 7, ptr!(b"http://\0")) {
+            prefix = 7;
+        } else {
+            return;
+        }
         while prefix < len && byte(base + prefix) != 47 && byte(base + prefix) != 63 {
             prefix = prefix + 1;
         }
@@ -398,6 +448,7 @@ fn link(ui: &App, meta: u64) {
     set(ui.s + EDIT, 2);
 }
 fn receive(ui: &App) {
+    javascript::reset(ui);
     let d = ui.d + FIELD;
     let s = ui.s;
     let mut depth = get(s + DEPTH);
@@ -473,6 +524,8 @@ fn draw(ui: &App, rows: u64) {
             i = i + 1;
         }
         return;
+    } else if get(s + EDIT) != 0 && n >= 8 && eq(ui.d + FIELD, 8, ptr!(b"https://\0")) {
+        label!(ui, 30, 123, SOFT, b"Enter zum Laden   /   HTTPS\0");
     } else if get(s + EDIT) != 0 {
         label!(
             ui,
@@ -485,6 +538,9 @@ fn draw(ui: &App, rows: u64) {
         label!(ui, 30, 123, SOFT, b"Intern   /   LumaOS\0");
     } else if code == LOCAL_FILE {
         label!(ui, 30, 123, MINT, b"LumaFS   /   Lokales Dokument\0");
+    } else if code >= 100 && get(ui.d + TLS_OK) == 1 {
+        label!(ui, 30, 123, MINT, b"HTTPS       /   TLS 1.3 geprueft\0");
+        ui.num(106, 123, MINT, code);
     } else if code >= 100 {
         label!(ui, 30, 123, PEACH, b"HTTP       /   Unverschluesselt\0");
         ui.num(94, 123, PEACH, code);
@@ -494,13 +550,13 @@ fn draw(ui: &App, rows: u64) {
     let mut off = get(s + SCROLL);
     let resized = get(s + 128) != ui.w || get(s + 136) != ui.h;
     if resized && off != 0 {
-        let needed = layout(ui, 0, 0);
+        let needed = layout(ui, 0, 0, false);
         off = min(off, if needed > rows { needed - rows } else { 0 });
         set(s + SCROLL, off);
     }
     set(s + 128, ui.w);
     set(s + 136, ui.h);
-    let total = layout(ui, off, rows);
+    let total = layout(ui, off, rows, false);
     if total == 0 {
         ui.label(
             30,
@@ -514,6 +570,9 @@ fn draw(ui: &App, rows: u64) {
                 5 => ptr!(b"Ungueltige Antwort.\0"),
                 6 => ptr!(b"Seite groesser als 8192 Byte.\0"),
                 7 => ptr!(b"Format oder Protokoll nicht unterstuetzt.\0"),
+                10 => ptr!(b"TLS-Ziel oder Zertifikat fehlt.\0"),
+                11 => ptr!(b"TLS-Verbindung fehlgeschlagen.\0"),
+                12 => ptr!(b"TLS erfordert VirtIO-Ethernet.\0"),
                 _ => ptr!(b"Kein lesbarer Inhalt.\0"),
             },
         );
@@ -531,11 +590,14 @@ fn draw(ui: &App, rows: u64) {
             _ => ptr!(b"Offline\0"),
         },
     );
+    let js = javascript::badge(ui);
     if last > 0 {
         label!(ui, 170, ui.h - 36, SOFT, b"Zeile\0");
         ui.num(248, ui.h - 36, WHITE, min(off, last) + 1);
-        label!(ui, ui.w - 210, ui.h - 36, SOFT, b"Pfeile zum Lesen\0");
-    } else {
+        if !js {
+            label!(ui, ui.w - 210, ui.h - 36, SOFT, b"Pfeile zum Lesen\0");
+        }
+    } else if !js {
         label!(ui, ui.w - 304, ui.h - 36, SOFT, b"Textmodus   /   EL0\0");
     }
 }
@@ -548,6 +610,9 @@ pub fn update(ui: &App) {
         receive(ui);
     } else if ui.ev == DRAW {
         draw(ui, rows);
+    } else if ui.key(134) {
+        javascript::run(ui, 0);
+        set(s + SCROLL, 0);
     } else if ui.hit(100, 70, 86, 40) {
         address(ui, ptr!(b"luma://start\0"), 12);
         request(ui, 12);
@@ -601,7 +666,11 @@ pub fn update(ui: &App) {
     } else if ui.ev == CLICK && ui.b >= TOP && ui.b < TOP + STEP * rows {
         let meta = get(s + ROWS + div(ui.b - TOP, STEP) * 8);
         if meta != 0 && ui.a >= 30 && ui.a < 30 + (meta >> 32) * 12 {
-            link(ui, meta);
+            if (meta & 0xffffffff) < 65536 {
+                javascript::run(ui, meta & 65535);
+            } else {
+                link(ui, meta);
+            }
         }
     }
 }

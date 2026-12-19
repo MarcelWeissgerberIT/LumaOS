@@ -1,0 +1,510 @@
+//! Lexikalische Analyse, Ausdrucksparser mit Vorrang und Ausführung.
+//! Auch nicht genommene Zweige werden vollständig geparst. Keine Auswertung
+//! von Strings, Objekteigenschaften oder Funktionsaufrufen nach Namen.
+use super::values::truth;
+use super::*;
+
+fn digit(c: u64) -> bool {
+    c >= 48 && c <= 57
+}
+fn ident(c: u64) -> bool {
+    (c >= 65 && c <= 90) || (c >= 97 && c <= 122) || c == 95 || c == 36
+}
+fn precedence(t: u64) -> u64 {
+    match t {
+        OR => 1,
+        AND => 2,
+        EQ | NE | STRICT_EQ | STRICT_NE => 3,
+        60 | 62 | LE | GE => 4,
+        43 | 45 => 5,
+        42 | 47 | 37 => 6,
+        _ => 0,
+    }
+}
+impl Engine {
+    pub(super) fn seek(&mut self, p: u64) {
+        self.p = p;
+        self.next();
+    }
+    fn next(&mut self) {
+        self.tok = 0;
+        if self.err != 0 {
+            return;
+        }
+        let before = self.p;
+        while self.p < self.end {
+            let at = self.p;
+            let c = byte(at);
+            self.p = at + 1;
+            if c == 9 || c == 32 || c == 10 || c == 13 {
+                continue;
+            }
+            let b = if self.p < self.end {
+                byte(self.p)
+            } else {
+                0u64
+            };
+            if c == 47 && b == 47 {
+                while self.p < self.end && byte(self.p) != 10 && byte(self.p) != 13 {
+                    self.p = self.p + 1;
+                }
+                continue;
+            }
+            if c == 47 && b == 42 {
+                self.p = self.p + 1;
+                while self.p + 1 < self.end && !(byte(self.p) == 42 && byte(self.p + 1) == 47) {
+                    self.p = self.p + 1;
+                }
+                if self.p + 1 >= self.end {
+                    self.fail(ERROR);
+                    return;
+                }
+                self.p = self.p + 2;
+                continue;
+            }
+            self.start = at;
+            if ident(c) {
+                while self.p < self.end && (ident(byte(self.p)) || digit(byte(self.p))) {
+                    self.p = self.p + 1;
+                }
+                if self.p - at > 64 {
+                    self.fail(SPACE);
+                    return;
+                }
+                self.tok = IDENT;
+            } else if digit(c) {
+                while self.p < self.end && digit(byte(self.p)) {
+                    self.p = self.p + 1;
+                }
+                if self.p - at > 10 || (self.p - at > 1 && c == 48) {
+                    self.fail(ERROR);
+                    return;
+                }
+                self.tok = NUMBER_TOKEN;
+            } else if quote(c) {
+                while self.p < self.end && byte(self.p) != c {
+                    let k = byte(self.p);
+                    if k == 92 {
+                        self.p = self.p + 1;
+                    }
+                    if self.p >= self.end || byte(self.p) < 32 || byte(self.p) > 126 {
+                        self.fail(ERROR);
+                        return;
+                    }
+                    self.p = self.p + 1;
+                }
+                if self.p == self.end {
+                    self.fail(ERROR);
+                    return;
+                }
+                self.p = self.p + 1;
+                self.tok = STRING_TOKEN;
+            } else {
+                if c < 33 || c > 126 {
+                    self.fail(ERROR);
+                    return;
+                }
+                self.tok = if c == 61 && b == 61 {
+                    EQ
+                } else if c == 33 && b == 61 {
+                    NE
+                } else if c == 60 && b == 61 {
+                    LE
+                } else if c == 62 && b == 61 {
+                    GE
+                } else if c == 38 && b == 38 {
+                    AND
+                } else if c == 124 && b == 124 {
+                    OR
+                } else if c == 43 && b == 61 {
+                    ADD
+                } else if c == 45 && b == 61 {
+                    SUB
+                } else if c == 43 && b == 43 {
+                    INC
+                } else if c == 45 && b == 45 {
+                    DEC
+                } else if c == 61 && b == 62 {
+                    ARROW
+                } else {
+                    c
+                };
+                if self.tok > 255 {
+                    self.p = self.p + 1;
+                    if (self.tok == EQ || self.tok == NE) && self.p < self.end && byte(self.p) == 61
+                    {
+                        self.tok = self.tok + 2;
+                        self.p = self.p + 1;
+                    }
+                }
+            }
+            self.tick(3 + self.p - before);
+            return;
+        }
+        self.start = self.end;
+        self.tick(3 + self.p - before);
+    }
+    fn eat(&mut self, t: u64) -> bool {
+        if self.tok != t {
+            return false;
+        }
+        self.next();
+        true
+    }
+    fn need(&mut self, t: u64) {
+        if !self.eat(t) {
+            self.fail(ERROR);
+        }
+    }
+    fn word(&self, p: u64) -> bool {
+        self.tok == IDENT && same(self.start, self.p - self.start, p, string(p))
+    }
+    fn named(&mut self, p: u64) -> bool {
+        if !self.word(p) {
+            return false;
+        }
+        self.next();
+        true
+    }
+    fn binding(&mut self, run: bool) -> u64 {
+        if self.tok != IDENT {
+            self.fail(ERROR);
+            return 0;
+        }
+        let slot = if run {
+            self.find(self.start, self.p - self.start)
+        } else {
+            0u64
+        };
+        self.next();
+        if run && slot == 0 {
+            self.fail(ERROR);
+        }
+        slot
+    }
+    fn reference(&mut self, depth: u64, run: bool) -> u64 {
+        self.need(46);
+        if !self.named(ptr!(b"getElementById\0")) {
+            return self.fail(ERROR);
+        }
+        self.need(40);
+        let id = self.expr(depth + 1, 1, run);
+        self.need(41);
+        if run && self.err == 0 {
+            self.lookup(id)
+        } else {
+            ZERO
+        }
+    }
+    fn atom(&mut self, depth: u64, run: bool) -> u64 {
+        let t = self.tok;
+        if t == 33 || t == 43 || t == 45 {
+            self.next();
+            let v = self.expr(depth + 1, 7, run);
+            if !run {
+                return ZERO;
+            }
+            if t == 33 {
+                return if truth(v) { FALSE } else { TRUE };
+            }
+            if v > 2 * ZERO {
+                return self.fail(ERROR);
+            }
+            return if t == 45 { 2 * ZERO - v } else { v };
+        }
+        let mut v = ZERO;
+        if self.eat(40) {
+            v = self.expr(depth + 1, 1, run);
+            self.need(41);
+        } else if t == NUMBER_TOKEN {
+            let mut i = self.start;
+            let mut num = 0u64;
+            while i < self.p {
+                num = num * 10 + byte(i) - 48;
+                i = i + 1;
+            }
+            if num > ZERO {
+                return self.fail(SPACE);
+            }
+            v = ZERO + num;
+            self.next();
+        } else if t == STRING_TOKEN {
+            if run {
+                v = self.literal(self.start + 1, self.p - 1, false);
+            }
+            self.next();
+        } else if self.named(ptr!(b"true\0")) {
+            v = TRUE;
+        } else if self.named(ptr!(b"false\0")) {
+            v = FALSE;
+        } else if self.named(ptr!(b"document\0")) {
+            v = self.reference(depth, run);
+        } else {
+            let slot = self.binding(run);
+            if slot != 0 {
+                v = get(slot + 16);
+            }
+        }
+        while self.eat(46) {
+            if self.named(ptr!(b"textContent\0")) {
+                if run {
+                    let node = self.node(v);
+                    v = self.content(node);
+                }
+            } else if self.named(ptr!(b"length\0")) {
+                if run {
+                    if v < STR {
+                        return self.fail(ERROR);
+                    }
+                    v = ZERO + size(v);
+                }
+            } else {
+                return self.fail(ERROR);
+            }
+        }
+        v
+    }
+    fn expr(&mut self, depth: u64, min_prec: u64, run: bool) -> u64 {
+        if self.err != 0 {
+            return ZERO;
+        }
+        if depth > 20 {
+            return self.fail(SPACE);
+        }
+        let mut v = self.atom(depth, run);
+        while self.err == 0 && precedence(self.tok) >= min_prec {
+            let op = self.tok;
+            self.next();
+            let use_right = run && !(op == AND && !truth(v)) && !(op == OR && truth(v));
+            let right = self.expr(depth + 1, precedence(op) + 1, use_right);
+            if run {
+                v = self.calc(v, op, right);
+            }
+        }
+        v
+    }
+    fn declare_one(&mut self, depth: u64, run: bool) {
+        let constant = self.word(ptr!(b"const\0"));
+        if depth != 0 && self.word(ptr!(b"var\0")) {
+            self.fail(ERROR);
+            return;
+        }
+        self.next();
+        if self.tok != IDENT
+            || self.word(ptr!(b"document\0"))
+            || self.word(ptr!(b"true\0"))
+            || self.word(ptr!(b"false\0"))
+        {
+            self.fail(ERROR);
+            return;
+        }
+        let name = self.start;
+        let n = self.p - name;
+        self.next();
+        self.need(61);
+        let value = self.expr(depth + 1, 1, run);
+        if run && self.err == 0 {
+            self.declare(name, n, value, constant);
+        }
+    }
+    fn callback(&mut self, node: u64, event: bool, depth: u64, run: bool) {
+        if depth != 0 {
+            self.fail(ERROR);
+            return;
+        }
+        if event {
+            self.need(40);
+            if self.tok != STRING_TOKEN
+                || !same(self.start + 1, self.p - self.start - 2, ptr!(b"click"), 5)
+            {
+                self.fail(ERROR);
+                return;
+            }
+            self.next();
+            self.need(44);
+        } else {
+            self.need(61);
+        }
+        let function = self.named(ptr!(b"function\0"));
+        self.need(40);
+        self.need(41);
+        if !function {
+            self.need(ARROW);
+        }
+        if self.tok != 123 {
+            self.fail(ERROR);
+            return;
+        }
+        let start = self.p;
+        let end = self.block(depth + 1, false);
+        if event {
+            self.need(41);
+        }
+        if run && self.err == 0 {
+            if node == 0 || get(node + 32) != 1 || get(node + 40) != 0 {
+                self.fail(ERROR);
+                return;
+            }
+            set(node + 40, start);
+            set(node + 48, end);
+        }
+    }
+    fn action(&mut self, depth: u64, run: bool) {
+        let mut slot = 0u64;
+        let mut node = 0u64;
+        let mut v = ZERO;
+        if self.named(ptr!(b"document\0")) {
+            v = self.reference(depth, run);
+        } else {
+            slot = self.binding(run);
+            if slot != 0 {
+                v = get(slot + 16);
+            }
+        }
+        if self.eat(46) {
+            if run && self.err == 0 {
+                node = self.node(v);
+            }
+            if self.named(ptr!(b"onclick\0")) {
+                self.callback(node, false, depth, run);
+                return;
+            }
+            if self.named(ptr!(b"addEventListener\0")) {
+                self.callback(node, true, depth, run);
+                return;
+            }
+            if !self.named(ptr!(b"textContent\0")) {
+                self.fail(ERROR);
+                return;
+            }
+            if run && node != 0 && self.tok != 61 {
+                v = self.content(node);
+            }
+        } else if run && (slot == 0 || get(slot + 24) != 0) {
+            self.fail(ERROR);
+            return;
+        }
+        let op = self.tok;
+        if op != 61 && op != ADD && op != SUB && op != INC && op != DEC {
+            self.fail(ERROR);
+            return;
+        }
+        self.next();
+        let mut rhs = if op == INC || op == DEC {
+            ZERO + 1
+        } else {
+            self.expr(depth + 1, 1, run)
+        };
+        if !run || self.err != 0 {
+            return;
+        }
+        if op != 61 {
+            if (op == INC || op == DEC) && v > 2 * ZERO {
+                self.fail(ERROR);
+                return;
+            }
+            rhs = self.calc(v, if op == INC || op == ADD { 43 } else { 45 }, rhs);
+        }
+        if self.err != 0 {
+            return;
+        }
+        if node != 0 {
+            let result = self.string(rhs);
+            if self.err == 0 {
+                set(node + 24, result);
+            }
+        } else if slot != 0 {
+            set(slot + 16, rhs);
+        } else {
+            self.fail(ERROR);
+        }
+    }
+    fn simple(&mut self, depth: u64, run: bool) {
+        if self.word(ptr!(b"let\0")) || self.word(ptr!(b"const\0")) || self.word(ptr!(b"var\0")) {
+            self.declare_one(depth, run);
+        } else {
+            self.action(depth, run);
+        }
+    }
+    fn block(&mut self, depth: u64, run: bool) -> u64 {
+        let vars = get(self.d + VARS);
+        self.need(123);
+        while self.err == 0 && self.tok != 0 && self.tok != 125 {
+            self.statement(depth, run);
+        }
+        let end = self.start;
+        self.need(125);
+        set(self.d + VARS, vars);
+        end
+    }
+    fn repeat(&mut self, depth: u64, run: bool, classic: bool) {
+        let vars = get(self.d + VARS);
+        self.need(40);
+        if classic {
+            if self.tok != 59 {
+                self.simple(depth + 1, run);
+            }
+            self.need(59);
+        }
+        let condition = self.start;
+        while self.err == 0 {
+            let yes = if classic && self.tok == 59 {
+                true
+            } else {
+                truth(self.expr(depth + 1, 1, run))
+            };
+            let mut update = 0u64;
+            if classic {
+                self.need(59);
+                if self.tok != 41 {
+                    update = self.start;
+                    self.action(depth + 1, false);
+                }
+            }
+            self.need(41);
+            self.block(depth + 1, run && yes);
+            if !run || !yes || self.err != 0 {
+                break;
+            }
+            if update != 0 {
+                self.seek(update);
+                self.action(depth + 1, true);
+                self.need(41);
+            }
+            self.seek(condition);
+        }
+        set(self.d + VARS, vars);
+    }
+    pub(super) fn statement(&mut self, depth: u64, run: bool) {
+        if self.err != 0 {
+            return;
+        }
+        if depth > 12 {
+            self.fail(SPACE);
+            return;
+        }
+        if self.eat(59) {
+            return;
+        }
+        if self.tok == 123 {
+            self.block(depth + 1, run);
+        } else if self.named(ptr!(b"if\0")) {
+            self.need(40);
+            let yes = truth(self.expr(depth + 1, 1, run));
+            self.need(41);
+            self.block(depth + 1, run && yes);
+            if self.named(ptr!(b"else\0")) {
+                self.block(depth + 1, run && !yes);
+            }
+        } else if self.named(ptr!(b"while\0")) {
+            self.repeat(depth, run, false);
+        } else if self.named(ptr!(b"for\0")) {
+            self.repeat(depth, run, true);
+        } else {
+            self.simple(depth, run);
+            if self.tok != 0 && self.tok != 125 {
+                self.need(59);
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ const BODY: u64 = BASE + 0x41000;
 const HEAD_MAX: u64 = 8192;
 
 pub(super) struct Target {
+    pub secure: bool,
     pub ip: u64,
     pub port: u64,
     pub host: u64,
@@ -58,6 +59,7 @@ fn append(dst: u64, src: u64) -> u64 {
 impl Target {
     pub(super) fn new() -> Self {
         Self {
+            secure: false,
             ip: 0,
             port: 80,
             host: 0,
@@ -68,10 +70,14 @@ impl Target {
         }
     }
     pub(super) fn parse(&mut self, src: u64, n: u64) -> bool {
-        if n < 8 || !text_eq(src, 7, b"http://\0" as *const _ as u64) {
+        self.secure = n >= 9 && text_eq(src, 8, b"https://\0" as *const _ as u64);
+        if self.secure {
+            self.port = 443;
+        } else if n < 8 || !text_eq(src, 7, b"http://\0" as *const _ as u64) {
             return false;
         }
-        let mut i = 7u64;
+        let mut i = if self.secure { 8u64 } else { 7 };
+        let host = src + i;
         let mut end = src + n;
         while i < n {
             let c = b(src + i);
@@ -83,7 +89,6 @@ impl Target {
             }
             i = i + 1;
         }
-        let host = src + 7;
         let mut p = host;
         let mut label = 0u64;
         let mut numeric = true;

@@ -1,10 +1,14 @@
-# LumaOS 0.7
+<img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Luma überwacht auf Wunsch einen Projektordner und legt bei Änderungen selbstständig neue Versionen an. Ein lokales Sprachmodell kann Entwürfe direkt in LumaFS speichern. Der eigene Textbrowser öffnet HTML-Dateien und kleine HTTP-Seiten. Der Rust-Kernel, seine Treiber, die Apps und der Decoder laufen ohne externe Bibliotheken.
+# LumaOS 0.8
 
-![Aufnahme aus dem laufenden ARM64-Gast. Links überwacht Luma das Projekt Aurora. Rechts ist die interne Startseite im Textbrowser geöffnet.](Desktop/LumaOS-0.7.png)
+LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Luma plant die Schritte für ein Projekt, befragt das lokale Modell und legt die Ergebnisse auf dem verschlüsselten Laufwerk ab. Der Desktop und die Terminalkonsole laufen auf einem virtuellen Vierkern-Board. Der Rust-Kernel, die Treiber, die Apps, der JavaScript-Interpreter und der Modell-Decoder kommen ohne externe Zielbibliotheken aus.
 
-[Systemagent](Kernel/Agent.md) · [Browser](Kernel/Browser.md) · [VirtIO-Netz](Kernel/Netzwerk.md) · [WLAN](Kernel/wifi/README.md) · [Desktop](Desktop/README.md) · [GGUF und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+![Laufender ARM64-Gast mit Lumas Projektbericht und einer lokalen HTTPS-Testseite nach drei Klicks.](Desktop/LumaOS-0.8.png)
+
+[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+
+**Apple Silicon** hat einen [eigenen frühen Startkern](Kernel/apple/README.md). Das ARM64-Mach-O wurde mit simulierter Firmware-Übergabe in QEMU getestet. Der physische Start auf dem M5 Max ist offen. Die [N1-Erkennung](Kernel/apple/wlan/README.md) ordnet die WLAN-Hardware zu. Funkbetrieb, Netzbeitritt und Desktop auf diesem Startpfad stehen aus. Das Abbild ist ausschließlich für Entwicklungstests vorgesehen.
 
 ## Ausprobieren
 
@@ -18,16 +22,16 @@ python3 desktop.py
 ```
 
 1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
-2. Im QEMU-Fenster `projekt Aurora` eingeben und Enter drücken. Luma legt den Ordner an, erstellt darin `Plan.txt` und zeigt den Ordner in der Dateien-App. Die Datei auswählen, öffnen und mit **Strg+S** speichern.
-3. **F5** öffnet Luma. **F8** zeigt den aktuellen Systemzustand. Für eine Frage **Leeren** wählen und `Was ist ein Kernel?` eingeben. Die Pfeile in der Titelleiste ordnen zwei Fenster nebeneinander an.
-4. QEMU beenden. Im selben Verzeichnis `sh Start.command` starten und das Laufwerk entsperren. Mit `lies Aurora/Plan.txt` die gespeicherte Fassung im Terminal lesen. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+2. Im QEMU-Fenster `ziel Aurora Was ist ein Kernel?` eingeben und Enter drücken. Luma legt ein Projekt an, schreibt eine lokale Modellantwort und die nächsten Schritte und sichert das Projekt im selben LumaFS. **F10** bricht einen laufenden Auftrag zwischen zwei Schritten ab.
+3. **Leeren** anklicken und `aufgaben` eingeben. **F4** öffnet die Dateien. Zum Lesen `Aurora` und dann `Modell.txt` öffnen. Mit **F5** zurück zu Luma wechseln.
+4. QEMU beenden. Im selben Verzeichnis `sh Start.command` starten und das Laufwerk entsperren. Mit `lies Aurora/Modell.txt` die Antwort im Terminal lesen. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-### Neue Funktionen ausprobieren
+### Neu in 0.8
 
-- **Agent** · Nach `projekt Aurora` mit F5 zu Luma wechseln, **Leeren** wählen und `wache Aurora` eingeben. Sobald die erste Kopie fertig ist, `notiz Aurora/Skizze.txt Eine Idee` ausführen. `aufgaben` zeigt die neueste Sicherung an. F10 oder `stopp` beendet den Auftrag. Pro Auftrag legt Luma höchstens vier Versionen auf demselben Laufwerk an.
-- **Lokale KI** · `entwurf Antwort.txt Was ist ein Kernel?` plant einen Textentwurf. Nach der Fertigmeldung zeigt `lies Antwort.txt` den gespeicherten Text. Ein bereits belegter Name bleibt geschützt.
-- **Web** · F9 öffnet `luma://start`. Über F4 lassen sich eigene `.html`-Dateien mit bis zu 8.192 Bytes öffnen. Der Browser liest einen Teil von HTML und führt keine Skripte aus.
-- **Netzwerk** · Für ein Testnetz entweder `python3 desktop.py --network` mit VirtIO-Ethernet oder `--wifi-serial GERÄTEPFAD` mit einem ESP32 und passender ESP-AT-Firmware verwenden. Der WLAN-Treiber wurde an einer simulierten Gegenstelle geprüft. Funkbetrieb und internes Mac-WLAN sind ungetestet bzw. noch nicht implementiert. **HTTP ist unverschlüsselt.** Der Browser unterstützt kein HTTPS. Keine Zugangsdaten oder privaten Inhalte im Browser verwenden.
+- Der [Planer](Kernel/Agent.md) sucht vor jedem Schritt einen Weg zum Ziel und prüft das Ergebnis. Ist ein vorgesehener Dateiname bereits belegt, kann Luma einen Ausweichnamen wählen. Die erlaubten Aktionen beschränken sich auf lokale Projektaufgaben.
+- **F9** öffnet [Web](Kernel/Browser.md). Mit **F7** im Browser lässt sich [eingebettetes JavaScript](Kernel/JavaScript.md) für das aktuelle Dokument freigeben. Ein lokaler Beispielzähler funktioniert auch offline. Für umfangreiche Webanwendungen reichen die unterstützten Sprach- und HTML-Funktionen noch nicht aus.
+- [HTTPS](Kernel/HTTPS.md) funktioniert über [VirtIO-Ethernet](Kernel/Netzwerk.md) mit TLS 1.3 und einem vorab festgelegten öffentlichen Serverzertifikat für genau einen Host und Port. Es gibt keinen allgemeinen Zertifikatsspeicher. HTTP bleibt unverschlüsselt, auch über das separat getestete [ESP-AT-Modul](Kernel/wifi/README.md) mit simulierter Gegenstelle. Nur Testdaten verwenden.
+- Das einfarbige [Higgsfield-Logo](Desktop/LumaOS.svg) erscheint in der Titelleiste und auf dem [simulierten Apple-Startbildschirm](Kernel/apple/Start-QEMU.png).
 
 **Bestehende Daten** bleiben beim Umstieg erhalten. Das verschlüsselte Laufwerk aus 0.6 wird unverändert weiterverwendet. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
@@ -42,14 +46,14 @@ python3 -B launch.py --model /pfad/zum/modell.gguf --tokens 8
 
 Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet standardmäßig ohne Netzwerkkarte.
 
-Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Mit Stories15M Q8_0 und acht Ausgabetokens sank der Median der Decoderzeit im [Prüflauf](Kernel/Pruefprotokoll.txt) von 742 auf 221 ms. Die Texte waren identisch. Jede Variante lief nach dem Aufwärmen sechsmal unter QEMU auf dem simulierten Cortex-A72. Modellimport und VM-Start sind darin nicht enthalten. Die Messung gilt für diesen Versuchsaufbau.
+Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) enthält den Vergleich der beiden Modi mit Stories15M Q8_0 und acht Ausgabetokens. Modellimport und VM-Start gehören nicht zur Decoderzeit. Die Messung gilt für den simulierten Cortex-A72.
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.7 |
+| Bereich | Geprüft in 0.8 |
 |---|---|
-| Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
-| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS und HTTP mit ausdrücklicher Bestätigung. |
+| Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
+| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
 | Desktop | Sechs isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
 | Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |
@@ -61,7 +65,7 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 
 ## Prüfen
 
-Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Die Testdatei für GGUF wird im ignorierten Buildverzeichnis neu angelegt. Der Generator überschreibt keine vorhandene Datei.
+Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.py` werden zusätzlich Node.js und `openssl` mit `-addext` als unabhängige Testgegenstelle und zum Erzeugen temporärer Zertifikate benötigt. Die Testdatei für GGUF wird im ignorierten Buildverzeichnis neu angelegt. Der Generator überschreibt keine vorhandene Datei.
 
 ```sh
 python3 -B verify.py --boot
@@ -71,10 +75,17 @@ python3 -B llm/gguf_check.py --fixture build/test.gguf
 python3 -B test_gguf.py build/test.gguf Hi --tokens 2 --expect 'gelb gelb'
 python3 -B test_system.py --fixture build/test.gguf
 python3 -B test_agent.py --fixture build/test.gguf
+python3 -B test_agent_plan.py --desktop --fixture build/test.gguf
+python3 -B test_javascript.py
+python3 -B test_https.py
 python3 -B test_network.py
 python3 -B test_browser.py
 python3 -B test_wlan.py
 python3 -B llm/fault_check.py
+python3 -B ../Desktop/mark.py --check
+sh apple/build.sh
+python3 -B apple/test.py
+python3 -B apple/wlan/check.py
 ```
 
 ## Entwicklungsstand

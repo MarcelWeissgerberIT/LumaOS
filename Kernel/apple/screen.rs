@@ -1,0 +1,210 @@
+//! Den bestehenden Startbildschirm verwenden. Keine Abfrage von DCP oder GPU.
+use crate::phys::{byte, read};
+pub struct Video {
+    pub pa: u64,
+    pub depth: u64,
+    width: u64,
+    height: u64,
+    stride: u64,
+}
+impl Video {
+    pub fn load(v: u64) -> Self {
+        unsafe {
+            Self {
+                pa: read(v),
+                stride: read(v + 16),
+                width: read(v + 24),
+                height: read(v + 32),
+                depth: read(v + 40) & 255,
+            }
+        }
+    }
+    pub fn bytes(&self) -> u64 {
+        self.stride * self.height
+    }
+    pub fn valid(&self, first: u64, stop: u64) -> bool {
+        self.width >= 640
+            && self.width <= 8192
+            && self.height >= 360
+            && self.height <= 8192
+            && self.stride >= self.width * 4
+            && self.stride <= 65536
+            && self.stride & 3 == 0
+            && (self.depth == 30 || self.depth == 32)
+            && crate::aligned(self.pa)
+            && crate::inside(
+                self.pa,
+                (self.bytes() + 16383) & 0xffffffffc000,
+                first,
+                stop,
+            )
+    }
+    fn rect(&self, x: u64, y: u64, w: u64, h: u64, c: u64) {
+        if x + w > self.width || y + h > self.height {
+            return;
+        }
+        let color = if self.depth == 30 {
+            ((c & 255) << 2) | ((c & 0xff00) << 4) | ((c & 0xff0000) << 6)
+        } else {
+            c
+        };
+        let mut row = y;
+        while row < y + h {
+            let mut addr = self.pa + row * self.stride + 4 * x;
+            let limit = addr + 4 * w;
+            while addr < limit {
+                unsafe {
+                    asm!("str {0:w},[{1}]",in(reg)color,in(reg)addr,options(nostack));
+                }
+                addr = addr + 4;
+            }
+            row = row + 1;
+        }
+    }
+    fn text(&self, at: u64, row: u64, s: u64, color: u64, scale: u64) {
+        let ox = (self.width - 304 * scale) >> 1;
+        let oy = (self.height - 158 * scale) >> 1;
+        let mut k = 0u64;
+        while k < 49 {
+            let c = unsafe { byte(s + k) };
+            if c == 0 {
+                break;
+            }
+            let bits = crate::font::glyph(c);
+            let mut y = 0u64;
+            while y < 7 {
+                let mut x = 0u64;
+                while x < 5 {
+                    if (bits >> ((6 - y) * 8 + (4 - x))) & 1 != 0 {
+                        self.rect(
+                            ox + ((at + k) * 6 + x) * scale,
+                            oy + (row + y) * scale,
+                            scale,
+                            scale,
+                            color,
+                        );
+                    }
+                    x = x + 1;
+                }
+                y = y + 1;
+            }
+            k = k + 1;
+        }
+    }
+    pub fn show(&self, el: u64, size: u64, count: u64, wlan: u64, apple: bool) {
+        let scale = if self.width >= 2000 && self.height >= 1200 {
+            6
+        } else if self.width >= 1280 && self.height >= 720 {
+            4
+        } else {
+            2
+        };
+        let ox = (self.width - 304 * scale) >> 1;
+        let oy = (self.height - 158 * scale) >> 1;
+        let light = 0xf3f7f6u64;
+        let mint = 0x7de2bbu64;
+        let muted = 0xb3c6c8u64;
+        self.rect(
+            ox - 6 * scale,
+            oy - 6 * scale,
+            316 * scale,
+            170 * scale,
+            0x10232b,
+        );
+        let mut y = 0u64;
+        while y < 24 {
+            let mut x = 0u64;
+            while x < 24 {
+                let a = crate::mark::alpha(x, y);
+                let c = (shade(16, a) << 16) | (shade(35, a) << 8) | shade(43, a);
+                self.rect(ox + x * scale, oy + y * scale, scale, scale, c);
+                x = x + 1;
+            }
+            y = y + 1;
+        }
+        self.rect(ox, oy + 32 * scale, 304 * scale, scale, 0x36545b);
+        self.rect(ox, oy + 32 * scale, 55 * scale, scale, mint);
+        self.text(
+            6,
+            2,
+            b"LumaOS 0.8   /   Apple Silicon ABI\0" as *const _ as u64,
+            mint,
+            scale,
+        );
+        let mode = if apple {
+            b"Frueher Kernelstart\0" as *const _ as u64
+        } else {
+            b"Test ohne Apple-CPU\0" as *const _ as u64
+        };
+        self.text(6, 16, mode, muted, scale);
+        self.text(
+            0,
+            44,
+            b"ADT   Mac17,10    K116c    t6050\0" as *const _ as u64,
+            light,
+            scale,
+        );
+        let mode = if el == 2 {
+            b"EL2\0" as *const _ as u64
+        } else {
+            b"EL1\0" as *const _ as u64
+        };
+        self.text(0, 61, mode, light, scale);
+        self.text(
+            6,
+            61,
+            b"MMU 16 KiB    Stackschutz aktiv\0" as *const _ as u64,
+            light,
+            scale,
+        );
+        self.text(0, 78, b"RAM\0" as *const _ as u64, light, scale);
+        let place = (&raw const crate::__test_page) as u64 + 4096;
+        self.text(6, 78, decimal(place, size >> 20), light, scale);
+        self.text(14, 78, b"MiB     ADT\0" as *const _ as u64, light, scale);
+        self.text(27, 78, decimal(place, count), light, scale);
+        self.text(34, 78, b"Knoten\0" as *const _ as u64, light, scale);
+        self.text(
+            0,
+            95,
+            b"IPC   1024 Nachrichten    FIFO OK\0" as *const _ as u64,
+            light,
+            scale,
+        );
+        self.text(0, 112, b"WLAN\0" as *const _ as u64, muted, scale);
+        self.text(6, 112, crate::wlan::label(wlan), muted, scale);
+        self.text(
+            0,
+            143,
+            b"Selbsttest beendet   /   CPU im Wartemodus\0" as *const _ as u64,
+            mint,
+            scale,
+        );
+        unsafe {
+            asm!("dsb sy", options(nostack));
+        }
+    }
+}
+fn decimal(p: u64, mut v: u64) -> u64 {
+    let mut pos = p + 16;
+    unsafe {
+        crate::phys::put(pos, 0);
+    }
+    loop {
+        let q: u64;
+        unsafe {
+            asm!("udiv {},{},{}",out(reg)q,in(reg)v,in(reg)10u64,options(nostack));
+        }
+        pos = pos - 1;
+        unsafe {
+            crate::phys::put(pos, 48 + v - q * 10);
+        }
+        v = q;
+        if v == 0 {
+            return pos;
+        }
+    }
+}
+fn shade(base: u64, a: u64) -> u64 {
+    let v = base * (255 - a) + 255 * a + 128;
+    (v + (v >> 8)) >> 8
+}

@@ -1,4 +1,4 @@
-# LumaOS 0.7 · Lokale Sprachmodelle in EL0
+# LumaOS 0.8 · Lokale Sprachmodelle in EL0
 
 Ohne Modellpfad startet LumaOS mit einem kleinen deutschen Modell. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
 
@@ -35,6 +35,8 @@ python3 -B llm/fault_check.py
 ```
 
 [Der Vergleich](bench.py) prüft bei jedem Durchlauf den Antworttext, die Zeilenverteilung und den freien Seitenbestand. Die Zeitmessung um `Program::run` umfasst die Übergabe an die Threads, das Lesen der Modellstruktur, Tokenisierung, Promptverarbeitung, Generierung und Zusammenführung. Boot, Einlesen der Datei vom Laufwerk, Aufbau und Abbau des Adressraums sowie serielle Übertragung liegen außerhalb dieser Messung. `uart_ms` erfasst zusätzlich den gesamten Dialog vom Senden der Frage bis zur Seitenabfrage auf dem Host.
+
+Im [Prüflauf für 0.8](../Pruefprotokoll.txt) brauchte Stories15M Q8_0 für acht Ausgabetokens im Median 735,672 ms mit einem und 196,240 ms mit vier Threads. Beide Modi lieferten bei jeweils sechs Messungen denselben Text. Das Verhältnis von 3,75 gilt für den emulierten Cortex-A72 auf dem Testrechner.
 
 Im Entwicklungsstand 0.7 mit QEMU 11.2.0, `virt`, Cortex-A72 und vier virtuellen CPUs unter `tcg,thread=multi` ergaben sich folgende Mediane. Die zwei ersten Versuchsreihen verwenden vier VM-Starts in der Reihenfolge 1, 4, 4, 1 mit jeweils einem ungewerteten Aufwärmlauf.
 

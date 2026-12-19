@@ -91,3 +91,8 @@ pub const BODY_LIMIT: u64 = 8192;
 pub const LOCAL_PAGE: u64 = 8;
 pub const LOCAL_FILE: u64 = 9;
 pub const PROGRESS: u64 = 192;
+pub const TLS_OK: u64 = 200;
+
+// Zielauftrag und interne Suche im kurzlebigen EL0-Planer.
+pub const GOAL: u64 = 37;
+pub const SEARCH: u64 = 38;

@@ -1,5 +1,7 @@
 //! CPU-Renderer. Die Higgsfield-Textur enthält das Panorama und die App-Symbole.
 //! Fenster und eigene Bitmap-Schrift werden erst im Gast zusammengesetzt.
+#[path = "mark.rs"]
+mod mark;
 use crate::display::{ATLAS, HEIGHT, SCREEN, WIDTH};
 use crate::memory::{byte, write};
 const BACK: u64 = 0xc6800000;
@@ -128,6 +130,34 @@ pub fn panel(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64) {
     }
     rect(x, y + r, w, h - 2 * r, c);
 }
+// Deckung der weißen Marke auf dem bereits gezeichneten Hintergrund.
+// Der Gast benötigt dafür weder das SVG noch einen Vektor-Rasterizer.
+pub fn brand(x: u64, y: u64) {
+    if x > WIDTH - 24 || y > HEIGHT - 24 {
+        return;
+    }
+    let mut j = 0u64;
+    while j < 24 {
+        let mut i = 0u64;
+        while i < 24 {
+            let alpha = mark::alpha(i, j);
+            if alpha > 0 {
+                let at = BACK + pix(x + i, y + j);
+                let bg = rgb(at);
+                let mut color = 0u64;
+                let mut shift = 0u64;
+                while shift < 24 {
+                    let c = (bg >> shift) & 255;
+                    color = color | ((c + div((255 - c) * alpha + 127, 255)) << shift);
+                    shift = shift + 8;
+                }
+                set(at, color);
+            }
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
 // Freigestellte Helligkeitsmaske aus den Symbolen des Higgsfield-Entwurfs.
 pub fn symbol(x: u64, y: u64, id: u64) {
     let cy = match id {
@@ -155,107 +185,7 @@ pub fn symbol(x: u64, y: u64, id: u64) {
         j = j + 1;
     }
 }
-// Eigene 5x7-Schrift. Pro Zeile ein Byte, die fünf niederwertigen Bits leuchten.
-fn glyph(c: u64) -> u64 {
-    match c {
-        65 => 0x0e11111f111111u64,
-        66 => 0x1e11111e11111e,
-        67 => 0x0f10101010100f,
-        68 => 0x1e11111111111e,
-        69 => 0x1f10101e10101f,
-        70 => 0x1f10101e101010,
-        71 => 0x0f10101711110f,
-        72 => 0x1111111f111111,
-        73 => 0x0e04040404040e,
-        74 => 0x0702020202120c,
-        75 => 0x11121418141211,
-        76 => 0x1010101010101f,
-        77 => 0x111b1515111111,
-        78 => 0x11191515131111,
-        79 => 0x0e11111111110e,
-        80 => 0x1e11111e101010,
-        81 => 0x0e11111115120d,
-        82 => 0x1e11111e141211,
-        83 => 0x0f10100e01011e,
-        84 => 0x1f040404040404,
-        85 => 0x1111111111110e,
-        86 => 0x11111111110a04,
-        87 => 0x1111111515150a,
-        88 => 0x11110a040a1111,
-        89 => 0x11110a04040404,
-        90 => 0x1f01020408101f,
-        97 => 0x00000e010f110f,
-        98 => 0x10101e1111111e,
-        99 => 0x00000f1010100f,
-        100 => 0x01010f1111110f,
-        101 => 0x00000e111f100e,
-        102 => 0x0609081e080808,
-        103 => 0x00000f110f010e,
-        104 => 0x10101e11111111,
-        105 => 0x04000c0404040e,
-        106 => 0x0200060202120c,
-        107 => 0x10101214181412,
-        108 => 0x0c04040404040e,
-        109 => 0x00001a15151515,
-        110 => 0x00001e11111111,
-        111 => 0x00000e1111110e,
-        112 => 0x00001e111e1010,
-        113 => 0x00000f110f0101,
-        114 => 0x00001619101010,
-        115 => 0x00000f100e011e,
-        116 => 0x08081e08080906,
-        117 => 0x0000111111130d,
-        118 => 0x00001111110a04,
-        119 => 0x0000111115150a,
-        120 => 0x0000110a040a11,
-        121 => 0x000011110f010e,
-        122 => 0x00001f0204081f,
-        48 => 0x0e11131519110e,
-        49 => 0x040c040404040e,
-        50 => 0x0e11010204081f,
-        51 => 0x1e01010e01011e,
-        52 => 0x02060a121f0202,
-        53 => 0x1f10101e01011e,
-        54 => 0x0e10101e11110e,
-        55 => 0x1f010204080808,
-        56 => 0x0e11110e11110e,
-        57 => 0x0e11110f01010e,
-        32 => 0,
-        33 => 0x04040404040004,
-        34 => 0x0a0a0000000000,
-        35 => 0x0a0a1f0a1f0a0a,
-        36 => 0x040f140e051e04,
-        37 => 0x19190204081313,
-        38 => 0x0c12140815120d,
-        39 => 0x04040000000000,
-        40 => 0x02040808080402,
-        41 => 0x08040202020408,
-        42 => 0x000a041f040a00,
-        43 => 0x0004041f040400,
-        44 => 0x00000000000408,
-        45 => 0x0000001f000000,
-        46 => 0x00000000000c0c,
-        47 => 0x01010204081010,
-        58 => 0x000c0c000c0c00,
-        59 => 0x000c0c000c0408,
-        60 => 0x01020408040201,
-        61 => 0x00001f001f0000,
-        62 => 0x10080402040810,
-        63 => 0x0e110102040004,
-        64 => 0x0e11171517100e,
-        91 => 0x0e08080808080e,
-        92 => 0x10100804020101,
-        93 => 0x0e02020202020e,
-        94 => 0x040a1100000000,
-        95 => 0x0000000000001f,
-        96 => 0x08040000000000,
-        123 => 0x02040408040402,
-        124 => 0x04040404040404,
-        125 => 0x08040402040408,
-        126 => 0x00000916000000,
-        _ => 0x1f11151511111f,
-    }
-}
+use crate::font::glyph;
 pub fn letter(x: u64, y: u64, c: u64, color: u64, s: u64) {
     let bits = glyph(c);
     let mut j = 0u64;

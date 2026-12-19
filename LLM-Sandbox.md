@@ -4,7 +4,7 @@ Ergänzung zum [Systementwurf](Systementwurf.md). Die folgenden Beispiele bezieh
 
 ## Was der Kernel bereits prüft
 
-[LumaOS 0.7](Kernel/README.md) reserviert 8 GiB virtuellen Modellspeicher. Ein separater Pool von 4 GiB stellt physische Blöcke von 2 MiB bereit. Im [Prüflauf](Kernel/Pruefprotokoll.txt) verwenden zwei Leser dieselben geschützten Testdaten. In der Spitze sind drei Blöcke mit insgesamt 6 MiB synthetischen Gewichten belegt. Der Test erfasst vier erwartete Zugriffsfehler und kontrolliert nach der Freigabe den freien Seitenbestand.
+[LumaOS 0.8](Kernel/README.md) reserviert 8 GiB virtuellen Modellspeicher. Ein separater Pool von 4 GiB stellt physische Blöcke von 2 MiB bereit. Im [Prüflauf](Kernel/Pruefprotokoll.txt) verwenden zwei Leser dieselben geschützten Testdaten. In der Spitze sind drei Blöcke mit insgesamt 6 MiB synthetischen Gewichten belegt. Der Test erfasst vier erwartete Zugriffsfehler und kontrolliert nach der Freigabe den freien Seitenbestand.
 
 Der [lokale Transformer](Kernel/llm/README.md) verarbeitet Fragen in einem eigenen EL0-Prozess. Pro Anfrage bekommt er nur die Eingabe, seine schreibgeschützten Gewichte und privaten Arbeitsspeicher. Die App erhält ausschließlich den geprüften Antworttext. Der [Klassifikator](Kernel/Intent.md) läuft getrennt und schlägt eine App vor. Eine externe GGUF-v3-Datei kann beim Start das eingebaute Modell ersetzen. Für sie ist ein Nur-Lese-Gerät vorgesehen. Der [Systemagent](Kernel/Agent.md) erkennt lokale Aufträge in einem eigenen EL0-Planer. Die Modellausgabe hat keine Befehlsrechte. Die folgenden Anforderungen beschreiben den geplanten Ausbau.
 

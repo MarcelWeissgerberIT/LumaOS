@@ -259,6 +259,29 @@ fn project(out: &mut Text, p: u64, n: u64, tmp: u64) -> u64 {
     );
     id
 }
+// Ein Ergebnis aus EL0 allein kann keinen neuen Zielauftrag autorisieren.
+// Das Verb und die Argumentgrenze müssen zur manuellen Eingabe passen.
+fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
+    let mut i = 0u64;
+    while i < n && get(input + i) == 32 {
+        i = i + 1;
+    }
+    if i < n && get(input + i) == 47 {
+        i = i + 1;
+    }
+    if i + 4 > n || !same(input + i, b"ziel" as *const _ as u64, 4) {
+        return false;
+    }
+    i = i + 4;
+    if i < n && get(input + i) != 32 {
+        return false;
+    }
+    while i < n && get(input + i) == 32 {
+        i = i + 1;
+    }
+    i == at
+}
+
 pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gui: bool) -> Answer {
     let mut out = Text { p: dst, n: 0 };
     let bad = Answer {
@@ -290,7 +313,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     let target = unsafe { read(data + ARG) };
     proc.destroy(frames);
     crate::ensure(before == frames.free, 0xc01);
-    if at > n {
+    if at > n || (action == GOAL && !explicit_goal(input, n, at)) {
         return bad;
     }
     let arg = input + at;
@@ -326,7 +349,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
                 _ => add!(out, b"\nNetzwerk  /  aus\0"),
             }
         }
-        WATCH | JOBS | STOP | DRAFT => {
+        WATCH | JOBS | STOP | DRAFT | GOAL => {
             jobs::command(&mut out, action, arg, len);
         }
         PROJECT => {
@@ -351,7 +374,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
         }
         GUIDE => {
-            add!(out,b"status  /  liste  /  lies PFAD\nprojekt NAME  /  ordner PFAD\nnotiz PFAD TEXT  /  wache PFAD\nentwurf PFAD FRAGE  /  aufgaben  /  stopp\noeffne APP  /  desktop 1 bis 3\nfrage TEXT  /  ende\0");
+            add!(out,b"status  /  liste  /  lies PFAD\nziel PROJEKT FRAGE\nprojekt NAME  /  ordner PFAD\nnotiz PFAD TEXT  /  wache PFAD\nentwurf PFAD FRAGE  /  aufgaben  /  stopp\noeffne APP  /  desktop 1 bis 3\nfrage TEXT  /  ende\0");
         }
         END_CHAT => {
             add!(out, b"Sitzung beendet.\0");

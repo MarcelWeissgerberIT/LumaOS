@@ -1,4 +1,4 @@
-"""LumaOS 0.7. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
+"""LumaOS 0.8. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
 import argparse
 import os
 from pathlib import Path
@@ -417,7 +417,7 @@ def test_monitor(m, cpu, stress, trace):
     m.trace = trace
     lines = m.help()
     m.trace = False
-    require(any(s.startswith('LumaOS 0.7 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
+    require(any(s.startswith('LumaOS 0.8 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
     start = next((i for i, line in enumerate(lines) if line.startswith('CORE ')), None)
     require(start is not None, 'missing SMP reports')
     first = lines[:start]

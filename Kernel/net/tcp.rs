@@ -139,18 +139,36 @@ impl Client {
         }
     }
 
-    fn exchange(&mut self, size: u64, dst: u64, cap: u64) -> u64 {
+    fn exchange(
+        &mut self,
+        target: &http::Target,
+        modulus: u64,
+        request: u64,
+        dst: u64,
+        cap: u64,
+    ) -> u64 {
+        let secure = target.secure;
+        let mut session = tls::Session::new(request, modulus);
+        let source = if secure { tls::TX } else { REQUEST };
+        let mut size = if secure {
+            session.hello(target)
+        } else {
+            request
+        };
+        if size == 0 {
+            return error(11);
+        }
         let mut reader = http::Reader::new();
         let mut received = 0u64;
         let mut sent = 0u64;
         let mut retries = 0u64;
         let mut p = 0u64;
-        let end = ticks() + second() * 6;
+        let end = ticks() + second() * if secure { 12 } else { 6 };
         while ticks() < end {
             let left = size - sent;
             let n = if left > self.mss { self.mss } else { left };
             if n > 0 {
-                if retries >= 3 || !self.send(PSH | ACK, REQUEST + sent, n) {
+                if retries >= 3 || !self.send(PSH | ACK, source + sent, n) {
                     break;
                 }
                 retries = retries + 1;
@@ -201,20 +219,53 @@ impl Client {
                 }
                 let data = len - h - skip;
                 if data > 0 || fin {
-                    if data > WINDOW - received {
-                        self.send(RST | ACK, 0, 0);
-                        return error(6);
-                    }
-                    copy(RESPONSE + received, p + h + skip, data);
-                    received = received + data;
                     self.ack = (self.ack + data + if fin { 1 } else { 0 }) & MASK;
-                    if reader.consume(received, fin, dst, cap) {
+                    if secure {
+                        if !session.feed(p + h + skip, data) {
+                            self.send(RST | ACK, 0, 0);
+                            return error(11);
+                        }
+                        if session.pending != 0 {
+                            if fin || sent != size {
+                                return error(11);
+                            }
+                            size = session.pending;
+                            session.pending = 0;
+                            sent = 0;
+                            retries = 0;
+                            if !self.send(ACK, 0, 0) {
+                                return error(4);
+                            }
+                            break;
+                        }
+                        received = session.received;
+                    } else {
+                        if data > WINDOW - received {
+                            self.send(RST | ACK, 0, 0);
+                            return error(6);
+                        }
+                        copy(RESPONSE + received, p + h + skip, data);
+                        received = received + data;
+                    }
+                    // Die reine TCP-FIN-Markierung kann eine unvollständige
+                    // TLS-Antwort ohne Längenfeld nicht beglaubigen.
+                    let closed = if secure { session.closed } else { fin };
+                    if reader.consume(received, closed, dst, cap) {
                         if status() == 200 {
+                            if secure && sent == size {
+                                let size = tls::goodbye();
+                                if size > 0 && self.send(PSH | ACK, source, size) {
+                                    self.seq = (self.seq + size) & MASK;
+                                }
+                            }
                             self.close(fin);
                         } else {
                             self.send(RST | ACK, 0, 0);
                         }
                         return reader.result;
+                    }
+                    if secure && fin {
+                        return error(11);
                     }
                     if !self.send(ACK, 0, 0) {
                         return error(4);
@@ -230,10 +281,10 @@ impl Client {
     }
 }
 
-pub(super) fn fetch(peer: u64, remote: u64, size: u64, dst: u64, cap: u64) -> u64 {
+pub(super) fn fetch(target: &http::Target, size: u64, dst: u64, cap: u64, modulus: u64) -> u64 {
     let mut client = Client {
-        peer,
-        remote,
+        peer: target.ip,
+        remote: target.port,
         local: port(),
         seq: ticks() & MASK,
         ack: 0,
@@ -242,5 +293,5 @@ pub(super) fn fetch(peer: u64, remote: u64, size: u64, dst: u64, cap: u64) -> u6
     if !client.connect() {
         return error(4);
     }
-    client.exchange(size, dst, cap)
+    client.exchange(target, modulus, size, dst, cap)
 }

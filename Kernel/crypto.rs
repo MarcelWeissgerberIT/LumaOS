@@ -394,3 +394,24 @@ pub fn open(key: u64, nonce: u64, aad: u64, aad_len: u64, data: u64, len: u64, t
 
 mod tests;
 pub use tests::test;
+
+// RFC 8439 mit 96-Bit-IETF-Nonce. Der einzige Aufrufer ist der TLS-Record-Layer.
+// Schlüssel, Nonce, Kopf, Inhalt und Tag liegen in getrennten EL1-Bereichen.
+pub(crate) fn tls_record(key: u64, nonce: u64, record: u64, n: u64, decrypt: bool) -> bool {
+    if n > 16624 || !valid(record, n + 21) || !valid(key, 32) || !valid(nonce, 12) {
+        return false;
+    }
+    let fixed = unsafe { read(nonce) } << 32;
+    let hi = unsafe { read(nonce + 4) };
+    aead(
+        key,
+        fixed,
+        hi,
+        record,
+        5,
+        record + 5,
+        n,
+        record + 5 + n,
+        decrypt,
+    )
+}

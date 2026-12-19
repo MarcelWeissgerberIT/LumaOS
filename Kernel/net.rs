@@ -12,6 +12,8 @@ mod http;
 mod link;
 #[path = "net/tcp.rs"]
 mod tcp;
+#[path = "net/tls.rs"]
+mod tls;
 
 // Alle Adressen liegen im nicht ausführbaren EL1-Bereich.
 const BASE: u64 = 0xc800_0000;
@@ -130,6 +132,7 @@ pub fn init() {
     if crate::smp::id() != 0 {
         return;
     }
+    tls::init();
     save(DEVICE, 0);
     save(STATUS, 0);
     let dev = virtio::find(1, 0);
@@ -164,6 +167,7 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
         return 0;
     }
     let n = fetch(url, len, dst, cap);
+    tls::wipe();
     // Nur die privaten Arbeitskopien löschen. Der Empfangsring gehört
     // weiterhin dem Gerät. Sendedaten erst nach abgeschlossener DMA.
     let mut p = if online() { OUT - 12 } else { IN };
@@ -197,6 +201,15 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     if !target.parse(url, len) {
         return error(2);
     }
+    let modulus = if target.secure {
+        let key = tls::authorize(&target);
+        if key == 0 {
+            return error(10);
+        }
+        key
+    } else {
+        0u64
+    };
     if target.ip == 0 {
         target.ip = dns::resolve(target.host, target.name_len);
         if !usable(target.ip) {
@@ -208,5 +221,5 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     }
     let size = target.request();
     let limit = if cap > 8192 { 8192 } else { cap };
-    tcp::fetch(target.ip, target.port, size, dst, limit)
+    tcp::fetch(&target, size, dst, limit, modulus)
 }

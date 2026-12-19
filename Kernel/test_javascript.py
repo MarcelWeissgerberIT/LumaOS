@@ -1,0 +1,226 @@
+"""EL0-Integrationstest per VirtIO-Eingabe und echten Bildschirmzeilen.
+
+Die einzige HTTP-Gegenstelle ist ein kurzlebiger lokaler Python-Server.
+Weder JavaScript-Hostbibliothek noch Zugriff auf den Browser-Speicher.
+"""
+from html import escape
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import secrets
+import tempfile
+import threading
+import time
+
+import boot
+import desktop
+from guest import Guest
+import launch
+from test_system import require
+
+
+# Die Referenzzeilen werden als statisches HTML gerendert. Das Ergebnis
+# des dynamischen Knotens muss danach pixelgenau dieselbe Schrift zeigen.
+MARKS = ['Statisch', 'Wert 42', 'Wert 43', 'Wert 44', '<a>Text</a>', 'F7 JS aus',
+         'F7 JS an', 'JS blockiert', 'JS Grenze', 'JS Zeitlimit', 'Kein Inline-JS']
+BASE = '<p id="out">Statisch</p><button id="inc">Plus</button>'
+JS = """<head><script>
+    // Im Kopf, noch vor der Ausgabe
+    const el = document.getElementById("out");
+    let n = 0;
+    for (let i=0; i<5; i++) { n += i; }
+    while (n < 12) { n++; }
+    var name = "Wert ";
+</script></head>""" + BASE + """
+<!-- <script>bad()</script> -->
+<script src="/extern.js">bad()</script>
+<script type="application/json">bad()</script>
+<style>hidden</style>
+<script type="text/javascript">
+    /* Vorrang, Vorzeichen, Rest, boolesche Logik, DOM lesen */
+    if (el.textContent === 'Statisch' && name.length === 5 && !false
+        && (-14 % 3) === -2 && (true || missing)) {
+        n = n * 4 - 18 / 3;
+        el.textContent = name + n;
+    } else { el.textContent = 'Falsch'; }
+    document.getElementById("inc").addEventListener('click', () => {
+        n++;
+        el.textContent = name + n;
+    });
+</script>"""
+WRITE = "document.getElementById('out').textContent="
+REF = ''.join(f'<p>{escape(s)}</p>' for s in MARKS)
+CASES = {
+    '/ref': REF, '/ok': JS,
+    '/source': BASE + '<script src="/nie.js">' + WRITE + '7</script>'
+               '<!-- <script>bad()</script> --><script type="module">bad()</script>',
+    '/click': BASE + """<script>
+        document.getElementById("inc").onclick = function() {
+            document.getElementById("out").textContent = '<a>Text</a>';
+        };
+    </script>""",
+    '/budget': BASE + '<script>' + WRITE + "7; while (true) {}</script>",
+    '/late': BASE + """<script>
+        document.getElementById("inc").onclick = () => {for (;;) {}};
+    </script>""",
+}
+for path, code in {
+    '/net': WRITE + "42; fetch('/never');",
+    '/file': "document.location='file:///NOTE.TXT';",
+    '/eval': "eval('7');",
+    '/html': "document.getElementById('out').innerHTML='net';",
+    '/leak': WRITE + "name + n;",
+    '/const': "const v=8; v++;",
+    '/deep': "let x=" + '(' * 700 + '7' + ')' * 700 + ';',
+    '/memory': "let s='x'; while(true){s+=s;}",
+    '/bad': "let x='nicht geschlossen",
+    '/range': "let x=1000000000+1;",
+}.items():
+    CASES[path] = BASE + '<script>' + code + '</script>'
+edge = '<script>' + WRITE + "'Wert 42';</script>"
+CASES['/edge'] = BASE.ljust(8192-len(edge)) + edge
+
+
+class Page(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_GET(self):
+        self.server.urls.append(self.path)
+        body = CASES.get(self.path, 'Fehler').encode('ascii')
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html')
+        self.send_header('Content-Length', str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def glyphs(frame, row):
+    x, y = (1024, 641) if row < 0 else (394, 255 + 24 * row)
+    data = desktop.crop(frame, x, y, 170, 14)
+    # Der Vordergrund hat in Weiß, Mint und Pfirsich jeweils einen hellen
+    # Grünkanal. So lässt sich auch die Zustandsanzeige vergleichen.
+    return bytes(c > 130 for c in data[1::3])
+
+
+def check(vm, expected, body, state):
+    end = time.monotonic() + 3
+    while time.monotonic() < end:
+        frame = desktop.capture(vm)
+        if glyphs(frame, 0) == expected[body] and glyphs(frame, -1) == expected[state]:
+            return
+        time.sleep(.025)
+    actual = [[name for name, pixels in expected.items() if glyphs(frame, i) == pixels]
+              for i in [0, -1]]
+    raise RuntimeError(f'Gastbild {actual}, erwartet {body} und {state}.\n{vm.log()[-500:]}')
+
+
+def run(vm, http):
+    origin = f'http://10.0.2.2:{http.server_port}'
+    sent = []
+
+    def load(path):
+        sent.append(path)
+        vm.type(origin + path)
+        desktop.expect_event(vm, lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+        require(http.urls == sent, 'Unerwartete Netzaktivität')
+
+    vm.wait('READY desktop devices=0x2 apps=6 isolated=6')
+    desktop.expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
+    load('/ref')
+    end = time.monotonic() + 3
+    while True:
+        frame = desktop.capture(vm)
+        expected = {s: glyphs(frame, i) for i, s in enumerate(MARKS)}
+        if len(set(expected.values())) == len(MARKS) and all(map(any, expected.values())):
+            break
+        require(time.monotonic() < end, 'Unvollständige statische Vergleichszeilen')
+        time.sleep(.025)
+
+    def test(body='Statisch', state='F7 JS aus'):
+        check(vm, expected, body, state)
+        require(http.urls == sent, 'Zusätzliche Netzwerkverbindung durch HTML oder JavaScript')
+        require('APP STOP' not in vm.log() and 'FATAL' not in vm.log(), 'EL0-Abbruch')
+
+    def toggle(body='Statisch', state='F7 JS an'):
+        vm.key('f7')
+        test(body, state)
+
+    def click(body, state='F7 JS an'):
+        vm.click(420, 286)
+        test(body, state)
+
+    vm.key('f4')
+    vm.key('f')
+    vm.type('Test.HTML')
+    vm.key('ret')
+    desktop.expect_event(vm, lambda: vm.key('ret'), 'WM WEB LumaFS')
+    test()
+    toggle('Wert 42')
+    click('Wert 43')
+    click('Wert 44')
+    toggle(state='F7 JS aus')
+    click('Statisch', 'F7 JS aus')
+    toggle('Wert 42')
+    print('JS LOCAL PASS | encrypted HTML, per-document F7, loops, arithmetic, events, reset')
+
+    load('/leak')
+    test()
+    toggle(state='JS blockiert')
+    load('/ok')
+    test()
+    toggle('Wert 42')
+    click('Wert 43')
+    desktop.expect_event(vm, lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+    sent.append('/ok')
+    test()
+    load('/click')
+    toggle()
+    click('<a>Text</a>')
+    load('/edge')
+    toggle('Wert 42')
+    print('JS HTTP PASS | explicit opt-in, no state transfer, plain text, document boundary')
+
+    for path, state in [('/source', 'Kein Inline-JS'), ('/net', 'JS blockiert'),
+                        ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
+                        ('/html', 'JS blockiert'), ('/const', 'JS blockiert'),
+                        ('/bad', 'JS blockiert'), ('/deep', 'JS Grenze'),
+                        ('/memory', 'JS Grenze'), ('/range', 'JS Grenze'),
+                        ('/budget', 'JS Zeitlimit')]:
+        load(path)
+        test()
+        toggle(state=state)
+    load('/late')
+    toggle()
+    click('Statisch', 'JS Zeitlimit')
+    load('/ok')
+    toggle('Wert 42')
+    print('JS LIMITS PASS | no fetch, files, eval, innerHTML or external scripts, time and space bounds')
+
+
+def main():
+    with tempfile.TemporaryDirectory(prefix='luma-js-') as name:
+        tmp = Path(name)
+        secret = secrets.token_hex(16)
+        source = tmp / 'Test.HTML'
+        source.write_text(JS, encoding='ascii')
+        disk = tmp / 'test.img'
+        launch.start(launch.options().parse_args(['--import-file', str(source)]),
+                     disk, lambda _: secret)
+        with launch.volume(disk, lambda _: secret) as (actual, key, _, _):
+            (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
+            args = (boot.machine(network=True) + launch.drive(actual)
+                    + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp))
+            with ThreadingHTTPServer(('127.0.0.1', 0), Page) as http:
+                http.urls = []
+                thread = threading.Thread(target=http.serve_forever, daemon=True)
+                thread.start()
+                try:
+                    with Guest(args, tmp) as vm:
+                        run(vm, http)
+                finally:
+                    http.shutdown()
+                    thread.join(3)
+
+
+if __name__ == '__main__':
+    main()

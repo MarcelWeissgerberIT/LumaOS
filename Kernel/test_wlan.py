@@ -209,7 +209,7 @@ def main():
             s.get(b'http://board.invalid/duplicate', 5)
             s.get(b'http://board.invalid/chunked', 7)
             s.get(b'http://board.invalid:65536/', 2)
-            s.get(b'https://board.invalid/', 7)
+            s.get(b'https://board.invalid/', 12)
             s.get(b'http://user@board.invalid/', 2)
             require(s.sim.connections == 7, 'Unerwartete TCP-Anfragen')
             s.send(b'0')

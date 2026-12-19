@@ -1,4 +1,4 @@
-//! LumaOS 0.7. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
+//! LumaOS 0.8. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
 //! Instanzen. Kein Zugriff auf Framebuffer, Laufwerk oder Eingabegeräte.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
@@ -304,7 +304,7 @@ fn assistant(ui: &App) {
         }
         let job = get(ui.d + JOB);
         if job != 0 {
-            if job == 1 {
+            if job == 1 || job == 5 {
                 ui.num(ui.w - 46, 79, PEACH, get(ui.d + PROGRESS));
             }
             ui.label(
@@ -312,6 +312,7 @@ fn assistant(ui: &App) {
                 79,
                 PEACH,
                 match job {
+                    5 => ptr!(b"Plan\0"),
                     1 => ptr!(b"Wache\0"),
                     2 => ptr!(b"Entwurf\0"),
                     3 => ptr!(b"Fertig\0"),
@@ -354,7 +355,7 @@ fn assistant(ui: &App) {
             label!(ui, 26, 288, SOFT, b"F7      Eine App vorschlagen\0");
             label!(ui, 26, 328, SOFT, b"F8      Systemstatus abrufen\0");
             if e.len == 0 {
-                label!(ui, 26, 371, PEACH, b"projekt Atlas   /   wache Atlas\0");
+                label!(ui, 26, 371, PEACH, b"ziel Atlas Was ist ein Kernel?\0");
             }
             if e.len > 64 {
                 label!(ui, 26, 365, PEACH, b"App-Suche bis 64 Zeichen\0");
@@ -381,7 +382,7 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    label!(ui, 26, 88, WHITE, b"LumaOS 0.7\0");
+    label!(ui, 26, 88, WHITE, b"LumaOS 0.8\0");
     label!(ui, 26, 132, MINT, b"ARM64     4 Kerne     VirtIO\0");
     ui.panel(26, 166, ui.w - 52, 1, 0, LINE);
     label!(ui, 26, 193, SOFT, b"Freie 4-KiB-Seiten\0");

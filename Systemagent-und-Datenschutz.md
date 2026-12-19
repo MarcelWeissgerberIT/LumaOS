@@ -1,6 +1,6 @@
 # Systemagent und Datenschutz
 
-Dieses Dokument beschreibt die geplanten Regeln für LumaOS. Die [lokale Simulation](Agentenkonsole.html) zeigt sie an erfundenen Daten. Der [Systemagent in 0.7](Kernel/Agent.md) arbeitet auf direkte Eingabe im Desktop und im Terminal. Er kann Ordner und Texte anlegen, Dateien lesen, Systemdaten abrufen, Apps öffnen und Arbeitsflächen wechseln. Modellantworten und Dateiinhalt lösen keine Befehle aus. Der Agent führt einen lokalen Hintergrundauftrag aus. Er kann Änderungen überwachen und Kopien anlegen oder einen Textentwurf mit dem Modell erzeugen und speichern. Die allgemeine Verwaltungsvollmacht bleibt ein Entwicklungsziel.
+Dieses Dokument beschreibt die geplanten Regeln für LumaOS. Die [lokale Simulation](Agentenkonsole.html) zeigt sie an erfundenen Daten. Der [Systemagent in 0.8](Kernel/Agent.md) arbeitet auf direkte Eingabe im Desktop und im Terminal. Er kann Ordner und Texte anlegen, Dateien lesen, Systemdaten abrufen, Apps öffnen und Arbeitsflächen wechseln. Modellantworten und Dateiinhalt lösen keine Befehle aus. Der Agent führt einen lokalen Hintergrundauftrag aus. Er kann Änderungen überwachen und Kopien anlegen oder einen Textentwurf mit dem Modell erzeugen und speichern. Bei einem Projektziel wählt der Planer für jeden Schritt aus vorher festgelegten lokalen Aktionen. Er darf keine Netzwerkverbindung anfordern und keine fremden Dateien überschreiben. Die allgemeine Verwaltungsvollmacht bleibt ein Entwicklungsziel.
 
 ## Der lokale Auftrag
 

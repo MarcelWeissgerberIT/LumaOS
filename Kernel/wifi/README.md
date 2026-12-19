@@ -1,6 +1,6 @@
 # WLAN über ESP32 mit ESP-AT
 
-LumaOS 0.7 kann einen ESP32 mit passender ESP-AT-Firmware über einen zweiten PL011 ansprechen. Der Rust-Kernel konfiguriert die UART, meldet sich am WLAN an, verarbeitet Verbindungsereignisse und sendet einzelne HTTP-Anfragen. Die Modulfirmware übernimmt Funk, WLAN-Authentifizierung, DHCP, DNS und TCP. Das Ziel ist ein externes Modul. Die interne WLAN-Hardware des Mac wird dabei nicht verwendet.
+LumaOS 0.8 kann einen ESP32 mit passender ESP-AT-Firmware über einen zweiten PL011 ansprechen. Der Rust-Kernel konfiguriert die UART, meldet sich am WLAN an, verarbeitet Verbindungsereignisse und sendet einzelne HTTP-Anfragen. Die Modulfirmware übernimmt Funk, WLAN-Authentifizierung, DHCP, DNS und TCP. Das Ziel ist ein externes Modul. Die interne WLAN-Hardware des Mac wird dabei nicht verwendet.
 
 **Teststand** Geprüft wurde der Gast in QEMU mit einem simulierten Modul am seriellen Anschluss. Ein Test mit physischem ESP32 und Funknetz steht aus. Die Firmware ist nicht im Repository enthalten.
 

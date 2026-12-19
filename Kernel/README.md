@@ -1,6 +1,10 @@
-# LumaOS 0.7 · ARM64-Kernel
+# LumaOS 0.8 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
+
+## Zweites Startziel für Apple Silicon
+
+Der [Apple-Startkern](apple/README.md) nutzt den gemeinsamen Speicherzugriff, IPC-Kanal und Teile der Anzeige. `sh apple/build.sh` erzeugt ein eigenes Mach-O. `python3 -B apple/test.py` prüft den Einstieg über simulierte Firmwaredaten und eine 16-KiB-MMU. [Der WLAN-Abgleich](apple/wlan/README.md) erkennt das Geräteprofil bei ausgeschaltetem Funk. Ein physischer Start ist unbestätigt. Die folgenden Abschnitte beschreiben den vollständigen Kernel für QEMU `virt`.
 
 ## Start
 
@@ -70,7 +74,7 @@ Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer.
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
 | Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
-| Web | Interne Seiten laden, HTML der Datei-App lesen und eine ausdrücklich ausgelöste HTTP-Anfrage stellen |
+| Web | Interne Seiten laden, HTML der Datei-App lesen und auf Eingabe HTTP oder [HTTPS](HTTPS.md) abrufen und [Inline-JavaScript](JavaScript.md) nach F7 ausführen |
 
 Der [Agentendienst](agent.rs) erstellt für jeden Auftrag einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
@@ -81,7 +85,7 @@ Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Nur für diesen Pro
 
 Beide Gewichtstypen sind nur lesbar und nicht ausführbar. Das GGUF-Laufwerk wird ausschließlich beim Start gelesen und bleibt vom beschreibbaren LumaFS getrennt. Die Entschlüsselung des Dateisystems schützt keine externen Modelldateien auf dem Host.
 
-Der [lokale Auftragsdienst](agent/jobs.rs) führt fällige Schritte in der Desktop- und Konsolenschleife aus. Nur der Browserprozess darf einen URL-Abruf beantragen. Der [Browserdienst](browser.rs) akzeptiert HTTP im Desktop bei Enter oder einem Klick auf Los. Der [Parser](apps/browser.rs) arbeitet in EL0. Ein eigener EL1-Puffer ab `0xcd000000` überbrückt die beiden getrennten physischen Dokumentseiten. Auftragszustand und flüchtige Änderungszähler belegen den Bereich ab `0xce000000`.
+Der [lokale Auftragsdienst](agent/jobs.rs) führt fällige Schritte in der Desktop- und Konsolenschleife aus. Nur der Browserprozess darf einen URL-Abruf beantragen. Bei einem [Projektziel](Agent.md) sucht der Planer in einem neuen EL0-Aufruf die nächste zulässige Aktion. Der [Browserdienst](browser.rs) akzeptiert HTTP und HTTPS im Desktop bei Enter oder einem Klick auf Los. Der [Parser](apps/browser.rs) und der [Interpreter](apps/javascript.rs) arbeiten in EL0. Die TLS-Daten ab `0xc9000000` sind nur in EL1 zugänglich. Ein eigener EL1-Puffer ab `0xcd000000` überbrückt die beiden getrennten physischen Dokumentseiten. Auftragszustand und flüchtige Änderungszähler belegen den Bereich ab `0xce000000`.
 
 Desktop und Agent laufen auf CPU 0. Die Inferenz kann vier EL0-Threads desselben Prozesses auf den vier CPUs nutzen. Der [Decoder](llm/README.md) teilt Matrixzeilen zwischen ihnen auf. Die GGUF-Voreinstellung ist vier, für LumaLM ist sie eins. Der Starter akzeptiert `--cores 1` und `--cores 4`. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde, den eingebetteten Decoder auf acht Sekunden und die GGUF-Berechnung auf 600 Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
 
@@ -114,6 +118,9 @@ python3 llm/check.py --guest
 python3 llm/check.py --shape-guest
 python3 desktop.py --check
 python3 test_system.py
+python3 test_agent_plan.py --desktop
+python3 test_javascript.py
+python3 test_https.py
 python3 test_vault.py --large
 ```
 

@@ -47,7 +47,7 @@ def terminal(origin):
             require(want in result and b'Hidden' not in result, 'Text oder versteckter Inhalt')
             if path == '/dir/one':
                 require(b'Hallo <Text> "Ok"' in result, 'HTML-Entitaeten')
-        for address, code in [('https://10.0.2.2/', 7), ('file:///secret', 7),
+        for address, code in [('https://10.0.2.2/', 10), ('file:///secret', 7),
                               ('luma://dokument', 2), ('luma://hilfe', 8),
                               ('http://user@10.0.2.2/', 2), ('x' * 513, 2)]:
             uart.send(b'f' + address.encode() + b'\r')

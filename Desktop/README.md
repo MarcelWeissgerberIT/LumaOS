@@ -1,8 +1,14 @@
-# LumaOS 0.7 · Desktop
+# LumaOS 0.8 · Desktop
 
-![Zwei Fenster auf der Arbeitsfläche Studio. Luma überwacht das Projekt Aurora. Web zeigt die interne Startseite.](LumaOS-0.7.png)
+![Luma hat das Projekt Aurora gesichert. Web zeigt einen JavaScript-Zähler von einem lokalen HTTPS-Server.](LumaOS-0.8.png)
 
 Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png) liefert den Landschaftsausschnitt und die Symbole. Der [Renderer](../Kernel/paint.rs) setzt den Hintergrund, die Fenster, die eigene 5×7-Schrift und den Mauszeiger im Gast zusammen. Der Code-Lizenzhinweis im Hauptverzeichnis bezieht sich auf Programmcode. Die ursprüngliche Grafik ist ein gesonderter Higgsfield-Entwurf.
+
+## Das Zeichen von LumaOS
+
+<img src="LumaOS.svg" alt="Runde, oben rechts geöffnete Silhouette in dunklem Petrol" width="160" height="160">
+
+Die [Vektorgrafik](LumaOS.svg) stammt aus Higgsfield, erstellt mit Recraft V4.1 Vector. Eine einzige petrolfarbene Fläche (`#112D35`) bildet die Silhouette. Der Einschnitt lässt ein L erkennen. Die SVG enthält den ursprünglichen weißen Hintergrund. Für die helle Marke im Desktop und beim [Apple-Starttest](../Kernel/apple/Start-QEMU.png) verwendet der Renderer allein die Kontur. Das [Werkzeug](mark.py) erzeugt daraus die [24-Pixel-Maske](../Kernel/mark.rs). `python3 -B Desktop/mark.py --check` vergleicht sie im Projektordner mit dem SVG-Pfad.
 
 ## Erster Start
 
@@ -25,9 +31,11 @@ Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`,
 
 ## Aufgaben und Web
 
+`ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.
+
 Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Die Kopfzeile zeigt die Zahl der fertigen Kopien. `aufgaben` meldet den letzten Stand. Der separate Auftrag `entwurf Text.txt Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
-**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Start, Adresse und Los liegen in einer Zeile. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Bei aktiviertem Testnetz ist nur unverschlüsseltes HTTP verfügbar.
+**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Start, Adresse und Los liegen in einer Zeile. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit einem vorgegebenen Zertifikat](../Kernel/HTTPS.md).
 
 ## Fenster
 
@@ -71,7 +79,7 @@ Die Schaltflächen bieten dieselben Aktionen. Ordner werden samt Inhalt kopiert.
 - Der [Fenstermanager](../Kernel/desktop.rs) verarbeitet die Ereignisse. Eine reine Mausbewegung aktualisiert nur den Bereich des Zeigers. Andere Veränderungen werden zunächst in einen zweiten Bildpuffer gezeichnet und danach in den sichtbaren Speicher kopiert.
 - Das [Startprogramm](../Kernel/desktop.py) dekodiert auf dem Entwicklungsrechner die PNG-Textur und legt sie bei `0xc4000000` ab. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`. Diese Adressen sind für EL0 gesperrt.
 
-Die fünf [Desktop-Apps](../Kernel/apps/main.rs) verarbeiten Eingaben und entwerfen ihren Fensterinhalt in eigenen EL0-Adressräumen. Der [Fenstermanager](../Kernel/desktop/service.rs) in EL1 prüft die Zeichenbefehle und die angeforderten Aktionen. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
+Die sechs [Desktop-Apps](../Kernel/apps/main.rs) verarbeiten Eingaben und entwerfen ihren Fensterinhalt in eigenen EL0-Adressräumen. Der [Fenstermanager](../Kernel/desktop/service.rs) in EL1 prüft die Zeichenbefehle und die angeforderten Aktionen. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
 
 ## Automatischer Test
 

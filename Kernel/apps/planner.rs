@@ -33,6 +33,9 @@ fn skip(p: u64, len: u64, mut i: u64) -> u64 {
     i
 }
 pub fn plan(d: u64) -> u64 {
+    if get(d + EVENT) == SEARCH {
+        return search(d);
+    }
     let n = get(d + LEN);
     if n == 0 || n > 128 {
         return INVALID;
@@ -72,6 +75,9 @@ pub fn plan(d: u64) -> u64 {
     }
     if is!(p, cmd, b"wache\0") || is!(p, cmd, b"sichere\0") {
         return WATCH;
+    }
+    if is!(p, cmd, b"ziel\0") {
+        return GOAL;
     }
     if is!(p, cmd, b"entwurf\0") {
         return DRAFT;
@@ -152,4 +158,52 @@ pub fn plan(d: u64) -> u64 {
     }
     set(d + PLAN_OFFSET, 0);
     ASK
+}
+
+// Breitensuche über alle 64 Kombinationen von sechs Fakten. Jede Kante
+// beschreibt Voraussetzungen und hinzugefügte Fakten. Die Suche erhält
+// weder Nutzdaten noch Pfade. Nur der erste Schritt eines kürzesten Plans
+// geht an EL1 zurück. Der nächste Aufruf verwendet den neuen Istzustand.
+fn search(d: u64) -> u64 {
+    let start = get(d + A);
+    let goal = get(d + B);
+    let count = get(d + COUNT);
+    if start >= 64 || goal >= 64 || count == 0 || count > 16 || start & goal == goal {
+        return 0;
+    }
+    let queue = d + 4096;
+    let mut seen = 1u64 << start;
+    let mut head = 0u64;
+    let mut tail = 1u64;
+    set(queue, start);
+    while head < tail {
+        let item = get(queue + head * 8);
+        let facts = item & 63;
+        let first = item >> 8;
+        let mut action = 1u64;
+        while action <= count {
+            let at = d + 512 + action * 16;
+            let need = get(at);
+            let add = get(at + 8);
+            if add < 64 && facts & need == need {
+                let next = facts | add;
+                let bit = 1u64 << next;
+                if seen & bit == 0 {
+                    let step = if head == 0 { action } else { first };
+                    if next & goal == goal {
+                        return step;
+                    }
+                    if tail >= 64 {
+                        return 0;
+                    }
+                    seen = seen | bit;
+                    set(queue + tail * 8, next | (step << 8));
+                    tail = tail + 1;
+                }
+            }
+            action = action + 1;
+        }
+        head = head + 1;
+    }
+    0
 }

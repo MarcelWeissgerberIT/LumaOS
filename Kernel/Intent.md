@@ -1,4 +1,4 @@
-# LumaOS 0.7 · Lokale App-Vorschläge
+# LumaOS 0.8 · Lokale App-Vorschläge
 
 Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleibt beim Nutzer. Web ist über F9 oder den Auftrag `oeffne Web` erreichbar. Der Klassifikator kann weder Texte erzeugen noch Befehle ausführen. Er ist kein LLM.
 

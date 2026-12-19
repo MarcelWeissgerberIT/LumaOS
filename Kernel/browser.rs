@@ -65,7 +65,7 @@ fn local(proc: &Program, html: u64) -> u64 {
     i
 }
 pub fn home(proc: &Program) -> u64 {
-    local(proc,b"<h1>Willkommen im Web</h1><p>Lokale Seiten und kleine HTML-Dateien lesen.</p><h2>Entdecken</h2><a href='luma://agent'>01   Aufgaben an Luma delegieren</a><a href='luma://modelle'>02   Lokale Modelle und vier Kerne</a><a href='luma://hilfe'>03   Seiten und Dateien oeffnen</a><h2>Privatsphaere</h2><p>HTTP im Klartext. Keine Passwoerter eingeben.</p>\0" as *const _ as u64)
+    local(proc,b"<h1>Willkommen im Web</h1><p>Lokale Seiten und kleine HTML-Dateien lesen.</p><h2>Entdecken</h2><a href='luma://agent'>01   Aufgaben an Luma delegieren</a><a href='luma://modelle'>02   Lokale Modelle und vier Kerne</a><a href='luma://hilfe'>03   Seiten und Dateien oeffnen</a><h2>Privatsphaere</h2><p>HTTPS mit Pin. HTTP bleibt unverschluesselt.</p>\0" as *const _ as u64)
 }
 pub fn html_file(id: u64) -> bool {
     let n = lumafs::name(id, TMP, 15);
@@ -118,9 +118,9 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
         let size = if starts(url, n, b"luma://start\0" as *const _ as u64, true) {
             home(proc)
         } else if starts(url, n, b"luma://hilfe\0" as *const _ as u64, true) {
-            local(proc,b"<h1>Seiten und Dateien</h1><p>Adresse tippen und mit Enter laden. Links zu HTTP zuerst auswaehlen, dann mit Los bestaetigen.</p><p>Pfeile auf und ab scrollen. Zurueck laedt die letzte Adresse erneut.</p><p>Lokale HTML-Dateien bis 8192 Byte mit F4 in Dateien oeffnen. Skripte und externe Medien bleiben aus.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc,b"<h1>Seiten und Dateien</h1><p>Adresse tippen und mit Enter laden. Externe Links zuerst auswaehlen, dann mit Los bestaetigen.</p><p>Pfeile auf und ab scrollen. Zurueck laedt die letzte Adresse erneut.</p><p>Lokale HTML-Dateien bis 8192 Byte mit F4 in Dateien oeffnen. F7 aktiviert JavaScript pro Seite.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else if starts(url, n, b"luma://agent\0" as *const _ as u64, true) {
-            local(proc,b"<h1>Der lokale Systemagent</h1><p>F5 oeffnet Luma. Pro Zeile einen Auftrag eingeben.</p><h2>Projekt und Sicherung</h2><p>projekt Atlas</p><p>wache Atlas</p><p>notiz Atlas/Idee.txt Die erste Idee</p><p>aufgaben</p><p>stopp</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc,b"<h1>Der lokale Systemagent</h1><p>F5 oeffnet Luma. Pro Zeile einen Auftrag eingeben.</p><h2>Ein Projekt planen</h2><p>ziel Atlas Was ist ein Kernel?</p><p>aufgaben</p><p>stopp</p><p>Luma plant lokal und schreibt in einen eigenen Ordner. F10 beendet den Auftrag.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else if starts(url, n, b"luma://modelle\0" as *const _ as u64, true) {
             local(proc,b"<h1>Modelle auf dem eigenen Rechner</h1><p>LumaLM ist eingebaut. Ein GGUF-Modell wird beim Start mit --model ausgewaehlt.</p><h2>Gemeinsam rechnen</h2><p>Vier Kerne teilen sich Matrixzeilen. Mit --cores 1 laesst sich die serielle Ausfuehrung vergleichen.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else {
@@ -131,11 +131,14 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
             status: LOCAL_PAGE,
         };
     }
-    if !allow_http || !starts(url, n, b"http://\0" as *const _ as u64, false) {
+    let secure = starts(url, n, b"https://\0" as *const _ as u64, false);
+    if !allow_http || (!secure && !starts(url, n, b"http://\0" as *const _ as u64, false)) {
         return Page { n: 0, status: 7 };
     }
     let mut count = 0u64;
-    let status = if wifi::online() {
+    let status = if wifi::online() && secure {
+        12u64
+    } else if wifi::online() {
         count = wifi::get(url, n, STAGE, BODY_LIMIT);
         wifi::status()
     } else if net::online() {
@@ -147,11 +150,22 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
     if count > BODY_LIMIT {
         return Page { n: 0, status: 6 };
     }
+    if secure && status >= 100 && status <= 599 {
+        unsafe {
+            write(proc.page(0) + TLS_OK, 1);
+        }
+    }
     copy_page(proc, count);
     Page { n: count, status }
 }
 pub fn fetch(proc: &Program, n: u64, allow_http: bool) -> Page {
+    unsafe {
+        write(proc.page(0) + TLS_OK, 0);
+    }
     let page = load(proc, n, allow_http);
+    if unsafe { read(proc.page(0) + TLS_OK) } == 1 {
+        say!(b"BROWSER TLS1.3 PIN PASS\r\n\0");
+    }
     say!(b"BROWSER HTTP status=\0");
     crate::hex(page.status);
     say!(b" bytes=\0");

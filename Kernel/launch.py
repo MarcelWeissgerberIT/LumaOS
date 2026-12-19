@@ -1,5 +1,7 @@
-"""LumaOS 0.7 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.8 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
+import base64
+import time
 import contextlib
 import fcntl
 import getpass
@@ -193,8 +195,42 @@ def wifi_credentials():
     return bytes((len(ssid), len(password))) + ssid + password
 
 
+def pinned_server(tmp, authority, cert):
+    """Genau ein öffentliches DER/PEM-Blatt und sein vom Nutzer gewähltes Ziel."""
+    host, sep, value = authority.lower().partition(':')
+    if not host or len(host) > 253 or not host.isascii() or any(
+            not label or len(label) > 63 or label[0] == '-' or label[-1] == '-' or
+            not all(c.isalnum() or c == '-' for c in label) for label in host.split('.')):
+        raise ValueError('TLS-Ziel als DNS-Name oder IPv4-Adresse angeben.')
+    if sep and (not value.isascii() or not value.isdigit() or len(value) > 5):
+        raise ValueError('Ungültiger TLS-Port.')
+    port = int(value) if sep else 443
+    if not 1 <= port <= 65535:
+        raise ValueError('Ungültiger TLS-Port.')
+    if not cert.is_file() or cert.stat().st_size > 16384:
+        raise ValueError('Ein einzelnes Serverzertifikat auswählen.')
+    raw = cert.read_bytes()
+    if raw.startswith(b'-----BEGIN CERTIFICATE-----'):
+        lines = raw.strip().splitlines()
+        if lines[0] != b'-----BEGIN CERTIFICATE-----' or lines[-1] != b'-----END CERTIFICATE-----':
+            raise ValueError('Ein einzelnes PEM-Zertifikat erwartet.')
+        raw = base64.b64decode(b''.join(lines[1:-1]), validate=True)
+    if not 256 <= len(raw) <= 8192 or raw[:2] != b'\x30\x82' or int.from_bytes(raw[2:4], 'big') != len(raw)-4:
+        raise ValueError('Ein einzelnes DER- oder PEM-Zertifikat bis 8192 Bytes erwartet.')
+    path = tmp / 'tls.der'
+    header = struct.pack('<5Q', 0x4c554d41544c5308, len(raw), len(host), port, int(time.time()))
+    path.write_bytes((header.ljust(64, b'\0') + host.encode('ascii')).ljust(512, b'\0') + raw)
+    return boot.blob(0xc9000000, path)
+
+
+def seed_tls(uart):
+    uart.until(b'TLS SEED\r\n', 15)
+    uart.send(secrets.token_bytes(32))
+    uart.until(b'TLS SELFTEST PASS\r\n', 15)
+
+
 @contextlib.contextmanager
-def running(args, tmp, key, wifi=None):
+def running(args, tmp, key, wifi=None, tls=False):
     # Schlüssel und frische 128 Zufallsbits über eine anonyme Pipe.
     # Auf der Kommandozeile stehen nur Modus, Adressen und Dateinamen.
     args = args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio']
@@ -212,6 +248,8 @@ def running(args, tmp, key, wifi=None):
         uart.until(b'KEY READY\r\n')
         uart.send(key + secrets.token_bytes(16))
         uart.until(b'UNLOCK PASS\r\n', 120)
+        if tls:
+            seed_tls(uart)
         if wifi is not None:
             uart.until(b'WIFI READY\r\n')
             uart.send(credentials)
@@ -263,6 +301,9 @@ def start(opts, disk=DISK, password=ask):
     if opts.to and os.path.lexists(opts.to):
         raise ValueError('Das Exportziel existiert bereits.')
     moving = incoming is not None or outgoing is not None
+    tls = opts.tls_host is not None or opts.tls_cert is not None
+    if tls and not (opts.network and opts.tls_host and opts.tls_cert):
+        raise ValueError('Für HTTPS gemeinsam --network --tls-host HOST[:PORT] --tls-cert DATEI angeben.')
     if moving and (opts.network or opts.wifi_serial):
         raise ValueError('Dateitransfer erfordert einen Start ohne Netzwerk.')
     if not KERNEL.is_file():
@@ -270,6 +311,8 @@ def start(opts, disk=DISK, password=ask):
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
         args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=opts.network)
+        if tls:
+            args += pinned_server(tmp, opts.tls_host, opts.tls_cert)
         if moving:
             args += transfer(tmp, incoming, outgoing or opts.name or incoming.name)
             args += ['-display', 'none', '-qmp', 'unix:monitor,server=on,wait=off']
@@ -282,7 +325,7 @@ def start(opts, disk=DISK, password=ask):
                 raise ValueError('Vor dem Transfer einmal regulär mit dem neuen Laufwerk starten.')
             if new and not moving:
                 args += import_previous(disk.parent)
-            with running(args + drive(actual), tmp, key, opts.wifi_serial) as uart:
+            with running(args + drive(actual), tmp, key, opts.wifi_serial, tls) as uart:
                 if moving:
                     uart.until(b'TRANSFER IN ' if incoming else b'TRANSFER OUT ', 180)
                     size = int(uart.until(b'\r\n'), 16)
@@ -315,8 +358,10 @@ def options(terminal=False):
     p.add_argument('--cores', type=int, choices=(1, 4), default=0,
                    help='Kerne pro Inferenz, standardmäßig vier bei GGUF und einer beim kleinen Modell')
     net = p.add_mutually_exclusive_group()
-    net.add_argument('--network', action='store_true', help='VirtIO-Netz für unverschlüsseltes HTTP aktivieren')
+    net.add_argument('--network', action='store_true', help='VirtIO-Ethernet für HTTP und optionales TLS aktivieren')
     net.add_argument('--wifi-serial', type=Path, help='Serielles ESP-AT-Modul für WLAN, 115200 Baud')
+    p.add_argument('--tls-host', help='Vertrauensziel für TLS, Host oder Host:Port')
+    p.add_argument('--tls-cert', type=Path, help='Vorab geprüftes Serverzertifikat als DER oder PEM')
     group = p.add_mutually_exclusive_group()
     group.add_argument('--import-file', type=Path, help='Eine Datei in LumaFS anlegen')
     group.add_argument('--export-file', help='Eine Datei als Klartext exportieren')
