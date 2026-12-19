@@ -535,3 +535,9 @@ impl Session {
         true
     }
 }
+
+// Derselbe SHA-256-Code für die Zulassungsprüfung eines lokalen ELF.
+pub(super) fn digest(p: u64, n: u64, out: u64) {
+    hash::sha(p, n, out);
+    wipe();
+}

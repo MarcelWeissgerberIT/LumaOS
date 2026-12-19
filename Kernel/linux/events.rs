@@ -1,7 +1,7 @@
 //! Lokale Linux-Ereignisse eines einzigen, auf CPU 0 serialisierten Prozesses.
 //! Der Aufrufer löscht 64 KiB vor und nach jedem Lauf. Keine Host-Deskriptoren
-//! und keine Netzwerkverbindungen. Alle Nutzeradressen durchlaufen die ABI.
-use super::{abi, error, get, set};
+//! und nur explizit freigeschaltete TCP-Verbindungen. Alle Nutzeradressen durchlaufen die ABI.
+use super::{abi, error, get, internet, session, set};
 use crate::memory::{read, write};
 
 pub(super) const WAIT: u64 = 0x8000000000000000;
@@ -18,12 +18,14 @@ const INT: u64 = 0xffffffff;
 const COUNTER: u64 = 1;
 const POLL: u64 = 2;
 const STREAM: u64 = 3;
+const TCP: u64 = 4;
 const NONBLOCK: u64 = 0x800;
 const CLOEXEC: u64 = 0x80000;
 const ONE_SHOT: u64 = 0x40000000;
 const EDGE: u64 = 0x80000000;
 const INPUT: u64 = 1;
 const OUTPUT: u64 = 4;
+const ERR: u64 = 8;
 const HUP: u64 = 16;
 const RDHUP: u64 = 0x2000;
 
@@ -77,6 +79,7 @@ fn create(kind: u64, flags: u64) -> u64 {
             w(obj + 24, 0);
             w(obj + 32, 0);
             w(obj + 40, 0);
+            w(obj + 48, 0);
             attach(fd, obj, flags & CLOEXEC != 0);
             return fd;
         }
@@ -105,7 +108,7 @@ fn control(fd: u64, obj: u64, cmd: u64, arg: u64) -> u64 {
         }
         3 => r(obj + 16) | 2,
         4 => {
-            if arg & 0xfffff7fc != 0 {
+            if arg & 0xfffdf7fc != 0 {
                 return error(22);
             }
             w(obj + 16, arg & NONBLOCK);
@@ -130,6 +133,9 @@ fn close(fd: u64, obj: u64) -> u64 {
             w(p, 0);
         }
         p = p + 64;
+    }
+    if r(obj) == TCP {
+        internet::close(obj);
     }
     if r(obj) == STREAM {
         let peer = r(obj + 32);
@@ -175,7 +181,21 @@ fn pair(table: u64, family: u64, kind: u64, protocol: u64, ptr: u64) -> u64 {
     0
 }
 
+pub(super) fn readiness(fd: u64, requested: u64) -> u64 {
+    let obj = object(fd);
+    if obj == 0 {
+        return 32;
+    }
+    if r(obj) == POLL {
+        return 0;
+    }
+    ready(obj) & (requested | HUP | ERR)
+}
+
 fn ready(obj: u64) -> u64 {
+    if r(obj) == TCP {
+        return internet::ready(obj);
+    }
     let n = r(obj + 24);
     let mut bits = if n != 0 { INPUT } else { 0 };
     if r(obj) == COUNTER {
@@ -282,15 +302,31 @@ fn stream(table: u64, obj: u64, ptr: u64, n: u64, send: bool) -> u64 {
     len
 }
 
+// Die Konsole hat eigene offene Dateibeschreibungen. Vor erneutem
+// Einreihen nach dem Leeren die gelieferte Lesekante zurücksetzen.
+pub(super) fn terminal_change(o: u64, closed: bool) {
+    let mut p = WATCHES;
+    while p < WATCHES + 64 * 64 {
+        if r(p) != 0 && r(p + 16) == o {
+            if closed {
+                w(p, 0);
+            } else {
+                w(p + 40, r(p + 40) & (INT - INPUT));
+            }
+        }
+        p = p + 64;
+    }
+}
 fn watch(table: u64, poll: u64, op: u64, fd: u64, ptr: u64) -> u64 {
-    let obj = object(fd);
+    let tty = super::tty::object(fd);
+    let obj = if tty != 0 { tty } else { object(fd) };
     if obj == 0 {
         return error(9);
     }
     if obj == poll || op < 1 || op > 3 {
         return error(22);
     }
-    if r(obj) == POLL {
+    if tty == 0 && r(obj) == POLL {
         return error(1);
     }
     let mut free = 0u64;
@@ -352,7 +388,18 @@ fn wait(ctx: u64, table: u64, poll: u64, ptr: u64, max: u64) -> u64 {
         let p = WATCHES + idx * 64;
         if r(p) == poll && r(p + 48) == 0 {
             let mask = r(p + 24);
-            let level = ready(r(p + 16)) & (mask | HUP);
+            let fd = r(p + 8);
+            let obj = r(p + 16);
+            let level = if fd < FIRST || fd >= END {
+                let input = if r(obj) & 3 != 1 && super::tty::ready() {
+                    INPUT
+                } else {
+                    0
+                };
+                (input | if r(obj) & 3 != 0 { OUTPUT } else { 0 }) & mask
+            } else {
+                ready(obj) & (mask | HUP | ERR)
+            };
             let mut bits = level;
             if mask & EDGE != 0 {
                 bits = level & (INT - r(p + 40));
@@ -373,7 +420,7 @@ fn wait(ctx: u64, table: u64, poll: u64, ptr: u64, max: u64) -> u64 {
         }
         i = i + 1;
     }
-    if n == 0 && r(ctx + 24) & 0x80000000 != 0 {
+    if n == 0 && (r(ctx + 24) & 0x80000000 != 0 || (session::active() && r(ctx + 24) & INT != 0)) {
         WAIT
     } else {
         n
@@ -405,6 +452,19 @@ pub(super) fn call(nr: u64, ctx: u64, table: u64) -> u64 {
         }
         return fd;
     }
+    if nr == 198 {
+        if !internet::allowed() {
+            return error(13);
+        }
+        if a != 2 {
+            return error(97);
+        }
+        if b & 0xfff7f7ff != 1 || (c & INT != 0 && c & INT != 6) {
+            return error(93);
+        }
+        let fd = create(TCP, b);
+        return if fd == 0 { error(24) } else { fd };
+    }
     if nr == 199 {
         return pair(table, a, b & INT, c & INT, r(ctx + 24));
     }
@@ -413,6 +473,13 @@ pub(super) fn call(nr: u64, ctx: u64, table: u64) -> u64 {
         return error(9);
     }
     let kind = r(obj);
+    if kind == TCP && nr != 23 && nr != 25 && nr != 57 {
+        let result = internet::call(nr, ctx, table, obj);
+        if nr == 63 || nr == 65 || nr == 207 || nr == 212 {
+            changed(obj, true);
+        }
+        return result;
+    }
     if (nr == 21 || nr == 22) && kind != POLL {
         return error(22);
     }

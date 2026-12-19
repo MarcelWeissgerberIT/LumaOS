@@ -223,3 +223,11 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     let limit = if cap > 8192 { 8192 } else { cap };
     tcp::fetch(&target, size, dst, limit, modulus)
 }
+
+pub(crate) use tcp::wire;
+
+/// Nur auf CPU 0 außerhalb eines Browserabrufs. Für den ELF-Aufrufer
+/// gilt n < 512 MiB. Das Ziel umfasst 32 Byte privaten Kernelspeicher.
+pub(crate) fn digest(p: u64, n: u64, out: u64) {
+    tls::digest(p, n, out);
+}

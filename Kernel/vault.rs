@@ -332,3 +332,37 @@ pub fn mount(dev: u64, template: u64) -> bool {
 #[path = "vault/blocks.rs"]
 mod blocks;
 pub use self::blocks::{available, blocks_for, erase, load, patch, store};
+
+// LVAULT07 reserviert hinter dem Blockindex 32 KiB für die CLI-Identität.
+// Kein LumaFS-Pfad referenziert diesen Teil der authentisierten Metadaten.
+const IDENTITY: u64 = PLAIN + 0x188000;
+const AUTH_MAGIC: u64 = 0x31485455414d554c;
+pub fn load_identity(dst: u64, cap: u64) -> u64 {
+    if get(HEADER) != LARGE_MAGIC || MAP + blocks_count() * 64 > IDENTITY {
+        return MAX;
+    }
+    if get(IDENTITY) == 0 {
+        return 0;
+    }
+    let n = get(IDENTITY + 8);
+    if get(IDENTITY) != AUTH_MAGIC || n == 0 || n > 32752 || n > cap {
+        return MAX;
+    }
+    copy(dst, IDENTITY + 16, n);
+    n
+}
+pub fn store_identity(p: u64, n: u64) -> bool {
+    if get(HEADER) != LARGE_MAGIC || MAP + blocks_count() * 64 > IDENTITY || n > 32752 {
+        return false;
+    }
+    if !storage::begin() {
+        return false;
+    }
+    clear(IDENTITY, 32768);
+    if n != 0 {
+        set(IDENTITY, AUTH_MAGIC);
+        set(IDENTITY + 8, n);
+        copy(IDENTITY + 16, p, n);
+    }
+    storage::commit(false)
+}

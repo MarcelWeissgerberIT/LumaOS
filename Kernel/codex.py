@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""Konsole der geprüften Codex CLI im LumaOS-Gast. Standardmäßig offline."""
+import argparse
+import contextlib
+import getpass
+import os
+from pathlib import Path
+import re
+import select
+import struct
+import sys
+import tempfile
+import time
+import warnings
+
+import app_launch
+import boot
+import codex_project
+from codex_terminal import Console
+import launch
+
+
+COMMANDS = {
+    'start': (1, 'codex --no-daemon'),
+    'login': (2, 'codex login --with-api-key'),
+    'status': (3, 'codex login status'),
+    'logout': (4, 'codex logout'),
+    'device': (5, 'codex login --device-auth'),
+}
+HEADER = struct.Struct('<8Q')
+MAGIC = 0x4c554d41434c4931
+
+
+def options():
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    p.add_argument('action', nargs='?', choices=COMMANDS, default='start',
+                   help='login liest einen API-Schlüssel verdeckt. device startet die Geräteanmeldung.')
+    p.add_argument('--online', action='store_true',
+                   help='Für start oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
+    p.add_argument('--share', action='append', metavar='DATEI', default=[],
+                   help='Einzelne Textdatei schreibgeschützt nach /project kopieren. Wiederholbar.')
+    return p
+
+
+def key_input():
+    # Den unsicheren Fallback von getpass mit sichtbarer Eingabe verhindern.
+    with warnings.catch_warnings():
+        warnings.simplefilter('error', getpass.GetPassWarning)
+        return getpass.getpass('OpenAI API-Schlüssel  ')
+
+
+def send_key(uart, prompt):
+    data = prompt()
+    if not isinstance(data, str) or not re.fullmatch('[!-~]{8,1024}', data):
+        raise ValueError('Ungültige Schlüssellänge oder ungültige Zeichen.')
+    key = bytearray(data, 'ascii')
+    del data
+    try:
+        uart.send(struct.pack('<H', len(key)))
+        uart.send(key)
+    finally:
+        key[:] = b'\0' * len(key)
+
+
+def certificate_bundle():
+    # Nur die öffentlichen Vertrauensanker des Systems. Keine Clientzertifikate.
+    for path in (Path('/etc/ssl/certs/ca-certificates.crt'), Path('/etc/ssl/cert.pem')):
+        if path.is_file():
+            with path.open('rb') as src:
+                data = src.read(524289)
+            if (len(data) <= 524288 and b'-----BEGIN CERTIFICATE-----' in data
+                    and b'PRIVATE KEY' not in data):
+                return data
+    raise ValueError('Kein geeignetes System-CA-Bündel vorhanden. Online-Start abgebrochen.')
+
+
+def exchange(uart, action, console, prompt):
+    """Eingaben nur zwischen Freigabe und Exit. Keine Ausgabe fremder Bootzeilen."""
+    ready = False
+    asked = False
+    stop = time.monotonic() + 180
+    while True:
+        seconds = stop - time.monotonic()
+        if seconds <= 0:
+            raise TimeoutError('Zeitlimit der Sitzung erreicht.')
+        if b'\n' not in uart.pending:
+            inputs = [uart.p.stdout]
+            if ready and console:
+                inputs.append(console.input)
+            readers = select.select(inputs, [], [], seconds)[0]
+            if ready and console and console.input in readers:
+                data = os.read(console.input, 512)
+                if not data or b'\x1d' in data:
+                    return 130
+                uart.send(data)
+            if uart.p.stdout not in readers:
+                continue
+        line = uart.until(b'\n', seconds)[:-1].removesuffix(b'\r')
+        if b'\r' in line:
+            raise ValueError('Ungültiger Zeilenabschluss der seriellen Konsole.')
+        if line == b'CODEX KEY':
+            if action != 'login' or asked or ready:
+                raise ValueError('Unerwartete Anmeldeanforderung.')
+            asked = True
+            send_key(uart, prompt)
+            stop = time.monotonic() + 180
+        elif line == b'CODEX READY':
+            if ready or (action == 'login' and not asked):
+                raise ValueError('Ungültige Sitzungsfreigabe.')
+            ready = True
+            stop = time.monotonic() + 930
+        elif line.startswith(b'TTY '):
+            if not ready or not console or not re.fullmatch(rb'(?:[0-9a-f]{2}){1,1024}', line[4:]):
+                raise ValueError('Ungültige Terminalausgabe.')
+            console.write(bytes.fromhex(line[4:].decode('ascii')), uart)
+        elif line.startswith(b'APP STATUS '):
+            if not re.fullmatch(rb'APP STATUS 0x[0-9a-f]{1,16}', line):
+                raise ValueError('Ungültige Statusmeldung.')
+            status = int(line.split()[-1], 16)
+            if status == 263:
+                raise ValueError('Sitzung abgelehnt. Codex-Version, Daten und Startparameter prüfen.')
+            if status > 255 or not ready:
+                raise ValueError(app_launch.REASONS.get(status, 'Keine Freigabe durch den Kernel.'))
+            return status
+
+
+def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, terminal=Console):
+    action = opts.action
+    if opts.online and action not in ('start', 'device'):
+        raise ValueError('Für diese Aktion bleibt der Netzwerkzugriff gesperrt.')
+    if action == 'device' and not opts.online:
+        raise ValueError('Für die Geräteanmeldung bitte device --online verwenden.')
+    if opts.share and action != 'start':
+        raise ValueError('Projektfreigaben sind nur beim interaktiven Start möglich.')
+    if not disk.exists():
+        raise ValueError('Bitte zuerst die originale CLI in LumaFS installieren.')
+    mode, command = COMMANDS[action]
+    screen = terminal() if action in ('start', 'device') else None
+    cols, rows = screen.size() if screen else (100, 30)
+    files = codex_project.snapshot(opts.share)
+    ca = certificate_bundle() if opts.online else b''
+    with tempfile.TemporaryDirectory(prefix='luma-cli-') as name, launch.volume(disk, password) as volume:
+        actual, key, new, _ = volume
+        if new:
+            raise ValueError('Codex ist noch nicht installiert.')
+        tmp = Path(name)
+        args = boot.machine(tmp=tmp, network=opts.online) + ['-display', 'none']
+        args += app_launch.request(tmp, 'start ' + command)
+        metadata = HEADER.pack(MAGIC, mode, opts.online, int(time.time()), cols, rows,
+                               len(opts.share), len(ca))
+        for addr, label, content in ((0xcd800000, 'session', metadata), (0xcd900000, 'project', files),
+                                     (0xcdc00000, 'ca', ca)):
+            if content:
+                with (tmp / label).open('xb') as f:
+                    os.fchmod(f.fileno(), 0o600)
+                    f.write(content)
+                args += boot.blob(addr, tmp / label)
+        with app_launch.diagnostics(tmp) as log, launch.running(args + launch.drive(actual), tmp, key, stderr=log) as uart:
+            (tmp / 'project').unlink(missing_ok=True)
+            with screen if screen else contextlib.nullcontext():
+                return exchange(uart, action, screen, prompt)
+
+
+def main():
+    opts = options().parse_args()
+    if not sys.stdin.isatty() or not sys.stdout.isatty():
+        raise ValueError('Bitte ein interaktives Terminal verwenden.')
+    if opts.online:
+        print('Online · Eingaben und freigegebene Inhalte können an OpenAI übertragen werden.')
+    if opts.action in ('start', 'device'):
+        print('Zum Abbrechen Strg+] drücken. Die Sitzung dauert höchstens 15 Minuten.')
+    code = start(opts)
+    if code == 0:
+        messages = {'login': 'API-Schlüssel in LumaFS gespeichert. Der Dienst prüft ihn bei der ersten Anfrage.',
+                    'device': 'Geräteanmeldung in LumaFS gespeichert.',
+                    'status': 'Codex erkennt eine lokale Anmeldung.',
+                    'logout': 'Lokale Anmeldung entfernt.'}
+        if opts.action in messages:
+            print(messages[opts.action])
+    elif code == 1 and opts.action == 'status':
+        print('Keine Anmeldung erkannt. Bei Bedarf mit login oder device --online anmelden.')
+    elif code == 130:
+        print('Sitzung abgebrochen.')
+    elif code:
+        print(f'Codex wurde mit Status {code} beendet.', file=sys.stderr)
+    return code
+
+
+if __name__ == '__main__':
+    try:
+        sys.exit(main())
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, EOFError, RuntimeError, ValueError, getpass.GetPassWarning) as exc:
+        sys.exit(str(exc) or 'Eingabe konnte nicht sicher gelesen werden.')

@@ -1,4 +1,4 @@
-# LumaOS 0.9.2 · ARM64-Kernel
+# LumaOS 0.9.3 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -23,6 +23,8 @@ Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch6
 Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o`, `kernel.o` und `programs.o`. Das [zweite Build-Skript](build_program.sh) erzeugt dafür aus dem eigenen Quellcode zwei eigenständig gelinkte Programme für EL0. Beide Programme und die trainierten Gewichte liegen in einem schreibgeschützten ELF-Segment. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
 
 ## Externe ARM64-Programme
+
+`python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, die schreibgeschützte Dateiauswahl und das optionale Netzwerk. Die Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.3](linux/Pruefprotokoll-0.9.3.txt) benennen Testumfang und Grenzen.
 
 Mit `python3 -B demo_codex.py --fetch --console` lässt sich die separat bezogene [Codex CLI](linux/README.md) in einem temporären LumaFS installieren und direkt im Gast starten. Der Starter prüft das Paket. `codex --version` und `codex --help` laufen nach einem Neustart ohne Netzwerk und ohne Hostzugriff aus der App. Die [Prüfergebnisse](linux/Pruefprotokoll-0.9.2.txt) enthalten auch die Tests der neuen Speicher- und Threadfunktionen.
 

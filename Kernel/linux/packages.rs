@@ -184,7 +184,12 @@ pub(super) fn start(frames: &mut Frames, kernel: u64, args: u64, len: u64) -> u6
         INVALID
     } else {
         abi::begin(args, n);
-        let code = runtime::run(frames, kernel, src, args, len);
+        let result = if session::prepare(src, size, args, len) {
+            runtime::run(frames, kernel, src, args, len)
+        } else {
+            INVALID
+        };
+        let code = session::finish(result);
         abi::reset();
         code
     };

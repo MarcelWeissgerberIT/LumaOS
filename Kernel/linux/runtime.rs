@@ -8,7 +8,25 @@ use crate::mmu::{self, USER_RW, USER_RX};
 
 const FIRST: u64 = 0x10000;
 const END: u64 = 0x20000000;
-const ANON: u64 = 0x30000000;
+const ANON: u64 = 0x3e000000;
+const SMALL: u64 = 0x30000000;
+// Nach load() liegt das ELF vollständig in seinen endgültigen Seiten.
+// Nur in der Codex-Sitzung darf der Loader den bisherigen Transferbereich
+// anschließend für weitere private, vor der Vergabe genullte Seiten nutzen.
+pub(super) fn end() -> u64 {
+    if super::session::active() {
+        ANON
+    } else {
+        SMALL
+    }
+}
+fn physical(va: u64) -> u64 {
+    if va < SMALL {
+        BASE + va
+    } else {
+        super::IMAGE + (va - SMALL)
+    }
+}
 const BASE: u64 = 0x50000000;
 const SEED: u64 = 0xcf00a000;
 const DEBUG: u64 = 0xcf009000;
@@ -60,12 +78,22 @@ pub(super) fn executable(table: u64, va: u64) -> bool {
     pte - (pte & MASK) == USER_RX
 }
 
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     let n: u64;
     unsafe {
         asm!("isb","mrs {},cntpct_el0",out(reg)n,options(nostack));
     }
     n
+}
+
+// IRQs sind in EL1 maskiert. WFI kehrt dennoch bei anliegendem
+// Timer-Interrupt zurück. Die PPI vor dem nächsten EL0-Aufruf zurücksetzen.
+pub(super) fn idle(ticks: u64) {
+    unsafe {
+        asm!("msr cntp_tval_el0, {}", "msr cntp_ctl_el0, {}", "isb", "wfi",
+            in(reg)ticks,in(reg)1u64,options(nostack));
+        timer_init();
+    }
 }
 
 pub(super) fn expired(deadline: u64) -> bool {
@@ -108,13 +136,55 @@ fn slot(table: u64, va: u64) -> u64 {
     (unsafe { read(table + (va >> 21) * 8) } & MASK) + ((va >> 12) & 511) * 8
 }
 
+// Acht reservierte RAM-Dateien für den WAL-Index der eingebetteten DB.
+// Nur explizit gebundene Seiten. Unlink und munmap geben den physischen
+// Speicher erst bei Sitzungsende frei.
+fn shared_page(pa: u64) -> bool {
+    pa >= 0xcfe80000 && pa < 0xcff00000
+}
+pub(super) fn shared(table: u64, len: u64, fd: u64, prot: u64, off: u64) -> u64 {
+    if len == 0 || len > 65536 || (len | off) & 4095 != 0 || prot != 3 {
+        return 0;
+    }
+    let va = free_range(table, len);
+    if va == 0 {
+        return 0;
+    }
+    let pa = super::home::shared(fd, len, prot, off);
+    if !shared_page(pa) || pa & 4095 != 0 || !shared_page(pa + len - 1) {
+        return 0;
+    }
+    let mut i = 0u64;
+    while i < len {
+        unsafe {
+            write(slot(table, va + i), (pa + i) | USER_RW);
+        }
+        i = i + PAGE;
+    }
+    flush();
+    va
+}
+pub(super) fn free_range(table: u64, len: u64) -> u64 {
+    let mut at = 0x22000000u64;
+    let mut start = at;
+    while at < end() {
+        let used = unsafe { read(slot(table, at)) };
+        at = at + PAGE;
+        if used != 0 {
+            start = at;
+        } else if at - start >= len {
+            return start;
+        }
+    }
+    0
+}
 // Nur anonyme Seiten. Kein Zugriff auf ELF, RELRO, Schutzlücke oder Stack.
 // PROT_NONE hinterlegt eine ungültige PTE mit erhaltener physischer Adresse.
 fn change(table: u64, va: u64, len: u64, prot: u64, action: u64) -> bool {
     if va < END
-        || va >= ANON
+        || va >= end()
         || len == 0
-        || len > ANON - va
+        || len > end() - va
         || (va | len) & 4095 != 0
         || (prot != 0 && prot != 1 && prot != 3)
     {
@@ -151,14 +221,21 @@ fn change(table: u64, va: u64, len: u64, prot: u64, action: u64) -> bool {
             let p = slot(table, a);
             if action == 2 {
                 if read(p) != 0 {
-                    clear(BASE + a);
+                    if !shared_page(read(p) & MASK) {
+                        clear(read(p) & MASK);
+                    }
                     write(p, 0);
                 }
             } else {
                 if action == 0 {
-                    clear(BASE + a);
+                    clear(physical(a));
                 }
-                write(p, (BASE + a) | flags);
+                let pa = if action == 1 {
+                    read(p) & MASK
+                } else {
+                    physical(a)
+                };
+                write(p, pa | flags);
             }
             a = a + PAGE;
         }
@@ -226,9 +303,9 @@ fn budget(src: u64, count: u64, entry: u64) -> u64 {
         }
         ph = ph + 56;
     }
-    // Root, L2, Kontext, Stack-L3, 512 Stackseiten, 128 anonyme L3.
+    // Root, L2, Kontext, Stack-L3, 512 Stackseiten, bis zu 240 anonyme L3.
     if executable && pages <= 384 * 256 {
-        516 + 128 + tables
+        516 + ((end() - END) >> 21) + tables
     } else {
         0
     }
@@ -346,7 +423,7 @@ fn aux(p: u64, key: u64, value: u64) -> u64 {
 // Der obere Stack-Frame enthält den 16-Byte-ausgerichteten Anfangs-SP,
 // bis zu 64 Argumentzeiger, den Hilfsvektor, ggf. die PHDRs und die Zeichen.
 fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
-    let sp = top_page + PAGE - 2048;
+    let sp = top_page + PAGE - 3072;
     let strings = top_page + PAGE - 128;
     let mut argc = 0u64;
     let mut word = false;
@@ -404,7 +481,7 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
         );
         write(sp + (argc + 2) * 8, TOP - 1088);
         write(sp + (argc + 3) * 8, TOP - 1072);
-        p = sp + (argc + 5) * 8;
+        p = super::session::environment(top_page + PAGE, TOP, sp + (argc + 4) * 8) + 8;
         p = aux(p, 3, phdr);
         p = aux(p, 4, 56);
         p = aux(p, 5, count);
@@ -472,27 +549,47 @@ fn enter(ctx: u64, deadline: u64) -> u64 {
 fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) -> u64 {
     let hz: u64;
     unsafe {
-        write(ctx + 248, TOP - 2048);
+        write(ctx + 248, TOP - 3072);
         write(ctx + 256, entry);
         write(ctx + 264, 0x340);
         timer_init();
         asm!("mrs {},cntfrq_el0",out(reg)hz,options(nostack));
     }
-    let deadline = now() + if big { 10 * hz } else { hz };
-    let limit = if big { 65536u64 } else { 4096u64 };
+    let active = super::session::active();
+    let deadline = now()
+        + if active {
+            900 * hz
+        } else if big {
+            10 * hz
+        } else {
+            hz
+        };
+    let limit = if active {
+        5000000u64
+    } else if big {
+        65536u64
+    } else {
+        4096u64
+    };
     let mut calls = 0u64;
     loop {
         if expired(deadline) {
             return TIMEOUT;
         }
         mmu::switch(root | (ASID << 48));
-        let trap = enter(ctx, deadline);
+        let trap = enter(ctx, if active { now() + (hz >> 7) } else { deadline });
         let esr: u64;
         let far: u64;
         unsafe {
             asm!("mrs {},esr_el1","mrs {},far_el1",out(reg)esr,out(reg)far,options(nostack));
             mmu::switch(kernel);
             timer_stop();
+        }
+        if trap == 1 && active && !expired(deadline) {
+            if super::abi::schedule(ctx, table, deadline) != 0 {
+                return DENIED;
+            }
+            continue;
         }
         if trap == 1 || expired(deadline) {
             return TIMEOUT;
@@ -536,6 +633,9 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) 
         if result != 0 {
             return DENIED;
         }
+        if active && calls & 63 == 0 && super::abi::schedule(ctx, table, deadline) != 0 {
+            return DENIED;
+        }
         // run_user hat ELR bereits auf die Instruktion nach SVC gesetzt.
     }
 }
@@ -546,7 +646,7 @@ fn release(frames: &mut Frames, table: u64) {
         let mut i = 0u64;
         while i < 512 {
             let item = read(table + i * 8);
-            if (i < 384 || i == 511) && item & 3 == TABLE {
+            if (i < (end() >> 21) || i == 511) && item & 3 == TABLE {
                 let l3 = item & MASK;
                 let mut p = l3;
                 while p < l3 + PAGE {
@@ -554,7 +654,7 @@ fn release(frames: &mut Frames, table: u64) {
                     if pa != 0 {
                         if i == 511 {
                             frames.put(ASID, pa);
-                        } else {
+                        } else if !shared_page(pa) {
                             clear(pa);
                         }
                     }
@@ -590,7 +690,7 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
     let ctx = frames.need(ASID);
     unsafe {
         let mut i = 256u64;
-        while i < 384 {
+        while i < (end() >> 21) {
             write(table + i * 8, frames.need(ASID) | TABLE);
             i = i + 1;
         }

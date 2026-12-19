@@ -1,0 +1,80 @@
+LumaOS 0.9.3 · Interaktive Codex CLI für ARM64
+
+QEMU virt mit vier CPUs und 8 GiB. Codex läuft in EL0 auf CPU 0.
+QEMU 11.2.0, rustc 1.87.0-nightly (287487624), Python 3.9.6.
+Originalpaket @openai/codex@0.179.0-linux-arm64, ELF mit 309.405.088 Bytes.
+SHA-256 des ELF
+ee3d5dc0b4aa3dd3ad758d580b91dac0e88a464d24e49c4e506d965969bbf6ac
+SHA-256 des getesteten Kernel-ELF
+b5ddd1022d85292c04583e039a7643ca49d9daeff5565beb9b35f63ed3a19055
+
+Alle Befehle beginnen im Verzeichnis Kernel.
+sh build.sh
+python3 -B linux/fetch_codex.py
+python3 -B linux/test_terminal.py
+python3 -B linux/test_project.py
+python3 -B linux/test_bridge.py
+python3 -B test_session.py
+python3 -B test_session.py --device-check
+
+Die ersten drei Python-Tests nach dem Download bestanden mit 9, 7 und
+12 Fällen. Sie prüfen unter anderem die Wiederherstellung der Terminalmodi,
+protokollfremde Escape-Sequenzen, Link- und Pfadwechsel, Dateigrößen,
+Eingabekanal, Reihenfolge und Grenzen der seriellen Nachrichten.
+
+Der Sitzungstest verwendet ein neues verschlüsseltes LumaFS. Die PTY
+bedient das im Gast ausgeführte Originalprogramm. Das Gastprogramm
+session_probe.S läuft separat auf demselben Laufwerk. Es erwartet ENOENT
+für die Identität, /project, /etc/hosts und /dev/tty sowie EACCES beim
+Öffnen eines IPv4-TCP-Sockets.
+
+Auszug aus der Sitzungsprüfung
+CODEX IDENTITY PASS | altered ELF refused before key input
+CODEX DEVICE PASS | HTTPS prompt received, cancelled before approval
+CODEX LOGIN PASS | synthetic stdin, no plaintext match, reboot, ordinary profile denied
+CODEX PROJECT PASS | selected filename visible through @probe
+CODEX STATUS PASS | session panel opened by keyboard
+CODEX TTY PASS | PTY, /project, @probe, /status, /exit 0, termios restored
+CODEX LOGOUT PASS | no local identity after reboot
+
+Grenzen der Prüfung
+
+Die Geräteanmeldung hat die URL https://auth.openai.com/codex/device
+über die Verbindung des Gasts empfangen. Vor einer Kontofreigabe wurde
+die Sitzung abgebrochen. Keine Kontodaten oder Benutzerprojekte im Test.
+Der lokale API-Test verwendet eine zufällige Zeichenfolge ohne Internet.
+Er bestätigt das Speichern, erneute Öffnen und logische Abmelden.
+Kein Nachweis einer authentisierten Modellantwort oder eines Token-Refresh.
+Die Prüfung auf Klartext im Abbild ersetzt keine Sicherheitsprüfung.
+
+Die Original-CLI meldet bei F2, dass bubblewrap im Suchpfad fehlt.
+Es stehen keine Linux-Shell und keine externen Unterprogramme zur Verfügung.
+Projektzugriff nur auf die expliziten, schreibgeschützten Textkopien.
+Für die Sitzung und den Anmeldestatus codex.py verwenden. Das reguläre
+Offline-Profil kann beim direkten Aufruf von codex login status stoppen.
+
+Weitere Prüfungen im Entwicklungsverlauf
+
+python3 -B linux/test_elf.py --codex build/linux/codex
+python3 -B test_codex.py
+python3 -B linux/test_memory.py
+python3 -B linux/test_threads.py
+python3 -B test_apps.py
+
+ELF PASS | 106 cases, 18392 bounded prefixes, echo, summe
+CODEX ELF PASS | 0.179.0-linux-arm64, 309405088 bytes, SHA-256 OK
+CODEX UPGRADE PASS | rejected import preserved original, 256 to 512 MiB, previous text intact
+CODEX BYTES PASS | SHA-256 after export ee3d5dc0b4aa3dd3ad758d580b91dac0e88a464d24e49c4e506d965969bbf6ac
+CODEX INSTALL PASS | original ARM64 ELF, encrypted volume, restart
+CODEX RUN PASS | cortex-a72 | codex-cli 0.179.0 | exit 0
+CODEX HELP PASS | separate argument, usage and options, no stderr
+CODEX CONSOLE PASS | cortex-a53 | codex --version
+CODEX REMOVE PASS | no stale launch
+APP MEMORY PASS | cortex-a53 | traps=9 aliases W^X RELRO mmap mprotect munmap stack TLS SIMD AT_RANDOM timer restart frames
+APP MEMORY PASS | cortex-a72 | traps=9 aliases W^X RELRO mmap mprotect munmap stack TLS SIMD AT_RANDOM timer restart frames
+THREADS PASS | clone, TLS, futex, socketpair, eventfd, epoll, clear_tid, exit_group
+APP INSTALL PASS | ARM64 ELF, restart, argv, BSS, stderr, status, no overwrite, W^X
+APP ABI PASS | cortex-a53 | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames, private home, SIGILL
+APP ABI PASS | cortex-a72 | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames, private home, SIGILL
+APP REMOVE PASS | no stale launch, raw imports ignored, unrelated files preserved
+APP COPY PASS | unchanged ELF, uppercase path, damaged ELF refused at launch

@@ -1,6 +1,6 @@
 //! Linux/AArch64. Alle Gastzeiger werden vor dem Zugriff seitenweise geprüft.
-//! Ein Prozess auf CPU 0 teilt seinen Speicher zwischen bis zu acht Threads.
-use super::{error, events, get, runtime, set, vault};
+//! Ein Prozess auf CPU 0 teilt seinen Speicher zwischen bis zu 64 Threads.
+use super::{error, events, get, runtime, session, set, tty, vault};
 use crate::memory::{read, write};
 
 const RANDOM: u64 = 0xcf020000;
@@ -13,7 +13,6 @@ const SIGACT: u64 = STATE + 4096;
 const THREADS: u64 = STATE + 8192;
 const HEAP: u64 = 0x20000000;
 const MMAP: u64 = 0x22000000;
-const END: u64 = 0x30000000;
 
 // Kontext [0,1040) enthält GPR, PC, SP, TLS und den privaten SIMD-Zustand.
 // Das Kernelregisterabbild ab Offset 1536 bleibt beim Umschalten unangetastet.
@@ -26,7 +25,11 @@ const NAME: u64 = ALT + 24;
 const READY: u64 = 1;
 const FUTEX: u64 = 2;
 const EPOLL: u64 = 3;
-const MAX_THREADS: u64 = 8;
+const MAX_THREADS: u64 = 64;
+const TTY: u64 = 4;
+const SLEEP: u64 = 5;
+const TIMER: u64 = 1128;
+const TTY_TIME: u64 = 1120;
 
 fn val(p: u64) -> u64 {
     unsafe { read(p) }
@@ -96,7 +99,7 @@ pub(super) fn transfer(table: u64, p: u64, local: u64, n: u64, output: bool) -> 
 }
 
 pub(super) fn reset() {
-    vault::clear(STATE, 0x10000);
+    vault::clear(STATE, 0x42000);
     vault::clear(0xcf120000, 0x41000);
     vault::clear(0xcf100000, 0x10000);
     vault::clear(SEED, 16);
@@ -155,7 +158,7 @@ fn memory(nr: u64, t: u64, addr: u64, len: u64, prot: u64, flags: u64) -> u64 {
         put(BRK, addr);
         return addr;
     }
-    if len == 0 || len > END - HEAP {
+    if len == 0 || len > runtime::end() - HEAP {
         return error(22);
     }
     let size = round(len);
@@ -181,8 +184,14 @@ fn memory(nr: u64, t: u64, addr: u64, len: u64, prot: u64, flags: u64) -> u64 {
         return error(22);
     }
     let fixed = flags & 16 != 0;
-    let base = if fixed { addr } else { val(NEXT) };
-    if base < HEAP || base >= END || size > END - base || base & 4095 != 0 {
+    let base = if fixed {
+        addr
+    } else if session::active() {
+        runtime::free_range(t, size)
+    } else {
+        val(NEXT)
+    };
+    if base < HEAP || base >= runtime::end() || size > runtime::end() - base || base & 4095 != 0 {
         return error(12);
     }
     if fixed && !runtime::unmap(t, base, size) {
@@ -254,33 +263,85 @@ fn wake(addr: u64, n: u64) -> u64 {
     woken
 }
 
-// Kooperativer Wechsel nach clone, yield oder blockierendem Aufruf. Alle
-// Threads teilen dasselbe vom virtuellen Timer erzwungene Prozessbudget.
-fn schedule(ctx: u64, t: u64) -> u64 {
+fn frequency() -> u64 {
+    let hz: u64;
+    unsafe {
+        asm!("mrs {},cntfrq_el0",out(reg)hz,options(nostack));
+    }
+    hz
+}
+fn after(t: u64, p: u64, absolute: bool, realtime: bool) -> u64 {
+    if !valid(t, p, 16, false) {
+        return 0;
+    }
+    let mut s = load(t, p, 8);
+    let ns = load(t, p + 8, 8);
+    if ns >= 1000000000 {
+        return 0;
+    }
+    if absolute && realtime {
+        if s < session::epoch() {
+            return 1;
+        }
+        s = s - session::epoch();
+    }
+    if s > 86400 * 365 {
+        return 0xffffffffffffffff;
+    }
+    let hz = frequency();
+    let base = if absolute { 1u64 } else { runtime::now() };
+    base + s * hz + crate::paint::div(ns * hz, 1000000000)
+}
+
+// Dieselbe Frist gilt auch beim Warten auf UART, Netzwerk und Timer.
+pub(super) fn schedule(ctx: u64, t: u64, deadline: u64) -> u64 {
     let id = val(STATE);
     let cur = thread(id);
     if val(cur + STATUS) != 0 {
         vault::copy(cur, ctx, STATUS);
+        put(cur + TTY_TIME, val(ctx + TTY_TIME));
     }
-    let mut j = 1u64;
-    while j <= MAX_THREADS {
-        let i = (id + j) & (MAX_THREADS - 1);
-        let b = thread(i);
-        if val(b + STATUS) == EPOLL {
-            let r = events::call(22, b, t);
-            if r != events::WAIT {
-                put(b, r);
+    loop {
+        let now = runtime::now();
+        if now >= deadline {
+            return 2;
+        }
+        let mut j = 1u64;
+        while j <= MAX_THREADS {
+            let i = (id + j) & (MAX_THREADS - 1);
+            let b = thread(i);
+            let state = val(b + STATUS);
+            let timeout = val(b + TIMER);
+            if state == EPOLL || state == TTY {
+                let r = if state == EPOLL {
+                    events::call(22, b, t)
+                } else {
+                    tty::call(val(b + 64) & 0xffffffff, b, t)
+                };
+                if r != events::WAIT {
+                    put(b, r);
+                    put(b + STATUS, READY);
+                } else if state == EPOLL && timeout != 0 && now >= timeout {
+                    put(b, 0);
+                    put(b + STATUS, READY);
+                }
+            } else if (state == FUTEX || state == SLEEP) && timeout != 0 && now >= timeout {
+                put(b, if state == FUTEX { error(110) } else { 0 });
                 put(b + STATUS, READY);
             }
+            if val(b + STATUS) == READY {
+                put(STATE, i);
+                vault::copy(ctx, b, STATUS);
+                put(ctx + TTY_TIME, val(b + TTY_TIME));
+                return 0;
+            }
+            j = j + 1;
         }
-        if val(b + STATUS) == READY {
-            put(STATE, i);
-            vault::copy(ctx, b, STATUS);
-            return 0;
+        if !session::active() {
+            return 2;
         }
-        j = j + 1;
+        runtime::idle(frequency() >> 9);
     }
-    2
 }
 
 fn signals(nr: u64, t: u64, cur: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
@@ -330,7 +391,7 @@ fn signals(nr: u64, t: u64, cur: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
 }
 
 fn clock(t: u64, id: u64, p: u64) -> u64 {
-    if id != 1 && id != 4 && id != 6 && id != 7 {
+    if (id != 0 || !session::active()) && id != 1 && id != 4 && id != 6 && id != 7 {
         return error(22);
     }
     let ticks: u64;
@@ -340,7 +401,10 @@ fn clock(t: u64, id: u64, p: u64) -> u64 {
     }
     let s = crate::paint::div(ticks, hz);
     let ns = crate::paint::div((ticks - s * hz) * 1000000000, hz);
-    if !valid(t, p, 16, true) || !store(t, p, 8, s) || !store(t, p + 8, 8, ns) {
+    if !valid(t, p, 16, true)
+        || !store(t, p, 8, if id == 0 { s + session::epoch() } else { s })
+        || !store(t, p + 8, 8, ns)
+    {
         return error(14);
     }
     0
@@ -382,7 +446,7 @@ fn poll(t: u64, p: u64, n: u64, timeout: u64) -> u64 {
     count
 }
 
-pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
+pub(super) fn call(nr: u64, ctx: u64, t: u64, deadline: u64) -> u64 {
     let a = val(ctx);
     let b = val(ctx + 8);
     let c = val(ctx + 16);
@@ -391,7 +455,34 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
     let id = val(STATE);
     let cur = thread(id);
     let mut switch = false;
+    let fd = a & 0xffffffff;
     let result = match nr {
+        23 | 25 | 29 | 57 | 62 | 63 | 73 | 80
+            if session::interactive() && (nr == 73 || fd <= 2 || (fd >= 48 && fd <= 55)) =>
+        {
+            put(ctx + TTY_TIME, 0);
+            let r = tty::call(nr, ctx, t);
+            if r == tty::WAIT {
+                put(cur + STATUS, TTY);
+                return schedule(ctx, t, deadline);
+            }
+            r
+        }
+        101 | 115 if session::active() => {
+            let until = if nr == 101 {
+                after(t, a, false, false)
+            } else {
+                after(t, c, b & 1 != 0, a == 0)
+            };
+            if until == 0 {
+                error(22)
+            } else {
+                put(cur + TIMER, until);
+                put(cur + STATUS, SLEEP);
+                switch = true;
+                0
+            }
+        }
         93 => {
             let p = val(cur + CLEAR_TID);
             if p != 0 && store(t, p, 4, 0) {
@@ -405,7 +496,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
             if i == MAX_THREADS {
                 return 1;
             }
-            return schedule(ctx, t);
+            return schedule(ctx, t, deadline);
         }
         94 => return 1,
         96 => {
@@ -417,9 +508,19 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
                 error(22)
             } else if !valid(t, a, 4, false) {
                 error(14)
-            } else if b == 1 || b == 129 {
+            } else if b == 1 || b == 129 || b == 10 || b == 138 {
                 wake(a, c & 0xffffffff)
-            } else if (b == 0 || b == 128) && d == 0 {
+            } else if (b == 0 || b == 128 || b & 0x7f == 9) && (d == 0 || session::active()) {
+                let until = if d == 0 {
+                    0u64
+                } else {
+                    after(t, d, b & 0x7f == 9, b & 256 != 0)
+                };
+                if d != 0 && until == 0 {
+                    put(ctx, error(22));
+                    return 0;
+                }
+                put(cur + TIMER, until);
                 if load(t, a, 4) != c & 0xffffffff {
                     error(11)
                 } else {
@@ -467,10 +568,44 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
                 error(22)
             }
         }
+        160 if session::active() => {
+            if !valid(t, a, 390, true) {
+                error(14)
+            } else {
+                let mut i = 0u64;
+                while i < 390 {
+                    store(t, a + i, 1, 0);
+                    i = i + 1;
+                }
+                transfer(t, a, b"LumaOS" as *const _ as u64, 6, true);
+                transfer(t, a + 65, b"luma" as *const _ as u64, 4, true);
+                transfer(t, a + 130, b"0.9.3" as *const _ as u64, 5, true);
+                transfer(t, a + 260, b"aarch64" as *const _ as u64, 7, true);
+                0
+            }
+        }
+        261 if session::active() && (a == 0 || a == 1) && c == 0 && (b == 3 || b == 7) => {
+            let limit = if b == 3 { 2097152u64 } else { 96u64 };
+            if d == 0
+                || (valid(t, d, 16, true) && store(t, d, 8, limit) && store(t, d + 8, 8, limit))
+            {
+                0
+            } else {
+                error(14)
+            }
+        }
         172 => 1,
         173 => 0,
         174 | 175 | 176 | 177 => 1000,
         178 => id + 1,
+        222 if session::active() && d == 1 && super::home::descriptor(e) => {
+            let at = runtime::shared(t, b, e, c, val(ctx + 40));
+            if at == 0 {
+                error(19)
+            } else {
+                at
+            }
+        }
         214 | 215 | 222 | 226 => memory(nr, t, a, b, c, d),
         220 => {
             let r = clone_thread(ctx, t, a, b, c, d, e);
@@ -479,24 +614,39 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
         }
         278 => random(t, a, b, c),
         73 => poll(t, a, b, c),
-        34 | 36 | 53 | 56 | 61 | 78 | 79 | 80 => super::home::call(nr, ctx, t),
-        25 | 32 | 57 | 62 | 63 | 64 if a & 0xffffffff >= 3 && a & 0xffffffff <= 15 => {
+        17 | 34 | 35 | 36 | 38 | 43 | 48 | 53 | 56 | 61 | 78 | 79 | 80 | 276 | 291 | 439 => {
             super::home::call(nr, ctx, t)
         }
-        19 | 20 | 21 | 22 | 23 | 25 | 57 | 63 | 64 | 199 => {
+        25 | 32 | 44 | 46 | 52 | 57 | 62 | 63 | 64 | 67 | 68 | 82 | 83
+            if super::home::descriptor(fd) =>
+        {
+            super::home::call(nr, ctx, t)
+        }
+        29 if fd < 16 || super::home::descriptor(fd) => error(25),
+        19 | 20 | 21 | 22 | 23 | 25 | 29 | 57 | 63 | 64 | 65 | 66 | 198 | 199 | 203 | 204 | 205
+        | 206 | 207 | 208 | 209 | 210 | 211 | 212 => {
             let r = events::call(nr, ctx, t);
             if nr == 22 && r == events::WAIT {
+                let ms = d & 0xffffffff;
+                put(
+                    cur + TIMER,
+                    if ms < 0x80000000 {
+                        runtime::now() + crate::paint::div(ms * frequency(), 1000)
+                    } else {
+                        0
+                    },
+                );
                 put(cur + STATUS, EPOLL);
-                return schedule(ctx, t);
+                return schedule(ctx, t, deadline);
             }
             r
         }
-        29 => error(25),
+
         _ => error(38),
     };
     put(ctx, result);
     if switch {
-        schedule(ctx, t)
+        schedule(ctx, t, deadline)
     } else {
         0
     }

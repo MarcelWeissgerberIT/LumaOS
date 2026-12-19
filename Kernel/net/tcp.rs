@@ -295,3 +295,6 @@ pub(super) fn fetch(target: &http::Target, size: u64, dst: u64, cap: u64, modulu
     }
     client.exchange(target, modulus, size, dst, cap)
 }
+
+#[path = "wire.rs"]
+pub(crate) mod wire;
