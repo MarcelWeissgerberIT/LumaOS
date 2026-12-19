@@ -1,6 +1,7 @@
 """Startparameter und Testdialoge für das virtuelle ARM64-Board."""
 import json
 import os
+import re
 from pathlib import Path
 import select
 import stat
@@ -90,9 +91,14 @@ class Uart:
     def until(self, marker, seconds=60):
         end = time.monotonic() + seconds
         while marker not in self.pending:
-            if any(w in self.pending for w in (b'FAIL code=', b'FATAL ', b'BOOT ERROR',
-                                                b'UNLOCK DENIED', b'TRANSFER DENIED')):
+            if b'UNLOCK DENIED' in self.pending or b'TRANSFER DENIED' in self.pending:
                 raise ValueError('Gast hat den Vorgang abgewiesen. Kennwort und Laufwerk prüfen.')
+            if b'FATAL ' in self.pending or b'BOOT ERROR' in self.pending:
+                raise ValueError('Schwerer Fehler beim Start des Gasts.')
+            # Die UART kann das Präfix getrennt vom Fehlercode liefern.
+            fault = re.search(rb'FAIL code=(0x[0-9a-f]+)\r?\n', self.pending)
+            if fault:
+                raise ValueError('Kernel-Selbsttest fehlgeschlagen (' + fault[1].decode('ascii') + ').')
             if not select.select([self.p.stdout], [], [], max(0, end - time.monotonic()))[0]:
                 raise TimeoutError(f'Gast antwortet nicht vor {marker!r}')
             data = os.read(self.p.stdout.fileno(), 8192)

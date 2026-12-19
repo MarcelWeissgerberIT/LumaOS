@@ -79,7 +79,16 @@ fn execute(cpu: u64, root: u64) {
     }
     unsafe {
         let mut pool = Frames::borrowed(read(s + 8), PAGES);
-        let irqs = tasks::run_parallel(&mut pool, root, cpu, read(s + 16), read(s + 24));
+        let mut dispatches = 0u64;
+        let irqs = tasks::run_parallel(
+            &mut pool,
+            root,
+            cpu,
+            read(s + 16),
+            read(s + 24),
+            &mut dispatches,
+        );
+        write(s + 48, dispatches);
         write(s + 32, mpidr());
         write(s + 40, irqs);
         write(s + 8, pool.finish(PAGES));
@@ -185,7 +194,9 @@ fn run_all(frames: &mut Frames, root: u64, page: u64, epoch: u64) {
             hex(cpu);
             say!(b" mpidr=\0");
             hex(unsafe { read(s + 32) });
-            say!(b" processes=4 threads=16 dispatches=0x40 irqs=\0");
+            say!(b" processes=4 threads=16 dispatches=\0");
+            hex(unsafe { read(s + 48) });
+            say!(b" irqs=\0");
             hex(unsafe { read(s + 40) });
             newline();
         }

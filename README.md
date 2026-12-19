@@ -69,6 +69,7 @@ Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.
 
 ```sh
 python3 -B verify.py --boot
+python3 -B test_scheduler.py
 python3 -B desktop.py --check
 python3 -B test_vault.py --large
 python3 -B llm/gguf_check.py --fixture build/test.gguf

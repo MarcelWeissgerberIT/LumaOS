@@ -1,3 +1,67 @@
+LumaOS 0.8 | Korrektur des Scheduler-Selbsttests
+ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | Basisstart offline
+
+Bei konkurrierenden QEMU-Instanzen konnte der erste Starttest zu früh
+fehlenden Fortschritt melden. Die betroffene Prüfung erwartet jetzt
+zwei vollständige Messfenster mit Fortschritt jedes einzelnen Threads.
+Zeitscheibe, Schutzgrenzen und die Freigabeprüfung bleiben aktiv.
+
+sh build.sh
+shasum -a 256 build/kernel.elf
+python3 -B verify.py --boot
+a0a185be4ba2e107b7fcdc56ba178113ca94f39b0174c2f350d98fec49054bba  build/kernel.elf
+ELF PASS | 2625224 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
+ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
+cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0xe42a3 multi=0x5fc68e hz=0x3b9aca0 restored=0x7dfc
+cortex-a53 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
+cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
+cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a53 | SMP PASS | EL0 timer IRQs per core (74, 74, 77, 75) | 4 queues | 64 threads
+cortex-a53 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a53 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+cortex-a53 | MULTI PASS | all four scheduler counters advanced twice
+cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
+cortex-a53 | LM PASS | 5 generations, 3 rejections, frame balance OK
+cortex-a53 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
+cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0xba66c multi=0x10b808 hz=0x3b9aca0 restored=0x7dfc
+cortex-a72 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
+cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
+cortex-a72 | BOOT PASS | EL0 IRQs (3, 4) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a72 | SMP PASS | EL0 timer IRQs per core (64, 64, 63, 64) | 4 queues | 64 threads
+cortex-a72 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a72 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+cortex-a72 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+cortex-a72 | MULTI PASS | all four scheduler counters advanced twice
+cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
+cortex-a72 | LM PASS | 5 generations, 3 rejections, frame balance OK
+cortex-a72 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
+
+16 Kaltstarts mit je vier virtuellen CPUs, jeweils bis zu vier Test-VMs gleichzeitig,
+temporärem verschlüsseltem LumaFS und derselben synthetischen GGUF-Datei.
+BOOT PASS | 16/16 VMs erreichten den Kernelmonitor
+
+python3 -B test_scheduler.py
+SCHEDULER RECOVERY PASS | cortex-a53 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER RECOVERY PASS | cortex-a72 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER STALL PASS | cortex-a53 | 256 dispatches, 0x423
+SCHEDULER STALL PASS | cortex-a72 | 256 dispatches, 0x423
+
+python3 -B test_agent_plan.py --desktop --fixture test.gguf
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+GOAL GUI PASS | F5, F10, background completion
+GOAL PLAN PASS | EL0 search, local LM, replan, reuse, collision, stop, HTML, reboot, frames
+
+Weitere Prüfungen der Version 0.8 vor der Scheduler-Korrektur
+Git-Stand e83ed5ddb4a2075280de183d0e358f0237601c8d
+Der folgende ELF-Prüfwert und die Zeitmessungen gehören zum ersten Build.
+
 LumaOS 0.8 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | Basisstart offline
 QEMU emulator version 11.2.0
 rustc 1.87.0-nightly (287487624 2025-02-28)

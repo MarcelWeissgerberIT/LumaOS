@@ -2,7 +2,14 @@
 //! Jeder Prozess ist für seine gesamte Lebensdauer an eine Queue gebunden.
 use super::*;
 use crate::ipc::Endpoint;
-pub fn run(frames: &mut Frames, kernel: u64, cpu: u64, page: u64, epoch: u64) -> u64 {
+pub fn run(
+    frames: &mut Frames,
+    kernel: u64,
+    cpu: u64,
+    page: u64,
+    epoch: u64,
+    dispatches: &mut u64,
+) -> u64 {
     let free = frames.free;
     let mut local = Queue::create(frames, kernel);
     let slice = timer_ticks();
@@ -33,36 +40,12 @@ pub fn run(frames: &mut Frames, kernel: u64, cpu: u64, page: u64, epoch: u64) ->
         ensure(frames.free == free, 0x429);
         return 0;
     }
-    let mut irqs = 0u64;
-    let mut phase = 0u64;
-    while phase < 2 {
-        i = 0;
-        while i < 32 {
-            ensure(local.step(frames, slice) == 0, 0x421);
-            i = i + 1;
-        }
-        let mut p = 0u64;
-        while p < 4 {
-            let proc = unsafe { &*(local.get(p) as *const Process) };
-            ensure(proc.live == 4 && proc.timer_irqs >= 4, 0x422);
-            let mut t = 0u64;
-            while t < 4 {
-                let save = local.table + 2048 + (p * 4 + t) * 8;
-                unsafe {
-                    let n = read(proc.vm.data_frame() + t * 8);
-                    ensure(n > read(save), 0x423);
-                    write(save, n);
-                }
-                t = t + 1;
-            }
-            if phase == 1 {
-                irqs = irqs + proc.timer_irqs;
-            }
-            p = p + 1;
-        }
-        phase = phase + 1;
-    }
-    ensure(local.visits == 64, 0x424);
+    let irqs = checks::measure(&mut local, frames, slice, 4, 0x421);
+    ensure(
+        local.visits >= 64 && local.visits <= 512 && local.visits & 15 == 0,
+        0x424,
+    );
+    *dispatches = local.visits;
     i = 0;
     while i < 4 {
         release_process(frames, local.detach(i));

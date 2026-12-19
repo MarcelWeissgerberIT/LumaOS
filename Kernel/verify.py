@@ -238,7 +238,8 @@ def verify_smp(lines):
         cpu, mpidr, dispatch, ticks = (int(value, 16) for value in record.groups())
         require(cpu < CPUS and cpu not in irqs and mpidr < 1 << 64 and
                 (mpidr & 0xff) == cpu, 'invalid or duplicate CPU: ' + line)
-        require(dispatch == 64 and 16 <= ticks <= dispatch, 'EL0 timer progress: ' + line)
+        require(64 <= dispatch <= 512 and dispatch % 16 == 0 and 32 <= ticks <= dispatch,
+                'EL0 timer progress: ' + line)
         irqs[cpu] = ticks
     require(lines[-2] == 'IPC PASS messages=1024 capacity=16 denied=1 revoked=1 fifo=1',
             'channel test: ' + lines[-2])
@@ -474,9 +475,14 @@ def test_monitor(m, cpu, stress, trace):
     print(f'{cpu} | LUMAFS PASS | 32 MiB exFAT | checked model index and contents')
     multicore(m)
     print(f'{cpu} | MULTI PASS | all four scheduler counters advanced twice')
-    m.expect('t', f'CAPACITY PASS processes=16 threads=64 dispatches=0x100 frames=0x91 restored={FREE:#x}')
+    m.send('t')
+    capacity = re.fullmatch(r'CAPACITY PASS processes=16 threads=64 dispatches=(0x[0-9a-f]+) '
+                            rf'frames=0x91 restored={FREE:#x}', m.line())
+    require(capacity, 'capacity report or frame leak')
+    turns = int(capacity[1], 16)
+    require(256 <= turns <= 2048 and turns % 64 == 0, 'capacity dispatch count')
     m.expect('i', free)
-    print(f'{cpu} | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames')
+    print(f'{cpu} | CAPACITY PASS | 16 processes | 64 counters | {turns} dispatches | 145 frames')
     test_live(m)
     m.trace = False
     print(f'{cpu} | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | {FREE} free frames')

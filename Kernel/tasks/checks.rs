@@ -193,6 +193,74 @@ pub fn pressure(frames: &mut Frames, kernel: u64) {
     ensure(frames.free == 8 && queue.active == 0, 0x377);
 }
 
+// Bei einer pausierten virtuellen CPU kann eine Zeitscheibe bereits vor
+// dem ersten EL0-Schreibzugriff enden. Eine Unterbrechung allein belegt
+// keinen Fortschritt. Wir prüfen deshalb zwei vollständige Stichproben
+// und verlängern nur das Messfenster, nie das Zeitbudget eines Threads.
+pub(super) fn measure(
+    queue: &mut Queue,
+    frames: &mut Frames,
+    slice: u64,
+    processes: u64,
+    code: u64,
+) -> u64 {
+    let round = processes * THREADS;
+    let mut phase = 0u64;
+    let mut irqs = 0u64;
+    while phase < 2 {
+        let start = queue.visits;
+        let mut target = start + 2 * round;
+        loop {
+            while queue.visits < target {
+                ensure(queue.step(frames, slice) == 0, code);
+            }
+            // Bis alle Zähler fortgeschritten sind, bleibt die letzte
+            // vollständige Stichprobe unverändert im privaten EL1-Speicher.
+            let mut ready = true;
+            let mut p = 0u64;
+            while p < processes {
+                let proc = unsafe { &*(queue.get(p) as *const Process) };
+                if proc.live != THREADS || proc.timer_irqs < (phase + 1) * THREADS {
+                    ready = false;
+                }
+                let mut t = 0u64;
+                while t < THREADS {
+                    let before = queue.table + 2048 + (p * THREADS + t) * 8;
+                    unsafe {
+                        if read(proc.vm.data_frame() + t * 8) <= read(before) {
+                            ready = false;
+                        }
+                    }
+                    t = t + 1;
+                }
+                p = p + 1;
+            }
+            if ready {
+                break;
+            }
+            ensure(target - start < 16 * round, code + 2);
+            target = target + round;
+        }
+        let mut p = 0u64;
+        irqs = 0;
+        while p < processes {
+            let proc = unsafe { &*(queue.get(p) as *const Process) };
+            irqs = irqs + proc.timer_irqs;
+            let mut t = 0u64;
+            while t < THREADS {
+                let save = queue.table + 2048 + (p * THREADS + t) * 8;
+                unsafe {
+                    write(save, read(proc.vm.data_frame() + t * 8));
+                }
+                t = t + 1;
+            }
+            p = p + 1;
+        }
+        phase = phase + 1;
+    }
+    irqs
+}
+
 // Belege alle Slots. Die Test-Threads zählen ohne freiwillige Unterbrechung.
 // Zwei Messpunkte zeigen, ob auch nach dem Start jeder Thread weiterläuft.
 pub fn capacity(frames: &mut Frames, kernel: u64) {
@@ -201,47 +269,18 @@ pub fn capacity(frames: &mut Frames, kernel: u64) {
     let slice = timer_ticks();
     let mut pid = 0u64;
     while pid < MAX_PROCESSES {
-        ensure(queue.add(frames, 11, 0, 64) != 0, 0x380);
+        ensure(queue.add(frames, 11, 0, 128) != 0, 0x380);
         pid = pid + 1;
     }
     let full = frames.free;
     ensure(
-        queue.add(frames, 11, 0, 64) == 0 && frames.free == full,
+        queue.add(frames, 11, 0, 128) == 0 && frames.free == full,
         0x381,
     );
     unsafe {
         timer_init();
     }
-    let mut epoch = 0u64;
-    while epoch < 2 {
-        let mut turns = 0u64;
-        while turns < MAX_PROCESSES * THREADS * 2 {
-            ensure(queue.step(frames, slice) == 0, 0x382);
-            turns = turns + 1;
-        }
-        pid = 0;
-        while pid < MAX_PROCESSES {
-            let proc = unsafe { &*(queue.get(pid) as *const Process) };
-            ensure(
-                proc.live == THREADS && proc.timer_irqs >= (epoch + 1) * THREADS,
-                0x383,
-            );
-            let mut tid = 0u64;
-            while tid < THREADS {
-                // In der zweiten Hälfte der EL1-Tabellenseite bleibt Platz
-                // für 64 Stichproben. Kein Prozess kann diesen Wert ändern.
-                let address = queue.table + 2048 + (pid * THREADS + tid) * 8;
-                unsafe {
-                    let count = read(proc.vm.data_frame() + tid * 8);
-                    ensure(count > read(address), 0x384);
-                    write(address, count);
-                }
-                tid = tid + 1;
-            }
-            pid = pid + 1;
-        }
-        epoch = epoch + 1;
-    }
+    measure(&mut queue, frames, slice, MAX_PROCESSES, 0x382);
     unsafe {
         timer_stop();
     }

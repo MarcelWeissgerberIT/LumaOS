@@ -105,11 +105,18 @@ Die [Testprogramme](user.S) verwenden `svc #0`. In `x8` steht die Nummer, in `x0
 
 Ein [IPC-Kanal](ipc.rs) enthält bis zu 16 Nachrichten. Nur der Kernel legt einen Endpunkt im Prozessdatensatz ab. Eine erratene Nummer genügt nicht. Der Kernel prüft Endpunkt, Generation, Rolle und Besitzer. Eine kurze Sperre serialisiert Prüfung und Änderung. Der Widerruf leert die wartenden Werte. Der Kernel gibt die Seite erst nach Rückkehr aller Teilnehmer frei. Der [Mehrkerntest](tasks/parallel.rs) überträgt 1.024 Werte in Reihenfolge zwischen CPU 0 und CPU 1. Zwei weitere Prozesse und Nachfolger mit wiederverwendeter PID besitzen keine Berechtigung.
 
+### Fortschritt unter hoher Auslastung
+
+Wenn der Host eine virtuelle CPU vorübergehend anhält, kann der Timer beim Eintritt in EL0 schon abgelaufen sein. Der [Selbsttest](tasks/checks.rs) misst deshalb zweimal, ob **jeder einzelne Thread** seinen Zähler erhöht. Der vorangegangene vollständige Messpunkt bleibt während einer Nachmessung unverändert. Eine Messung dauert zwei bis höchstens 16 vollständige Runden. Die Zeitscheibe der einzelnen Threads bleibt gleich. Eine echte Blockade beendet die Prüfung mit `0x423` im Mehrkerntest oder `0x384` im Kapazitätstest.
+
+Im [Mehrkerntest](tasks/parallel.rs) umfasst eine Runde 16 Zuteilungen je CPU. Der Monitor zeigt die tatsächliche Zahl der Zuteilungen und Timerunterbrechungen an. [verify.py](verify.py) prüft den Wertebereich, die Rundengrenzen und die Freigabe der Seiten. Der [Regressionstest](test_scheduler.py) prüft in temporären Testabbildern vorübergehend verpasste Zeitscheiben und einen dauerhaften Stillstand.
+
 ## Prüfungen und Grenzen
 
 ```sh
 python3 verify.py
 python3 verify.py --trace --stress 32
+python3 -B test_scheduler.py
 python3 test_volume.py
 python3 test_persistence.py
 python3 intent_train.py
