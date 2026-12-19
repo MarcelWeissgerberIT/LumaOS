@@ -41,6 +41,17 @@ def inspect(index, data):
         require(a % 2**64 == s1 and b % 2**64 == s2, 'block sums')
 
 
+def check_folder(folder):
+    for name, size in [('MODEL.IDX', 144), ('WEIGHTS.BIN', 3*BLOCK), ('README.TXT', 140)]:
+        path = folder / name
+        require(not path.is_symlink() and path.is_file() and path.stat().st_size == size,
+                'unexpected file: ' + name)
+    index = (folder / 'MODEL.IDX').read_bytes()
+    data = (folder / 'WEIGHTS.BIN').read_bytes()
+    require('LumaFS' in (folder / 'README.TXT').read_text(), 'missing text')
+    inspect(index, data)
+
+
 def mac_check(path):
     # Nur das von diesem Test erzeugte Abbild einbinden, ausschließlich lesend.
     for mount in (False, True):
@@ -55,10 +66,7 @@ def mac_check(path):
                 print('macOS fsck_exfat -n | PASS')
             else:
                 folder = Path(next(e['mount-point'] for e in entities if 'mount-point' in e))
-                index = (folder / 'MODEL.IDX').read_bytes()
-                data = (folder / 'WEIGHTS.BIN').read_bytes()
-                require('LumaFS' in (folder / 'README.TXT').read_text(), 'missing text')
-                inspect(index, data)
+                check_folder(folder)
                 print('macOS read-only mount | PASS | 3 files | 786432 words OK')
         finally:
             subprocess.run(['hdiutil', 'detach', device], check=True, stdout=subprocess.PIPE)
@@ -67,7 +75,14 @@ def mac_check(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--mac', action='store_true', help='Mit macOS schreibgeschützt prüfen')
+    parser.add_argument('--mounted', type=Path, help='Bereits eingebundenes Beispiel lesen')
     args = parser.parse_args()
+    if args.mounted is not None:
+        if args.mac:
+            parser.error('Bitte nur einen Prüfmodus auswählen')
+        check_folder(args.mounted)
+        print('Mounted LumaFS sample | PASS | 3 files | 786432 words OK')
+        return
     with tempfile.TemporaryDirectory() as tmp:
         path = Path(tmp) / 'test.img'
         run('export', path)

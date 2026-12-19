@@ -14,7 +14,7 @@ LumaOS ist ein experimentelles Betriebssystem für Entwickler und Nutzer lokaler
 | Prozessisolation | Jeder Prozess hat eigene Seitentabellen, private Daten und einen begrenzten Heap. Fehlerhafte Prozesse werden mit allen ihren Threads beendet. |
 | Nachrichten | Zwei Benutzerprozesse auf unterschiedlichen Kernen übertragen 1.024 Werte in Reihenfolge. Der Kernel prüft Endpunkt, Richtung und Gültigkeit. |
 | Modellspeicher | Zwei Prozesse lesen dieselben geschützten 2-MiB-Blöcke. Die Testdaten belegen 6 MiB eines virtuellen 8-GiB-Fensters. |
-| [LumaFS](Kernel/LumaFS.md) | Ein eigener exFAT-Formatierer und ein Blockindex verbinden das RAM-Laufwerk mit dem Modellspeicher. Unter macOS wurden alle drei exportierten Dateien schreibgeschützt gelesen. |
+| [LumaFS](Kernel/LumaFS.md) | Ein eigener exFAT-Formatierer und ein Blockindex verbinden das RAM-Laufwerk mit dem Modellspeicher. macOS und Linux konnten alle drei exportierten Dateien schreibgeschützt lesen. Ein Windows-Test steht noch aus. |
 
 [Prüfprotokoll für Cortex-A53 und Cortex-A72](Kernel/Pruefprotokoll.txt) · [Kernel und Systemaufrufe](Kernel/README.md) · [Systementwurf](Systementwurf.md)
 

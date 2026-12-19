@@ -133,3 +133,16 @@ LumaFS export and import | PASS | 32 MiB | 786432 words OK
 macOS fsck_exfat -n | PASS
 macOS read-only mount | PASS | 3 files | 786432 words OK
 LumaFS rejection | PASS | 6 altered images rejected by kernel
+
+Linux read-only interop | Alpine Linux 3.25.1 aarch64 | Linux 7.3.9-0-virt
+QEMU 11.2.0 | virtio-blk readonly=on | no network
+SHA-256 of tested image before and after the test
+8eedcb481c066ec74de6381bc3f01ba2ba681cee985f6ed0c6633d2f6e9583fe  LumaFS.img
+/dev/vda /vol exfat ro,relatime,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro 0 0
+      140 README.TXT
+      144 MODEL.IDX
+  6291456 WEIGHTS.BIN
+README.TXT: OK
+WEIGHTS.BIN: OK
+MODEL.IDX: OK
+LINUX READ-ONLY PASS
