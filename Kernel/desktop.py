@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
-"""LumaOS 0.5 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
-import argparse
+"""LumaOS 0.6 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
+import launch
 import json
 import os
 from pathlib import Path
@@ -14,8 +14,6 @@ from guest import Guest
 from volume import KERNEL, ROOT, SIZE, emulator
 
 PNG = ROOT.parent / 'Desktop' / 'LumaOS-Desktop.png'
-DISK = ROOT / 'data' / 'LumaFS-0.5.img'
-PREVIOUS = DISK.with_name('LumaFS-0.4.img')
 
 
 def validate_disk(path, info):
@@ -254,24 +252,21 @@ def test(args, tmp, disk):
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__)
+    parser = launch.options()
     parser.add_argument('--check', action='store_true', help='Drei Teststarts mit temporärer Platte')
     opts = parser.parse_args()
+    if not opts.check:
+        launch.run(opts)
+        return
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix='luma-screen-') as name:
         tmp = Path(name)
-        disk = tmp / 'test.img' if opts.check else DISK
-        image(disk, None if opts.check else PREVIOUS)
+        disk = tmp / 'test.img'
+        image(disk)
         (tmp / 'screen.raw').write_bytes(pixels.raster(PNG))
         args = machine(disk)
-        if opts.check:
-            test(args, tmp, disk)
-        else:
-            print(f'Notizen mit Strg+S speichern. Lokales Abbild {disk}', flush=True)
-            result = subprocess.run(args + ['-serial', 'stdio'], cwd=tmp)
-            if result.returncode not in (0, -2):
-                raise SystemExit(result.returncode)
+        test(args, tmp, disk)
 
 
 if __name__ == '__main__':

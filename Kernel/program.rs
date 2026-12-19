@@ -26,6 +26,29 @@ const DATA: u64 = 0x80080000;
 const TOP: u64 = 0x80200000;
 const STACK: u64 = 16;
 const MODEL: u64 = 6;
+pub const AGENT: u64 = 9;
+// Der Loader stellt GGUF oberhalb des Testpools bereit. Keine dieser
+// physischen Seiten ist in der gemeinsamen EL1-Tabelle abgebildet.
+const EXTERNAL: u64 = 0x200000000;
+const LIMIT: u64 = 0x200000000;
+const CONFIG: u64 = 0xc300d000;
+const GIB: u64 = 0x40000000;
+pub fn gguf() -> u64 {
+    let n = unsafe { read(CONFIG) };
+    if n >= 24 && n <= LIMIT {
+        n
+    } else {
+        0
+    }
+}
+fn tokens() -> u64 {
+    let n = unsafe { read(CONFIG + 8) };
+    if n >= 1 && n <= 64 {
+        n
+    } else {
+        8
+    }
+}
 const TEST_APP: u64 = 7;
 const TEST_MODEL: u64 = 8;
 const WEIGHTS: u64 = 0x90000000;
@@ -40,7 +63,7 @@ const TIMEOUT: u64 = 1u64 << 32;
 const DENIED: u64 = 2u64 << 32;
 const INTERRUPT: u64 = 3u64 << 32;
 
-// CPU 0 verwaltet diese acht ASIDs exklusiv. Der Scheduler nutzt 1..64.
+// CPU 0 verwaltet diese neun ASIDs exklusiv. Der Scheduler nutzt 1..64.
 // Löschen eines Bits erst nach vollständiger TLB-Invalidierung.
 extern "C" {
     static mut __program_asids: u64;
@@ -152,17 +175,16 @@ fn map_rx(l3: u64, start: u64, end: u64) {
     }
 }
 
-fn map_weights(l2: u64, tail: u64) {
-    let source = (&raw const __weights_start) as u64;
-    let size = weight_bytes();
+// Große Bereiche verwenden je eine L1-Abbildung pro ganzem GiB.
+// Die letzte unvollständige Region besteht aus 2-MiB-Blöcken und
+// höchstens einer L3-Tabelle. Unbenutzte Einträge bleiben ungültig.
+fn region(l2: u64, tail: u64, index: u64, source: u64, size: u64) {
     ensure(
-        source & (BLOCK - 1) == 0 && size > 0 && size <= 0x20000000,
+        source & (BLOCK - 1) == 0 && size != 0 && index * BLOCK + size <= GIB,
         0xb02,
     );
-    // Vollständige 2-MiB-Blöcke und höchstens eine letzte 4-KiB-Tabelle.
-    // Auf der letzten Seite ist nur die vom Linker eingefügte Nullfüllung sichtbar.
     let mut pos = 0u64;
-    let mut slot = l2 + ((WEIGHTS - CODE) >> 21) * 8;
+    let mut slot = l2 + index * 8;
     unsafe {
         while pos + BLOCK <= size {
             write(slot, (source + pos) | (USER_RO - 2));
@@ -170,6 +192,7 @@ fn map_weights(l2: u64, tail: u64) {
             pos = pos + BLOCK;
         }
         if pos < size {
+            ensure(tail != 0, 0xb30);
             write(slot, tail | TABLE);
             let mut pte = tail;
             while pos < size {
@@ -178,6 +201,24 @@ fn map_weights(l2: u64, tail: u64) {
                 pos = pos + PAGE;
             }
         }
+    }
+}
+
+fn external(root: u64, partial: u64, tail: u64, size: u64) {
+    let mut n = 0u64;
+    while n + GIB <= size {
+        let pa = EXTERNAL + n;
+        unsafe {
+            write(root + (pa >> 30) * 8, pa | (USER_RO - 2));
+        }
+        n = n + GIB;
+    }
+    if n < size {
+        let pa = EXTERNAL + n;
+        unsafe {
+            write(root + (pa >> 30) * 8, partial | TABLE);
+        }
+        region(partial, tail, 0, pa, size - n);
     }
 }
 
@@ -218,32 +259,36 @@ impl Program {
 
     /// 1..5 sind Desktop-Apps, 6 ist das Sprachmodell. Eine Instanz pro ID.
     pub fn create(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
-        ensure(mode >= 1 && mode <= MODEL, 0xb03);
+        ensure((mode >= 1 && mode <= MODEL) || mode == AGENT, 0xb03);
         Self::load(frames, kernel, mode)
     }
 
     fn load(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
-        ensure(
-            crate::smp::id() == 0 && mode > 0 && mode <= TEST_MODEL,
-            0xb04,
-        );
+        ensure(crate::smp::id() == 0 && mode > 0 && mode <= AGENT, 0xb04);
         let count = pages(mode);
         let model = has_model(mode);
         let asid = 127 + mode;
         let bit = 1u64 << mode;
-        let scratch = match mode {
-            MODEL => scratch_pages(),
-            TEST_MODEL => 2,
-            _ => 0u64,
+        let ext = if mode == MODEL { gguf() } else { 0u64 };
+        let weights = if ext > 0 { ext } else { weight_bytes() };
+        let extra_table = if ext & (GIB - 1) != 0 { 1u64 } else { 0 };
+        let scratch = if ext > 0 {
+            48 * 256
+        } else {
+            match mode {
+                MODEL => scratch_pages(),
+                TEST_MODEL => 2,
+                _ => 0u64,
+            }
         };
-        let extra = if model && weight_bytes() & (BLOCK - 1) != 0 {
+        let extra = if model && weights & (BLOCK - 1) != 0 {
             1u64
         } else {
             0
         };
         // Vollständiger Bedarf vor jeder Reservierung auf CPU 0. So muss
         // bei einer Ablehnung kein teilweise aufgebauter Baum abgebaut werden.
-        let needed = 4 + STACK + count + extra + scratch + ((scratch + 511) >> 9);
+        let needed = 4 + STACK + count + extra + extra_table + scratch + ((scratch + 511) >> 9);
         unsafe {
             let available = __program_asids & bit == 0 && frames.free >= needed;
             if mode == MODEL && (!available || scratch == 0) {
@@ -307,7 +352,26 @@ impl Program {
             );
         }
         if model {
-            map_weights(l2, tail);
+            if ext > 0 {
+                let partial = if extra_table > 0 {
+                    frames.need(asid)
+                } else {
+                    0u64
+                };
+                external(root, partial, tail, ext);
+                unsafe {
+                    write(ctx + 360, partial);
+                    write(ctx + 368, ext);
+                }
+            } else {
+                region(
+                    l2,
+                    tail,
+                    (WEIGHTS - CODE) >> 21,
+                    (&raw const __weights_start) as u64,
+                    weight_bytes(),
+                );
+            }
             map_scratch(frames, asid, l2, scratch);
         }
         unsafe {
@@ -332,13 +396,19 @@ impl Program {
     /// Die privaten Seiten bleiben zwischen Aufrufen erhalten. Nach Fehlern
     /// ist nur noch das Freigeben und Neuerstellen einer Instanz zulässig.
     pub fn run(&mut self) -> u64 {
-        if self.ctx == 0 || self.fault() != 0 || self.mode() > MODEL {
+        if self.ctx == 0 || self.fault() != 0 || (self.mode() > MODEL && self.mode() != AGENT) {
             return FAILED;
         }
         if self.mode() == MODEL {
+            let ext = unsafe { read(self.ctx + 368) };
+            if ext > 0 {
+                unsafe {
+                    write(self.page(0) + 392, tokens());
+                }
+            }
             self.dispatch(
-                WEIGHTS,
-                weight_bytes(),
+                if ext > 0 { EXTERNAL } else { WEIGHTS },
+                if ext > 0 { ext } else { weight_bytes() },
                 DATA,
                 SCRATCH,
                 self.scratch() * PAGE,
@@ -377,6 +447,8 @@ impl Program {
             // Ein harter Abbruch, keine Verlängerung durch weitere Systemaufrufe.
             let ticks = if self.mode() == TEST_APP && a == 6 {
                 hz >> 8
+            } else if model && read(ctx + 368) > 0 {
+                hz * 600
             } else if model {
                 hz * 8
             } else {
@@ -403,7 +475,7 @@ impl Program {
             } else if esr & 65535 != 0
                 || read(ctx + 64) != 0
                 // PC nach svc aus dem festen EL0-Einstieg in build_program.sh.
-                || (self.mode() <= MODEL && read(ctx + 256) != CODE + 12)
+                || ((self.mode() <= MODEL || self.mode() == AGENT) && read(ctx + 256) != CODE + 12)
             {
                 write(ctx + 336, DENIED);
             } else {
@@ -439,6 +511,10 @@ impl Program {
             i = i + 1;
         }
         release_scratch(frames, asid, self.l2(), self.scratch());
+        let partial = unsafe { read(self.ctx + 360) };
+        if partial != 0 {
+            frames.put(asid, partial);
+        }
         if self.tail() != 0 {
             frames.put(asid, self.tail());
         }

@@ -1,6 +1,6 @@
 # LumaOS · Desktop, WLAN und lokale Modelle
 
-Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.5](Kernel/README.md) hat einen [bedienbaren Desktop](Desktop/README.md) mit drei Arbeitsflächen, fünf isolierten Apps, einem [lokalen Klassifikator](Kernel/Intent.md) und einem [generativen Sprachmodell](Kernel/llm/README.md). WLAN-Treiber und der automatische Modelldownload stehen aus.
+Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) zeigt das Gestaltungsziel. [LumaOS 0.6](Kernel/README.md) hat einen [bedienbaren Desktop](Desktop/README.md) mit drei Arbeitsflächen, fünf isolierten Apps, einem [lokalen Klassifikator](Kernel/Intent.md) und einem [Systemagenten](Kernel/Agent.md) mit Unterstützung für [lokale GGUF-Dateien](Kernel/llm/README.md). WLAN-Treiber und der automatische Modelldownload stehen aus.
 
 **Anforderungen an das Rust-Betriebssystem.** Auf jedem unterstützten Gerät sollen Entwickler und erfahrene Agentennutzer sehen, welcher Prozess gerade arbeitet, welche Daten er verwenden darf und ob etwas das Gerät verlässt. Die folgenden Funktionen sind geplant.
 

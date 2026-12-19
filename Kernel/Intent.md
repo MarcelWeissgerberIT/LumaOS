@@ -1,4 +1,4 @@
-# LumaOS 0.5 · Lokale App-Vorschläge
+# LumaOS 0.6 · Lokale App-Vorschläge
 
 Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleibt beim Nutzer. Der Klassifikator kann weder Texte erzeugen noch Befehle ausführen. Er ist kein LLM.
 
@@ -10,7 +10,7 @@ Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleib
 | Zeig mir meine Dateien | Dateien | 4 |
 | wie wird das wetter morgen | kein Vorschlag | 0 |
 
-Im Grafikfenster öffnet F5 die Luma-App. F7 zeigt den Vorschlag. Erneutes Drücken von F7 öffnet die vorgeschlagene Anwendung. Enter erzeugt eine Antwort mit dem [separaten Sprachmodell](llm/README.md). Im seriellen Modus liest die Taste `c` nach `READY` eine Zeile ein, die mit Enter endet. Dort erscheint nur der Vorschlag. In die serielle Konsole eingegebener Text wird dort angezeigt. Der Desktop schreibt seine Anfragetexte und Notizinhalte nicht auf die serielle Schnittstelle.
+Im Grafikfenster öffnet F5 die Luma-App. F7 zeigt den Vorschlag. Erneutes Drücken von F7 öffnet die vorgeschlagene Anwendung. Enter übergibt den Text dem [Systemagenten](Agent.md), der freie Fragen mit dem [Sprachmodell](llm/README.md) beantwortet. Im seriellen Modus liest die Taste `c` nach `READY` eine Zeile ein, die mit Enter endet. Dort erscheint nur der Vorschlag. In die serielle Konsole eingegebener Text wird dort angezeigt. Der Desktop schreibt seine Anfragetexte und Notizinhalte nicht auf die serielle Schnittstelle.
 
 ## Schutzraum
 

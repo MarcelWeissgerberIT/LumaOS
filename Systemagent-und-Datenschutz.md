@@ -1,6 +1,6 @@
 # Systemagent und Datenschutz
 
-Dieses Dokument beschreibt die geplanten Regeln für LumaOS. Die [lokale Simulation](Agentenkonsole.html) zeigt sie an erfundenen Daten. Version 0.5 integriert einen [lokalen Klassifikator](Kernel/Intent.md) für App-Vorschläge und ein [Sprachmodell](Kernel/llm/README.md) für kurze Antworten. Ein autonomer Systemagent steht noch aus.
+Dieses Dokument beschreibt die geplanten Regeln für LumaOS. Die [lokale Simulation](Agentenkonsole.html) zeigt sie an erfundenen Daten. Der [Systemagent in 0.6](Kernel/Agent.md) arbeitet auf direkte Eingabe im Desktop und im Terminal. Er kann Ordner und Texte anlegen, Dateien lesen, Systemdaten abrufen, Apps öffnen und Arbeitsflächen wechseln. Modellantworten und Dateiinhalt lösen keine Befehle aus. Eine allgemeine Verwaltungsvollmacht und autonome Hintergrundaufgaben sind Entwicklungsziele.
 
 ## Der lokale Auftrag
 

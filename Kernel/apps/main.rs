@@ -1,4 +1,4 @@
-//! LumaOS 0.5. Ein gemeinsames schreibgeschütztes Programm, fünf getrennte
+//! LumaOS 0.6. Ein gemeinsames schreibgeschütztes Programm, fünf getrennte
 //! Instanzen. Kein Zugriff auf Framebuffer, Laufwerk oder Eingabegeräte.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
@@ -168,15 +168,19 @@ impl App {
 }
 mod editor;
 mod files;
+mod planner;
 use editor::Editor;
 fn notes(ui: &App) {
     let s = ui.s;
     let mut e = Editor::new(ui, 4096);
+    let total = get(ui.d + DOCUMENT_SIZE);
+    let offset = get(ui.d + DOCUMENT_OFFSET);
+    let large = total > 4096;
     let rows = div(ui.h - 187, 23);
     let foot = ui.h - 64;
     if ui.ev == LOAD {
         e.len = ui.a;
-        e.pos = e.len;
+        e.pos = if large { 0 } else { e.len };
         e.dirty = false;
         set(s + 32, 0);
     } else if ui.ev == REPLY {
@@ -186,21 +190,45 @@ fn notes(ui: &App) {
         } else {
             set(s + 32, 1);
         }
-    } else if ui.key(19) || ui.hit(ui.w - 184, foot, 160, 40) {
+    } else if large && (ui.key(112) || ui.hit(ui.w - 220, foot, 90, 40)) {
+        ui.request(BROWSE, 0, 0);
+    } else if large && (ui.key(110) || ui.hit(ui.w - 120, foot, 96, 40)) {
+        ui.request(BROWSE, 1, 0);
+    } else if !large && (ui.key(19) || ui.hit(ui.w - 184, foot, 160, 40)) {
         ui.request(SAVE, 0, e.len);
     } else if ui.ev == KEY {
-        e.edit(ui.a);
+        if !large || (ui.a >= 140 && ui.a <= 143) {
+            e.edit(ui.a);
+        }
     } else if ui.hit(36, 111, ui.w - 72, rows * 23) {
         e.click(ui.a - 36, ui.b - 111, rows);
     } else if ui.ev == DRAW {
         ui.label(26, 73, MINT, ui.d + NAME);
-        ui.num(ui.w - 172, 73, SOFT, e.len);
-        label!(ui, ui.w - 116, 73, SOFT, b"/ 4096\0");
+        if large {
+            ui.num(ui.w - 240, 73, MINT, total);
+            label!(ui, ui.w - 119, 73, SOFT, b"Bytes\0");
+        } else {
+            ui.num(ui.w - 172, 73, SOFT, e.len);
+            label!(ui, ui.w - 116, 73, SOFT, b"/ 4096\0");
+        }
         ui.panel(24, 98, ui.w - 48, ui.h - 180, 12, INK);
         if e.len == 0 {
             label!(ui, 42, 111, SOFT, b"Text eingeben ...\0");
         }
         e.paint(ui, 36, 111, rows);
+        if large {
+            if get(s + 32) != 0 {
+                label!(ui, 26, foot + 13, PEACH, b"Lesefehler\0");
+            } else {
+                label!(ui, 26, foot + 13, MINT, b"Vorschau\0");
+                ui.num(148, foot + 13, WHITE, 1 + (offset >> 12));
+                label!(ui, 222, foot + 13, SOFT, b"/\0");
+                ui.num(248, foot + 13, WHITE, (total + 4095) >> 12);
+            }
+            ui.button(ui.w - 220, foot, 90, ptr!(b"< P\0"), false);
+            ui.button(ui.w - 120, foot, 96, ptr!(b"N >\0"), offset + 4096 < total);
+            return;
+        }
         let status = if get(s + 32) != 0 {
             ptr!(b"Speichern fehlgeschlagen\0")
         } else if get(ui.d + ONLINE) == 0 {
@@ -238,6 +266,14 @@ fn assistant(ui: &App) {
         e.clear();
         set(result, 0);
         choice = 0;
+    } else if ui.key(135) {
+        e.clear();
+        let p = ptr!(b"status\0");
+        while e.len < 6 {
+            e.edit(byte(p + e.len));
+        }
+        ui.request(GENERATE, 0, e.len);
+        choice = 0;
     } else if ui.key(13) || ui.hit(ui.w - 176, foot, 152, 40) {
         if e.len > 0 {
             ui.request(GENERATE, 0, e.len);
@@ -260,14 +296,21 @@ fn assistant(ui: &App) {
     } else if ui.hit(36, 131, ui.w - 72, 92) {
         e.click(ui.a - 36, ui.b - 131, 4);
     } else if ui.ev == DRAW {
-        label!(ui, 26, 79, MINT, b"Transformer  /  EL0  /  Lokal\0");
+        if get(ui.d + IS_GGUF) != 0 {
+            label!(ui, 26, 79, MINT, b"Systemagent  /  GGUF  /  Lokal\0");
+        } else {
+            label!(ui, 26, 79, MINT, b"Systemagent  /  LumaLM  /  Lokal\0");
+        }
         ui.panel(24, 111, ui.w - 48, 108, 12, 0x0b1e26);
         if e.len == 0 {
-            label!(ui, 42, 131, SOFT, b"Was ist ein Kernel?\0");
+            label!(ui, 42, 131, SOFT, b"Frage oder Auftrag eingeben ...\0");
         }
         e.paint(ui, 36, 131, 4);
         let n = get(result);
-        if choice != 0 {
+        if get(ui.d + BUSY) != 0 {
+            label!(ui, 26, 244, PEACH, b"Lokale Berechnung ...\0");
+            label!(ui, 26, 279, SOFT, b"Der Desktop wartet auf das Modell.\0");
+        } else if choice != 0 {
             label!(ui, 26, 244, SOFT, b"Vorschlag\0");
             let name = match choice {
                 1 => ptr!(b"Notizen\0"),
@@ -289,9 +332,12 @@ fn assistant(ui: &App) {
                 b"Keine Antwort. Frage anders formulieren.\0"
             );
         } else {
-            label!(ui, 26, 248, WHITE, b"Enter   Text lokal erzeugen\0");
+            label!(ui, 26, 248, WHITE, b"Enter   Auftrag ausfuehren\0");
             label!(ui, 26, 288, SOFT, b"F7      Eine App vorschlagen\0");
-            label!(ui, 26, 328, SOFT, b"Maximal 128 Zeichen pro Frage\0");
+            label!(ui, 26, 328, SOFT, b"F8      Systemstatus abrufen\0");
+            if e.len == 0 {
+                label!(ui, 26, 371, PEACH, b"Beispiel   projekt Atlas\0");
+            }
             if e.len > 64 {
                 label!(ui, 26, 365, PEACH, b"App-Suche bis 64 Zeichen\0");
             }
@@ -308,7 +354,7 @@ fn assistant(ui: &App) {
             },
             false,
         );
-        ui.button(ui.w - 176, foot, 152, ptr!(b"Antworten\0"), true);
+        ui.button(ui.w - 176, foot, 152, ptr!(b"Ausfuehren\0"), true);
     }
     set(s + 40, choice);
     e.persist(ui);
@@ -317,8 +363,8 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    label!(ui, 26, 88, WHITE, b"LumaOS 0.5\0");
-    label!(ui, 26, 132, MINT, b"ARM64     4 Kerne     8 GiB RAM\0");
+    label!(ui, 26, 88, WHITE, b"LumaOS 0.6\0");
+    label!(ui, 26, 132, MINT, b"ARM64     4 Kerne     VirtIO\0");
     ui.panel(26, 166, ui.w - 52, 1, 0, LINE);
     label!(ui, 26, 193, SOFT, b"Freie 4-KiB-Seiten\0");
     ui.num(ui.w - 166, 193, WHITE, get(ui.d + FREE));
@@ -331,7 +377,9 @@ fn info(ui: &App) {
         ui.w - 166,
         298,
         WHITE,
-        if get(ui.d + ONLINE) != 0 {
+        if get(ui.d + IS_SEALED) != 0 {
+            ptr!(b"256 MiB\0")
+        } else if get(ui.d + ONLINE) != 0 {
             ptr!(b"32 MiB\0")
         } else {
             ptr!(b"RAM\0")
@@ -363,7 +411,7 @@ fn help(ui: &App) {
     label!(ui, 26, 156, SOFT, b"Esc       Fenster ausblenden\0");
     label!(ui, 26, 190, SOFT, b"Strg+S    Text speichern\0");
     label!(ui, 26, 224, SOFT, b"F6        Arbeitsflaeche wechseln\0");
-    label!(ui, 26, 258, SOFT, b"Enter     Text mit Luma erzeugen\0");
+    label!(ui, 26, 258, SOFT, b"F8        Systemstatus in Luma\0");
     label!(
         ui,
         26,
@@ -375,6 +423,9 @@ fn help(ui: &App) {
 }
 #[no_mangle]
 pub extern "C" fn update(id: u64, data: u64) -> u64 {
+    if id == PLANNER {
+        return planner::plan(data);
+    }
     let ui = App {
         d: data,
         s: data + 4096,

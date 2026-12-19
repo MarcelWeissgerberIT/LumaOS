@@ -10,6 +10,8 @@ macro_rules! asm {
     () => {};
 }
 
+mod gguf;
+
 #[lang = "div"]
 pub trait Div<Rhs = Self> {
     type Output;
@@ -361,13 +363,19 @@ pub extern "C" fn generate(model: u64, bytes: u64, data: u64, scratch: u64, capa
         || (model | data | scratch) & 7 != 0
         || bytes < 64
         || model + bytes < model
-        || data + 392 < data
+        || data + 400 < data
         || scratch + capacity < scratch
     {
         return 0;
     }
     let len = word(data);
-    if len == 0 || len > INPUT || word(model) != 0x31304d4c414d554c {
+    if len == 0 || len > INPUT {
+        return 0;
+    }
+    if word(model) == 0x0000000346554747 {
+        return gguf::generate(model, bytes, data, len, scratch, capacity);
+    }
+    if word(model) != 0x31304d4c414d554c {
         return 0;
     }
     let words = word(model + 8);

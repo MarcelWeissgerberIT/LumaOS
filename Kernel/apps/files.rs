@@ -270,17 +270,25 @@ pub fn update(ui: &App) {
             label!(ui, ui.w - 160, y + 8, MINT, b"Ordner\0");
         } else {
             let bytes = get(item + 24);
-            ui.num(ui.w - 160, y + 8, SOFT, bytes);
-            ui.label(
-                ui.w - 98,
-                y + 8,
-                SOFT,
-                if bytes == 1 {
-                    ptr!(b"Byte\0")
-                } else {
-                    ptr!(b"Bytes\0")
-                },
-            );
+            if bytes >= 1048576 {
+                ui.num(ui.w - 160, y + 8, MINT, bytes >> 20);
+                label!(ui, ui.w - 98, y + 8, SOFT, b"MiB\0");
+            } else if bytes >= 10000 {
+                ui.num(ui.w - 160, y + 8, SOFT, bytes >> 10);
+                label!(ui, ui.w - 98, y + 8, SOFT, b"KiB\0");
+            } else {
+                ui.num(ui.w - 160, y + 8, SOFT, bytes);
+                ui.label(
+                    ui.w - 98,
+                    y + 8,
+                    SOFT,
+                    if bytes == 1 {
+                        ptr!(b"Byte\0")
+                    } else {
+                        ptr!(b"Bytes\0")
+                    },
+                );
+            }
         }
         i = i + 1;
     }

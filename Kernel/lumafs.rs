@@ -1,5 +1,5 @@
-//! LumaFS 0.5. Austauschbares Modellprofil im RAM, zusätzlich ein eigener
-//! exFAT-Datenträger mit Notiz und Dateibaum. Ausschließlicher Zugriff durch CPU 0.
+//! LumaFS 0.6. Verschlüsseltes Laufwerk oder klassisches exFAT-Profil.
+//! Der Modelltest im RAM ist davon unabhängig. Zugriff nur auf CPU 0.
 use crate::memory::{read, write};
 use crate::model::{Model, BASE, BLOCK, SIZE};
 use crate::storage::{CACHE, PREFIX};

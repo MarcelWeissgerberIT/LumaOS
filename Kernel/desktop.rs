@@ -99,6 +99,7 @@ struct Desktop {
     down: bool,
     resizing: bool,
     document: u64,
+    offset: u64,
     folder: u64,
     clip: u64,
     source: u64,
@@ -350,7 +351,7 @@ impl Desktop {
         begin();
         panel(18, 16, 177, 46, 16, INK);
         label!(40, 32, WHITE, b"LumaOS\0");
-        label!(128, 32, PEACH, b"0.5\0");
+        label!(128, 32, PEACH, b"0.6\0");
         panel(470, 16, 420, 46, 16, INK);
         panel(475 + (self.desk - 1) * 140, 20, 130, 38, 12, LIT);
         rect(515 + (self.desk - 1) * 140, 56, 48, 3, PEACH);
@@ -390,7 +391,9 @@ impl Desktop {
             SOFT,
             b"F1 Hilfe     F2 Notizen     F3 System     F4 Dateien     F5 Luma     F6 Wechseln\0"
         );
-        if lumafs::persistent() {
+        if lumafs::persistent() && lumafs::encrypted() {
+            label!(1060, 727, MINT, b"LumaFS verschluesselt\0");
+        } else if lumafs::persistent() {
             label!(1160, 727, MINT, b"LumaFS aktiv\0");
         } else {
             label!(1160, 727, PEACH, b"Nur im RAM\0");
@@ -476,6 +479,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         down: false,
         resizing: false,
         document: 0,
+        offset: 0,
         folder: 0,
         clip: 0,
         source: 0,

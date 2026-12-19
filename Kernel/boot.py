@@ -1,0 +1,106 @@
+"""Startparameter und Testdialoge für das virtuelle ARM64-Board."""
+import json
+import os
+from pathlib import Path
+import select
+import stat
+import tempfile
+import struct
+import subprocess
+import time
+
+from volume import KERNEL, emulator
+
+GIB = 1 << 30
+MAX_MODEL = 8 * GIB
+
+
+def flag(at, value):
+    return ['-device', f'loader,addr={at:#x},data={value:#x},data-len=8']
+
+
+def blob(at, path):
+    path = str(Path(path).absolute()).replace(',', ',,')
+    return ['-device', f'loader,file={path},addr={at:#x},force-raw=on']
+
+
+def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None):
+    if not kernel.is_file():
+        raise ValueError('Kernel fehlt. Zuerst sh build.sh ausführen.')
+    ram = 8192
+    extra = []
+    if model is not None:
+        model = Path(model).resolve(strict=True)
+        meta = model.stat()
+        if not stat.S_ISREG(meta.st_mode) or not 512 <= meta.st_size <= MAX_MODEL:
+            raise ValueError('GGUF erfordert eine reguläre Datei bis 8 GiB.')
+        with model.open('rb') as stream:
+            magic, version, tensors, fields = struct.unpack('<4sIQQ', stream.read(24))
+        if magic != b'GGUF' or version != 3 or not tensors or not fields:
+            raise ValueError('GGUF v3 in Little Endian erwartet.')
+        if not 1 <= tokens <= 64:
+            raise ValueError('Erlaubt sind 1 bis 64 neue Tokens.')
+        # Der RAM beginnt bei 1 GiB. Bis 8 GiB bleibt das Layout unverändert.
+        ram = max(ram, 7168 + ((meta.st_size + GIB - 1) // GIB) * 1024)
+        # Volle Sektoren per VirtIO direkt in den Modellspeicher lesen.
+        # Für den höchstens 511 Byte langen Rest genügt der QEMU-Lader.
+        tail = meta.st_size % 512
+        aligned = meta.st_size - tail
+        file_node = {'driver': 'file', 'filename': str(model), 'read-only': True}
+        device = {'driver': 'raw', 'size': aligned, 'node-name': 'weights',
+                  'read-only': True, 'file': file_node}
+        extra = (['-global', 'virtio-mmio.force-legacy=false', '-blockdev', json.dumps(device),
+                  '-device', 'virtio-blk-device,drive=weights']
+                 + flag(0xc300d000, meta.st_size) + flag(0xc300d008, tokens)
+                 + flag(0xc300d010, tail))
+        if tail:
+            if tmp is None:
+                raise ValueError('Privates Startverzeichnis für GGUF fehlt.')
+            with model.open('rb') as src, tempfile.NamedTemporaryFile(dir=tmp, delete=False) as dst:
+                last = Path(dst.name)
+                src.seek(aligned)
+                data = src.read(512)
+                if len(data) != tail:
+                    raise ValueError('GGUF während des Öffnens verändert.')
+                dst.write(data)
+            extra += blob(8 * GIB + aligned, last)
+    return [emulator(), '-machine', 'virt,gic-version=2', '-cpu', cpu,
+            '-accel', 'tcg,thread=multi', '-m', str(ram), '-smp', '4',
+            '-nodefaults', '-monitor', 'none', '-nic', 'none', '-kernel', str(kernel)] + extra
+
+
+class Uart:
+    def __init__(self, process):
+        self.p = process
+        self.pending = b''
+
+    def send(self, data):
+        self.p.stdin.write(data)
+        self.p.stdin.flush()
+
+    def until(self, marker, seconds=60):
+        end = time.monotonic() + seconds
+        while marker not in self.pending:
+            if any(w in self.pending for w in (b'FAIL code=', b'FATAL ', b'BOOT ERROR',
+                                                b'UNLOCK DENIED', b'TRANSFER DENIED')):
+                raise ValueError('Gast hat den Vorgang abgewiesen. Kennwort und Laufwerk prüfen.')
+            if not select.select([self.p.stdout], [], [], max(0, end - time.monotonic()))[0]:
+                raise TimeoutError(f'Gast antwortet nicht vor {marker!r}')
+            data = os.read(self.p.stdout.fileno(), 8192)
+            if not data or len(self.pending) > 1024 * 1024:
+                raise RuntimeError(f'Unerwartetes Ende der seriellen Ausgabe vor {marker!r}')
+            self.pending += data
+        line, _, self.pending = self.pending.partition(marker)
+        return line + marker
+
+
+def stop(p):
+    if p.poll() is None:
+        p.terminate()
+    try:
+        p.wait(timeout=5)
+    except subprocess.TimeoutExpired:
+        p.kill()
+        p.wait()
+    p.stdin.close()
+    p.stdout.close()

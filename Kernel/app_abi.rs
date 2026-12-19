@@ -52,3 +52,26 @@ pub const TEXT_BYTES: u64 = 104;
 pub const LABEL: u64 = 1;
 pub const PANEL: u64 = 2;
 pub const NUMBER: u64 = 3;
+
+// Eigener, kurzlebiger Prozess pro Agentenanfrage. Die Ausführung erfolgt
+// getrennt vom Parser und vom Decoder. Offsets beziehen sich auf Seite 0.
+pub const PLANNER: u64 = 9;
+pub const IS_GGUF: u64 = 128;
+pub const IS_SEALED: u64 = 136;
+pub const PLAN_OFFSET: u64 = 144;
+pub const ASK: u64 = 20;
+pub const STATUS: u64 = 21;
+pub const LIST: u64 = 22;
+pub const INSPECT: u64 = 23;
+pub const NEW_DIR: u64 = 24;
+pub const NEW_TEXT: u64 = 25;
+pub const DESK: u64 = 26;
+pub const OPEN_APP: u64 = 27;
+pub const GUIDE: u64 = 28;
+pub const END_CHAT: u64 = 29;
+pub const INVALID: u64 = 30;
+pub const BROWSE: u64 = 31;
+pub const DOCUMENT_SIZE: u64 = 152;
+pub const DOCUMENT_OFFSET: u64 = 160;
+pub const PROJECT: u64 = 32;
+pub const BUSY: u64 = 168;

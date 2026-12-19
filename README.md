@@ -1,10 +1,10 @@
-# LumaOS 0.5
+# LumaOS 0.6
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Auf dem Desktop beantwortet ein selbst trainierter Transformer kurze Fragen zu LumaOS. Alle fünf Apps haben eigene Adressräume. Der Kernel, die Apps und der Decoder laufen ohne externe Bibliotheken.
+LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Auf dem Desktop und im Terminal kann Luma ein Projekt einrichten, Dateien lesen und den Systemzustand prüfen. Ein lokaler Transformer erzeugt Text. Der Rust-Kernel, seine Treiber, die Apps und der Decoder laufen ohne externe Bibliotheken.
 
-![Aufnahme aus dem ARM64-Gast. Links beantwortet Luma eine Frage zum Kernel. Rechts zeigt die Datei-App zwei Ordner und eine Textdatei.](Desktop/LumaOS-0.5.png)
+![Aufnahme aus dem ARM64-Gast. Luma hat das Projekt Aurora samt Plan.txt angelegt. Daneben zeigt die Datei-App das Projekt und zwei anschließend ergänzte Ordner.](Desktop/LumaOS-0.6.png)
 
-[Desktop bedienen](Desktop/README.md) · [Sprachmodell und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+[Systemagent](Kernel/Agent.md) · [Desktop](Desktop/README.md) · [GGUF und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
 
 ## Ausprobieren
 
@@ -17,48 +17,57 @@ sh build.sh
 python3 desktop.py
 ```
 
-1. Im QEMU-Fenster **Was ist ein Kernel?** eingeben und **Enter** drücken. Luma erzeugt die Antwort Wort für Wort. **F7** sucht zur aktuellen Eingabe eine passende App.
-2. **F4** öffnet die Dateiverwaltung. Mit **O** den Ordner `Projekte` anlegen, auswählen und öffnen. Mit **N** eine Datei erstellen und mit Enter öffnen. **Strg+S** speichert den Text.
-3. Am Griff unten rechts das Fenster vergrößern. Mit **F11** maximieren und zur vorherigen Größe zurückkehren. Die Pfeile in der Titelleiste ordnen zwei Fenster nebeneinander an.
+1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
+2. Im QEMU-Fenster `projekt Aurora` eingeben und Enter drücken. Luma legt den Ordner an, erstellt darin `Plan.txt` und zeigt den Ordner in der Dateien-App. Die Datei auswählen, öffnen und mit **Strg+S** speichern.
+3. **F5** öffnet Luma. **F8** zeigt den aktuellen Systemzustand. Für eine Frage **Leeren** wählen und `Was ist ein Kernel?` eingeben. Die Pfeile in der Titelleiste ordnen zwei Fenster nebeneinander an.
+4. QEMU beenden. Im selben Verzeichnis `sh Start.command` starten und das Laufwerk entsperren. Mit `lies Aurora/Plan.txt` die gespeicherte Fassung im Terminal lesen. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-**Eigene Dateien liegen im Klartext** in `Kernel/data/LumaFS-0.5.img`. Vor dem ersten Start eine laufende 0.4-VM beenden. Ist nur das alte Abbild vorhanden, legt der Starter eine private Kopie für 0.5 an. Das Original bleibt erhalten. Diese Laufwerke gehören weder ins Repository noch in Fehlerberichte.
+**Bestehende Daten** bleiben beim Umstieg erhalten. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
-Für die serielle Konsole im Verzeichnis `Kernel` den Befehl `sh Start.command` ausführen. Nach `READY` öffnet die Taste `e` die Texteingabe für das Sprachmodell. `c` startet die lokale App-Suche und `h` zeigt alle Befehle. Strg+C beendet QEMU.
+## Eigene Gewichte laden
+
+Ohne Modellpfad verwendet LumaOS das selbst trainierte deutsche Modell mit 65.760 Parametern. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
+
+```sh
+python3 -B desktop.py --model /pfad/zum/modell.gguf --tokens 8
+python3 -B launch.py --model /pfad/zum/modell.gguf --tokens 8
+```
+
+Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet ohne Netzwerkkarte.
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.5 |
+| Bereich | Geprüft in 0.6 |
 |---|---|
+| Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
 | Desktop | Fünf isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
-| Lokale Inferenz | Ein [Rust-Decoder](Kernel/llm/main.rs) erzeugt Text mit Attention, KV-Cache und FP32. Bei jeder Anfrage startet ein frischer EL0-Prozess. Der [Klassifikator](Kernel/Intent.md) schlägt separat Apps vor. |
+| Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |
 | Schutzräume | Jede App hat eigene Seitentabellen, private Daten und einen eigenen Stack. Der [Fenstermanager](Kernel/desktop/service.rs) prüft Zeichenaufträge und vermittelt Datei- und Modellzugriffe nach Absender. |
-| LumaFS | Über den VirtIO-Blocktreiber lassen sich Ordner und Textdateien dauerhaft anlegen, öffnen, suchen, umbenennen, kopieren, verschieben und löschen. macOS und Linux konnten den Dateibaum schreibgeschützt lesen. |
+| LumaFS | XChaCha20-Poly1305 schützt Verzeichnisdaten und Inhalte. Der Test schreibt, kopiert und liest eine Datei mit 120 MiB nach einem Neustart. |
 | Mehrkernbetrieb | Vier virtuelle CPUs mit lokalen Timern und Warteschlangen führen im Test 16 Prozesse mit insgesamt 64 Threads aus. |
 | Isolation und Nachrichten | Private Seitentabellen, begrenzte Heaps und ein widerrufbarer Kanal. Zwei Prozesse übertragen im Test 1.024 Werte in Reihenfolge. |
 | Modellspeicher | Ein eigener 4-GiB-Pool liefert Blöcke von 2 MiB. Zwei Prozesse lesen im Speichertest dieselben 6 MiB synthetischer Gewichte in einem virtuellen 8-GiB-Fenster. |
 
 ## Prüfen
 
-Nach dem Build im Verzeichnis `Kernel` ausführen. Diese Tests nutzen ausschließlich temporäre Abbilder.
+Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Die Testdatei für GGUF wird im ignorierten Buildverzeichnis neu angelegt. Der Generator überschreibt keine vorhandene Datei.
 
 ```sh
 python3 -B verify.py --boot
 python3 -B desktop.py --check
-python3 -B test_persistence.py
-python3 -B test_volume.py
-python3 -B intent_train.py
-python3 -B intent_check.py
-python3 -B llm/check.py --guest
-python3 -B llm/check.py --shape-guest
+python3 -B test_vault.py --large
+python3 -B llm/gguf_check.py --fixture build/test.gguf
+python3 -B test_gguf.py build/test.gguf Hi --tokens 2 --expect 'gelb gelb'
+python3 -B test_system.py --fixture build/test.gguf
 ```
 
 ## Entwicklungsstand
 
-Das mitgelieferte Modell hat **65.760 Parameter**. Es ist auf kurze Fragen zu Betriebssystemen und LumaOS beschränkt. Es traf in einem Entwicklungstest bei 30 von 32 neuen Formulierungen die Zielantwort. [Die beiden Fehler](Kernel/llm/README.md) zeigen, wie schnell die Aussagekraft außerhalb der Trainingsbeispiele abnimmt. Der Decoder unterstützt das eigene Format `LUMALM01`. Größere kompatible Gewichte müssen beim Build eingebettet werden. GGUF und ein Modellwechsel im laufenden System stehen aus.
+Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 bis 15 GiB Gast-RAM je nach Modellgröße. Der GGUF-Lader akzeptiert bis zu 8 GiB. Für den Kontext bleiben maximal 192 Positionen und für die Antwort bis zu 64 neue Tokens. Der Decoder setzt ASCII-Text fort. Chat-Vorlagen und ein Modellwechsel im laufenden Betrieb stehen aus. Die Oberfläche wartet während der Inferenz. Unter QEMU können schon kurze Fortsetzungen einige Zeit benötigen.
 
-LumaFS verwaltet bis zu 255 eigene Einträge, 42 je Ordner und 4.096 Bytes je Textdatei. Namen umfassen bis zu 15 ASCII-Zeichen. Die Speicherung hat noch keine Wiederherstellung nach Schreibabbrüchen. Ein Lesetest unter Windows steht aus.
+LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
 
-Ziel ist ein virtuelles ARM64-Board mit vier CPUs und 8 GiB Gast-RAM. QEMU startet ohne Netzwerkkarte. Die mitgelieferten Anwendungen werden beim Build eingebettet. Eine freie App-Installation, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus.
+Die mitgelieferten Anwendungen werden beim Build eingebettet. Eine freie App-Installation, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus. Für die eigene Kryptografie sind die [Tests und Grenzen](Kernel/crypto/README.md) dokumentiert. Vor dem Einsatz mit sensiblen Daten ist eine unabhängige Prüfung nötig.
 
 Der [Systementwurf](Systementwurf.md) beschreibt den weiteren Ausbau. Die [Agentenkonsole im Browser](Agentenkonsole.html) ist eine getrennte Offline-Demo.
 

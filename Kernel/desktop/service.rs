@@ -3,7 +3,7 @@
 //! Die Apps können weder eine fremde Identität noch einen Zeiger übergeben.
 use super::*;
 use crate::memory::{byte, put, read, write};
-use crate::{language, lumafs, tasks};
+use crate::{agent, lumafs, tasks};
 fn val(a: u64) -> u64 {
     unsafe { read(a) }
 }
@@ -49,6 +49,7 @@ impl Window {
         set(d + ACTIVE, enabled(focused));
         set(d + FREE, free);
         set(d + ONLINE, enabled(lumafs::persistent()));
+        set(d + IS_SEALED, enabled(lumafs::encrypted()));
         set(d + OP, 0);
         set(d + NPAINT, 0);
         if self.proc.run() != 0 {
@@ -124,15 +125,30 @@ impl Window {
 }
 impl Desktop {
     pub(super) fn load(&mut self, id: u64) -> bool {
+        self.load_at(id, 0)
+    }
+    fn load_at(&mut self, id: u64, offset: u64) -> bool {
         let page = self.notes.proc.page(2);
         // Bei invalidem Leseergebnis das bisherige Dokument erhalten.
         let temp = self.notes.proc.page(4);
+        let size = if id == 0 { 0u64 } else { lumafs::size(id) };
         let len = if id == 0 {
             if lumafs::persistent() {
                 lumafs::load_note(temp, 4096)
             } else {
                 0u64
             }
+        } else if size > 4096 && offset < size {
+            let count = if size - offset > 4096 {
+                4096u64
+            } else {
+                size - offset
+            };
+            let got = lumafs::read_at(id, temp, count, offset);
+            if got != count {
+                return false;
+            }
+            count
         } else {
             lumafs::read_file(id, temp, 4096)
         };
@@ -142,12 +158,23 @@ impl Desktop {
         let mut i = 0u64;
         while i < 4096 {
             unsafe {
-                put(page + i, if i < len { byte(temp + i) } else { 0 });
+                let c = if i < len { byte(temp + i) } else { 0u64 };
+                put(
+                    page + i,
+                    if size > 4096 && c != 10 && (c < 32 || c > 126) {
+                        46
+                    } else {
+                        c
+                    },
+                );
                 put(temp + i, 0);
             }
             i = i + 1;
         }
         self.document = id;
+        self.offset = offset;
+        set(self.notes.proc.page(0) + DOCUMENT_SIZE, size);
+        set(self.notes.proc.page(0) + DOCUMENT_OFFSET, offset);
         self.notes.send(LOAD, len, 0, false, 0);
         say!(b"WM LOAD bytes=\0");
         crate::hex(len);
@@ -155,7 +182,9 @@ impl Desktop {
         true
     }
     pub(super) fn prepare(&self, id: u64) {
-        if id == NOTES {
+        if id == LUMA {
+            set(self.agent.proc.page(0) + IS_GGUF, crate::program::gguf());
+        } else if id == NOTES {
             let name = self.notes.proc.page(0) + NAME;
             if self.document == 0 {
                 string(name, b"NOTE.TXT\0" as *const _ as u64);
@@ -334,7 +363,23 @@ impl Desktop {
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == NOTES && op == SAVE && n <= 4096 {
+        if id == NOTES && op == BROWSE && self.document != 0 && lumafs::size(self.document) > 4096 {
+            let size = lumafs::size(self.document);
+            let next = if arg == 0 && self.offset >= 4096 {
+                self.offset - 4096
+            } else if arg == 1 && self.offset + 4096 < size {
+                self.offset + 4096
+            } else {
+                return;
+            };
+            if self.load_at(self.document, next) {
+                return;
+            }
+        } else if id == NOTES
+            && op == SAVE
+            && n <= 4096
+            && (self.document == 0 || lumafs::size(self.document) <= 4096)
+        {
             let ok = if self.document == 0 {
                 lumafs::save_note(src, n)
             } else {
@@ -349,11 +394,35 @@ impl Desktop {
                 say!(b"WM SAVE DENIED\r\n\0");
             }
         } else if id == LUMA && op == GENERATE && n <= 128 {
-            let length = language::generate(frames, kernel, src, n, self.agent.proc.page(4));
-            reply = if length == 0 { 257 } else { length };
-            say!(b"WM TEXT bytes=\0");
-            crate::hex(length);
-            crate::newline();
+            if crate::program::gguf() != 0 {
+                set(d + BUSY, 1);
+                self.draw(frames.free);
+                set(d + BUSY, 0);
+            }
+            let result = agent::handle(frames, kernel, src, n, self.agent.proc.page(4), true);
+            reply = if result.n == 0 { 257 } else { result.n };
+            if result.kind == ASK {
+                say!(b"WM TEXT bytes=\0");
+                crate::hex(result.n);
+                crate::newline();
+            } else {
+                say!(b"WM AGENT op=\0");
+                crate::hex(result.kind);
+                say!(b" bytes=\0");
+                crate::hex(result.n);
+                crate::newline();
+                if result.kind == PROJECT && result.target != 0 {
+                    self.folder = result.target;
+                    self.files.send(REPLY, 1, 1, false, frames.free);
+                    self.raise(FILES);
+                } else if result.kind == OPEN_APP && result.target != 0 {
+                    self.raise(result.target);
+                } else if result.kind == DESK && result.target != 0 {
+                    self.switch(result.target);
+                } else if result.kind == END_CHAT {
+                    self.close(LUMA);
+                }
+            }
         } else if id == LUMA && op == CLASSIFY && n <= 64 {
             let found = tasks::infer(frames, kernel, src, n);
             extra = if found == 0 { 6 } else { found };

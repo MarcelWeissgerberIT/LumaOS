@@ -1,4 +1,4 @@
-//! LumaOS 0.5. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.6. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -70,12 +70,16 @@ pub extern "C" fn fatal_exception(esr: u64, far: u64, pc: u64, vector: u64) -> !
     unsafe { park() }
 }
 
+mod agent;
 mod app_abi;
+mod crypto;
 mod display;
 mod input;
 mod language;
 mod program;
 mod storage;
+mod transfer;
+mod vault;
 mod virtio;
 #[macro_use]
 mod paint;
@@ -86,17 +90,21 @@ mod lumafs;
 mod memory;
 mod mmu;
 mod model;
+mod model_disk;
 mod smp;
 mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.5 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.6 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
+    crypto::test(&mut frames);
     let gui = display::init(&mut frames);
     smp::init(kernel);
+    transfer::unlock();
     lumafs::init();
+    transfer::boot();
     frames.test(kernel, tasks::pressure);
     tasks::test(&mut frames, kernel);
     smp::test(&mut frames, kernel);
@@ -118,6 +126,8 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
         let c = unsafe { uart_get() };
         match c {
             104 => help(),
+            107 => lumafs::probe_vault(),
+            111 => agent::console(frames, kernel),
             122 => lumafs::probe_files(),
             101 => language::console(frames, kernel),
             112 => lumafs::probe_note(),
@@ -187,7 +197,7 @@ fn result(ok: bool) {
     }
 }
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | e text | c Luma | g intent | j multicore | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | c Luma | g intent | j multicore | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
 }
 

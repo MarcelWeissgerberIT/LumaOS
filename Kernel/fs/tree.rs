@@ -5,6 +5,7 @@ use super::{copy, sums, STATE};
 use crate::exfat::{self, put, upper, BITMAP};
 use crate::memory::{byte, read, write};
 use crate::storage::{self, CACHE, INDEX, PREFIX};
+use crate::vault;
 
 pub const ROOT: u64 = 0;
 const LIMIT: u64 = 256;
@@ -12,6 +13,7 @@ const CHILDREN: u64 = 42;
 const CLUSTER: u64 = 4096;
 const FILE: u64 = 1;
 const DIR: u64 = 2;
+const LARGE: u64 = 3;
 const EXT: u64 = STATE + 48;
 const MAGIC: u64 = 0x35305346414d554c; // LUMAFS05
 const TABLE: u64 = CACHE + INDEX;
@@ -189,7 +191,7 @@ pub fn parent(id: u64) -> u64 {
     }
 }
 pub fn size(id: u64) -> u64 {
-    if storage::online() && kind(id) == FILE {
+    if storage::online() && (kind(id) == FILE || kind(id) == LARGE) {
         length(id)
     } else {
         0
@@ -249,8 +251,14 @@ pub fn restore() -> bool {
         } else {
             let n = chars(id);
             let len = length(id);
-            if (t != DIR && t != FILE)
-                || len > CLUSTER
+            if (t != DIR && t != FILE && t != LARGE)
+                || (t != LARGE && len > CLUSTER)
+                || (t == LARGE
+                    && (!vault::mode()
+                        || vault::importing()
+                        || len <= CLUSTER
+                        || len > vault::MAX_FILE
+                        || !zeros(block(id), CLUSTER)))
                 || (t == DIR && len != 0)
                 || kind(up(id)) != DIR
                 || !valid_name(title(id), n)
@@ -348,7 +356,15 @@ fn render() {
             while j < LIMIT {
                 if child_of(j, id) {
                     let dir = kind(j) == DIR;
-                    let len = if dir { CLUSTER } else { length(j) };
+                    // Das exFAT-Profil bleibt ein reiner RAM-Hilfsindex.
+                    // Große Dateien haben ausschließlich Vault-Datenblöcke.
+                    let len = if dir {
+                        CLUSTER
+                    } else if kind(j) == LARGE {
+                        0
+                    } else {
+                        length(j)
+                    };
                     exfat::entry(
                         at,
                         title(j),
@@ -428,6 +444,9 @@ pub fn remove(id: u64) -> bool {
     if !storage::online() || id == ROOT || kind(id) == 0 || count(id) != 0 || !storage::begin() {
         return false;
     }
+    if kind(id) == LARGE {
+        vault::erase(id);
+    }
     reset(row(id), 64);
     reset(block(id), CLUSTER);
     finish()
@@ -474,9 +493,11 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
     // Die Zuordnung ist unabhängig von der Reihenfolge der Eltern und Kinder.
     reset(MAP, LIMIT * 8);
     let mut next = 1u64;
+    let mut required = 0u64;
     let mut i = 1u64;
     while i < LIMIT {
         if kind(i) != 0 && below(i, id) {
+            required = required + vault::blocks_for(bulk_len(i));
             while next < LIMIT && kind(next) != 0 {
                 next = next + 1;
             }
@@ -490,7 +511,7 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
         }
         i = i + 1;
     }
-    if !storage::begin() {
+    if !vault::available(required) || !storage::begin() {
         return 0;
     }
     i = 1;
@@ -509,6 +530,14 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
             }
             if kind(i) == FILE {
                 copy(block(dest), block(i), length(i));
+            } else if kind(i) == LARGE {
+                let n = length(i);
+                let ok = vault::load(i, vault::STAGE, n, 0) && vault::store(dest, vault::STAGE, n);
+                vault::clear(vault::STAGE, n);
+                if !ok {
+                    storage::abort();
+                    return 0;
+                }
             }
         }
         i = i + 1;
@@ -523,3 +552,7 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
 #[path = "probe.rs"]
 mod probe;
 pub use self::probe::probe_files;
+
+#[path = "bulk.rs"]
+mod bulk;
+pub use self::bulk::*;

@@ -3,6 +3,7 @@
 //! Auftrag. Die DMA-Ziele liegen ausschließlich in reserviertem EL1-RAM.
 use crate::exfat::{put, SIZE};
 use crate::memory::{byte, read, write};
+use crate::vault;
 use crate::virtio::{desc, features, find, init, kick, pop, reg, set, submit};
 
 const QUEUE: u64 = 0xc300_0000;
@@ -13,8 +14,8 @@ const DEVICE: u64 = REQUEST + 64;
 const BUFFER: u64 = QUEUE + 0x20000;
 const CHUNK: u64 = 0x20000;
 const SECTOR: u64 = 512;
-const IN: u64 = 0;
-const OUT: u64 = 1;
+pub const IN: u64 = 0;
+pub const OUT: u64 = 1;
 const FLUSH: u64 = 4;
 const F_RO: u64 = 1 << 5;
 const F_FLUSH: u64 = 1 << 9;
@@ -26,10 +27,18 @@ pub const INDEX: u64 = 0x804000;
 pub const PREFIX: u64 = 0x908000;
 pub const PROBE: u64 = 0xc300_8000;
 
+fn capacity() -> u64 {
+    if vault::mode() {
+        vault::SIZE
+    } else {
+        SIZE
+    }
+}
+
 fn capacity_ok(dev: u64) -> bool {
     let generation = reg(dev, 0xfc);
     let sectors = reg(dev, 0x100) | (reg(dev, 0x104) << 32);
-    generation == reg(dev, 0xfc) && sectors == SIZE >> 9
+    generation == reg(dev, 0xfc) && sectors == capacity() >> 9
 }
 
 fn now() -> u64 {
@@ -40,7 +49,22 @@ fn now() -> u64 {
     ticks
 }
 
+// Das klassische Profil darf nur aus seinem begrenzten Cache schreiben.
+// Das verschlüsselte Profil übergibt eigene Puffer für Ciphertext.
 fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
+    if op == OUT && (length > PREFIX || offset > PREFIX - length) {
+        return false;
+    }
+    io(
+        dev,
+        op,
+        offset,
+        length,
+        if op == IN { BUFFER } else { CACHE + offset },
+    )
+}
+
+pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
     if dev == 0 || !capacity_ok(dev) || reg(dev, 0x70) != 15 {
         return false;
     }
@@ -52,8 +76,9 @@ fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
         || length == 0
         || length > CHUNK
         || (length | offset) & (SECTOR - 1) != 0
-        || offset > SIZE - length
-        || (op == OUT && offset + length > PREFIX)
+        || offset > capacity() - length
+        || pa == 0
+        || pa > 0xffff_ffff_ffff_ffff - length
     {
         return false;
     }
@@ -65,7 +90,6 @@ fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
     }
     desc(QUEUE, 0, REQUEST, 16, 1, if op == FLUSH { 2 } else { 1 });
     if op != FLUSH {
-        let pa = if op == IN { BUFFER } else { CACHE + offset };
         desc(QUEUE, 1, pa, length, if op == IN { 3 } else { 1 }, 2);
     }
     desc(QUEUE, 2, STATUS, 1, 2, 0);
@@ -91,7 +115,7 @@ fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
     }
 }
 
-fn flush(dev: u64) -> bool {
+pub fn flush(dev: u64) -> bool {
     request(dev, FLUSH, 0, 0)
 }
 
@@ -153,6 +177,12 @@ fn mount(dev: u64, template: u64) -> bool {
     if features(dev) & F_RO != 0 || !init(dev, QUEUE, N, F_FLUSH) || !capacity_ok(dev) {
         return false;
     }
+    if vault::mode() {
+        return vault::mount(dev, template);
+    }
+    if !vault::classic() {
+        return false;
+    }
     // Der Header der Notiz entscheidet nur, welche Prüfung versucht wird.
     // Die Längen und alle Daten (auch Leerraum und der letzte Sektor)
     // werden vor dem ersten Schreibzugriff separat geprüft.
@@ -188,6 +218,7 @@ fn disable(dev: u64) {
     while reg(dev, 0x70) != 0 && limit > 0 {
         limit = limit - 1;
     }
+    vault::wipe();
     say!(b"STORAGE DENIED image or device unavailable\r\n\0");
 }
 
@@ -195,11 +226,17 @@ pub fn start(template: u64) {
     unsafe {
         write(DEVICE, 0);
     }
-    let dev = find(2, 0);
+    let external = crate::program::gguf() > 0;
+    let dev = if external {
+        crate::model_disk::select()
+    } else {
+        find(2, 0)
+    };
     if dev == 0 {
+        vault::wipe();
         return;
     }
-    if find(2, dev + 0x200) != 0 || !mount(dev, template) {
+    if (!external && find(2, dev + 0x200) != 0) || !mount(dev, template) {
         disable(dev);
         return;
     }
@@ -212,11 +249,31 @@ pub fn online() -> bool {
     crate::smp::id() == 0 && unsafe { read(DEVICE) } != 0
 }
 
+pub fn device() -> u64 {
+    if online() {
+        unsafe { read(DEVICE) }
+    } else {
+        0
+    }
+}
+pub fn abort() {
+    if online() {
+        disable(device());
+    }
+}
+
 pub fn begin() -> bool {
     if !online() {
         return false;
     }
     let dev = unsafe { read(DEVICE) };
+    if vault::mode() {
+        if vault::unchanged(dev) {
+            return true;
+        }
+        disable(dev);
+        return false;
+    }
     // Vor jedem Speichern das komplette Medium erneut mit dem zuletzt
     // geprüften Zustand vergleichen. Ein fremdes Medium bleibt unangetastet.
     if !matches(dev, false) {
@@ -231,6 +288,13 @@ pub fn commit(files: bool) -> bool {
         return false;
     }
     let dev = unsafe { read(DEVICE) };
+    if vault::mode() {
+        if vault::commit(dev) {
+            return true;
+        }
+        disable(dev);
+        return false;
+    }
     // VolumeDirty und PercentInUse sind aus der Boot-Prüfsumme ausgenommen.
     unsafe {
         put(CACHE + 106, 2);

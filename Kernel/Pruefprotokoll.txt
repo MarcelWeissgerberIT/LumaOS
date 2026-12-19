@@ -1,4 +1,4 @@
-LumaOS 0.5 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | kein Netz
+LumaOS 0.6 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | kein Netz
 QEMU emulator version 11.2.0
 rustc 1.87.0-nightly (287487624 2025-02-28)
 
@@ -8,15 +8,16 @@ cpu.o
 user.o
 kernel.o
 programs.o
-5452795864a2da4025e2c95055e77e7a7c3614fbdd26ccd1612f21754ef1fcf0  build/kernel.elf
+2d3d776c2e701f92e700971edd0d637d9062abe0f1876291c7c919970803f65b  build/kernel.elf
 
 python3 -B verify.py --trace --stress 32
-ELF PASS | 2498248 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 2532032 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x40098000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4015c000
-LumaOS 0.5 | AArch64 EL1 | virt GICv2 | 4 CPUs
+ELF PASS | user_entry 0x4009f000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40163000
+LumaOS 0.6 | AArch64 EL1 | virt GICv2 | 4 CPUs
 MMU PASS 4K TTBR0 EL1-RX WXN EL0-NX-data
+CRYPTO PASS RFC8439 XChaCha20-Poly1305 seal open reject
 ONLINE cpus=4
 LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB
 FRAMES PASS owner double-free bounds scrub exhausted pressure restored=0x7dfc
@@ -50,7 +51,7 @@ MODEL FAULT esr=0x8200000e far=0x11ffe00000
 MODEL PASS virtual=8GiB pool=4GiB block=2MiB peak=6MiB readers=2 faults=4 restored=0x7dfc
 INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
-READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | e text | c Luma | g intent | j multicore | q park
+READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | c Luma | g intent | j multicore | q park
 s status | a/b claim | w write A | x/y release A/B
 cortex-a53 | PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
@@ -64,13 +65,11 @@ cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
 > j
 MULTI live cores=4 threads=64 | s counts | x leave
 > s
-MULTI turns=0xd,0xd,0xd,0xd
+MULTI turns=0x10,0x10,0x10,0x10
 > s
 MULTI turns=0x1e,0x1e,0x1e,0x1e
 > s
-MULTI turns=0x2c,0x2c,0x2c,0x2c
-> s
-MULTI turns=0x3a,0x3a,0x3a,0x3a
+MULTI turns=0x2d,0x2d,0x2d,0x2d
 > x
 MULTI closed restored=0x7dfc
 > i
@@ -84,43 +83,43 @@ cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 f
 > l
 LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave
 > s
-LIVE A running irqs=0x6 counters=0x582b2a,0x588639,0x2c541c,0x2c0ef5
-LIVE B running irqs=0x5 counters=0x561c34,0x2c17e8,0x2bf358,0x2c4103
+LIVE A running irqs=0x6 counters=0x4a5969,0x4bca62,0x27af34,0x278e72
+LIVE B running irqs=0x6 counters=0x4a3d5f,0x48ee2c,0x27b5b5,0x243954
 > p
 LIVE A paused
 > s
-LIVE A paused irqs=0x6 counters=0x582b2a,0x588639,0x2c541c,0x2c0ef5
-LIVE B running irqs=0x7 counters=0x561c34,0x5a97af,0x57e52c,0x2c4103
+LIVE A paused irqs=0x7 counters=0x4a5969,0x4bca62,0x55f9d7,0x278e72
+LIVE B running irqs=0x7 counters=0x4a3d5f,0x48ee2c,0x4fb109,0x243954
 > s
-LIVE A paused irqs=0x6 counters=0x582b2a,0x588639,0x2c541c,0x2c0ef5
-LIVE B running irqs=0x12 counters=0xda4710,0xdef894,0xb056d7,0xb110d4
+LIVE A paused irqs=0x7 counters=0x4a5969,0x4bca62,0x55f9d7,0x278e72
+LIVE B running irqs=0x13 counters=0xbb07b6,0xbd5165,0xc4ef95,0x97e909
 > c
 LIVE A continued
 > s
-LIVE A running irqs=0xc counters=0x84430c,0x84ba72,0x7ca99f,0x8471e7
-LIVE B running irqs=0x18 counters=0x1066d59,0x10b1f15,0x108630d,0x10941a1
+LIVE A running irqs=0xc counters=0x71ff3b,0x6c11f7,0x7d0f04,0x789af6
+LIVE B running irqs=0x18 counters=0xe4f16f,0xe28c50,0xea2336,0xe8fb9c
 > f
 LIVE A fault requested
 LIVE stopped pid=0x1 threads=0x4 esr=0x9200000f far=0x40080000
 > s
 LIVE A off
-LIVE B running irqs=0x19 counters=0x132df5e,0x10b1f15,0x108630d,0x10941a1
+LIVE B running irqs=0x19 counters=0x10d9a93,0xe28c50,0xea2336,0xe8fb9c
 > s
 LIVE A off
-LIVE B running irqs=0x25 counters=0x1af45ee,0x18441ec,0x18d2843,0x18dc136
+LIVE B running irqs=0x25 counters=0x189517e,0x1564eb2,0x15dd299,0x161eac8
 > n
 LIVE A created
 > s
-LIVE A running irqs=0x5 counters=0x589a8b,0x2c0e5e,0x2c04ee,0x2c16de
-LIVE B running irqs=0x2b counters=0x1dba3d6,0x1ddf54f,0x1e54855,0x1b9e182
+LIVE A running irqs=0x6 counters=0x516363,0x4c0a63,0x24eff6,0x29f7d2
+LIVE B running irqs=0x2c counters=0x1b107fa,0x1aa4a50,0x1aba133,0x1ab5abc
 > k
 LIVE A killed
 > s
 LIVE A off
-LIVE B running irqs=0x2c counters=0x1dba3d6,0x1ddf54f,0x1e54855,0x1e5f843
+LIVE B running irqs=0x2d counters=0x1da976c,0x1aa4a50,0x1aba133,0x1ab5abc
 > s
 LIVE A off
-LIVE B running irqs=0x38 counters=0x25b82ec,0x26012c7,0x26401dc,0x268d8c2
+LIVE B running irqs=0x37 counters=0x22a8eac,0x2213a52,0x222bfdc,0x1fb86b4
 > x
 LIVE closed restored=0x7dfc
 > i
@@ -170,32 +169,28 @@ MAC PASS | NOTE.TXT und LUMA.SYS schreibgeschützt gelesen
 FILES PROTECTION PASS | vier Defekte und fünf Strukturfehler bei korrekten Summen
 PROTECTION PASS | fremde Daten, falsche Größe, Schreibschutz und 7 Beschädigungen unverändert
 
-LumaFS 0.5 | Alpine Linux 3.25.1 aarch64 | Linux 7.3.9-0-virt
-QEMU 11.2.0 | virtio-blk readonly=on | -nic none
-/dev/vda /vol exfat ro,relatime,fmask=0022,dmask=0022,iocharset=utf8,errors=remount-ro 0 0
-Kopie des 0.4-Testabbilds in LumaOS erweitert, neu gestartet und in Linux geprüft.
-NOTE.TXT (11 Bytes), LUMA.SYS (512 Bytes), FILES.IDX (16384 Bytes)
-USER/Projekte/Kapitel/Text 01.txt (Hallo), USER/Archiv/Kapitel/Text 01.txt (Hallo LumaFS! plus LF), USER/Leer (0 Bytes)
-Inhalte der Notiz, beider Texte und des Knotenindex mit unabhängig erzeugten Sollwerten verglichen.
-SHA-256 des 32-MiB-Abbilds vor und nach dem Linux-Test identisch
-17dc8732bcb68fd1bfff23196a658b18a5d1eed002f672d652e9273cff601400
-SHA-256 aller neun Dateien in Linux geprüft
-da91ad68f111e3b9d3a4753ea9b42fcb812a68d6262a6e472b6834e971ceb33f  README.TXT
-0852ed462c49f067e018f3eeed014f06b9144fd9d57da1fda1005118318e22f5  WEIGHTS.BIN
-30cfcd2887e63c611d8db2a5b7804276d696b16486ce7d2e20aaf3f0c20a8599  MODEL.IDX
-f17ec4752fe257756ce8c7b7e923017b6ed04b1db129082732e39b63a568c6de  NOTE.TXT
-47877d420e7c52c0939c51dc74df94a5a7a825489051dfc175b3fef064e6c636  LUMA.SYS
-4d8d555cbea0ad5be03356a5fef353cc02548421b0279149fcaad557975da51c  FILES.IDX
-753692ec36adb4c794c973945eb2a99c1649703ea6f76bf259abb4fb838e013e  USER/Projekte/Kapitel/Text 01.txt
-9ccbd1358ceb07ea0fa91276b70d6fb446be5b9a8dee947edaaa6828590a033b  USER/Archiv/Kapitel/Text 01.txt
-e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  USER/Leer
-LINUX READ-ONLY PASS
+python3 -B test_vault.py --large
+VAULT WRITE PASS | 3145851 Bytes, Teiländerung über Blockgrenze, Kopie
+VAULT COMMIT PASS | Abbruch vor Veröffentlichung, bisherige Generation erneut geöffnet
+VAULT READ PASS | Neustart mit A53, Inhalt und Datenträger geprüft
+VAULT PROTECTION PASS | falscher Schlüssel, Generation, Nonce, Tag, Metadaten, Daten
+VAULT IMPORT PASS | 0.5-Notiz, Unterordner, Texte und leere Datei
+VAULT LARGE PASS | 120 MiB, Kopie, Teiländerung, Platzgrenze, Lesetest nach Neustart
 
 python3 -B desktop.py --check
 DESKTOP PASS | local text, suggestion, drag, resize, snap, maximize, restore, focus, workspaces
 FILES UI PASS | create, edit, save, rename, copy, cut, paste, conflict, cancel, delete
 PERSISTENCE PASS | restart, NOTE.TXT, Arbeit.txt, folder search, pixel comparisons, save via mouse
 FALLBACK PASS | relative mouse, rejected disk unchanged, volatile editing
+
+python3 -B test_system.py --fixture build/test.gguf
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+AGENT PASS | EL0 planner, live status, local generation, paths, no overwrite, frame balance
+LumaFS hat 2097466 Bytes übertragen.
+GUI AGENT PASS | encrypted disk, create, open, search, preview, switch desktop, text
+AGENT PASS | EL0 planner, live status, local generation, paths, no overwrite, frame balance
+LumaFS hat 2097466 Bytes übertragen.
+SYSTEM PASS | shared disk, binary round trip, private permissions, wrong passphrase rejected
 
 python3 -B llm/check.py
 577 pairs, 469 tokens, 65760 parameters
@@ -216,10 +211,10 @@ Deviation | Was macht der Kernel mit dem Speicher? | 'Der Arbeitsspeicher haelt 
 Deviation | Wie finde ich den freien RAM? | 'Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'System zeigt den freien Speicher an.'
 REFERENCE PASS | 32 held-out prompts | 30 exact target matches
 python3 -B llm/check.py --guest
-ELF PASS | 2498248 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 2532032 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x40098000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4015c000
+ELF PASS | user_entry 0x4009f000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40163000
 REPLAY PASS | 577 training inputs | 52 target texts
 Deviation | Was macht der Kernel mit dem Speicher? | 'Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'Der Kernel verwaltet Speicher, Prozesse und Geraete.'
 Deviation | Wie finde ich den freien RAM? | 'Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'System zeigt den freien Speicher an.'
@@ -236,10 +231,10 @@ cpu.o
 user.o
 kernel.o
 programs.o
-ELF PASS | 4415176 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 4448960 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x40098000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4015c000
+ELF PASS | user_entry 0x4009f000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40163000
 cortex-a53 | PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
@@ -267,3 +262,28 @@ cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a72 | LM PASS | 5 generations, 3 rejections, frame balance OK
 cortex-a72 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
 SHAPE GUEST PASS | 27 blocks | 2195040 bytes | 499008 scratch bytes
+python3 -B llm/gguf_check.py
+GGUF ORACLE PASS | 'Hi' | 8 steps | 'gelb gelb weiss weiss weiss weiss weiss weiss'
+GGUF ORACLE PASS | 'H' | 5 steps | 'grau grau grau grau grau'
+GGUF ORACLE PASS | 'Hi Hi' | 8 steps | 'gelb gelb gelb gelb gelb gelb weiss weiss'
+GGUF ORACLE PASS | 'Hi' | 1 steps | 'gelb'
+GGUF BOUNDS PASS | 14 bad files | short scratch | invalid input
+GGUF OFFSET PASS | 4295956000 logical bytes | sparse file
+python3 -B crypto/check_vectors.py <lokaler Wycheproof-Testkorpus>
+virt.o
+cpu.o
+user.o
+kernel.o
+programs.o
+cortex-a53 WYCHEPROOF PASS valid=502 rejected=120
+cortex-a72 WYCHEPROOF PASS valid=502 rejected=120
+
+python3 -B test_gguf.py | drei externe Modelle und synthetische GGUF-Datei | Aufrufe in llm/README.md
+GGUF PASS | cortex-a53 | 637699456 bytes | 2 tokens maximum | 'Paris.'
+GGUF PASS | cortex-a53 | 668788096 bytes | 2 tokens maximum | 'Paris.'
+GGUF PASS | cortex-a53 | 26671328 bytes | 8 tokens maximum | ', there was a little girl named L'
+GGUF PASS | cortex-a53 | 4295956000 bytes | 2 tokens maximum | 'gelb gelb'
+GGUF PASS | cortex-a72 | 637699456 bytes | 2 tokens maximum | 'Paris.'
+GGUF PASS | cortex-a72 | 668788096 bytes | 2 tokens maximum | 'Paris.'
+GGUF PASS | cortex-a72 | 26671328 bytes | 8 tokens maximum | ', there was a little girl named L'
+GGUF PASS | cortex-a72 | 4295956000 bytes | 2 tokens maximum | 'gelb gelb'

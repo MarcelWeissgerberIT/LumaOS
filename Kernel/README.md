@@ -1,10 +1,10 @@
-# LumaOS 0.5 · ARM64-Kernel
+# LumaOS 0.6 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
 ## Start
 
-Das Ziel ist `virt,gic-version=2` mit vier CPUs und 8 GiB Gast-RAM. Der serielle Modus nutzt keine Gastlaufwerke. Beide Modi starten ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
+Das Ziel ist `virt,gic-version=2` mit vier CPUs und standardmäßig 8 GiB Gast-RAM. Bei großen GGUF-Dateien erhöht der Starter das RAM auf bis zu 15 GiB. Desktop und Terminal teilen das verschlüsselte LumaFS-Laufwerk. Die reinen Boot- und Mehrkerntests kommen ohne Laufwerk aus. Beide Modi starten ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
 
 ```sh
 sh build.sh
@@ -12,7 +12,7 @@ python3 verify.py --boot
 sh Start.command
 ```
 
-Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und einem eigenen 32-MiB-Laufwerk. Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) und die serielle Konsole nutzen dieselben Schnittstellen für [Texterzeugung](language.rs) und [App-Vorschläge](tasks/intent.rs).
+Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und dem [verschlüsselten 256-MiB-Laufwerk](LumaFS.md). Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) und die serielle Konsole nutzen dieselben Schnittstellen für [Texterzeugung](language.rs) und [App-Vorschläge](tasks/intent.rs).
 
 Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch64-unknown-none-softfloat`. Der Decoder verwendet `aarch64-unknown-none` mit FP32. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
 
@@ -20,10 +20,14 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Die Konsole
 
+`sh Start.command` startet den [Systemagenten](Agent.md). Bei der ersten Verwendung fragt der Starter zweimal nach der neuen Passphrase. Später wird sie zum Entsperren abgefragt. Am Prompt `Luma >` zeigt `hilfe` die verfügbaren Aufträge und `ende` öffnet den Kernelmonitor. Für einen direkten Einstieg in den Monitor `python3 -B launch.py --monitor` verwenden. Der [Starter](launch.py) läuft auf dem Entwicklungsrechner. Die Dateiverschlüsselung, die Agentenfunktionen und die Modellausführung laufen im Gast.
+
 Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Im seriellen Modus versteht das Hauptmenü einzelne Tasten ohne Eingabetaste. Nur der Eingabemodus von Luma liest eine Zeile. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
 
 | Taste | Funktion |
 |---|---|
+| `o` | Den Systemagenten öffnen. Die Oberfläche bleibt aktiv, bis `ende` eingegeben wird. |
+| `k` | Den Inhalt der großen verschlüsselten Dateien prüfen. Nur die Testkonfiguration von [test_vault.py](test_vault.py) schaltet die schreibenden Proben frei. |
 | `j` | Dauerbetrieb aller vier lokalen Scheduler mit 64 Threads. `s` zeigt vier fortlaufende Zähler in CPU-Reihenfolge. `x` stoppt alle vier Warteschlangen und prüft die Freigabe. |
 | `u` | Vierkerntest mit individuellen Timerwerten und anschließender Kommunikation zwischen zwei Kernen. |
 | `l` | Interaktiver Isolationstest mit zwei Prozessen auf CPU 0. `s` zeigt vier Zähler je Prozess. `p` pausiert A, `c` setzt A fort. `f` löst einen echten Zugriff auf die geschützte Adresse `0x40080000` aus. A wird beendet, B rechnet weiter. `n` erzeugt A neu, `k` beendet A gezielt, `x` verlässt den Versuch. |
@@ -31,7 +35,7 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 | `e` | Eine Frage an das [lokale Sprachmodell](llm/README.md) eingeben. Enter erzeugt die Antwort. `LM EMPTY` signalisiert, dass keine verwertbare Antwort vorliegt. |
 | `c` | Eine lokale Anfrage an die [App-Suche](Intent.md) eingeben. Eingabetaste schließt die Zeile ab. Die serielle Konsole zeigt den Vorschlag an. |
 | `g` | Klassifikation, ungültige Eingaben, Schreibschutz und Freigabe prüfen. |
-| `p` | Datenträgertest für die separate Test-VM mit VirtIO-Laufwerk. Schreibt bei leerer Notiz eine Testzeile. Im normalen seriellen Modus erscheint `STORAGE OFFLINE`. |
+| `p` | Datenträgertest für die separate Test-VM mit VirtIO-Laufwerk. Schreibt bei leerer Notiz eine Testzeile. Auch im interaktiven Monitor kann die Testzeile in eine leere Notiz geschrieben werden. Ohne Laufwerk erscheint `STORAGE OFFLINE`. |
 | `z` | Zahl der eigenen Einträge im obersten Ordner anzeigen. Nur mit dem Startsignal aus [test_persistence.py](test_persistence.py) wird ein Testbaum angelegt und geprüft. |
 | `d` | Index und Nutzdaten des [LumaFS-Laufwerks](LumaFS.md) prüfen. |
 | `m`, `r`, `t` | Vollständiger Seitentest, 13 EL0-Testprozesse oder 64 Threads auf einem einzelnen Kern als Vergleich. |
@@ -50,7 +54,7 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 
 Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite bei `0x80000000`. Die private Datenseite liegt bei `0x80001000`, der Heap umfasst bis zu 16 Seiten ab `0x80010000`. Unterhalb von `0x80200000` liegt je Thread ein eigener Stack mit einer Schutzseite. **Die Isolationsgrenze ist der Prozess.** Threads eines Prozesses teilen sich den Adressraum. Die Register aller vier Threads liegen zusammen mit der Prozessverwaltung in einer privilegierten Seite.
 
-## Fünf App-Prozesse und der Decoder
+## Apps, Systemagent und Decoder
 
 Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien und Luma fünf eigene Seitentabellen mit den ASIDs 128 bis 132. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Jede Instanz erhält private Daten von 32 KiB ab `0x80080000` und einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
 
@@ -58,15 +62,22 @@ Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer.
 
 | Absender | Vom Dienst vermittelte Aktionen |
 |---|---|
-| Notizen | Das vom Kernel geöffnete Dokument mit bis zu 4.096 Bytes speichern |
+| Notizen | Texte bis 4.096 Bytes speichern und in großen Dateien schreibgeschützt blättern |
 | System | Angaben wie die Zahl freier Seiten anzeigen |
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
-| Luma | Einen Prompt übergeben, einen App-Vorschlag anfordern oder eine der vier übrigen Apps öffnen |
+| Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der vier übrigen Apps öffnen |
 
-Der [Decoder](llm/main.rs) erhält pro Anfrage einen neuen Adressraum mit ASID 133. Seine Modellgewichte ab `0x90000000` sind nur lesbar und nicht ausführbar. Der Kernel berechnet die Zahl privater Arbeitsseiten ab `0x81000000` anhand der Modelldimensionen. Obergrenzen sind 512 MiB Gewichte und 64 MiB Arbeitsbereich. Nur für den Decoder wird FP/SIMD freigeschaltet. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
+Der [Agentendienst](agent.rs) erstellt für jeden Auftrag einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
-Diese Programme laufen synchron auf CPU 0. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde und den Decoder auf acht Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
+Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Nur für diesen Prozess wird FP/SIMD freigeschaltet. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
+
+- **Eingebettetes Modell.** Bei `LUMALM01` liegen die Gewichte ab `0x90000000`. Obergrenzen sind 512 MiB Gewichte und 64 MiB privater Arbeitsbereich. Der Kernel berechnet die Zahl benötigter Arbeitsseiten anhand der Dimensionen.
+- **Externe GGUF-Datei.** Der [Modelltreiber](model_disk.rs) identifiziert beim Start genau ein schreibgeschütztes VirtIO-Blockgerät. Er überträgt vollständige Sektoren per DMA in Blöcken von bis zu 1 MiB ab der physischen Adresse `0x200000000`. Der [Starter](boot.py) stellt die bis zu 511 restlichen Bytes über den [QEMU-Lader](https://www.qemu.org/docs/master/system/generic-loader.html) bereit. Der Prozessdienst bildet die Datei nur im Modellprozess ab. Für vollständige GiB reicht je ein L1-Eintrag, für den Rest verwendet er 2-MiB-Blöcke und bis zu eine letzte Seitentabelle. Die 48 MiB für Zwischenergebnisse und den KV-Cache beginnen bei `0x81000000`. Die Dateigröße ist auf 8 GiB begrenzt. Die [Modellbeschreibung](llm/README.md) nennt die weiteren Formatgrenzen.
+
+Beide Gewichtstypen sind nur lesbar und nicht ausführbar. Das GGUF-Laufwerk wird ausschließlich beim Start gelesen und bleibt vom beschreibbaren LumaFS getrennt. Die Entschlüsselung des Dateisystems schützt keine externen Modelldateien auf dem Host.
+
+Diese Programme laufen synchron auf CPU 0. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde, den eingebetteten Decoder auf acht Sekunden und die GGUF-Berechnung auf 600 Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
 
 ## Systemaufrufe und Nachrichten der Scheduler-Tests
 
@@ -96,8 +107,10 @@ python3 intent_check.py
 python3 llm/check.py --guest
 python3 llm/check.py --shape-guest
 python3 desktop.py --check
+python3 test_system.py
+python3 test_vault.py --large
 ```
 
 Ohne Optionen prüft [verify.py](verify.py) die ELF-Struktur, die Linkereingaben, Speichersegmente, Symbole, Registerroutinen und Stackgrenzen. Mit `--boot` folgen beide CPU-Modelle. `--trace` zeigt einen Start und die Monitordialoge. `--stress N` wiederholt Prozess-, Mehrkern-, Kanal- und Modelltests N-mal pro CPU-Modell. Das [Protokoll](Pruefprotokoll.txt) enthält den getesteten Stand und die freien Seiten nach den Läufen.
 
-Der Kernel lädt noch keine externen Programme. Automatische Lastmigration, ein Import gängiger LLM-Formate und Treiber für physische Massenspeicher stehen aus. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.
+Der Kernel lädt noch keine externen Programme. Automatische Lastmigration, ein Modellwechsel im laufenden System und Treiber für physische Massenspeicher stehen aus. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.

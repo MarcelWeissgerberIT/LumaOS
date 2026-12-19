@@ -1,19 +1,27 @@
-# LumaOS 0.5 · Desktop
+# LumaOS 0.6 · Desktop
 
-![Zwei Fenster auf der Arbeitsfläche Studio. Luma erklärt den Kernel und Dateien zeigt einen Ausschnitt aus dem Testlaufwerk.](LumaOS-0.5.png)
+![Zwei Fenster auf der Arbeitsfläche Studio. Luma hat ein Projekt vorbereitet. Die Dateien-App zeigt Plan.txt und zwei weitere Ordner.](LumaOS-0.6.png)
 
 Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png) liefert den Landschaftsausschnitt und die Symbole. Der [Renderer](../Kernel/paint.rs) setzt den Hintergrund, die Fenster, die eigene 5×7-Schrift und den Mauszeiger im Gast zusammen. Der Code-Lizenzhinweis im Hauptverzeichnis bezieht sich auf Programmcode. Die ursprüngliche Grafik ist ein gesonderter Higgsfield-Entwurf.
 
 ## Erster Start
 
-Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. QEMU öffnet ein Grafikfenster. Die serielle Ausgabe im Terminal zeigt auch die absichtlich provozierten Schutzfehler der Starttests.
+Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. Im Terminal die Passphrase für [LumaFS](../Kernel/LumaFS.md) festlegen oder das vorhandene Laufwerk entsperren. Die Passphrase lässt sich nicht zurücksetzen.
 
 1. **Was ist ein Kernel?** eintippen und Enter drücken. Das [Sprachmodell](../Kernel/llm/README.md) erzeugt die Antwort im Gast. Über **Leeren** eine neue Frage beginnen.
 2. **Schreib eine Notiz** eingeben. **F7** oder **App suchen** fragt den [Klassifikator](../Kernel/Intent.md) nach einer passenden App. Noch einmal F7 oder **App starten** öffnet die vorgeschlagene Anwendung.
 3. Text eingeben und **Strg+S** oder **Speichern** wählen. Warten, bis **Gespeichert** erscheint. Nach einem Neustart öffnet **F2** die feste Notiz.
-4. Über **F4** eigene Ordner und Dateien auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) verwalten. Beim ersten Start übernimmt der Starter ein vorhandenes 0.4-Abbild als Kopie. Dateien liegen im Klartext vor.
+4. Über **F4** eigene Ordner und Dateien auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) verwalten. Das verschlüsselte Laufwerk übernimmt beim ersten Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie. Das Original bleibt im Klartext auf dem Host.
 
 Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
+
+## Systemagent und eigene Modelle
+
+`projekt Aurora` erstellt den Ordner und die erste Arbeitsnotiz. Im Luma-Fenster zeigt **F8** die freien Seiten, das Modell und den Laufwerkszustand. Der [Systemagent](../Kernel/Agent.md) ist auch über `sh Start.command` im Terminal erreichbar. Beim Wechsel die bisherige VM schließen.
+
+`python3 desktop.py --model tinyllama.Q4_0.gguf --tokens 2` verwendet eine lokale Modelldatei. Große Modelle können das Fenster während der Berechnung für längere Zeit blockieren. Luma zeigt in dieser Zeit eine Meldung an.
+
+![Textfortsetzung mit TinyLlama Q4_0 im ARM64-Gast. Die Dateiansicht zeigt eine importierte Datei mit 12 MiB.](LumaOS-0.6-GGUF.png)
 
 ## Fenster
 
@@ -42,6 +50,8 @@ Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es d
 | C oder X | Kopieren oder Ausschneiden vormerken |
 | V | Ins aktuelle Verzeichnis einfügen. Beim Kopieren den Namen bestätigen oder ändern. |
 | Entf | Datei oder leeren Ordner löschen. Enter bestätigt, Esc bricht ab. |
+
+Dateien über 4.096 Bytes öffnen eine schreibgeschützte Vorschau. **N** und **P** wechseln zwischen Abschnitten von 4 KiB. Für das Übertragen ganzer Dateien sind [Import und Export](../Kernel/LumaFS.md) vorgesehen.
 
 Die Schaltflächen bieten dieselben Aktionen. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.TXT` lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger zeigt der Desktop **Nur im RAM** an.
 
