@@ -1,0 +1,149 @@
+"""Lokale Projektfragen, Belege und Dialogwechsel im ARM64-Gast."""
+import argparse
+from pathlib import Path
+import secrets
+import tempfile
+
+import boot
+import launch
+from test_system import require
+
+
+def ask(uart, text, *expected):
+    uart.send(text.encode('ascii') + b'\r')
+    response = uart.until(b'Luma > ').split(b'\r\n', 1)[1]
+    require(all(word.encode('ascii') in response for word in expected),
+            f'Unerwartete Antwort auf {text!r} {response!r}')
+    return response
+
+
+def first(uart):
+    ask(uart, 'Was steht zu Kernel?', 'Projekt waehlen')
+    ask(uart, 'Erstelle ein Projekt Aurora', 'Projekt ist aktiv')
+    ask(uart, 'Welches Projekt ist aktiv?', 'Aurora', 'Plan.txt')
+    ask(uart, 'erstelle eine Notiz Idee.txt Kernel verwaltet Prozesse', 'Aurora/Idee.txt')
+    ask(uart, 'notiere Idee.txt Versuch', 'Name bereits belegt')
+    ask(uart, 'notiere Web.hTMl Text', '.txt oder .md')
+    ask(uart, 'notiere ../Raus.txt Test', 'notiere NAME')
+    ask(uart, 'erstelle einen Ordner Aurora/Doku', 'Ordner angelegt')
+    ask(uart, 'notiere Doku/Lesen.md Kernel und Speicher treffen sich hier', 'Notiz gespeichert')
+    ask(uart, 'notiere Daten.txt Kernel und Threads', 'Notiz gespeichert')
+    ask(uart, 'notiere Steuer.txt ordner Unerwuenscht', 'Notiz gespeichert')
+    ask(uart, 'notiz Fremd.txt Kernel GEHEIM', 'Notiz gespeichert')
+    ask(uart, 'ordner Beta', 'Ordner angelegt')
+    ask(uart, 'notiz Beta/Privat.txt Kernel VERTRAULICH', 'Notiz gespeichert')
+    ask(uart, 'Oeffne Projekt Beta', 'Aktives Projekt', 'Beta')
+    ask(uart, 'Projekt Aurora oeffnen', 'Aktives Projekt', 'Aurora')
+    ask(uart, 'Bitte arbeite mit Aurora', 'Aktives Projekt', 'Aurora')
+    reply = ask(uart, 'Was steht zu Kernel?', '3 Treffer', 'Idee.txt Z1',
+                'Doku/Lesen.md Z1', 'mehr', 'lies Treffer 1')
+    require(b'GEHEIM' not in reply and b'VERTRAULICH' not in reply, 'Projektgrenze verletzt')
+    ask(uart, 'mehr', '3 Daten.txt Z1', 'Kernel und Threads')
+    ask(uart, 'zurueck', '1 Idee.txt')
+    ask(uart, 'lies Treffer 2', 'Doku/Lesen.md', 'Speicher treffen sich hier')
+    ask(uart, 'Was steht im Projekt Aurora zu Fragen?', 'Plan.txt Z7', 'Offene Fragen')
+    ask(uart, 'Und zu Speicher?', '1 Treffer', 'Doku/Lesen.md')
+    ask(uart, 'Was wissen wir ueber Kernel und Speicher?', '1 Doku/Lesen.md')
+    ask(uart, 'Suche nach Unerwuenscht', 'ordner Unerwuenscht')
+    ask(uart, 'lies Treffer 1', 'ordner Unerwuenscht')
+    ask(uart, 'liste Unerwuenscht', 'nicht gefunden')
+    ask(uart, 'lies Datei Doku/Lesen.md', 'Kernel und Speicher')
+    ask(uart, 'lies Datei ../Fremd.txt', 'Keine passende')
+    ask(uart, 'notiere Nachtrag.txt Kernel', 'Notiz gespeichert')
+    ask(uart, 'lies Treffer 1', 'Projekt geaendert')
+    ask(uart, 'erneut suchen', 'Steuer.txt')
+    ask(uart, 'Was steht zu Kernel im Projekt Beta?', '1 Treffer', 'VERTRAULICH')
+    ask(uart, 'zeige das Projekt', 'Beta', 'Privat.txt')
+    ask(uart, 'arbeite mit Fehlt', 'Projekt waehlen')
+    ask(uart, 'lies Treffer 1', 'Projekt waehlen')
+    ask(uart, 'Nutze Projekt Aurora', 'Aktives Projekt')
+    ask(uart, 'was steht zu Computer?', 'Keine Fundstelle')
+    ask(uart, 'sichere dieses Projekt', 'Ziel aktiv')
+    uart.until(b'JOB GOAL DONE', 15)
+    ask(uart, 'lies Stand-001/Idee.txt', 'Kernel verwaltet Prozesse')
+    ask(uart, 'ziel Dokument +struktur ' + 'X' * 95, 'Ziel aktiv')
+    uart.until(b'JOB GOAL DONE', 15)
+    ask(uart, 'arbeite mit Dokument', 'Aktives Projekt')
+    ask(uart, 'lies Datei Schritte.txt', 'lies weiter')
+    ask(uart, 'lies weiter', 'Byte 161', 'notieren')
+    ask(uart, 'lies weiter', 'Keine weitere Seite')
+    ask(uart, 'vergiss Projekt', 'Projektkontext geloescht')
+    ask(uart, 'Und zu Kernel?', 'Projekt waehlen')
+    ask(uart, 'Was ist ein Kernel?', 'Der Kernel verwaltet')
+
+
+def graphical(tmp, disk, password):
+    from guest import Guest
+    import desktop
+    with launch.volume(disk, password) as (actual, key, _, _):
+        control = tmp / 'test.raw'
+        control.write_bytes(key + secrets.token_bytes(16))
+        args = (boot.machine(tmp=tmp) + launch.drive(actual)
+                + boot.blob(0xc300c008, control) + launch.graphics(tmp))
+        with Guest(args, tmp) as vm:
+            vm.wait('READY desktop')
+            # Die drei Karten, die App-Leiste und das Projektfenster bedienen
+            # wir über dieselben virtuellen Geräte wie beim normalen Start.
+            event = lambda fn, marker: desktop.expect_event(vm, fn, marker)
+            for x, app in [(230, 1), (604, 4)]:
+                event(lambda: vm.click(x, 476), f'WM OPEN id={app:#x}')
+                event(lambda: vm.key('esc'), f'WM CLOSE id={app:#x}')
+            vm.click(428, 481)
+            vm.type('Sonne')
+            event(lambda: vm.key('ret'), 'WM OPEN id=0x4')
+            # Die Dateiliste liegt rechts und die Luma-Eingabe links.
+            event(lambda: vm.click(184, 255), 'WM OPEN id=0x5')
+            event(lambda: vm.click(902, 160), 'WM OPEN id=0x4')
+            for x, app in [(616, 1), (746, 6), (878, 2), (1010, 3), (482, 4), (350, 5)]:
+                event(lambda: vm.click(x, 721), f'WM OPEN id={app:#x}')
+            print('WORKSPACE PASS | 3 shortcuts, side-by-side project, 6 app targets')
+            vm.click(110, 609)
+            vm.key('f5')
+            for query in ('arbeite mit Aurora', 'Was steht zu Kernel?', 'lies Treffer 2',
+                          'notiere Fenster.txt Desktopbeleg'):
+                vm.type(query)
+                event(lambda: vm.key('ret'), 'WM AGENT op=0x27')
+            require('APP STOP' not in vm.log() and 'Desktopbeleg' not in vm.log(),
+                    'App-Fehler oder vertraulicher Text im seriellen Protokoll')
+    print('PROJECT GUI PASS | F5, search, follow-up, scoped note')
+
+
+def terminal(tmp, disk, password, gui_result=False):
+    with launch.volume(disk, password) as (actual, key, new, publish):
+        args = boot.machine(tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+        require('-netdev' not in args and '-nic' in args, 'Netz im Test aktiviert')
+        with launch.running(args, tmp, key) as uart:
+            uart.until(b'READY h help')
+            publish()
+            uart.send(b'o')
+            uart.until(b'Luma > ')
+            if new:
+                first(uart)
+            if gui_result:
+                ask(uart, 'lies Aurora/Fenster.txt', 'Desktopbeleg')
+            ask(uart, 'zeige das Projekt', 'Projekt waehlen')
+            ask(uart, 'Was steht zu Kernel im Projekt Aurora?', '4 Treffer')
+            uart.send(b'ende\ri')
+            uart.until(b'FREE FRAMES=0x7dfc', 10)
+            uart.send(b'o')
+            uart.until(b'Luma > ')
+            ask(uart, 'lies Treffer 1', 'Projekt waehlen')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--desktop', action='store_true', help='Zusätzlich im Desktop mit F5 prüfen')
+    opts = parser.parse_args()
+    with tempfile.TemporaryDirectory(prefix='luma-dialog-') as name:
+        tmp = Path(name)
+        secret = secrets.token_hex(16)
+        disk = tmp / 'dialog.img'
+        terminal(tmp, disk, lambda _: secret)
+        if opts.desktop:
+            graphical(tmp, disk, lambda _: secret)
+        terminal(tmp, disk, lambda _: secret, opts.desktop)
+    print('PROJECT DIALOG PASS | German, citations, ranking, follow-ups, bounds, isolation, restart')
+
+
+if __name__ == '__main__':
+    main()

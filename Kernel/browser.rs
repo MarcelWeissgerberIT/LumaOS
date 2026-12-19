@@ -20,7 +20,11 @@ pub fn network() -> u64 {
     if wifi::online() {
         2
     } else if net::online() {
-        1
+        if unsafe { read(0xc300d030) } == 1 {
+            3
+        } else {
+            1
+        }
     } else {
         0
     }
@@ -65,7 +69,7 @@ fn local(proc: &Program, html: u64) -> u64 {
     i
 }
 pub fn home(proc: &Program) -> u64 {
-    local(proc,b"<h1>Willkommen im Web</h1><p>Lokale Seiten und kleine HTML-Dateien lesen.</p><h2>Entdecken</h2><a href='luma://agent'>01   Aufgaben an Luma delegieren</a><a href='luma://modelle'>02   Lokale Modelle und vier Kerne</a><a href='luma://hilfe'>03   Seiten und Dateien oeffnen</a><h2>Privatsphaere</h2><p>HTTPS mit Pin. HTTP bleibt unverschluesselt.</p>\0" as *const _ as u64)
+    local(proc,b"<title>Start</title><h1>Willkommen im Web</h1><p>Gib oben eine Adresse ein oder entdecke LumaOS.</p><h2>Hier auf deinem Ger\xc3\xa4t</h2><a href='luma://agent'>Mit Luma ein Projekt starten</a><a href='luma://modelle'>Wie lokale Modelle arbeiten</a><a href='luma://hilfe'>Tabs, Suche und Dateien</a><h2>Gut zu wissen</h2><p>Diese Seiten sind auch offline verf\xc3\xbcgbar.</p>\0" as *const _ as u64)
 }
 pub fn html_file(id: u64) -> bool {
     let n = lumafs::name(id, TMP, 15);
@@ -118,11 +122,11 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
         let size = if starts(url, n, b"luma://start\0" as *const _ as u64, true) {
             home(proc)
         } else if starts(url, n, b"luma://hilfe\0" as *const _ as u64, true) {
-            local(proc,b"<h1>Seiten und Dateien</h1><p>Adresse tippen und mit Enter laden. Externe Links zuerst auswaehlen, dann mit Los bestaetigen.</p><p>Pfeile auf und ab scrollen. Zurueck laedt die letzte Adresse erneut.</p><p>Lokale HTML-Dateien bis 8192 Byte mit F4 in Dateien oeffnen. F7 aktiviert JavaScript pro Seite.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc,b"<title>Webhilfe</title><h1>Surfen und lesen</h1><p>Strg+T \xc3\xb6ffnet einen Tab. Strg+L w\xc3\xa4hlt die Adresse aus. Best\xc3\xa4tige mit Enter. Externe Links \xc3\xb6ffnest du mit Los.</p><p>Strg+F sucht auf der Seite. Enter zeigt den n\xc3\xa4chsten Treffer. Die Pfeiltasten scrollen im Text.</p><p>\xc3\x96ffne lokale HTML-Dateien bis 8192 Byte in Dateien. F7 erlaubt JavaScript auf dieser Seite.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else if starts(url, n, b"luma://agent\0" as *const _ as u64, true) {
-            local(proc,b"<h1>Der lokale Systemagent</h1><p>F5 oeffnet Luma. Pro Zeile einen Auftrag eingeben.</p><h2>Ein Projekt planen</h2><p>ziel Atlas Was ist ein Kernel?</p><p>aufgaben</p><p>stopp</p><p>Luma plant lokal und schreibt in einen eigenen Ordner. F10 beendet den Auftrag.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc,b"<title>Luma</title><h1>Dein erstes Projekt</h1><p>\xc3\x96ffne Luma mit F5. W\xc3\xa4hle Projekt anlegen und gib den Namen Atlas ein.</p><h2>Frag nach einer Stelle im Text</h2><p>Was steht zu Fragen?</p><p>Lies Treffer 1</p><p>Mit F10 beendest du einen laufenden Auftrag.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else if starts(url, n, b"luma://modelle\0" as *const _ as u64, true) {
-            local(proc,b"<h1>Modelle auf dem eigenen Rechner</h1><p>LumaLM ist eingebaut. Ein GGUF-Modell wird beim Start mit --model ausgewaehlt.</p><h2>Gemeinsam rechnen</h2><p>Vier Kerne teilen sich Matrixzeilen. Mit --cores 1 laesst sich die serielle Ausfuehrung vergleichen.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc,b"<title>Modelle</title><h1>Lokale Modelle</h1><p>LumaLM ist schon dabei. Deine Fragen bleiben auf dem Ger\xc3\xa4t.</p><h2>Ein eigenes Modell nutzen</h2><p>Mit --model w\xc3\xa4hlst du beim Start eine passende GGUF-Datei aus. Vier Kerne teilen sich die Arbeit.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
         } else {
             return invalid;
         };
@@ -200,7 +204,11 @@ fn render(proc: &mut Program, page: &Page) {
         let head = unsafe { read(cmd) };
         let n = unsafe { read(cmd + 16) };
         let y = (head >> 32) & 65535;
-        if head & 65535 == LABEL && n <= TEXT_BYTES && y >= 150 && y < 570 {
+        if (head & 65535 == LABEL || head & 65535 == CAPTION || head & 65535 == HEADING)
+            && n <= TEXT_BYTES
+            && y >= 150
+            && y < 570
+        {
             let mut j = 0u64;
             while j < n {
                 let c = get(cmd + 24 + j);

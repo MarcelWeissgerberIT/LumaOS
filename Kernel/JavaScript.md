@@ -1,8 +1,8 @@
 # JavaScript im Textbrowser
 
-**F7** startet die eingebetteten Skripte des gerade geöffneten Dokuments. Ein zweiter Druck löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen und beim Wechsel zu einer anderen Seite ist JavaScript wieder aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
+**F7** startet die eingebetteten Skripte des gerade geöffneten Dokuments. Ein zweiter Druck löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
-F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe oder Linkvorschau sind Skriptaktionen gesperrt. Ein Klick in die Adresszeile verwirft die Eingabe. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
+F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
 ## Einen Zähler ausprobieren
 
@@ -64,10 +64,10 @@ Der [Parser](apps/javascript/parser.rs) liest nur Quellbereiche aus dem aktuelle
 | Verschachtelung | 12 Anweisungsebenen und bis zu 20 kombinierte Ausdrucksebenen |
 | Ausführungsbudget | 65.536 Einheiten für alle Blöcke zusammen und jeweils neu pro Klick |
 
-Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes. Die Verarbeitung von String- und Knotentext kostet weitere Einheiten pro Eingabebyte. Auch leere Schleifen verbrauchen Budget. Zusätzlich überwacht der Kernel die Laufzeit des Browserprozesses. Der Interpreter nutzt beim Tastendruck oder Klick die drei temporär freien Zeichenseiten. Zwischen Ereignissen bleiben nur begrenzte Werte und Bindungen in den privaten Datenseiten erhalten. Die Skripte teilen den Adressraum ihres Browsers. Es gibt keine eigene Prozessgrenze je Skript oder Website.
+Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes. Die Verarbeitung von String- und Knotentext kostet weitere Einheiten pro Eingabebyte. Auch leere Schleifen verbrauchen Budget. Zusätzlich überwacht der Kernel die Laufzeit des Browserprozesses. Der Interpreter nutzt beim Tastendruck oder Klick die drei temporär freien Zeichenseiten des aktiven Tabs. Zwischen Ereignissen bleiben nur begrenzte Werte und Bindungen in den privaten Datenseiten erhalten. Die Skripte teilen den Adressraum ihres Browsers. Es gibt keine eigene Prozessgrenze je Skript oder Website.
 
 **JS Zeitlimit** meldet verbrauchtes Ausführungsbudget. **JS Grenze** steht für eine Größen- oder Tiefengrenze. **JS blockiert** weist auf fehlerhafte oder nicht unterstützte Anweisungen hin. Bei einem Abbruch verwirft der Interpreter alle Änderungen und Klickbindungen des Dokuments. **Kein Inline-JS** bedeutet, dass er keinen passenden Skriptblock gefunden hat.
 
 ## Prüfung im Gast
 
-Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, Klicks, Seitenwechsel, die Dokumentgrenze, blockierte Operationen und den Abbruch von Endlosschleifen ab. Er prüft keine externen Websites.
+Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, Klicks vor und nach einem Tabwechsel, Seitenwechsel, die Dokumentgrenze, blockierte Operationen und den Abbruch von Endlosschleifen ab. Er prüft keine externen Websites.

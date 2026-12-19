@@ -1,30 +1,50 @@
-# Apple N1 im Startabbild
+# Apple N1 auf dem K116c
 
-**Stand 0.8** Das Startabbild erkennt den beschriebenen WLAN-Pfad des Mac17,10 und zeigt seinen Prüfstatus. Es lässt den Funk unverändert. Es gibt noch keine WLAN-Verbindung über den internen N1.
+**LumaOS 0.9 liest das K116c-Geräteprofil und bereitet die Gerätedaten für einen künftigen Treiber auf. Der interne Funk bleibt in diesem Kernel offline.** Der [Apple-Silicon-Port](../README.md) startet im Test mit einer nachgebildeten Firmwareübergabe. Ein separater, rein lesender Vergleich nutzt die tatsächlich vom Mac veröffentlichten Felder.
 
-[Apple nennt den Modelltyp](https://support.apple.com/en-us/108052) und bestätigt [N1 und Wi-Fi 7 für MacBook Pro mit M5 Max](https://www.apple.com/ca/newsroom/2026/03/apple-introduces-macbook-pro-with-all-new-m5-pro-and-m5-max/). Die hier verwendeten Knotennamen und ihre Zuordnung stammen aus einem lokalen, rein lesenden Vergleich der macOS-Registry auf diesem Gerät. Sie sind ein eng begrenztes Geräteprofil. Apple beschreibt im [XNU-Quelltext](https://github.com/apple-oss-distributions/xnu/blob/main/pexpert/pexpert/device_tree.h) den Aufbau des Gerätebaums. Der freistehende Rust-Code benötigt weder XNU noch macOS.
+## Was der Kernel prüft
 
-## Prüfung im Abbild
+[Apple bestätigt den N1](https://support.apple.com/en-afri/guide/deployment/dep268652e6c/1/web/1.0) für das 16-Zoll-MacBook-Pro mit M5 Max. Das [K116c-Geräteprofil](https://github.com/aurora-silicon/linux/blob/integration/aurora/arch/arm64/boot/dts/apple/t6050-k116c.dts) nennt die Modellkennung `Mac17,10`, die Board-ID 6 und den zum Board gehörenden Firmwaredateinamen. Es kennzeichnet den Hardwarestart ausdrücklich als ungeprüft.
 
-Nach der Validierung des gesamten Apple Device Tree (ADT) sucht der Bootcode die Funktion `centauri-alpha` mit dem Typ `pcie-device`, gesetztem `built-in` und dem Schnittstelleneintrag `network-interface-unit-en` des beobachteten Profils. Der Verweis `iommu-parent` muss eindeutig auf den passenden DART-Mapper zeigen. Der Vergleich prüft dessen Namen, Typ, Kompatibilität, Status und die vier Byte große `reg`-Eigenschaft. Er schreibt keine Register. DART bezeichnet Apples [Adressübersetzung für Gerätezugriffe](https://github.com/torvalds/linux/blob/master/Documentation/devicetree/bindings/iommu/apple%2Cdart.yaml).
+Im [Apple Device Tree](../adt.rs) müssen die Funktion `centauri-alpha`, ihre beiden Geschwister und die Mapper folgenden gemeinsamen Aufbau haben.
 
-| Zustand | Beobachtung |
+| Knoten unter `/arm-io` | Funktion |
+| --- | --- |
+| `apcie0/pci-bridge0/centauri-control` | Steuerfunktion, DART-Stream 1 |
+| `apcie0/pci-bridge0/centauri-alpha` | WLAN, DART-Stream 2 |
+| `apcie0/pci-bridge0/centauri-beta` | Weitere Funkfunktion, DART-Stream 3 |
+| `dart-apcie0/mapper-apcie0-{control,alpha,beta}` | Je ein eindeutiges Übersetzungsziel für Gerätezugriffe |
+
+Die [Implementierung](../wlan.rs) verknüpft `iommu-parent` mit der Referenz des zugehörigen Mappers. Sie prüft auch den jeweiligen Elternpfad, Typ, Status und die Streamnummer. Für die WLAN-Funktion müssen die Profilmerkmale `built-in` und `network-interface-unit-en` übereinstimmen.
+
+Erst bei vollständiger Übereinstimmung entsteht ein privilegierter Beschreibungsblock. Er enthält die aus den IDs berechnete Plattformkennung `0x66050`, die vorgesehene Protokollversion 27, den Interrupt 1523, die Anzahl der gültigen PCIe-Parametereinträge und den Dateinamen `apple/centauri/k116c-ftab.bin`. Aus den Eigenschaften `reg` und `ranges` berechnet der Kernel vier Busadressen für Port, PHY, Interrupt-Routing und DART. Der jeweilige Bereich muss vollständig in genau ein Fenster passen. Die Adressen bleiben Zahlen. Es wird keine dieser Hardwareadressen abgebildet oder angesprochen.
+
+| Status | Bedeutung |
 | --- | --- |
 | 0 | Kein passender Eintrag |
-| 1 | Nur der Centauri-Steuerknoten ist bekannt |
-| 2 | Der PCIe-Funktion fehlen Profilmerkmale |
-| 3 | WLAN-Funktion und DART-Verweis stimmen mit dem Profil überein |
-| 4 | Der Eintrag ist deaktiviert, widersprüchlich oder mehrdeutig |
+| 1 | Nur ein Centauri-Steuerknoten ist bekannt |
+| 2 | Der WLAN-Funktion fehlen Profilmerkmale |
+| 3 | Geräte- und Plattformbeschreibung geprüft, Beschreibungsblock vorhanden |
+| 4 | Deaktivierte, unvollständige oder widersprüchliche Zuordnung |
 
-Auch Zustand 3 ist eine Aussage über die Gerätebeschreibung. Er bestätigt weder eine laufende Firmware noch eine funktionierende DMA-Isolation. Der Code lädt keine Firmware, initialisiert keine PCIe-Funktion und sendet keine Daten. Für Firmwarestart, Nachrichtenformat, DMA-Warteschlangen und Funkbetrieb fand sich in den geprüften öffentlichen Unterlagen keine ausreichende N1-Spezifikation. [Asahis M5-Tabelle](https://asahilinux.org/docs/platform/feature-support/m5/) führt PCIe, DART und WLAN derzeit als offen.
+## Was bis zum Funkbetrieb fehlt
 
-## Reproduzierbare Prüfung
+Die [gemeinsame Beschreibung der K114/K116-Boards](https://github.com/aurora-silicon/linux/blob/integration/aurora/arch/arm64/boot/dts/apple/t6050-k114-k116.dtsi) ordnet den N1 dem PCIe-Port 0 zu. Für andere T6050-Geräte gibt es inzwischen [Treiber für das N1-Protokoll 27](https://github.com/aurora-silicon/linux/pull/938), einen [Testbericht auf dem J716c](https://github.com/aurora-silicon/linux/pull/945) und einen [Vorschlag für das Herstellen der Verbindung und die Übergabe an einen Kernel](https://github.com/omacom/m1n1/pull/34). Laut [Aurora-Übersicht](https://github.com/aurora-silicon/linux/discussions/142) ist der K116c ein eigenes Ziel ohne entsprechenden Startnachweis.
 
-Im Verzeichnis `Kernel/apple` mit den Build-Werkzeugen und QEMU ausführen.
+LumaOS hat für dieses Board noch keine verifizierte Strom- und PCIe-Initialisierung, keine eingerichtete DMA-Isolation, keine Interruptzustellung und keinen Firmwarestart. Protokollversion und Dateiname bezeichnen die vorgesehene Konfiguration. Weder Version noch Funkbereitschaft wurden am N1 ausgehandelt. Keine Firmware wird mitgeliefert. Die Erkennung ändert den WLAN-Zustand von macOS nicht.
+
+## Nachprüfen
+
+Im Verzeichnis `Kernel/apple` ausführen.
 
 ```sh
 sh build.sh
+python3 -B test.py
 python3 -B wlan/check.py
 ```
 
-Die synthetischen Testfälle prüfen die Zuordnung und Ablehnung von Gegenbeispielen im Startabbild. Auf einem Mac17,10 kann zusätzlich `python3 -B wlan/check.py --host` genutzt werden. Der optionale Abgleich liest mit `sysctl` und `ioreg` den Modelltyp sowie die Zuordnung von PCIe-Funktion, `AppleWLANDriver` und Mapper. Die zusätzliche Kontrolle der übergeordneten Pfade findet nur im Hosttest statt. Er übergibt dem Testabbild ausschließlich die geprüften Profilmerkmale und eine neu gesetzte Testreferenz. Die Rohdaten der Registry werden weder ausgegeben noch gespeichert. Der Test greift nicht auf WLAN-Netze zu und startet den Mac nicht neu.
+Der [WLAN-Test](check.py) prüft 19 Profilfälle und 14 fehlerhafte Zuordnungen oder Ressourcenbeschreibungen. Der allgemeine Starttest ergänzt zwei Fälle mit mehrdeutigen Einträgen. Im Fehlerfall überprüft der WLAN-Test, dass der Beschreibungsblock leer bleibt.
+
+Auf dem Zielgerät prüfte `python3 -B wlan/check.py --host` zusätzlich die über `sysctl` und `ioreg` veröffentlichten Merkmale. Die drei von macOS erkannten PCIe-Funktionen des Herstellers `106b` hatten die Kennungen `1901`, `1902` und `1903`. Der WLAN-Dienst war der Alpha-Funktion zugeordnet. Diese IDs beschreiben den Zustand nach dem macOS-Treiberstart. Der Kernel setzt sie beim Booten nicht voraus.
+
+Der Hosttest übernimmt ausgewählte Geräteeigenschaften, ersetzt Mapper-Referenzen und lässt die Schreibwerte der Parametereinträge weg. In der Test-VM bestätigte der Rust-Kernel die Adressübersetzung und 17 Parametereinträge dieses Profils. Rohdaten der Registry, MAC-Adressen, Zugangsdaten und Netzwerklisten werden weder als Testdaten abgelegt noch protokolliert.

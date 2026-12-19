@@ -93,6 +93,8 @@ fn pages(mode: u64) -> u64 {
     // Beim Sprachmodell ist nur die Ein-/Ausgabeseite über page() erreichbar.
     if has_model(mode) {
         1
+    } else if mode == BROWSER {
+        32
     } else {
         8
     }
@@ -657,19 +659,23 @@ impl Program {
 fn checked_app(frames: &mut Frames, kernel: u64, id: u64) -> Program {
     let mut app = Program::create(frames, kernel, id);
     ensure(
-        app.page(8) == 0
+        app.page(pages(id)) == 0
+            && app.page(pages(id) - 1) != 0
             && unsafe { read(app.l2() + ((WEIGHTS - CODE) >> 21) * 8) } == 0
             && app.run() == 0
             && app.fault() == 0,
         0xb20 + id,
     );
     unsafe {
-        write(app.page(7), id);
+        write(app.page(pages(id) - 1), id);
     }
     app
 }
 fn finish_app(app: &mut Program, frames: &mut Frames) {
-    ensure(unsafe { read(app.page(7)) } == app.mode(), 0xb26);
+    ensure(
+        unsafe { read(app.page(pages(app.mode()) - 1)) } == app.mode(),
+        0xb26,
+    );
     app.destroy(frames);
     ensure(app.page(0) == 0 && app.run() == FAILED, 0xb27);
 }

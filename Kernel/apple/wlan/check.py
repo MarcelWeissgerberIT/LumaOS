@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import plistlib
 import subprocess
+import struct
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -60,6 +61,26 @@ def synthetic():
     print('N1 ADT PASS | 19 Profile und Gegenproben, Funk offline')
 
 
+def path_tests():
+    invalid = (
+        ('chosen', 'board-id', bytes(4)), ('chosen', 'chip-id', bytes(4)),
+        ('port', 'name', b'pci-bridge1\0'), ('host', 'status', b'disabled\0'),
+        ('dart', 'compatible', b'dart,other\0'), ('host', 'interrupts', bytes(4)),
+        ('map-beta', 'reg', (1).to_bytes(4, 'little')),
+        ('control', 'iommu-parent', REFERENCE), ('beta', 'status', b'disabled\0'),
+        ('io', 'ranges', struct.pack('<3Q', 0, 0x300000000, 0x100000)*2),
+        ('io', 'ranges', struct.pack('<3Q', 0, 2**64-1, 0x100000)),
+        ('host', 'reg', bytes(32)), ('port', 'pcie-rc-tunables', bytes(23)),
+        ('port', 'apcie-config-tunables', struct.pack('<IIQQ',4096,4,0,0)),
+    )
+    for section, key, value in invalid:
+        profile = board.port_fixture()
+        profile[section][key] = value
+        if board.check(WLAN, MAPPER, profile) != 4:
+            raise RuntimeError(f'Unexpected handoff for {section}/{key}')
+    print(f'N1 PATH PASS | {len(invalid)} rejections | no handoff')
+
+
 def observe(args):
     # Keine Ausgabe roher ioreg-Daten bei Fehlern. Keine Dateien oder Logs.
     return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=10)
@@ -106,7 +127,9 @@ def host_profile():
     static, = [e for e in entries if 'vendor-id' not in e]
     pci, = [e for e in entries if 'vendor-id' in e]
     mapper, = nodes('mapper-apcie0-alpha')
-    if not topology() or pci.get('class-code') != bytes.fromhex('00200d00'):
+    if (not topology() or pci.get('class-code') != bytes.fromhex('00200d00')
+            or pci.get('vendor-id') != struct.pack('<I',0x106b)
+            or pci.get('device-id') != struct.pack('<I',0x1902)):
         raise ValueError
     handle = static['iommu-parent']
     if (len(handle) != 4 or handle in (bytes(4), b'\xff' * 4)
@@ -125,19 +148,72 @@ def host_profile():
     return (filtered(static, WLAN, 'iommu-parent'), filtered(mapper, MAPPER, 'AAPL,phandle'))
 
 
+def host_path():
+    # Nur die für das Profil nötigen Eigenschaften übernehmen. Identitäten
+    # der Mapper ersetzen und Werte der PCIe-Parameter nicht mitnehmen.
+    test = board.port_fixture()
+    names = {'chosen':'chosen', 'io':'arm-io', 'host':'apcie0',
+             'port':'pci-bridge0', 'dart':'dart-apcie0'}
+    def read_node(name):
+        item, = (n for n in nodes(name) if 'vendor-id' not in n)
+        return item
+    for part, name in names.items():
+        raw = read_node(name)
+        for key in test[part]:
+            value = raw[key]
+            if key.endswith('-tunables'):
+                value = b''.join(struct.pack('<IIQQ',offset,size,0,0)
+                                 for offset,size,mask,bits in struct.iter_unpack('<IIQQ',value))
+            if part == 'host' and key == 'reg':
+                spans = bytearray(len(value))
+                for i in (16,18,19):
+                    spans[16*i:16*(i+1)] = value[16*i:16*(i+1)]
+                value = bytes(spans)
+            test[part][key] = value
+        if 'status' in raw:
+            test[part]['status'] = raw['status']
+    for part in ('control','beta'):
+        static = read_node('centauri-'+part)
+        pci, = (n for n in nodes('centauri-'+part) if 'vendor-id' in n)
+        code = 0x1901 if part == 'control' else 0x1903
+        if (pci['vendor-id'] != struct.pack('<I',0x106b)
+                or pci['device-id'] != struct.pack('<I',code)
+                or pci['iommu-parent'] != static['iommu-parent']):
+            raise ValueError
+        mapper = read_node('mapper-apcie0-'+part)
+        if static['iommu-parent'] != mapper['AAPL,phandle']:
+            raise ValueError
+        for key,data in ((part,static),('map-'+part,mapper)):
+            for field in test[key]:
+                if field not in ('AAPL,phandle','iommu-parent') and data[field]!=test[key][field]:
+                    raise ValueError
+            if 'status' in data:
+                test[key]['status']=data['status']
+    return test
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--host', action='store_true',
                         help='Zusätzlich Abgleich per ioreg auf einem Mac17,10, rein lesend')
     args = parser.parse_args()
     synthetic()
+    path_tests()
     if args.host:
         try:
             wlan, mapper = host_profile()
+            profile = host_path()
         except (OSError, KeyError, TypeError, ValueError, plistlib.InvalidFileException,
                 subprocess.SubprocessError):
             raise SystemExit('Kein eindeutiges passendes Hostprofil gefunden.') from None
-        expect('Lokal bestätigtes Profil', wlan, mapper, 3)
+        if board.check(wlan, mapper, profile)!=3:
+            raise SystemExit('K116c-Portprofil im Gast abgewiesen.')
+        report=board.run(board.fixture(wlan, mapper, profile=profile))['handoff']
+        identity, protocol, irq, records, port, phy, router, dart = struct.unpack_from('<8Q',report)
+        if (identity, protocol, irq, records)!=(0x66050,27,1523,17) or (
+                port,phy,router,dart)!=(0x410028000,0x417010000,0x410024000,0x410000000):
+            raise SystemExit('Adressübersetzung oder Parameterprofil abweichend.')
+        print('N1 HANDOFF PASS | K116c | 0x66050 | protocol=27 | IRQ=1523 | 3 streams | 17 records')
         print('N1 HOST PROFILE PASS | WLAN-Dienst, PCIe-Funktion und DART-Verweis stimmen überein')
 
 

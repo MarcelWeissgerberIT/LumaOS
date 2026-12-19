@@ -91,14 +91,35 @@ impl Video {
             k = k + 1;
         }
     }
-    pub fn show(&self, el: u64, size: u64, count: u64, wlan: u64, apple: bool) {
-        let scale = if self.width >= 2000 && self.height >= 1200 {
+    pub fn clock(&self, text: u64) {
+        let scale = self.scale();
+        let pos = (&raw const crate::__test_page) as u64 + 4160;
+        unsafe {
+            crate::phys::write(pos, text);
+            crate::phys::put(pos + 8, 0);
+        }
+        let ox = (self.width - 304 * scale) >> 1;
+        let oy = (self.height - 158 * scale) >> 1;
+        self.rect(
+            ox + 35 * 6 * scale,
+            oy + 143 * scale,
+            48 * scale,
+            7 * scale,
+            0x10232b,
+        );
+        self.text(35, 143, pos, 0x7de2bb, scale);
+    }
+    fn scale(&self) -> u64 {
+        if self.width >= 2000 && self.height >= 1200 {
             6
         } else if self.width >= 1280 && self.height >= 720 {
             4
         } else {
             2
-        };
+        }
+    }
+    pub fn show(&self, el: u64, size: u64, count: u64, wlan: u64, apple: bool) {
+        let scale = self.scale();
         let ox = (self.width - 304 * scale) >> 1;
         let oy = (self.height - 158 * scale) >> 1;
         let light = 0xf3f7f6u64;
@@ -127,7 +148,7 @@ impl Video {
         self.text(
             6,
             2,
-            b"LumaOS 0.8   /   Apple Silicon ABI\0" as *const _ as u64,
+            b"LumaOS 0.9   /   Apple Silicon ABI\0" as *const _ as u64,
             mint,
             scale,
         );
@@ -145,15 +166,15 @@ impl Video {
             scale,
         );
         let mode = if el == 2 {
-            b"EL2\0" as *const _ as u64
+            b"Start EL2\0" as *const _ as u64
         } else {
-            b"EL1\0" as *const _ as u64
+            b"Start EL1\0" as *const _ as u64
         };
         self.text(0, 61, mode, light, scale);
         self.text(
-            6,
+            12,
             61,
-            b"MMU 16 KiB    Stackschutz aktiv\0" as *const _ as u64,
+            b"Kern EL1    MMU 16 KiB    Stackschutz\0" as *const _ as u64,
             light,
             scale,
         );
@@ -175,7 +196,7 @@ impl Video {
         self.text(
             0,
             143,
-            b"Selbsttest beendet   /   CPU im Wartemodus\0" as *const _ as u64,
+            b"EL0   2 Dienste aktiv    Laufzeit\0" as *const _ as u64,
             mint,
             scale,
         );

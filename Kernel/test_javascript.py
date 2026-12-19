@@ -97,9 +97,9 @@ class Page(BaseHTTPRequestHandler):
 def glyphs(frame, row):
     x, y = (1024, 641) if row < 0 else (394, 255 + 24 * row)
     data = desktop.crop(frame, x, y, 170, 14)
-    # Der Vordergrund hat in Weiß, Mint und Pfirsich jeweils einen hellen
-    # Grünkanal. So lässt sich auch die Zustandsanzeige vergleichen.
-    return bytes(c > 130 for c in data[1::3])
+    # Text und Status verwenden dieselbe Schrift und dieselbe dunkle Farbe.
+    # Der Schwellwert lässt geringe Unterschiede am geglätteten Rand zu.
+    return bytes(c < 145 for c in data[1::3])
 
 
 def check(vm, expected, body, state):
@@ -157,6 +157,9 @@ def run(vm, http):
     test()
     toggle('Wert 42')
     click('Wert 43')
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    test('Wert 43', 'F7 JS an')
     click('Wert 44')
     toggle(state='F7 JS aus')
     click('Statisch', 'F7 JS aus')

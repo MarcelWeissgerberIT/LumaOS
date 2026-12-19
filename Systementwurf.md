@@ -1,21 +1,21 @@
-# LumaOS 0.8 · Systementwurf
+# LumaOS 0.9 · Systementwurf
 
-LumaOS ist ein eigenständig entwickeltes Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Die Version 0.8 ist ein bootfähiger ARM64-Kernel für QEMU. Ein separater [Startkern für Apple Silicon](Kernel/apple/README.md) erreicht in der Simulation den MMU-, IPC- und Anzeigetest. Der reale Start bleibt offen. Die grafische [Agentenkonsole](Agentenkonsole.html) läuft als separates Experiment im Browser des Entwicklungsrechners.
+LumaOS ist ein eigenständig entwickeltes Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Die Version 0.9 ist ein bootfähiger ARM64-Kernel für QEMU. Ein separater [Startkern für Apple Silicon](Kernel/apple/README.md) erreicht in der Simulation zwei getrennte EL0-Dienste mit IPC und Bildausgabe. Der reale Start bleibt offen. Die grafische [Agentenkonsole](Agentenkonsole.html) läuft als separates Experiment im Browser des Entwicklungsrechners.
 
 ## Was der Kernel heute kann
 
 Der [Kernel](Kernel/README.md) startet mit eigener Startroutine in der virtuellen Maschine. Er besteht aus eigenem Rust-Code und ARM64-Assembler. Zielbibliotheken, ein dynamischer Lader und Dienste des Entwicklungsrechners sind für das Kernelabbild nicht erforderlich. Compiler und Emulator bleiben externe Entwicklungswerkzeuge.
 
-| Bereich | Geprüfter Umfang in 0.8 |
+| Bereich | Geprüfter Umfang in 0.9 |
 |---|---|
 | Prozessisolation | Die Speicherverwaltung trennt private virtuelle Adressräume mit 4-KiB-Seiten. Bei einem verbotenen Zugriff stoppt der betroffene Testprozess samt Threads. Andere Prozesse laufen weiter. |
 | Mehrkernbetrieb | Vier virtuelle CPUs haben jeweils einen eigenen Scheduler, eine eigene Warteschlange und einen lokalen Timer. Der Test verteilt 16 Prozesse mit insgesamt 64 Threads auf die vier CPUs. |
 | Kommunikation zwischen Prozessen (IPC) | Ein begrenzter Kanal überträgt 1.024 Testnachrichten in der Reihenfolge des Eingangs. Der Test prüft auch den Zugriff ohne Recht und den Entzug eines Rechts. |
 | Desktop | Der [Fenstermanager](Desktop/README.md) verwaltet sechs Apps in eigenen EL0-Adressräumen. Fenster lassen sich auf drei Arbeitsflächen verschieben, anordnen und in der Größe ändern. Maus und Tastatur liefern VirtIO-Ereignisse. |
-| Web | Der [Textbrowser](Kernel/Browser.md) zeigt interne Seiten, lokale HTML-Dokumente und kleine HTTP- und [HTTPS](Kernel/HTTPS.md)-Antworten in einer eigenen EL0-Instanz. [JavaScript](Kernel/JavaScript.md) erfordert F7 je Dokument. |
-| Netz | [VirtIO-Netzwerk](Kernel/Netzwerk.md) für QEMU und ein [serieller ESP-AT-Treiber](Kernel/wifi/README.md) mit simulierter Gegenstelle. Der Standardstart ist offline. Im Apple-Startkern bleibt die [N1-Unterstützung](Kernel/apple/wlan/README.md) auf Geräteerkennung beschränkt. |
+| Web | Der [Textbrowser](Kernel/Browser.md) zeigt interne Seiten, lokale HTML-Dokumente und kleine HTTP- und [HTTPS](Kernel/HTTPS.md)-Antworten in drei Tabs einer gemeinsamen EL0-Instanz. [JavaScript](Kernel/JavaScript.md) erfordert F7 je Dokument. |
+| Netz | [VirtIO-Netzwerk](Kernel/Netzwerk.md) für QEMU, optional über [Mac-WLAN](Kernel/Mac-WLAN.md), und ein [serieller ESP-AT-Treiber](Kernel/wifi/README.md) mit simulierter Gegenstelle. Der Standardstart ist offline. Im Apple-Startkern bleibt die [N1-Unterstützung](Kernel/apple/wlan/README.md) auf Geräteerkennung beschränkt. |
 | Lokales Modell | Ein [Rust-Decoder](Kernel/llm/README.md) verarbeitet das eingebettete Modell oder eine externe GGUF-v3-Datei für dichte Llama-Modelle. Ein separater [Klassifikator](Kernel/Intent.md) schlägt passende Apps vor. Beide Modelle arbeiten lokal in eigenen Prozessen. Der Decoder verteilt Matrixzeilen auf bis zu vier CPUs. |
-| Systemagent | Der [Agent](Kernel/Agent.md) erkennt Aufträge über Desktop und Terminal und plant lokale Projektaufgaben mit Modellantwort, Checkliste und Sicherung. |
+| Systemagent | Der [Agent](Kernel/Agent.md) beantwortet Projektfragen mit Datei und Zeile, versteht Folgeaufträge über Desktop und Terminal und plant lokale Projektaufgaben mit Modellantwort, Checkliste und Sicherung. |
 | LumaFS | Auf dem [verschlüsselten VirtIO-Laufwerk](Kernel/LumaFS.md) bleiben Verzeichnisbäume und Dateien bis 120 MiB nach einem Neustart erhalten. |
 | Modellspeicher | Der Kernel reserviert 8 GiB virtuellen Adressraum. Ein physischer Pool von 4 GiB liefert Blöcke von 2 MiB. Zwei Leser teilen sich im Test bis zu 6 MiB synthetische Gewichte. |
 
@@ -25,7 +25,7 @@ Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) dokumentiert die Ergebnisse für
 
 - **[Agentenkonsole im Browser](Agentenkonsole.html).** Die Datei lokal öffnen. An erfundenen Daten lassen sich eine Diagnose, zwei Projektfreigaben und die Vorschau einer Zähler-App durchspielen. Grafik und eingebettetes Terminal teilen sich eine Sitzung. Die [Bauanleitung](Labor/Konsole/README.md) erklärt auch die separate Terminalfassung.
 - **[Speicher und Threading](Labor/Messung/README.md).** 3.888 Messungen eines Matrix-Vektor-Produkts unter macOS zeigen, wie sich die Threadzahl auf unterschiedliche Aufgaben auswirkt. Sie liefern einen Vergleichspunkt für die spätere Optimierung.
-- Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) aus 0.3 liefert die Higgsfield-Grafiken für die [aktuelle Oberfläche](Desktop/LumaOS-0.8.png).
+- Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) aus 0.3 liefert die sechs App-Symbole zum neuen [Higgsfield-Hintergrund](Desktop/Morgenlicht.png) für die [aktuelle Oberfläche](Desktop/LumaOS-0.9.png).
 
 ## Ziele der weiteren Entwicklung
 

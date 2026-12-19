@@ -1,8 +1,49 @@
-# Luma · Systemagent in 0.8
+# Luma · Systemagent in 0.9
 
-**F5** öffnet den Agenten im Desktop. Die Texteingabe verarbeitet bis zu 128 druckbare ASCII-Zeichen. Die Schaltfläche **Ausfuehren** und die Eingabetaste senden den Auftrag. **Leeren** beginnt eine neue Eingabe. In der Luma-App zeigt **F8** den aktuellen Systemstatus.
+**F5** öffnet den Agenten im Desktop. Die Texteingabe verarbeitet bis zu 128 druckbare ASCII-Zeichen. Die Schaltfläche **Senden** und die Eingabetaste senden den Auftrag. Mit **Neue Frage** kehrt man zur Startansicht zurück. Nach einer Antwort beginnt direktes Tippen eine neue Eingabe. Ein Klick in die alte Frage erlaubt Änderungen. In der Luma-App zeigt **F8** den aktuellen Systemstatus.
 
 Im Ordner `Kernel` öffnet `sh Start.command` den Agenten im Terminal. Wer bereits im Kernelmonitor ist, kann ihn mit `o` starten. Desktop und Terminal teilen die Daten auf dem verschlüsselten Laufwerk. Vor einem Wechsel der Oberfläche die laufende VM beenden. Die Sitzung selbst bleibt nur im Arbeitsspeicher. Im Terminal sind Eingaben und Antworten im Scrollverlauf des Hosts sichtbar.
+
+## Eine Frage zum eigenen Projekt stellen
+
+Luma merkt sich in der laufenden Sitzung einen Projektordner im Stamm des entsperrten, verschlüsselten Laufwerks. Ein neues Projekt wird beim Anlegen aktiv. Ist Aurora schon vorhanden, genügt `oeffne Projekt Aurora`. Im Desktop gegebenenfalls mit F5 zur Luma-App zurückkehren. Die Befehle verwenden ASCII, beispielsweise `oe` für `ö`.
+
+```text
+Erstelle ein Projekt Aurora
+notiere Betrieb.txt Der Kernel verwaltet Speicher und Prozesse.
+Was steht zu Kernel?
+Und zu Speicher?
+lies Treffer 1
+```
+
+Die Suche zeigt `Betrieb.txt Z1` und einen Auszug. `Z1` bezeichnet die erste Zeile. Mit einer neuen Frage wird die vorherige Trefferliste ersetzt. Die Kurzbefehle `lies PFAD`, `notiz PFAD TEXT` und `liste` arbeiten weiterhin vom Nutzerordner aus.
+
+| Eingabe | Wirkung |
+| --- | --- |
+| `arbeite mit Aurora`, `nutze Projekt Aurora` oder `Projekt Aurora oeffnen` | Wählt einen bestehenden Ordner im Stamm und zeigt die direkten Einträge. |
+| `zeige das Projekt` | Zeigt den aktuellen Ordner mit seinen Einträgen. |
+| `Was steht im Projekt Aurora zu Kernel?` | Wechselt zu Aurora und sucht im Projekt. Auch `Was steht zu Kernel im Projekt Aurora?` funktioniert. |
+| `Suche nach Kernel und Speicher` oder `Wo finde ich Prozesse?` | Sucht in den Texten des aktiven Projekts. |
+| `mehr` oder `zurueck` | Blättert durch bis zu sechs Fundstellen, zwei pro Seite. |
+| `lies Treffer 2` | Liest ab der Fundstelle. In langen Zeilen beginnt der Auszug nahe am Suchwort. |
+| `lies Datei Doku/Lesen.md` und `lies weiter` | Zeigt bis zu 160 Byte und blättert danach durch die Datei. |
+| `erneut suchen` | Wiederholt die letzte lokale Suche, beispielsweise nach einer Änderung. |
+| `erstelle eine Notiz Idee.txt Prototyp testen` | Legt eine neue Projektdatei an. Erlaubt sind `.txt` und `.md`. Der Pfad darf keine Leerzeichen enthalten. |
+| `sichere dieses Projekt` | Startet eine lokale Einzelkopie nach den unten beschriebenen Regeln für `+kopie`. |
+| `vergiss Projekt` oder `ende` | Löscht die flüchtige Projektauswahl, Suchbegriffe und Leseposition. Dateien und laufende Aufträge bleiben erhalten. |
+
+Der [Dialogdienst](agent/dialog.rs) prüft den ausgewählten Ordner bei jeder Anfrage erneut. Bei einem fehlgeschlagenen Wechsel wird die alte Auswahl verworfen. Nach gespeicherten Änderungen im Projekt werden frühere Lesepositionen und Treffer ungültig. Eine Suche im Projekt löst weder einen Modellaufruf noch eine Netzverbindung aus. Der Inhalt einer Datei kann einen Befehl enthalten. Luma zeigt ihn als Text an.
+
+Die [Zeilensuche](agent/evidence.rs) vergleicht bis zu sechs verschiedene Begriffe ohne Beachtung der Großschreibung. Häufige deutsche Füllwörter werden ausgelassen. Ganze Wörter zählen stärker als Wortanfänge, die ab vier Zeichen berücksichtigt werden. Zeilen mit mehreren passenden Begriffen erhalten mehr Gewicht. Schon ein passender Begriff kann eine Fundstelle liefern. Bei Gleichstand entscheidet die Reihenfolge im Dateibaum.
+
+Durchsucht werden die ersten 4096 Byte je TXT-, MD-, LOG-, CSV- oder RS-Datei, bis zu zwei Unterordnerebenen und 48 Einträge einschließlich der Unterordner. Die Anzeige `(Teil)` kennzeichnet eine begrenzte Suche, etwa bei langen Dateien oder zusätzlichen Suchwörtern. Die Zahl der Treffer bezeichnet passende Zeilen. Sichtbar sind die sechs am höchsten bewerteten. Die Suche verarbeitet ASCII-Wörter. Andere Zeichen können in der Vorschau als Punkt erscheinen.
+
+Der [Dialogtest](test_agent_dialog.py) prüft den Kontextwechsel, Fundstellen mit Zeilen, das Lesen weiterer Seiten, unveränderte fremde Dateien, die Behandlung von Befehlen in Texten, den Neustart und optional die grafische Luma-App. Aus dem Verzeichnis `Kernel` starten.
+
+```sh
+sh build.sh
+python3 -B test_agent_dialog.py --desktop
+```
 
 ## Ein Projekt anlegen und wiederfinden
 
@@ -77,7 +118,7 @@ Der [Auftragstest](test_agent.py) prüft neue und unveränderte Teilbäume, Name
 ## Wer führt was aus?
 
 1. Die Luma-App oder die serielle Konsole gibt den Auftrag an den [Systemdienst](agent.rs). Der Dienst prüft die Eingabe und kopiert sie in den privaten Speicher eines kurzlebigen [EL0-Planers](apps/planner.rs) mit ASID 136.
-2. Der Planer erkennt die unterstützten deutschen Aufträge anhand fester Regeln. Er liefert eine Aktionsnummer, eine Textposition und bei Bedarf ein Fensterziel. Nach der Rückkehr löst der Kernel den Adressraum auf und überprüft das Ergebnis. Dateipfade werden anhand der ursprünglichen Eingabe im Kernel aufgelöst.
+2. Der Planer erkennt die unterstützten deutschen Aufträge anhand fester Regeln. Bei Projektfragen gleicht der Kernel die [Formulierung](agent/phrases.rs) und die Argumentgrenze noch einmal mit der Originaleingabe ab. Er liefert eine Aktionsnummer, eine Textposition und bei Bedarf ein Fensterziel. Nach der Rückkehr löst der Kernel den Adressraum auf und überprüft das Ergebnis. Dateipfade werden anhand der ursprünglichen Eingabe im Kernel aufgelöst.
 3. Der Dienst verarbeitet direkte Aktionen sofort und übernimmt Ziel, Wache oder Entwurf in den Arbeitsspeicher. Er kann neue Einträge erzeugen und lesen. Löschen und Überschreiben gehören zur Dateien-App und zum Editor. Die Luma-App selbst ist Teil der vertrauenswürdigen Eingabekette. Für frei installierbare Anwendungen ist diese Schnittstelle nicht freigegeben.
 4. Freie Anfragen gehen an den [Sprachdecoder](llm/README.md) in einem anderen EL0-Prozess. Die Antwort dient als Text für die Anzeige oder für die ausdrücklich angeforderte Entwurfs- oder Projektdatei. Auch der Inhalt einer gelesenen Datei wird nie als Auftrag erneut verarbeitet. Der Agent besitzt keinen Netzaufruf. Er kann den Browser öffnen, dabei aber keine Adresse übergeben oder bestätigen.
 

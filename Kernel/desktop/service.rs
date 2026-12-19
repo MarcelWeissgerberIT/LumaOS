@@ -85,7 +85,7 @@ impl Window {
             let arg = val(at + 16);
             let left = self.x + x;
             let top = self.y + y;
-            if x >= 4 && y >= 56 && x < self.w - 4 && y + 14 <= self.h - 8 {
+            if x >= 4 && y >= 58 && x < self.w - 4 && y + 19 <= self.h - 6 {
                 let avail = self.w - x - 4;
                 match header & 65535 {
                     LABEL => {
@@ -95,6 +95,33 @@ impl Window {
                                 letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
                                 j = j + 1;
                             }
+                        }
+                    }
+                    CAPTION | CENTER | HEADING => {
+                        let n = arg & 65535;
+                        let area = arg >> 16;
+                        let big = header & 65535 == HEADING;
+                        if n <= TEXT_BYTES && (!big || (y >= 60 && y + 33 <= self.h - 6)) {
+                            let pixels = width(at + 24, n, big);
+                            if header & 65535 == CENTER {
+                                if area <= avail && area >= pixels {
+                                    words(left + ((area - pixels) >> 1), top, at + 24, n, c, false);
+                                }
+                            } else if pixels <= avail {
+                                words(left, top, at + 24, n, c, big);
+                            } else if header & 65535 != CENTER && n * 12 <= avail {
+                                // Sehr breite Zeilen bleiben mit fester Zeichenbreite sichtbar.
+                                let mut j = 0u64;
+                                while j < n {
+                                    letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
+                                    j = j + 1;
+                                }
+                            }
+                        }
+                    }
+                    EMBLEM => {
+                        if avail >= 24 && y + 24 <= self.h - 6 && arg <= WEB {
+                            emblem(left, top, arg, c);
                         }
                     }
                     PANEL => {
@@ -373,13 +400,19 @@ impl Desktop {
         let arg = val(d + ARG);
         let n = val(d + LEN);
         let src = self.window(id).proc.page(2);
-        if op == LAUNCH && ((id == LUMA && arg >= 1 && arg <= 4) || (id == HELP && arg == LUMA)) {
+        if op == LAUNCH
+            && ((id == LUMA && ((arg >= 1 && arg <= 4) || arg == WEB))
+                || (id == HELP && arg == LUMA))
+        {
             self.raise(arg);
             return;
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == WEB && op == FETCH && (ev == CLICK || (ev == KEY && (a == 13 || a == 140))) {
+        if id == WEB
+            && op == FETCH
+            && (ev == CLICK || (ev == KEY && (a == 13 || a == 140 || a == 142)))
+        {
             let page = crate::browser::fetch(
                 &self.web.proc,
                 n,
@@ -447,7 +480,7 @@ impl Desktop {
                 if result.kind == PROJECT && result.target != 0 {
                     self.folder = result.target;
                     self.files.send(REPLY, 1, 1, false, frames.free);
-                    self.raise(FILES);
+                    self.show_project();
                 } else if result.kind == OPEN_APP && result.target != 0 {
                     self.raise(result.target);
                 } else if result.kind == DESK && result.target != 0 {

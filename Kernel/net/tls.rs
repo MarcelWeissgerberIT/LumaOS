@@ -1,4 +1,4 @@
-//! TLS 1.3 für eine bestätigte HTTP-Anfrage. Ein vorab gewähltes
+//! TLS 1.3 für eine bestätigte HTTP-Anfrage. Je Ziel ein gewähltes
 //! Serverzertifikat, X25519, RSA-PSS und TLS_CHACHA20_POLY1305_SHA256.
 //! RFC 8446 §§4, 5 und 7. Keine Wiederaufnahme, 0-RTT oder Protokollwechsel.
 use super::*;
@@ -11,7 +11,7 @@ mod x25519;
 use hash::{expand, mac, sha};
 
 const TRUST: u64 = 0xc900_0000;
-const HOST: u64 = TRUST + 64;
+const NAME_OFFSET: u64 = 64;
 const CERT: u64 = TRUST + 512;
 const SEED: u64 = TRUST + 0x3000;
 const WHEN: u64 = SEED + 32;
@@ -36,6 +36,13 @@ const TRANSCRIPT: u64 = WORK + 0x6000;
 const RECORD: u64 = WORK + 0x16000;
 pub(super) const TX: u64 = WORK + 0x1b000;
 const TOTAL: u64 = 0x1c000;
+// Öffentliche Zielzuordnungen hinter dem bei jedem Abruf geleerten Arbeitsbereich.
+// [0xc9020000, 0xc9038010), 16 Byte Kopf und bis zu acht feste Einträge.
+const PINS: u64 = WORK + TOTAL;
+const SLOT: u64 = 0x3000;
+const MAX_PINS: u64 = 8;
+const PIN_HEADER: u64 = 0x4c554d41544c5308;
+const LIST_HEADER: u64 = 0x4c554d41544c5309;
 fn clear(p: u64, n: u64) {
     let mut i = 0u64;
     while i + 8 <= n {
@@ -66,12 +73,57 @@ fn same32(p: u64, q: u64) -> bool {
 pub(super) fn wipe() {
     clear(WORK, TOTAL);
 }
-pub(super) fn init() {
-    if at(TRUST) != 0x4c554d41544c5308 {
-        return;
+fn pin(i: u64) -> u64 {
+    PINS + 16 + i * SLOT
+}
+fn valid_pin(p: u64) -> bool {
+    at(p) == PIN_HEADER
+        && at(p + 8) >= 256
+        && at(p + 8) <= 8192
+        && at(p + 16) >= 1
+        && at(p + 16) <= 253
+        && at(p + 24) >= 1
+        && at(p + 24) <= 65535
+}
+fn valid_list() -> bool {
+    let count = at(PINS + 8);
+    if at(PINS) != LIST_HEADER || count == 0 || count > MAX_PINS {
+        return false;
     }
-    save(TRUST, 0);
-    if at(TRUST + 8) > 8192 || at(TRUST + 8) < 256 || at(TRUST + 16) == 0 || at(TRUST + 16) > 253 {
+    let mut i = 0u64;
+    while i < count {
+        let p = pin(i);
+        if !valid_pin(p) {
+            return false;
+        }
+        let mut j = 0u64;
+        while j < i {
+            let prev = pin(j);
+            if at(prev + 24) == at(p + 24)
+                && at(prev + 16) == at(p + 16)
+                && eq(prev + NAME_OFFSET, p + NAME_OFFSET, at(p + 16))
+            {
+                return false;
+            }
+            j = j + 1;
+        }
+        i = i + 1;
+    }
+    true
+}
+pub(super) fn init() {
+    // Das bisherige Einzelformat einmalig in dieselbe Tabelle übernehmen.
+    if at(TRUST) != 0 {
+        if at(PINS) != 0 || !valid_pin(TRUST) {
+            save(TRUST, 0);
+            return;
+        }
+        copy(pin(0), TRUST, 512 + at(TRUST + 8));
+        save(PINS, LIST_HEADER);
+        save(PINS + 8, 1);
+        clear(TRUST, SLOT);
+    }
+    if !valid_list() {
         return;
     }
     say!(b"TLS SEED\r\n\0");
@@ -98,17 +150,37 @@ pub(super) fn init() {
         say!(b"TLS DISABLED\r\n\0");
     }
 }
-pub(super) fn authorize(t: &http::Target) -> u64 {
-    if at(TRUST) != 1 || t.name_len != at(TRUST + 16) || t.port != at(TRUST + 24) {
-        return 0;
+fn matches_target(p: u64, t: &http::Target) -> bool {
+    if t.name_len != at(p + 16) || t.port != at(p + 24) {
+        return false;
     }
     let mut i = 0u64;
     while i < t.name_len {
-        if fold(b(t.host + i)) != b(HOST + i) {
-            return 0;
+        if fold(b(t.host + i)) != b(p + NAME_OFFSET + i) {
+            return false;
         }
         i = i + 1;
     }
+    true
+}
+pub(super) fn authorize(t: &http::Target) -> u64 {
+    if at(TRUST) != 1 {
+        return 0;
+    }
+    // Der Browser arbeitet seriell. Vor jedem Aufbau die letzte Auswahl verwerfen.
+    clear(TRUST + 8, SLOT - 8);
+    if !valid_list() {
+        return 0;
+    }
+    let mut i = 0u64;
+    while i < at(PINS + 8) && !matches_target(pin(i), t) {
+        i = i + 1;
+    }
+    if i == at(PINS + 8) {
+        return 0;
+    }
+    let p = pin(i);
+    copy(TRUST + 8, p + 8, 512 - 8 + at(p + 8));
     let now = at(TRUST + 32) + crate::paint::div(ticks() - at(WHEN), second());
     cert::modulus(t, now)
 }

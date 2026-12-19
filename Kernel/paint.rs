@@ -1,4 +1,4 @@
-//! CPU-Renderer. Die Higgsfield-Textur enthält das Panorama und die App-Symbole.
+//! CPU-Renderer. Die Higgsfield-Landschaft kommt aus der Starttextur.
 //! Fenster und eigene Bitmap-Schrift werden erst im Gast zusammengesetzt.
 #[path = "mark.rs"]
 mod mark;
@@ -6,14 +6,14 @@ use crate::display::{ATLAS, HEIGHT, SCREEN, WIDTH};
 use crate::memory::{byte, write};
 const BACK: u64 = 0xc6800000;
 const WALL: u64 = 0xc7000000;
-pub const INK: u64 = 0x10232b;
-pub const CARD: u64 = 0x162d36;
-pub const LIT: u64 = 0x22414a;
-pub const LINE: u64 = 0x36545b;
-pub const WHITE: u64 = 0xf3f7f6;
-pub const SOFT: u64 = 0xaac6c8;
-pub const PEACH: u64 = 0xffac7b;
-pub const MINT: u64 = 0x7de2bb;
+pub const INK: u64 = 0xffffff;
+pub const CARD: u64 = 0xf9faf8;
+pub const LIT: u64 = 0xe6efeb;
+pub const LINE: u64 = 0xd4e1dc;
+pub const WHITE: u64 = 0x172f32;
+pub const SOFT: u64 = 0x516968;
+pub const PEACH: u64 = 0x136b59;
+pub const MINT: u64 = 0x116c5c;
 
 #[inline(always)]
 pub fn div(a: u64, b: u64) -> u64 {
@@ -49,18 +49,198 @@ fn copy(dst: u64, src: u64) {
         i = i + 32;
     }
 }
+// Filterung auf einem 8-Pixel-Raster, dann bilinear auf die Bildschirmgröße.
+// Die Farbkanäle werden getrennt verrechnet. Kein fremder Fensterinhalt wird
+// als Textur gelesen. Fenster am gleichen Ort sehen dieselbe Landschaft.
+const FROST: u64 = 0xc7400000;
+const GRID: u64 = 0xc7800000;
+fn mix(a: u64, b: u64, t: u64) -> u64 {
+    let v = 256 - t;
+    ((((a & 0xff00ff) * v + (b & 0xff00ff) * t) >> 8) & 0xff00ff)
+        | ((((a & 0xff00) * v + (b & 0xff00) * t) >> 8) & 0xff00)
+}
+fn sample(x: u64, y: u64) -> u64 {
+    let col = if x >= 170 { 169 } else { x };
+    let row = if y >= 96 { 95 } else { y };
+    GRID + (row * 170 + col) * 4
+}
 pub fn wallpaper() {
-    // Freier Landschaftsausschnitt aus dem Entwurf von 0.3.
     let mut y = 0u64;
     while y < HEIGHT {
-        let row = ATLAS + (132 + ((y * 343) >> 8)) * 2720 * 4;
+        let row = ATLAS + div(y * 1530, HEIGHT) * 2720 * 4;
         let mut x = 0u64;
         while x < WIDTH {
-            let v = rgb(row + (198 + ((x * 343) >> 8)) * 4);
-            set(WALL + pix(x, y), v);
+            let at = row + x * 8;
+            let a = mix(rgb(at), rgb(at + 4), 128);
+            let b = mix(rgb(at + 10880), rgb(at + 10884), 128);
+            set(WALL + pix(x, y), mix(a, b, 128));
             x = x + 1;
         }
         y = y + 1;
+    }
+    y = 0;
+    while y < 96 {
+        let mut x = 0u64;
+        while x < 170 {
+            let mut k = 0u64;
+            let mut rg = 0u64;
+            let mut blue = 0u64;
+            while k < 64 {
+                let xx = x * 8 + (k & 7) * 6;
+                let yy = y * 8 + (k >> 3) * 6;
+                let sx = if xx < 18 {
+                    0
+                } else if xx >= WIDTH + 18 {
+                    WIDTH - 1
+                } else {
+                    xx - 18
+                };
+                let sy = if yy < 18 {
+                    0
+                } else if yy >= HEIGHT + 18 {
+                    HEIGHT - 1
+                } else {
+                    yy - 18
+                };
+                let c = rgb(WALL + pix(sx, sy));
+                rg = rg + (c & 0xff00ff);
+                blue = blue + (c & 0xff00);
+                k = k + 1;
+            }
+            set(
+                sample(x, y),
+                ((rg >> 6) & 0xff00ff) | ((blue >> 6) & 0xff00),
+            );
+            x = x + 1;
+        }
+        y = y + 1;
+    }
+    y = 0;
+    while y < HEIGHT {
+        let mut x = 0u64;
+        while x < WIDTH {
+            let i = x >> 3;
+            let j = y >> 3;
+            let t = (y & 7) * 32;
+            let a = mix(rgb(sample(i, j)), rgb(sample(i, j + 1)), t);
+            let b = mix(rgb(sample(i + 1, j)), rgb(sample(i + 1, j + 1)), t);
+            let mut u = 0u64;
+            while u < 8 {
+                set(FROST + pix(x + u, y), mix(a, b, u * 32));
+                u = u + 1;
+            }
+            x = x + 8;
+        }
+        y = y + 1;
+    }
+}
+// Deckung eines Randpixels am Viertelkreis. Die radialen Abstände
+// sind in halben Pixeln angegeben. Außerhalb des Saums entfällt die Division.
+fn coverage(col: u64, row: u64, r: u64) -> u64 {
+    if col >= r || row >= r {
+        return 255;
+    }
+    let x = 2 * (r - col) - 1;
+    let y = 2 * (r - row) - 1;
+    let d = x * x + y * y;
+    let inner = (2 * r - 1) * (2 * r - 1);
+    let outer = inner + 8 * r;
+    if d <= inner {
+        255
+    } else if d >= outer {
+        0
+    } else {
+        div(255 * (outer - d), 8 * r)
+    }
+}
+fn cutout(row: u64, h: u64, r: u64) -> u64 {
+    let d = if row < r {
+        r - row - 1
+    } else if row + r >= h {
+        row + r + 1 - h
+    } else {
+        return 0;
+    };
+    let mut n = 0u64;
+    while (r - n) * (r - n) + d * d > r * r {
+        n = n + 1;
+    }
+    n
+}
+// Der Rahmen folgt der Rundung. Ein heller Saum oben fängt das Licht.
+pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
+    if x + w > WIDTH || y + h > HEIGHT || w < 2 * r || h < 2 * r {
+        return;
+    }
+    let mut j = 0u64;
+    while j < h {
+        let row = if j < r { j } else { h - 1 - j };
+        let mut cut = 0u64;
+        while coverage(cut, row, r) == 0 {
+            cut = cut + 1;
+        }
+        let mut i = cut;
+        let opacity = alpha + div(14 * (h - j), h);
+        let mut pos = pix(x + cut, y + j);
+        while i < w - cut {
+            let border = if j == 0 {
+                146
+            } else if i == cut || i + cut + 1 == w || j + 1 == h {
+                72
+            } else {
+                0
+            };
+            let bg = mix(rgb(FROST + pos), c, opacity);
+            let color = if border != 0 {
+                mix(bg, 0xffffff, border)
+            } else {
+                bg
+            };
+            let t = if i < r || i >= w - r {
+                coverage(if i < r { i } else { w - 1 - i }, row, r)
+            } else {
+                255
+            };
+            set(
+                BACK + pos,
+                if t == 255 {
+                    color
+                } else {
+                    mix(rgb(BACK + pos), color, t)
+                },
+            );
+            pos = pos + 4;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {
+    // Ein weicher, versetzter Rand. Nur die schmalen Außenstreifen mischen.
+    let mut spread = 12u64;
+    while spread > 0 {
+        let mut j = 0u64;
+        let ww = w + 2 * spread;
+        let hh = h + 2 * spread;
+        while j < hh {
+            let cut = cutout(j, hh, r + spread);
+            let mut i = cut;
+            while i < ww - cut {
+                if j >= spread + r && j + spread + r < hh && i >= spread && i + spread < ww {
+                    i = ww - spread;
+                    continue;
+                }
+                let xx = x + i - spread;
+                let yy = y + j + 6 - spread;
+                if xx < WIDTH && yy < HEIGHT {
+                    let p = BACK + pix(xx, yy);
+                    set(p, mix(rgb(p), 0x071e24, if spread <= 4 { 16 } else { 6 }));
+                }
+                i = i + 1;
+            }
+            j = j + 1;
+        }
+        spread = spread - 2;
     }
 }
 pub fn begin() {
@@ -88,7 +268,7 @@ pub fn pointer(x: u64, y: u64, show: bool) {
                 } else {
                     i * 2 + 3 < j || i * 2 > j + 3 || j == 20
                 };
-                set(SCREEN + at, if edge { INK } else { WHITE });
+                set(SCREEN + at, if edge { WHITE } else { INK });
             }
             i = i + 1;
         }
@@ -119,9 +299,18 @@ pub fn rect(x: u64, y: u64, w: u64, h: u64, c: u64) {
 pub fn panel(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64) {
     let mut k = 0u64;
     while k < r {
-        let d = r - k - 1;
         let mut cut = 0u64;
-        while (r - cut) * (r - cut) + d * d > r * r {
+        while cut < r {
+            let a = coverage(cut, k, r);
+            if a == 255 {
+                break;
+            }
+            if a > 0 {
+                blend(x + cut, y + k, c, a);
+                blend(x + w - 1 - cut, y + k, c, a);
+                blend(x + cut, y + h - 1 - k, c, a);
+                blend(x + w - 1 - cut, y + h - 1 - k, c, a);
+            }
             cut = cut + 1;
         }
         rect(x + cut, y + k, w - 2 * cut, 1, c);
@@ -130,85 +319,113 @@ pub fn panel(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64) {
     }
     rect(x, y + r, w, h - 2 * r, c);
 }
-// Deckung der weißen Marke auf dem bereits gezeichneten Hintergrund.
-// Der Gast benötigt dafür weder das SVG noch einen Vektor-Rasterizer.
-pub fn brand(x: u64, y: u64) {
-    if x > WIDTH - 24 || y > HEIGHT - 24 {
+#[path = "icons.rs"]
+mod icons;
+#[path = "typeface.rs"]
+mod typeface;
+
+fn blend(x: u64, y: u64, c: u64, a: u64) {
+    if x < WIDTH && y < HEIGHT && a != 0 {
+        let p = BACK + pix(x, y);
+        set(p, if a >= 255 { c } else { mix(rgb(p), c, a) });
+    }
+}
+pub fn emblem(x: u64, y: u64, id: u64, color: u64) {
+    let source = icons::mask(id);
+    let mut j = 0u64;
+    while j < 24 {
+        let mut i = 0u64;
+        while i < 24 {
+            let coverage = if source == 0 {
+                mark::alpha(i, j)
+            } else {
+                unsafe { byte(source + j * 24 + i) }
+            };
+            blend(x + i, y + j, color, coverage);
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+fn face(c: u64, big: bool) -> u64 {
+    let p = typeface::face(if big { c + 256 } else { c });
+    if p == 0 && c != 32 {
+        typeface::face(if big { 319 } else { 63 })
+    } else {
+        p
+    }
+}
+fn advance(p: u64, big: bool) -> u64 {
+    if p == 0 {
+        if big {
+            9
+        } else {
+            5
+        }
+    } else {
+        unsafe { byte(p) }
+    }
+}
+fn ink(x: u64, y: u64, p: u64, color: u64, span: u64) {
+    if p == 0 {
         return;
     }
-    let mut j = 0u64;
-    while j < 24 {
+    let w = unsafe { byte(p) };
+    let h = unsafe { byte(p + 1) };
+    let mut row = 0u64;
+    while row < h {
         let mut i = 0u64;
-        while i < 24 {
-            let alpha = mark::alpha(i, j);
-            if alpha > 0 {
-                let at = BACK + pix(x + i, y + j);
-                let bg = rgb(at);
-                let mut color = 0u64;
-                let mut shift = 0u64;
-                while shift < 24 {
-                    let c = (bg >> shift) & 255;
-                    color = color | ((c + div((255 - c) * alpha + 127, 255)) << shift);
-                    shift = shift + 8;
-                }
-                set(at, color);
-            }
+        while i < span {
+            let col = if w > span { div(i * w, span) } else { i };
+            let k = row * w + col;
+            let a = unsafe { byte(p + 2 + (k >> 1)) };
+            blend(x + i, y + row, color, ((a >> ((k & 1) * 4)) & 15) * 17);
             i = i + 1;
         }
-        j = j + 1;
+        row = row + 1;
     }
 }
-// Freigestellte Helligkeitsmaske aus den Symbolen des Higgsfield-Entwurfs.
-pub fn symbol(x: u64, y: u64, id: u64) {
-    let cy = match id {
-        1 => 876u64,
-        2 => 954,
-        3 => 801,
-        4 => 651,
-        _ => 575,
-    };
-    let mut j = 0u64;
-    while j < 24 {
-        let mut i = 0u64;
-        while i < 24 {
-            let at = ATLAS + ((cy - 24 + 2 * j) * 2720 + 47 + 2 * i) * 4;
-            let level = ((rgb(at) & 255)
-                + (rgb(at + 4) & 255)
-                + (rgb(at + 10880) & 255)
-                + (rgb(at + 10884) & 255))
-                >> 2;
-            if level > 119 {
-                set(BACK + pix(x + i, y + j), level * 0x010101);
-            }
-            i = i + 1;
-        }
-        j = j + 1;
-    }
+// Editor und Textbrowser behalten die Zellenbreite für den Cursor.
+pub fn letter(x: u64, y: u64, c: u64, color: u64, _scale: u64) {
+    let p = face(c, false);
+    let w = advance(p, false);
+    let size = if w > 12 { 12 } else { w };
+    ink(x + ((12 - size) >> 1), y - 3, p, color, size);
 }
-use crate::font::glyph;
-pub fn letter(x: u64, y: u64, c: u64, color: u64, s: u64) {
-    let bits = glyph(c);
-    let mut j = 0u64;
-    while j < 7 {
-        let mut i = 0u64;
-        while i < 5 {
-            if (bits >> ((6 - j) * 8 + 4 - i)) & 1 != 0 {
-                rect(x + s * i, y + s * j, s, s, color);
-            }
-            i = i + 1;
-        }
-        j = j + 1;
-    }
-}
-pub fn text(x: u64, y: u64, p: u64, color: u64, s: u64) {
+pub fn width(p: u64, n: u64, big: bool) -> u64 {
     let mut i = 0u64;
-    while i < 80 {
+    let mut w = 0u64;
+    while i < n {
         let c = unsafe { byte(p + i) };
         if c == 0 {
             break;
         }
-        letter(x + i * 6 * s, y, c, color, s);
+        w = w + advance(face(c, big), big);
         i = i + 1;
+    }
+    w
+}
+pub fn words(mut x: u64, y: u64, p: u64, n: u64, color: u64, big: bool) {
+    let mut i = 0u64;
+    while i < n {
+        let c = unsafe { byte(p + i) };
+        if c == 0 {
+            break;
+        }
+        let glyph = face(c, big);
+        let step = advance(glyph, big);
+        ink(x, y - if big { 5 } else { 3 }, glyph, color, step);
+        x = x + step;
+        i = i + 1;
+    }
+}
+pub fn text(x: u64, y: u64, p: u64, color: u64, s: u64) {
+    words(x, y, p, 80, color, s == 3);
+}
+pub fn centered(x: u64, y: u64, w: u64, p: u64, c: u64) {
+    let n = width(p, 80, false);
+    if n <= w {
+        words(x + ((w - n) >> 1), y, p, 80, c, false);
     }
 }
 pub fn number(x: u64, y: u64, n: u64, color: u64) {

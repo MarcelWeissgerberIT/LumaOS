@@ -1,23 +1,24 @@
-# LumaOS 0.8 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.9 · VirtIO-Netz, HTTP und HTTPS
 
 LumaOS startet standardmäßig ohne Netzwerkgerät. Die internen Seiten von [Web](Browser.md) und lokale HTML-Dateien aus [LumaFS](LumaFS.md) bleiben nutzbar. Die folgenden Befehle gelten im Verzeichnis `Kernel`.
 
 | Start | Verfügbare Abrufe |
 |---|---|
 | `python3 desktop.py` | Nur lokale Inhalte |
+| `python3 desktop.py --mac-wifi` | Gastnetz über die beim Start geprüfte [WLAN-Route des Macs](Mac-WLAN.md) |
 | `python3 desktop.py --network` | HTTP über VirtIO-Ethernet |
 | `python3 desktop.py --network --tls-host 10.0.2.2:8443 --tls-cert ./server.pem` | HTTP sowie HTTPS für genau das vorgegebene Ziel über VirtIO-Ethernet |
 | `python3 desktop.py --wifi-serial /dev/cu.usbserial-ESP32` | HTTP über ein externes ESP32-Modul mit ESP-AT. Den Gerätepfad anpassen. |
 
 **F9** öffnet Web. Die vollständige Adresse eingeben und mit **Enter** oder **Los** bestätigen. Für den Kernelmonitor `python3 launch.py --monitor` mit denselben Netzwerkoptionen starten. Dort **f** drücken und nach `URL>` die Adresse mit Enter bestätigen.
 
-`--network` und `--wifi-serial` schließen sich aus. Auch der Dateiimport und -export über den Starter erfordern einen getrennten Start ohne Netzwerk. Um wieder offline zu arbeiten, die Netzwerkoptionen beim nächsten Start weglassen.
+`--network`, `--mac-wifi` und `--wifi-serial` schließen sich aus. Auch der Dateiimport und -export über den Starter erfordern einen getrennten Start ohne Netzwerk. Um wieder offline zu arbeiten, die Netzwerkoptionen beim nächsten Start weglassen.
 
 ## Verbindung wählen
 
 **HTTP** verwendet ohne Portangabe Port 80. Die Verbindung ist unverschlüsselt und prüft keine Serveridentität. Keine Zugangsdaten oder privaten Inhalte übertragen. QEMUs virtuelles Netzwerk kann auch Dienste auf dem Host und im lokalen Netz erreichen.
 
-**HTTPS** verwendet standardmäßig Port 443. Für den Beispielbefehl oben muss auf dem Host bereits ein passender TLS-Server für `https://10.0.2.2:8443/` laufen. Der [Starter](launch.py) erwartet gemeinsam `--network`, `--tls-host HOST[:PORT]` und `--tls-cert DATEI`. Als Datei dient das vorab geprüfte öffentliche Serverzertifikat in DER- oder PEM-Form. Der Gast prüft das konfigurierte Ziel und das Zertifikat bereits vor der Namensauflösung. Beim Verbindungsaufbau muss der Server genau dieses Zertifikat vorlegen und den zugehörigen Schlüssel nachweisen. Der Gast verwendet keinen allgemeinen Zertifikatsspeicher. Einzelheiten und Einschränkungen stehen unter [HTTPS mit TLS 1.3](HTTPS.md).
+**HTTPS** verwendet standardmäßig Port 443. Für den Beispielbefehl oben muss auf dem Host bereits ein passender TLS-Server für `https://10.0.2.2:8443/` laufen. Der [Starter](launch.py) akzeptiert mit `--network` oder `--mac-wifi` bis zu acht Zuordnungen über `--tls-pin HOST[:PORT]=DATEI`. Für ein Ziel kann auch das bisherige Paar `--tls-host HOST[:PORT]` und `--tls-cert DATEI` verwendet werden. Als Datei dient das vorab geprüfte öffentliche Serverzertifikat in DER- oder PEM-Form. Der Gast prüft das konfigurierte Ziel und das Zertifikat bereits vor der Namensauflösung. Beim Verbindungsaufbau muss der Server genau dieses Zertifikat vorlegen und den zugehörigen Schlüssel nachweisen. Der Gast verwendet keinen allgemeinen Zertifikatsspeicher. Einzelheiten und Einschränkungen stehen unter [HTTPS mit TLS 1.3](HTTPS.md).
 
 Der Zertifikatseintrag gilt nur für HTTPS. Er beschränkt HTTP-Abrufe nicht auf diesen Host. Ein HTTPS-Fehler führt zum Abbruch. Ein ausdrücklich bestätigter HTTP-Link wird weiterhin im Klartext geladen. Die Namensauflösung über DNS bleibt auch bei HTTPS unverschlüsselt.
 
@@ -100,4 +101,4 @@ Der [Netzwerktest](test_network.py) prüft den Offline-Start, einen normalen Auf
 
 Ein zweiter Teil verbindet QEMU über ein lokales Socketpaar mit einer synthetischen Gegenstelle. Dafür gibt es keinen Weg zum öffentlichen Netz. Er prüft eine komprimierte DNS-Antwort mit Alias, eine unzulässige Rückreferenz, das Routing zu einer Adresse außerhalb des Gastsubnetzes, einen abgewiesenen Verbindungsaufbau, ein verlorenes erstes SYN, eine kleine maximale Segmentgröße, eine fehlerhafte Prüfsumme, doppelte, überlappende und vertauschte Segmente sowie den Überlauf einer 32-Bit-Sequenznummer.
 
-Der [HTTPS-Test](test_https.py) verwendet einen lokalen TLS-Server mit temporären Zertifikaten und prüft unter anderem die Bindung an Host, Port, Zertifikat und Gültigkeitszeitraum. Der [WLAN-Test](test_wlan.py) nutzt ein simuliertes ESP-AT-Modul am virtuellen seriellen Anschluss. Diese Tests benötigen weder eine öffentliche Website noch ein physisches Funknetz.
+Der [HTTPS-Test](test_https.py) verwendet lokale TLS-Server mit temporären Zertifikaten und prüft unter anderem die Bindung an Host, Port, Zertifikat und Gültigkeitszeitraum. Der [WLAN-Test](test_wlan.py) nutzt ein simuliertes ESP-AT-Modul am virtuellen seriellen Anschluss. Diese Tests benötigen weder eine öffentliche Website noch ein physisches Funknetz.

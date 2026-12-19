@@ -52,6 +52,10 @@ pub const TEXT_BYTES: u64 = 104;
 pub const LABEL: u64 = 1;
 pub const PANEL: u64 = 2;
 pub const NUMBER: u64 = 3;
+pub const CAPTION: u64 = 4;
+pub const CENTER: u64 = 5;
+pub const HEADING: u64 = 6;
+pub const EMBLEM: u64 = 7;
 
 // Eigener, kurzlebiger Prozess pro Agentenanfrage. Die Ausführung erfolgt
 // getrennt vom Parser und vom Decoder. Offsets beziehen sich auf Seite 0.
@@ -96,3 +100,4 @@ pub const TLS_OK: u64 = 200;
 // Zielauftrag und interne Suche im kurzlebigen EL0-Planer.
 pub const GOAL: u64 = 37;
 pub const SEARCH: u64 = 38;
+pub const PROJ_DIALOG: u64 = 39;

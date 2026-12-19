@@ -19,6 +19,14 @@ HOME = (b'<head><title>HiddenTitle</title></head><h1>Echo &amp; Luma</h1>'
         b'<!-- HiddenComment --><A class="accent" HREF="two?x=3&amp;y=8#here">Weiter</A>'
         b'<a href="/home">Anfang</a><p>Hallo &lt;Text&gt; &quot;Ok&quot;</p>'
         b'<img src="/no"><iframe src="/no"></iframe><p>Ende</p>')
+STYLE = (b'<title>Farben</title><style>/* local */ .hidden {display:none;}'
+         b'p {background:red;} .stripe {background:#123; color: white; text-align:center}'
+         b'#first {background:#abc}</style><p class="hidden">HiddenCSS</p>'
+         b'<p id="first" class="stripe">Mitte</p>'
+         b'<p class="stripe" style="background:#5522aa">Farben</p>'
+         b'<ul><li>Eintrag</li></ul><pre>Fest  zwei</pre><hr>'
+         + b'<p style="background:#fff">Zeile</p>' * 18
+         + b'<p>Erste Nadel</p><p>Zweite Nadel</p>')
 SECOND = b'<h2>Weitergelesen</h2>' + b'<p>Eine weitere Zeile</p>' * 48
 EDGE = (b'<!--' + b'x' * 4089 + b'--><p>Seite zwei</p>').ljust(8192)
 assert len(EDGE) == 8192
@@ -31,7 +39,7 @@ class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.urls.append(self.path)
         body = {'/dir/one': HOME, '/dir/two?x=3&y=8': SECOND,
-                '/edge': EDGE, '/bad': b'<p>Vorher</p><a href="' + b'Z' * 8000}.get(self.path, b'Fehler')
+                '/css': STYLE, '/edge': EDGE, '/bad': b'<p>Vorher</p><a href="' + b'Z' * 8000}.get(self.path, b'Fehler')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
@@ -41,7 +49,7 @@ class Page(BaseHTTPRequestHandler):
 
 def terminal(origin):
     with guest('user') as uart:
-        for path, want in (('/dir/one', b'Echo & Luma'), ('/edge', b'Seite zwei'), ('/bad', b'Vorher')):
+        for path, want in (('/dir/one', b'Echo & Luma'), ('/css', b'Fest  zwei'), ('/edge', b'Seite zwei'), ('/bad', b'Vorher')):
             uart.send(b'f' + (origin + path).encode() + b'\r')
             result = uart.until(b'BROWSER END\r\n', 12)
             require(want in result and b'Hidden' not in result, 'Text oder versteckter Inhalt')
@@ -56,6 +64,20 @@ def terminal(origin):
         uart.send(b'i')
         uart.until(b'FREE FRAMES=0x7dfc', 5)
     print('BROWSER TEXT PASS | entities, hidden content, malformed tag, page boundary, scheme, frames')
+
+
+def link(vm):
+    # Die erste unterstrichene Zeile finden, auch bei einer größeren Überschrift.
+    deadline = time.monotonic() + 2
+    while time.monotonic() < deadline:
+        frame = desktop.capture(vm)
+        for y in range(255 + 17, 600, 24):
+            row = desktop.crop(frame, 394, y, 48, 1)
+            if row == bytes.fromhex("116c5c") * 48:
+                vm.click(420, y - 9)
+                return
+        time.sleep(.025)
+    raise RuntimeError("Erster Link fehlt im Gastbild")
 
 
 def gui(tmp, origin, http):
@@ -74,13 +96,13 @@ def gui(tmp, origin, http):
             event = lambda fn, marker: desktop.expect_event(vm, fn, marker)
             event(lambda: vm.key('f9'), 'WM OPEN id=0x6')
             home = desktop.capture(vm)
-            event(lambda: vm.click(512, 358), 'BROWSER HTTP status=0x8')
+            event(lambda: link(vm), 'BROWSER HTTP status=0x8')
             require(desktop.capture(vm) != home, 'Interner Link')
             event(lambda: vm.key('left'), 'BROWSER HTTP status=0x8')
             vm.type(origin + '/dir/one#x/y')
             require(http.urls == [], 'Abruf vor Bestaetigung')
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
-            vm.click(420, 286)
+            link(vm)
             time.sleep(.25)
             require(http.urls == ['/dir/one'], 'Automatischer Linkabruf')
             event(lambda: vm.click(1163, 191), 'BROWSER HTTP status=0xc8')
@@ -95,16 +117,59 @@ def gui(tmp, origin, http):
             vm.click(414, 192)
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
             require(http.urls[-2:] == ['/dir/two?x=3&y=8', '/dir/one'], 'Verlauf')
-            vm.click(420, 286)
+            link(vm)
             vm.click(705, 191)
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
             require(http.urls[-1] == '/dir/one', 'Linkvorschau verworfen')
+            # Neuer Tab, Adresse vor dem letzten Zeichen korrigieren.
+            first = desktop.crop(desktop.capture(vm), 394, 255, 360, 40)
+            vm.key('t', 'ctrl')
+            vm.type(origin + '/csx')
+            vm.key('left')
+            vm.key('delete')
+            vm.key('s')
+            event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+            require(http.urls[-1] == '/css', 'Adressbearbeitung')
+            time.sleep(.15)
+            frame = desktop.capture(vm)
+            require(desktop.crop(frame, 398, 256, 1, 1) == bytes.fromhex('aabbcc'), 'ID vor Klasse')
+            require(desktop.crop(frame, 398, 280, 1, 1) == bytes.fromhex('5522aa'), 'Inline vor Klasse')
+            center = desktop.crop(frame, 765, 255, 60, 14)
+            require(center != bytes.fromhex('aabbcc')*60*14, 'Zentrierte Ausgabe')
+            vm.key('f', 'ctrl')
+            vm.type('nadel')
+            time.sleep(.15)
+            one = desktop.crop(desktop.capture(vm), 394, 255, 700, 360)
+            require(bytes.fromhex('ffdf8d')*6 in one, 'Textsuche')
+            vm.key('ret')
+            time.sleep(.15)
+            two = desktop.crop(desktop.capture(vm), 394, 255, 700, 360)
+            require(two != one and bytes.fromhex('ffdf8d')*6 in two, 'Nächster Treffer')
+            vm.key('f', 'ctrl')
+            vm.click(420, 233)
+            require(desktop.crop(desktop.capture(vm), 394, 255, 360, 40) == first, 'Tab-Wechsel')
+            vm.click(900, 233)
+            vm.key('l', 'ctrl')
+            vm.type('luma://hilfe')
+            event(lambda: vm.key('ret'), 'BROWSER HTTP status=0x8')
+            vm.key('w', 'ctrl')
+            vm.key('w', 'ctrl')
+            time.sleep(.15)
+            require(len(http.urls) == 6 and
+                    desktop.crop(desktop.capture(vm), 394, 255, 360, 40) == first,
+                    'Tabs schließen ohne weiteren Netzabruf')
+            vm.key('right')
+            event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+            vm.key('left')
+            event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+            require(http.urls[-2:] == ['/dir/two?x=3&y=8', '/dir/one'], 'Vor und zurück')
+            print('BROWSER TABS PASS | CSS, cursor, 3 tabs, find next, forward, no background fetch')
             vm.key('f4')
             vm.key('f')
             vm.type('Lokal.HTML')
             vm.key('ret')
             event(lambda: vm.key('ret'), 'WM WEB LumaFS')
-            vm.click(420, 286)
+            link(vm)
             vm.key('f5')
             vm.type('wache Lokal.HTML')
             event(lambda: vm.key('ret'), 'WM AGENT op=0x21')
@@ -113,7 +178,7 @@ def gui(tmp, origin, http):
             event(lambda: vm.key('f10'), 'JOB CANCELLED')
             vm.key('f2')
             event(lambda: vm.key('s', 'ctrl'), 'WM SAVED')
-            require(len(http.urls) == 5, 'Unerwartete Netzaktivitaet')
+            require(len(http.urls) == 8, 'Unerwartete Netzaktivitaet')
             require('APP STOP' not in vm.log() and 'Privat' not in vm.log(), 'Isolation')
     print('BROWSER GUI PASS | F9, back, confirmed link, scroll, encrypted HTML, background job, F10')
 
@@ -126,7 +191,7 @@ def main():
         origin = f'http://10.0.2.2:{http.server_port}'
         try:
             terminal(origin)
-            require(http.urls == ['/dir/one', '/edge', '/bad'], 'Fremder Abruf')
+            require(http.urls == ['/dir/one', '/css', '/edge', '/bad'], 'Fremder Abruf')
             http.urls.clear()
             with tempfile.TemporaryDirectory(prefix='luma-web-') as name:
                 gui(Path(name), origin, http)

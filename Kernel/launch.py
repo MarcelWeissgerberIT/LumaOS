@@ -1,4 +1,4 @@
-"""LumaOS 0.8 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.9 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -8,6 +8,7 @@ import getpass
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import select
@@ -122,9 +123,11 @@ def import_previous(folder):
 
 def graphics(tmp):
     import pixels
-    (tmp / 'screen.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop' / 'LumaOS-Desktop.png'))
+    (tmp / 'screen.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop' / 'Morgenlicht.png'))
+    now = time.localtime()
     return (['-device', 'ramfb', '-device', 'virtio-keyboard-device', '-device', 'virtio-tablet-device']
-            + boot.blob(0xc4000000, tmp / 'screen.raw') + boot.flag(0xc2000010, 0x4c554d41))
+            + boot.blob(0xc4000000, tmp / 'screen.raw') + boot.flag(0xc2000010, 0x4c554d41)
+            + boot.flag(0xc300d028, 1 + now.tm_hour*3600 + now.tm_min*60 + now.tm_sec))
 
 
 def transfer(tmp, source, name):
@@ -184,6 +187,41 @@ def export(tmp, size, target):
         os.link(dst.name, target)
 
 
+def mac_wifi():
+    """Einmalige Prüfung der aktiven IPv4-Route, ohne Netzverkehr oder Konfigurationsänderung."""
+    if sys.platform != 'darwin':
+        raise ValueError('--mac-wifi erfordert macOS.')
+
+    def query(*args):
+        try:
+            return subprocess.check_output(args, stderr=subprocess.DEVNULL, timeout=5,
+                                           env={'LC_ALL': 'C', 'PATH': '/usr/bin:/usr/sbin:/bin:/sbin'})
+        except (OSError, subprocess.SubprocessError):
+            raise ValueError('Die WLAN-Route konnte nicht geprüft werden. Der Gast bleibt aus.') from None
+
+    ports = query('/usr/sbin/networksetup', '-listallhardwareports')
+    wifi = re.findall(rb'^Hardware Port: (?:Wi-Fi|AirPort|WLAN)\r?\nDevice: (en[0-9]+)\r?$', ports, re.M)
+
+    # Zwei lokale Routenabfragen aus verschiedenen IPv4-Hälften erfassen
+    # auch verbreitete, der Standardroute vorgezogene geteilte VPN-Routen.
+    def route(target):
+        data = query('/sbin/route', '-n', 'get', '-inet', target)
+        matches = re.findall(rb'^\s*interface:\s+(en[0-9]+)\s*$', data, re.M)
+        return matches[0] if len(matches) == 1 else None
+
+    device = route('default')
+    if device not in wifi or any(route(ip) != device for ip in ('1.1.1.1', '208.67.222.222')):
+        raise ValueError('Keine eindeutige IPv4-Route über das Mac-WLAN. Der Gast bleibt aus.')
+    info = query('/sbin/ifconfig', device.decode('ascii'))
+    flags = re.search(rb'flags=[0-9a-fA-F]+<([^>]+)>', info)
+    if (not flags or not {b'UP', b'RUNNING'}.issubset(flags[1].split(b','))
+            or not re.search(rb'^\s*status:\s+active\s*$', info, re.M)
+            or not re.search(rb'^\s*inet\s+[0-9.]+\s', info, re.M)):
+        raise ValueError('Das Mac-WLAN ist nicht aktiv oder hat keine IPv4-Adresse. Der Gast bleibt aus.')
+    print('Mac-WLAN beim Start geprüft. QEMU folgt späteren Routenwechseln des Macs.', flush=True)
+    return boot.flag(0xc300d030, 1)
+
+
 def wifi_credentials():
     if not sys.stdin.isatty():
         raise ValueError('Die WLAN-Anmeldung erfordert ein interaktives Terminal.')
@@ -195,10 +233,31 @@ def wifi_credentials():
     return bytes((len(ssid), len(password))) + ssid + password
 
 
-def pinned_server(tmp, authority, cert):
+MAX_PINS = 8
+
+
+def pin_targets(opts):
+    targets = []
+    if opts.tls_host is not None or opts.tls_cert is not None:
+        if not opts.tls_host or not opts.tls_cert:
+            raise ValueError('--tls-host HOST[:PORT] und --tls-cert DATEI zusammen angeben.')
+        targets.append((opts.tls_host, opts.tls_cert))
+    for arg in opts.tls_pin:
+        authority, _, path = arg.partition('=')
+        if not authority or not path:
+            raise ValueError('--tls-pin erwartet HOST[:PORT]=DATEI.')
+        targets.append((authority, Path(path)))
+    if targets and not (opts.network or opts.mac_wifi):
+        raise ValueError('Für HTTPS --network oder --mac-wifi angeben.')
+    if len(targets) > MAX_PINS:
+        raise ValueError('Höchstens acht TLS-Ziele sind möglich.')
+    return targets
+
+
+def pin_record(authority, cert, stamp):
     """Genau ein öffentliches DER/PEM-Blatt und sein vom Nutzer gewähltes Ziel."""
     host, sep, value = authority.lower().partition(':')
-    if not host or len(host) > 253 or not host.isascii() or any(
+    if not host or len(host) > 253 or not authority.isascii() or any(
             not label or len(label) > 63 or label[0] == '-' or label[-1] == '-' or
             not all(c.isalnum() or c == '-' for c in label) for label in host.split('.')):
         raise ValueError('TLS-Ziel als DNS-Name oder IPv4-Adresse angeben.')
@@ -217,10 +276,33 @@ def pinned_server(tmp, authority, cert):
         raw = base64.b64decode(b''.join(lines[1:-1]), validate=True)
     if not 256 <= len(raw) <= 8192 or raw[:2] != b'\x30\x82' or int.from_bytes(raw[2:4], 'big') != len(raw)-4:
         raise ValueError('Ein einzelnes DER- oder PEM-Zertifikat bis 8192 Bytes erwartet.')
-    path = tmp / 'tls.der'
-    header = struct.pack('<5Q', 0x4c554d41544c5308, len(raw), len(host), port, int(time.time()))
-    path.write_bytes((header.ljust(64, b'\0') + host.encode('ascii')).ljust(512, b'\0') + raw)
-    return boot.blob(0xc9000000, path)
+    header = struct.pack('<5Q', 0x4c554d41544c5308, len(raw), len(host), port, stamp)
+    record = (header.ljust(64, b'\0') + host.encode('ascii')).ljust(512, b'\0') + raw
+    return (host, port), record
+
+
+def pinned_servers(tmp, targets):
+    if not 1 <= len(targets) <= MAX_PINS:
+        raise ValueError('Ein bis acht TLS-Ziele angeben.')
+    stamp = int(time.time())
+    records = {}
+    for authority, cert in targets:
+        target, record = pin_record(authority, cert, stamp)
+        if target in records:
+            raise ValueError('Jedes TLS-Ziel mit Port nur einmal angeben.')
+        records[target] = record
+    if len(records) == 1:
+        path = tmp / 'tls.der'
+        path.write_bytes(next(iter(records.values())))
+        return boot.blob(0xc9000000, path)
+    path = tmp / 'tls-pins.bin'
+    header = struct.pack('<2Q', 0x4c554d41544c5309, len(records))
+    path.write_bytes(header + b''.join(r.ljust(0x3000, b'\0') for r in records.values()))
+    return boot.blob(0xc9020000, path)
+
+
+def pinned_server(tmp, authority, cert):
+    return pinned_servers(tmp, [(authority, cert)])
 
 
 def seed_tls(uart):
@@ -301,18 +383,18 @@ def start(opts, disk=DISK, password=ask):
     if opts.to and os.path.lexists(opts.to):
         raise ValueError('Das Exportziel existiert bereits.')
     moving = incoming is not None or outgoing is not None
-    tls = opts.tls_host is not None or opts.tls_cert is not None
-    if tls and not (opts.network and opts.tls_host and opts.tls_cert):
-        raise ValueError('Für HTTPS gemeinsam --network --tls-host HOST[:PORT] --tls-cert DATEI angeben.')
-    if moving and (opts.network or opts.wifi_serial):
+    targets = pin_targets(opts)
+    tls = bool(targets)
+    network = opts.network or opts.mac_wifi
+    if moving and (network or opts.wifi_serial):
         raise ValueError('Dateitransfer erfordert einen Start ohne Netzwerk.')
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
-        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=opts.network)
+        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=network)
         if tls:
-            args += pinned_server(tmp, opts.tls_host, opts.tls_cert)
+            args += pinned_servers(tmp, targets)
         if moving:
             args += transfer(tmp, incoming, outgoing or opts.name or incoming.name)
             args += ['-display', 'none', '-qmp', 'unix:monitor,server=on,wait=off']
@@ -325,6 +407,8 @@ def start(opts, disk=DISK, password=ask):
                 raise ValueError('Vor dem Transfer einmal regulär mit dem neuen Laufwerk starten.')
             if new and not moving:
                 args += import_previous(disk.parent)
+            if opts.mac_wifi:
+                args += mac_wifi()
             with running(args + drive(actual), tmp, key, opts.wifi_serial, tls) as uart:
                 if moving:
                     uart.until(b'TRANSFER IN ' if incoming else b'TRANSFER OUT ', 180)
@@ -337,7 +421,7 @@ def start(opts, disk=DISK, password=ask):
                 uart.until(b'READY ')
                 publish()
                 print(f'LumaFS entsperrt  {disk}', flush=True)
-                if opts.network or opts.wifi_serial:
+                if network or opts.wifi_serial:
                     print('HTTP ist unverschlüsselt. Nur mit Testdaten verwenden.', flush=True)
                 if opts.terminal:
                     uart.until(b'release A/B')
@@ -359,7 +443,11 @@ def options(terminal=False):
                    help='Kerne pro Inferenz, standardmäßig vier bei GGUF und einer beim kleinen Modell')
     net = p.add_mutually_exclusive_group()
     net.add_argument('--network', action='store_true', help='VirtIO-Ethernet für HTTP und optionales TLS aktivieren')
+    net.add_argument('--mac-wifi', action='store_true',
+                     help='Mac-WLAN beim Start prüfen, dann über QEMUs virtuelles Netzwerk verbinden')
     net.add_argument('--wifi-serial', type=Path, help='Serielles ESP-AT-Modul für WLAN, 115200 Baud')
+    p.add_argument('--tls-pin', action='append', default=[], metavar='HOST[:PORT]=DATEI',
+                   help='HTTPS-Ziel und vorab geprüftes Serverzertifikat, bis zu acht Ziele')
     p.add_argument('--tls-host', help='Vertrauensziel für TLS, Host oder Host:Port')
     p.add_argument('--tls-cert', type=Path, help='Vorab geprüftes Serverzertifikat als DER oder PEM')
     group = p.add_mutually_exclusive_group()

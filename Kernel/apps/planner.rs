@@ -1,6 +1,11 @@
 //! Der Planer sieht nur den aktuellen Auftrag. Er kann weder Daten laden
 //! noch Fenster bedienen. Das Ergebnis enthält eine Aktion und Textgrenzen.
 use super::*;
+#[path = "../agent/phrases.rs"]
+mod phrases;
+fn token_byte(p: u64) -> u64 {
+    byte(p)
+}
 
 fn matches(p: u64, len: u64, word: u64) -> bool {
     let mut i = 0u64;
@@ -41,6 +46,11 @@ pub fn plan(d: u64) -> u64 {
         return INVALID;
     }
     let src = d + 8192;
+    let dialog = phrases::parse(src, n);
+    if dialog != 0 {
+        set(d + ARG, dialog);
+        return PROJ_DIALOG;
+    }
     let mut i = skip(src, n, 0);
     if i < n && byte(src + i) == 47 {
         i = i + 1;
@@ -92,8 +102,15 @@ pub fn plan(d: u64) -> u64 {
         return PROJECT;
     }
     if is!(p, cmd, b"erstelle\0") {
-        let v = next(arg, len);
-        let start = skip(src, n, at + v);
+        let article = next(arg, len);
+        let from = if is!(arg, article, b"ein\0") || is!(arg, article, b"einen\0") {
+            skip(src, n, at + article)
+        } else {
+            at
+        };
+        let arg = src + from;
+        let v = next(arg, n - from);
+        let start = skip(src, n, from + v);
         set(d + PLAN_OFFSET, start);
         if is!(arg, v, b"projekt\0") {
             return PROJECT;

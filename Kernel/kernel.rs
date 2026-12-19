@@ -1,4 +1,4 @@
-//! LumaOS 0.8. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.9. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -88,7 +88,6 @@ mod wifi;
 mod paint;
 mod desktop;
 mod exfat;
-mod font;
 mod ipc;
 mod lumafs;
 mod memory;
@@ -101,7 +100,7 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.8 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.9 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
     crypto::test(&mut frames);

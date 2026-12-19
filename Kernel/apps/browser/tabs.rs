@@ -1,0 +1,222 @@
+//! Drei Dokumente in einem EL0-Prozess. Seiten 0..4 sind das aktive
+//! Dokument. Seite 8 verwaltet die Tabs, 9 die Vorwärtsliste. Für jeden Tab
+//! gibt es ab Seite 10 eine private Kopie, einschließlich der JS-Bindungen.
+//! Kernelereignisse und Zeichenaufträge werden nie mit umgeschaltet.
+use super::*;
+const INDEX: u64 = 8 * 4096;
+const COUNT_TABS: u64 = INDEX + 8;
+const FIRST: u64 = 10 * 4096;
+const SPAN: u64 = 6 * 4096;
+const TITLE: u64 = 768;
+const TITLE_LEN: u64 = 224;
+const TAB_Y: u64 = 116;
+const MAX_TABS: u64 = 3;
+pub(super) const FORWARD: u64 = 9 * 4096;
+fn addr(ui: &App, i: u64) -> u64 {
+    ui.d + FIRST + i * SPAN
+}
+fn move64(dst: u64, src: u64, n: u64) {
+    let mut i = 0u64;
+    while i < n {
+        set(dst + i, get(src + i));
+        i = i + 8;
+    }
+}
+fn erase(dst: u64, n: u64) {
+    let mut i = 0u64;
+    while i < n {
+        set(dst + i, 0);
+        i = i + 8;
+    }
+}
+fn save(ui: &App) {
+    let p = addr(ui, get(ui.d + INDEX));
+    set(p, get(ui.d + TLS_OK));
+    move64(p + 512, ui.d + 512, 20480 - 512);
+    move64(p + 20480, ui.d + FORWARD, 4096);
+}
+fn restore(ui: &App, i: u64) {
+    let p = addr(ui, i);
+    set(ui.d + INDEX, i);
+    set(ui.d + TLS_OK, get(p));
+    move64(ui.d + 512, p + 512, 20480 - 512);
+    move64(ui.d + FORWARD, p + 20480, 4096);
+    erase(p, SPAN);
+    set(ui.s + 128, 0);
+    css::prepare(ui);
+}
+pub(super) fn init(ui: &App) {
+    if get(ui.d + COUNT_TABS) == 0 {
+        set(ui.d + COUNT_TABS, 1);
+    }
+}
+fn create(ui: &App) {
+    let count = get(ui.d + COUNT_TABS);
+    if count >= MAX_TABS {
+        return;
+    }
+    save(ui);
+    set(ui.d + COUNT_TABS, count + 1);
+    restore(ui, count);
+}
+fn close(ui: &App, idx: u64) {
+    let count = get(ui.d + COUNT_TABS);
+    let active = get(ui.d + INDEX);
+    if idx >= count {
+        return;
+    }
+    if active != idx {
+        save(ui);
+    }
+    let mut i = idx;
+    while i + 1 < count {
+        move64(addr(ui, i), addr(ui, i + 1), SPAN);
+        i = i + 1;
+    }
+    erase(addr(ui, count - 1), SPAN);
+    if count > 1 {
+        set(ui.d + COUNT_TABS, count - 1);
+        restore(
+            ui,
+            if active > idx {
+                active - 1
+            } else {
+                min(active, count - 2)
+            },
+        );
+    } else {
+        restore(ui, 0);
+    }
+}
+fn width(ui: &App) -> u64 {
+    min(244, div(ui.w - 145, get(ui.d + COUNT_TABS)))
+}
+pub(super) fn handle(ui: &App) -> bool {
+    if ui.key(20) {
+        create(ui);
+        return true;
+    }
+    let active = get(ui.d + INDEX);
+    if ui.key(23) {
+        close(ui, active);
+        return true;
+    }
+    if !ui.hit(20, TAB_Y, ui.w - 40, 31) {
+        return false;
+    }
+    let w = width(ui);
+    let i = div(ui.a - 20, w);
+    let count = get(ui.d + COUNT_TABS);
+    if i < count {
+        let start = 20 + i * w;
+        if ui.a >= start + w - 32 {
+            close(ui, i);
+        } else if active != i {
+            save(ui);
+            restore(ui, i);
+        }
+    } else if ui.a < 20 + w * count + 40 {
+        create(ui);
+    } else if ui.a >= ui.w - 86 {
+        find::toggle(ui);
+    }
+    true
+}
+pub(super) fn title(ui: &App, mut start: u64, end: u64) {
+    if get(ui.s + TITLE_LEN) != 0 {
+        return;
+    }
+    let mut n = 0u64;
+    let mut gap = false;
+    while start < end && n < 48 {
+        let mut c = byte(start);
+        if c == 38 {
+            let e = entity(start, end);
+            if e != 0 {
+                start = start + (e >> 8);
+                c = e & 255;
+            }
+        }
+        let ch = decode(c, start, end);
+        start = start + 1 + (ch >> 8);
+        c = ch & 255;
+        if c <= 32 {
+            gap = n > 0;
+            continue;
+        }
+        if gap && n < 47 {
+            put(ui.s + TITLE + n, 32);
+            n = n + 1;
+            gap = false;
+        }
+        put(ui.s + TITLE + n, c);
+        n = n + 1;
+    }
+    set(ui.s + TITLE_LEN, n);
+}
+pub(super) fn reset_title(ui: &App) {
+    set(ui.s + TITLE_LEN, 0);
+}
+pub(super) fn draw(ui: &App) {
+    let active = get(ui.d + INDEX);
+    let count = get(ui.d + COUNT_TABS);
+    let w = width(ui);
+    let y = TAB_Y;
+    let mut i = 0u64;
+    while i < count {
+        let d = if i == active { ui.d } else { addr(ui, i) };
+        let s = d + 4096;
+        let x = 20 + i * w;
+        let mut p = s + TITLE;
+        let mut n = get(s + TITLE_LEN);
+        if get(s + STATUS_CODE) == LOCAL_FILE {
+            p = ptr!(b"Dokument");
+            n = 8;
+        } else if get(s + STATUS_CODE) == LOCAL_PAGE {
+            p = d + FIELD + URL_LIMIT + 7;
+            let len = get(s + CURRENT);
+            if len >= 7 {
+                n = len - 7;
+            }
+            if n == 5 && eq(p, 5, ptr!(b"start\0")) {
+                p = ptr!(b"Start");
+            }
+        } else if n == 0 {
+            let url = d + FIELD + URL_LIMIT;
+            let len = get(s + CURRENT);
+            let mut j = if len >= 8 && eq(url, 8, ptr!(b"https://\0")) {
+                8u64
+            } else if len >= 7 && eq(url, 7, ptr!(b"http://\0")) {
+                7
+            } else {
+                0
+            };
+            p = url + j;
+            while j < len && byte(url + j) != 47 && byte(url + j) != 63 && byte(url + j) != 35 {
+                j = j + 1;
+                n = n + 1;
+            }
+        }
+        if n == 0 {
+            p = ptr!(b"Neuer Tab");
+            n = 9;
+        }
+        if i == active {
+            ui.panel(x, y, w - 5, 30, 9, LIT);
+            ui.panel(x + 10, y + 28, w - 25, 2, 0, MINT);
+        }
+        ui.text(
+            x + 10,
+            y + 8,
+            if i == active { MINT } else { SOFT },
+            p,
+            min(n, div(w - 46, 12)),
+        );
+        ui.label(x + w - 25, y + 8, SOFT, ptr!(b"x\0"));
+        i = i + 1;
+    }
+    if count < MAX_TABS {
+        label!(ui, 33 + w * count, y + 8, MINT, b"+\0");
+    }
+    ui.label(ui.w - 80, y + 8, MINT, ptr!(b"Suche\0"));
+}

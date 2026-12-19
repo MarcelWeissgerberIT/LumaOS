@@ -28,6 +28,7 @@ mod memory {
 mod adt;
 mod mmu;
 mod screen;
+mod service;
 mod wlan;
 use phys::{read, write};
 extern "C" {
@@ -198,7 +199,7 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     if !memory_test(page) {
         return 8;
     }
-    if !mmu::start(el, start, end, fb.pa, fb.bytes()) {
+    if !mmu::start(start, end, fb.pa, fb.bytes()) {
         return 9;
     }
     unsafe {
@@ -211,5 +212,5 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
         write(report + 112, midr);
     }
     fb.show(el, size, tree.nodes, tree.wlan, midr >> 24 == 0x61);
-    0
+    service::run(&fb, report)
 }

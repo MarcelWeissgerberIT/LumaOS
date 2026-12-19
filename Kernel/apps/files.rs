@@ -32,9 +32,9 @@ fn title(op: u64) -> u64 {
         RENAME => ptr!(b"Umbenennen\0"),
         COPY => ptr!(b"Kopieren\0"),
         CUT => ptr!(b"Ausschneiden\0"),
-        PASTE => ptr!(b"Einfuegen\0"),
-        REMOVE => ptr!(b"Loeschen\0"),
-        _ => ptr!(b"Oeffnen\0"),
+        PASTE => ptr!(b"Einf\xfcgen\0"),
+        REMOVE => ptr!(b"L\xf6schen\0"),
+        _ => ptr!(b"\xd6ffnen\0"),
     }
 }
 fn shortcut(k: u64) -> u64 {
@@ -55,26 +55,70 @@ fn shortcut(k: u64) -> u64 {
 fn message(status: u64) -> u64 {
     match status {
         1 => ptr!(b"Fertig\0"),
-        2 => ptr!(b"Name oder Ziel pruefen.\0"),
+        2 => ptr!(b"Name oder Ziel pr\xfcfen.\0"),
         3 => ptr!(b"Zuerst Text speichern.\0"),
         4 => ptr!(b"Kopie bereit.\0"),
-        5 => ptr!(b"Im Ziel einfuegen.\0"),
+        5 => ptr!(b"Im Ziel einf\xfcgen.\0"),
         6 => ptr!(b"Ordner ist nicht leer.\0"),
         7 => ptr!(b"Reservierter Eintrag.\0"),
         8 => ptr!(b"Kein Treffer.\0"),
         9 => ptr!(b"Treffer. F sucht weiter.\0"),
-        _ => ptr!(b"Auswahl mit Pfeiltasten\0"),
+        _ => ptr!(b"Zum Ausw\xe4hlen anklicken\0"),
     }
 }
 fn entry(ui: &App, i: u64) -> u64 {
     ui.d + 12288 + ITEM_BYTES * i
 }
+// Befehle für die aktuelle Auswahl. Zeichnen und Klicks verwenden dieselben
+// Felder. Für die geschützte Notiz und den Rückweg entfällt diese Zeile.
+fn actions(ui: &App, y: u64) -> u64 {
+    let extra = min((ui.w - 600) >> 2, 32);
+    let mut left = 26u64;
+    let mut i = 0u64;
+    while i < 4 {
+        let op = if i < 3 { RENAME + i } else { REMOVE };
+        let w = match op {
+            RENAME => 144,
+            CUT => 158,
+            COPY => 120,
+            _ => 126,
+        } + extra;
+        if ui.hit(left, y, w, 42) {
+            return op;
+        }
+        if ui.ev == DRAW {
+            ui.center(
+                left,
+                y + 13,
+                w,
+                if op == REMOVE { 0x9b442f } else { MINT },
+                title(op),
+            );
+        }
+        left = left + w;
+        i = i + 1;
+    }
+    0
+}
+fn amount(ui: &App, right: u64, y: u64, number: u64) {
+    let mut x = right - 12;
+    let mut n = number;
+    while n >= 10 {
+        n = div(n, 10);
+        x = x - 12;
+    }
+    ui.num(x, y, SOFT, number);
+}
+const LIST: u64 = 194;
+const ROW: u64 = 36;
+
 pub fn update(ui: &App) {
     let count = get(ui.d + COUNT);
     let s = ui.s;
     let foot = ui.h - 64;
     let name = ui.d + NEWNAME;
-    let rows = div(foot - 118, 32);
+    let edit_y = foot - 58;
+    let rows = div(edit_y - LIST - 4, ROW);
     let mut index = min(get(s), if count == 0 { 0u64 } else { count - 1 });
     let mut mode = get(s + 8);
     let mut len = get(s + 16);
@@ -143,14 +187,18 @@ pub fn update(ui: &App) {
                 index = index + 1;
             }
             op = shortcut(ui.a);
-        } else if ui.hit(ui.w - 256, 68, 72, 30) {
+        } else if ui.hit(ui.w - 252, 72, 230, 40) {
             op = FIND;
-        } else if ui.hit(22, 108, 174, 308) {
-            op = MKFILE + div(ui.b - 108, 44);
+        } else if ui.hit(22, 132, 130, 40) {
+            op = MKDIR;
+        } else if ui.hit(162, 132, 112, 40) {
+            op = MKFILE;
+        } else if clip != 0 && ui.hit(284, 132, 120, 40) {
+            op = PASTE;
         } else if ui.hit(ui.w - 151, foot, 128, 40) {
             op = OPEN;
-        } else if ui.hit(208, 108, ui.w - 230, rows * 32) {
-            let n = start + div(ui.b - 108, 32);
+        } else if ui.hit(28, LIST, ui.w - 56, rows * ROW) {
+            let n = start + div(ui.b - LIST, ROW);
             if n < count {
                 if index == n {
                     op = OPEN;
@@ -163,6 +211,8 @@ pub fn update(ui: &App) {
             } else if ui.a >= ui.w - 203 && index + 1 < count {
                 index = index + 1;
             }
+        } else if index != 0 {
+            op = actions(ui, edit_y);
         }
         if op != 0 {
             status = 0;
@@ -218,69 +268,67 @@ pub fn update(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    label!(ui, 24, 76, MINT, b"LumaFS  /\0");
-    ui.label(156, 76, WHITE, ui.d + NAME);
-    ui.panel(
-        ui.w - 256,
-        68,
-        72,
-        30,
-        7,
-        if mode == FIND { LINE } else { LIT },
-    );
-    label!(ui, ui.w - 250, 76, MINT, b"Suche\0");
-    ui.num(ui.w - 178, 76, SOFT, index + 1);
-    label!(ui, ui.w - 138, 76, SOFT, b"von\0");
-    ui.num(ui.w - 88, 76, SOFT, count);
-    let mut i = 0u64;
-    while i < 7 {
-        let op = i + MKFILE;
-        let y = 108 + i * 44;
-        ui.panel(
-            22,
-            y,
-            174,
-            40,
-            9,
-            if mode == op || (op == PASTE && clip != 0) {
-                LINE
-            } else {
-                LIT
-            },
-        );
-        ui.label(
-            36,
-            y + 13,
-            if op == REMOVE { PEACH } else { WHITE },
-            title(op),
-        );
-        i = i + 1;
+    let foldername = ui.d + NAME;
+    if string(foldername) * 34 + 286 > ui.w && get(entry(ui, 0) + 16) != 0 {
+        ui.label(24, 84, WHITE, foldername);
+    } else {
+        ui.title(24, 76, WHITE, foldername);
     }
-    i = 0;
+    ui.panel(
+        ui.w - 252,
+        72,
+        230,
+        40,
+        12,
+        if mode == FIND { LINE } else { INK },
+    );
+    label!(ui, ui.w - 234, 85, SOFT, b"Ordner durchsuchen\0");
+    ui.button(22, 132, 130, title(MKDIR), true);
+    ui.button(162, 132, 112, title(MKFILE), false);
+    if clip != 0 {
+        ui.button(284, 132, 120, title(PASTE), false);
+    }
+    amount(ui, ui.w - 114, 145, index + 1);
+    label!(ui, ui.w - 102, 145, SOFT, b"von\0");
+    ui.num(ui.w - 54, 145, SOFT, count);
+
+    ui.panel(20, 186, ui.w - 40, foot - 200, 15, INK);
+    if index != 0 && mode == 0 {
+        ui.panel(38, edit_y - 1, ui.w - 76, 1, 0, LINE);
+        actions(ui, edit_y);
+    }
+    let mut i = 0u64;
     while i < rows && i + start < count {
         let n = i + start;
-        let y = 108 + i * 32;
+        let y = LIST + i * ROW;
         let item = entry(ui, n);
         if n == index {
-            ui.panel(208, y, ui.w - 230, 30, 7, LINE);
+            ui.panel(28, y, ui.w - 56, 34, 8, 0xdcefe9);
+            ui.panel(33, y + 7, 4, 20, 2, MINT);
         }
         let folder = get(item + 16) != 0;
-        ui.label(219, y + 8, if folder { PEACH } else { WHITE }, item);
+        if n == 0 && folder {
+            label!(ui, 50, y + 9, PEACH, b"<   Zur\xfcck\0");
+            i = i + 1;
+            continue;
+        } else {
+            ui.label(50, y + 9, if folder { PEACH } else { WHITE }, item);
+        }
         if folder {
-            label!(ui, ui.w - 160, y + 8, MINT, b"Ordner\0");
+            label!(ui, ui.w - 110, y + 9, MINT, b"Ordner\0");
         } else {
             let bytes = get(item + 24);
             if bytes >= 1048576 {
-                ui.num(ui.w - 160, y + 8, MINT, bytes >> 20);
-                label!(ui, ui.w - 98, y + 8, SOFT, b"MiB\0");
+                amount(ui, ui.w - 107, y + 9, bytes >> 20);
+                label!(ui, ui.w - 98, y + 9, SOFT, b"MiB\0");
             } else if bytes >= 10000 {
-                ui.num(ui.w - 160, y + 8, SOFT, bytes >> 10);
-                label!(ui, ui.w - 98, y + 8, SOFT, b"KiB\0");
+                amount(ui, ui.w - 107, y + 9, bytes >> 10);
+                label!(ui, ui.w - 98, y + 9, SOFT, b"KiB\0");
             } else {
-                ui.num(ui.w - 160, y + 8, SOFT, bytes);
+                amount(ui, ui.w - 107, y + 9, bytes);
                 ui.label(
                     ui.w - 98,
-                    y + 8,
+                    y + 9,
                     SOFT,
                     if bytes == 1 {
                         ptr!(b"Byte\0")
@@ -295,7 +343,7 @@ pub fn update(ui: &App) {
     if mode != 0 {
         ui.panel(20, foot - 6, ui.w - 40, 53, 10, INK);
         if mode == REMOVE {
-            label!(ui, 32, foot + 14, PEACH, b"Wirklich loeschen?\0");
+            label!(ui, 32, foot + 14, PEACH, b"Wirklich l\xf6schen?\0");
         } else {
             if mode == FIND {
                 label!(ui, 32, foot + 14, MINT, b"Suche\0");
@@ -308,13 +356,13 @@ pub fn update(ui: &App) {
             ui.text(103, foot + 14, WHITE, name, len);
             ui.panel(103 + 12 * len, foot + 12, 2, 18, 0, PEACH);
         }
-        ui.button(ui.w - 272, foot, 112, ptr!(b"Abbruch\0"), false);
+        ui.button(ui.w - 272, foot, 112, ptr!(b"Abbrechen\0"), false);
         ui.button(
             ui.w - 150,
             foot,
             128,
             if mode == REMOVE {
-                ptr!(b"Loeschen\0")
+                ptr!(b"L\xf6schen\0")
             } else {
                 ptr!(b"OK\0")
             },
@@ -333,6 +381,16 @@ pub fn update(ui: &App) {
         );
         ui.button(ui.w - 245, foot, 38, ptr!(b"^\0"), false);
         ui.button(ui.w - 203, foot, 38, ptr!(b"v\0"), false);
-        ui.button(ui.w - 151, foot, 128, title(OPEN), true);
+        ui.button(
+            ui.w - 151,
+            foot,
+            128,
+            if index == 0 && get(entry(ui, 0) + 16) != 0 {
+                ptr!(b"Zur\xfcck\0")
+            } else {
+                title(OPEN)
+            },
+            true,
+        );
     }
 }

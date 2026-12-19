@@ -2,20 +2,33 @@
 //! Die sichtbaren Zeilen speichern nur Offsets in diesem Dokument.
 //! Inline-Skripte nur nach F7. Kein automatischer Abruf weiterer Ressourcen.
 use super::*;
+#[path = "browser/controls.rs"]
+mod controls;
+#[path = "browser/css.rs"]
+mod css;
+#[path = "browser/find.rs"]
+mod find;
 #[path = "javascript.rs"]
 mod javascript;
+#[path = "browser/tabs.rs"]
+mod tabs;
+use controls::*;
 
 const EDIT_LEN: u64 = 0;
 const SIZE: u64 = 8;
 const STATUS_CODE: u64 = 16;
 const SCROLL: u64 = 24;
 const LAST: u64 = 32;
-// 0 geladene Adresse, 1 Eingabe, 2 Linkvorschau, 3 Verlaufsvorschau.
+// 0 geladene Adresse, 1 Eingabe, 2 Link, 3 zurück, 4 vor, 5 markiert.
 const EDIT: u64 = 40;
 const CURRENT: u64 = 48;
 const DEPTH: u64 = 56;
 const BACK: u64 = 64;
 const HISTORY: u64 = 72;
+const AHEAD: u64 = 160;
+const FUTURE: u64 = 168;
+const CARET: u64 = 216;
+const ROW_X: u64 = 512;
 const ROWS: u64 = 256;
 const LINE_BUF: u64 = 1024;
 const TOP: u64 = 154;
@@ -102,13 +115,44 @@ struct Layout {
     heading: u64,
     link: u64,
     gap: bool,
+    mode: u64,
+    style: u64,
+    depth: u64,
 }
 impl Layout {
     fn emit(&mut self, ui: &App, n: u64) {
+        let large = self.heading == 1
+            && self.link == 0
+            && n > 0
+            && n * 22 <= ui.w - 70
+            && self.style & (3u64 << 50) == 0;
+        if self.mode == 3 && n > 0 {
+            find::row(ui, self.row, n);
+        }
         if n > 0 && self.row >= self.skip && self.row - self.skip < self.rows {
             let line = self.row - self.skip;
             let y = TOP + line * STEP;
-            let ink = if self.link != 0 {
+            let x = css::left(ui, self.style, n);
+            let big = large && line + 1 < self.rows;
+            let block_height = if big { 48u64 } else { 24 };
+            if self.style & css::BG != 0 {
+                ui.panel(
+                    20,
+                    y - 5,
+                    ui.w - 40,
+                    block_height,
+                    0,
+                    (self.style >> 24) & css::RGB,
+                );
+            } else if self.style & css::BAR != 0 {
+                ui.panel(30, y - 4, 3, 22, 0, MINT);
+            }
+            let found = find::mark(ui, self.row, x, y);
+            let ink = if found {
+                0x1e332e
+            } else if self.style & css::FG != 0 {
+                self.style & css::RGB
+            } else if self.link != 0 {
                 MINT
             } else if self.heading == 1 {
                 PEACH
@@ -117,13 +161,27 @@ impl Layout {
             } else {
                 WHITE
             };
-            ui.text(30, y, ink, ui.s + LINE_BUF, n);
+            if big && !found {
+                ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
+            } else {
+                ui.text(x, y, ink, ui.s + LINE_BUF, n);
+            }
             if self.link != 0 {
                 set(ui.s + ROWS + line * 8, self.link | (n << 32));
-                ui.panel(30, y + 17, n * 12 - 2, 1, 0, LINE);
+                set(ui.s + ROW_X + line * 8, x);
+            }
+            if self.link != 0 || self.style & css::UNDER != 0 {
+                ui.panel(
+                    x,
+                    y + if big && !found { 35 } else { 17 },
+                    n * 12 - 2,
+                    1,
+                    0,
+                    ink,
+                );
             }
         }
-        self.row = self.row + 1;
+        self.row = self.row + if large { 2 } else { 1 };
     }
     fn flush(&mut self, ui: &App) {
         if self.n > 0 {
@@ -134,6 +192,26 @@ impl Layout {
         self.gap = false;
     }
     fn push(&mut self, ui: &App, c: u64) {
+        if self.style & css::HIDDEN != 0 {
+            return;
+        }
+        if self.style & css::PRE != 0 {
+            if c == 10 {
+                self.emit(ui, self.n);
+                self.n = 0;
+                self.word = 0;
+                return;
+            }
+            if c == 13 {
+                return;
+            }
+            if self.n >= self.cols {
+                self.flush(ui);
+            }
+            put(ui.s + LINE_BUF + self.n, if c < 32 { 32 } else { c });
+            self.n = self.n + 1;
+            return;
+        }
         if space(c) {
             self.gap = self.n > 0;
             return;
@@ -157,9 +235,28 @@ impl Layout {
                 self.flush(ui);
             }
         }
-        put(ui.s + LINE_BUF + self.n, if c < 127 { c } else { 63 });
+        put(ui.s + LINE_BUF + self.n, if c != 127 { c } else { 63 });
         self.n = self.n + 1;
     }
+}
+fn decode(c: u64, p: u64, end: u64) -> u64 {
+    if c < 128 {
+        return c;
+    }
+    if c == 195 && p + 1 < end {
+        let q = byte(p + 1);
+        if q >= 128 && q < 192 {
+            return 256
+                + match q + 64 {
+                    196 | 214 | 220 | 223 | 228 | 246 | 252 => q + 64,
+                    _ => 63,
+                };
+        }
+    }
+    if c < 192 {
+        return 0;
+    }
+    63
 }
 fn entity(p: u64, end: u64) -> u64 {
     let mut i = p + 1;
@@ -170,7 +267,19 @@ fn entity(p: u64, end: u64) -> u64 {
         return 0;
     }
     let n = i - p - 1;
-    let c = if eq(p + 1, n, ptr!(b"amp\0")) {
+    let c = if n == 4 && eq(p + 2, 3, ptr!(b"uml\0")) {
+        match byte(p + 1) {
+            65 => 196u64,
+            79 => 214,
+            85 => 220,
+            97 => 228,
+            111 => 246,
+            117 => 252,
+            _ => return 0,
+        }
+    } else if eq(p + 1, n, ptr!(b"szlig\0")) {
+        223
+    } else if eq(p + 1, n, ptr!(b"amp\0")) {
         38u64
     } else if eq(p + 1, n, ptr!(b"lt\0")) {
         60
@@ -188,7 +297,7 @@ fn entity(p: u64, end: u64) -> u64 {
     ((i - p) << 8) | c
 }
 
-fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
+fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     let body = ui.d + BODY;
     let end = body + min(get(ui.s + SIZE), BODY_LIMIT);
     let mut p = body;
@@ -203,6 +312,9 @@ fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
         heading: 0,
         link: 0,
         gap: false,
+        mode,
+        style: 0,
+        depth: 0,
     };
     let mut i = 0u64;
     while i < rows {
@@ -284,7 +396,15 @@ fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
                     if last == end {
                         break;
                     }
-                    if scan && script {
+                    if mode == 2 {
+                        if eq(start, n, ptr!(b"title\0")) {
+                            tabs::title(ui, p, last);
+                        }
+                        if eq(start, n, ptr!(b"style\0")) {
+                            css::sheet(ui, p, last);
+                        }
+                    }
+                    if mode == 1 && script {
                         javascript::script(ui, attrs, stop, p, last);
                     }
                     p = last + 2 + n;
@@ -295,52 +415,122 @@ fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
                     continue;
                 }
             }
+            if mode == 2 {
+                continue;
+            }
             if eq(start, n, ptr!(b"head\0")) {
                 hide = if close { 0 } else { 1 };
             } else if hide != 0 {
                 continue;
-            } else if eq(start, n, ptr!(b"a\0")) {
-                line.flush(ui);
-                line.link = if close {
-                    0
-                } else {
-                    attr(body, attrs, stop, ptr!(b"href\0"))
-                };
-            } else if n == 2
-                && (byte(start) | 32) == 104
-                && byte(start + 1) >= 49
-                && byte(start + 1) <= 54
-            {
-                line.flush(ui);
-                if !close && line.row > 0 {
+            } else {
+                let link = eq(start, n, ptr!(b"a\0"));
+                let heading = n == 2
+                    && (byte(start) | 32) == 104
+                    && byte(start + 1) >= 49
+                    && byte(start + 1) <= 54;
+                let list = eq(start, n, ptr!(b"li\0"));
+                let pre = eq(start, n, ptr!(b"pre\0"));
+                let blockquote = eq(start, n, ptr!(b"blockquote\0"));
+                let rule = eq(start, n, ptr!(b"hr\0"));
+                let block = link
+                    || heading
+                    || list
+                    || pre
+                    || blockquote
+                    || rule
+                    || eq(start, n, ptr!(b"p\0"))
+                    || eq(start, n, ptr!(b"div\0"))
+                    || eq(start, n, ptr!(b"article\0"))
+                    || eq(start, n, ptr!(b"tr\0"))
+                    || eq(start, n, ptr!(b"section\0"))
+                    || eq(start, n, ptr!(b"header\0"))
+                    || eq(start, n, ptr!(b"footer\0"))
+                    || eq(start, n, ptr!(b"br\0"))
+                    || eq(start, n, ptr!(b"button\0"));
+                let mut next = line.style;
+                if close {
+                    let index = css::pop(ui, line.depth, start, n);
+                    if index < line.depth {
+                        next = css::style(ui, index);
+                        line.depth = index;
+                    }
+                } else if line.depth < 24
+                    && n > 0
+                    && n <= 64
+                    && !rule
+                    && !eq(start, n, ptr!(b"br\0"))
+                    && !eq(start, n, ptr!(b"img\0"))
+                    && !eq(start, n, ptr!(b"input\0"))
+                    && !eq(start, n, ptr!(b"meta\0"))
+                    && !eq(start, n, ptr!(b"link\0"))
+                    && !eq(start, n, ptr!(b"!doctype\0"))
+                    && byte(stop - 1) != 47
+                {
+                    css::push(ui, line.depth, start, n, line.style);
+                    line.depth = line.depth + 1;
+                    next = css::apply(ui, start, n, attrs, stop, line.style);
+                    if pre {
+                        next = next | css::PRE;
+                    }
+                    if blockquote {
+                        next = next | css::BAR;
+                    }
+                }
+                if block || next != line.style {
+                    line.flush(ui);
+                }
+                line.style = next;
+                line.cols = div(ui.w - if next & css::BAR != 0 { 78 } else { 60 }, 12);
+                if link {
+                    line.link = if close {
+                        0
+                    } else {
+                        attr(body, attrs, stop, ptr!(b"href\0"))
+                    };
+                }
+                if heading {
+                    if !close && line.row > 0 && next & css::HIDDEN == 0 {
+                        line.row = line.row + 1;
+                    }
+                    line.heading = if close {
+                        0
+                    } else if byte(start + 1) == 49 {
+                        1
+                    } else {
+                        2
+                    };
+                }
+                if next & css::HIDDEN != 0 {
+                    continue;
+                }
+                if !close && list {
+                    line.push(ui, 45);
+                    line.push(ui, 32);
+                }
+                if rule && !close {
+                    if line.row >= line.skip && line.row - line.skip < rows {
+                        ui.panel(
+                            30,
+                            TOP + (line.row - line.skip) * STEP + 7,
+                            ui.w - 60,
+                            1,
+                            0,
+                            LINE,
+                        );
+                    }
                     line.row = line.row + 1;
                 }
-                line.heading = if close {
-                    0
-                } else if byte(start + 1) == 49 {
-                    1
-                } else {
-                    2
-                };
-            } else if eq(start, n, ptr!(b"p\0"))
-                || eq(start, n, ptr!(b"br\0"))
-                || eq(start, n, ptr!(b"div\0"))
-                || eq(start, n, ptr!(b"li\0"))
-                || eq(start, n, ptr!(b"tr\0"))
-                || eq(start, n, ptr!(b"hr\0"))
-            {
-                line.flush(ui);
-            }
-            if !close && hide == 0 && line.link == 0 {
-                if scan {
-                    javascript::element(ui, start, n, attrs, stop, p, end);
-                } else {
-                    p = javascript::paint(ui, &mut line, p);
+                if !close && line.link == 0 {
+                    if mode == 1 {
+                        javascript::element(ui, start, n, attrs, stop, p, end);
+                    } else {
+                        p = javascript::paint(ui, &mut line, p);
+                    }
                 }
             }
             continue;
         }
-        if hide == 0 {
+        if hide == 0 && mode != 2 {
             if c == 38 {
                 let e = entity(p, end);
                 if e != 0 {
@@ -348,7 +538,12 @@ fn layout(ui: &App, skip: u64, rows: u64, scan: bool) -> u64 {
                     p = p + (e >> 8);
                 }
             }
-            if c < 128 || c >= 192 {
+            if c > 127 && byte(p) != 59 {
+                let v = decode(c, p, end);
+                p = p + (v >> 8);
+                c = v & 255;
+            }
+            if c != 0 {
                 line.push(ui, c);
             }
         }
@@ -447,225 +642,121 @@ fn link(ui: &App, meta: u64) {
     address(ui, dst, prefix);
     set(ui.s + EDIT, 2);
 }
-fn receive(ui: &App) {
-    javascript::reset(ui);
-    let d = ui.d + FIELD;
-    let s = ui.s;
-    let mut depth = get(s + DEPTH);
-    let old = get(s + CURRENT);
-    let prev = get(s + STATUS_CODE);
-    if get(s + BACK) == 0 && old > 0 && old <= URL_LIMIT && prev != LOCAL_FILE {
-        if depth == 5 {
-            copy(d + 1024, d + 1536, 2048);
-            copy(s + HISTORY, s + HISTORY + 8, 32);
-            depth = 4;
-        }
-        copy(d + 1024 + depth * 512, d + 512, old);
-        set(s + HISTORY + depth * 8, old);
-        depth = depth + 1;
-    }
-    set(s + DEPTH, depth);
-    set(s + BACK, 0);
-    if ui.ev == LOAD {
-        if ui.b == LOCAL_FILE {
-            address(ui, ptr!(b"luma://dokument\0"), 15);
-        } else {
-            address(ui, ptr!(b"luma://start\0"), 12);
-        }
-    } else {
-        set(s + EDIT_LEN, min(get(ui.d + LEN), URL_LIMIT));
-    }
-    let n = get(s + EDIT_LEN);
-    copy(d + 512, d, n);
-    set(s + CURRENT, n);
-    set(s + SIZE, min(ui.a, BODY_LIMIT));
-    set(s + STATUS_CODE, ui.b);
-    set(s + SCROLL, 0);
-    set(s + LAST, 0);
-    set(s + EDIT, 0);
-}
+
 fn draw(ui: &App, rows: u64) {
     let s = ui.s;
-    let n = get(s + EDIT_LEN);
-    let code = get(s + STATUS_CODE);
-    let cols = div(ui.w - 326, 12);
-    let start = if n > cols && get(s + EDIT) == 1 {
-        n - cols
-    } else {
-        0u64
-    };
-    ui.button(20, 70, 72, ptr!(b"<\0"), false);
-    ui.button(100, 70, 86, ptr!(b"Start\0"), false);
-    ui.panel(194, 70, ui.w - 302, 40, 11, 0x0b1e26);
-    ui.text(
-        207,
-        83,
-        if get(s + EDIT) == 0 { SOFT } else { WHITE },
-        ui.d + FIELD + start,
-        min(n - start, cols),
-    );
-    ui.button(ui.w - 100, 70, 80, ptr!(b"Los\0"), true);
-    if get(s + EDIT) >= 2 && n > cols {
-        label!(ui, 30, 123, PEACH, b"Linkziel / Enter zum Laden\0");
-        ui.panel(20, 149, ui.w - 40, ui.h - 219, 10, INK);
-        ui.wrap(30, 162, ui.d + FIELD, n, rows);
-        if n > div(ui.w - 60, 12) * rows {
-            label!(
-                ui,
-                30,
-                ui.h - 44,
-                PEACH,
-                b"Zum Pruefen Fenster vergroessern.\0"
-            );
-        }
-        let mut i = 0u64;
-        while i < rows {
-            set(s + ROWS + i * 8, 0);
-            i = i + 1;
-        }
+    if toolbar(ui, rows) {
+        footer(ui, 0, rows);
         return;
-    } else if get(s + EDIT) != 0 && n >= 8 && eq(ui.d + FIELD, 8, ptr!(b"https://\0")) {
-        label!(ui, 30, 123, SOFT, b"Enter zum Laden   /   HTTPS\0");
-    } else if get(s + EDIT) != 0 {
-        label!(
-            ui,
-            30,
-            123,
-            PEACH,
-            b"Enter zum Laden   /   HTTP im Klartext\0"
-        );
-    } else if code == LOCAL_PAGE {
-        label!(ui, 30, 123, SOFT, b"Intern   /   LumaOS\0");
-    } else if code == LOCAL_FILE {
-        label!(ui, 30, 123, MINT, b"LumaFS   /   Lokales Dokument\0");
-    } else if code >= 100 && get(ui.d + TLS_OK) == 1 {
-        label!(ui, 30, 123, MINT, b"HTTPS       /   TLS 1.3 geprueft\0");
-        ui.num(106, 123, MINT, code);
-    } else if code >= 100 {
-        label!(ui, 30, 123, PEACH, b"HTTP       /   Unverschluesselt\0");
-        ui.num(94, 123, PEACH, code);
-    } else {
-        label!(ui, 30, 123, PEACH, b"Seite nicht geladen\0");
     }
     let mut off = get(s + SCROLL);
     let resized = get(s + 128) != ui.w || get(s + 136) != ui.h;
+    if resized && find::active(ui) {
+        find::search(ui, rows);
+        off = get(s + SCROLL);
+    }
     if resized && off != 0 {
-        let needed = layout(ui, 0, 0, false);
+        let needed = layout(ui, 0, 0, 0);
         off = min(off, if needed > rows { needed - rows } else { 0 });
         set(s + SCROLL, off);
     }
     set(s + 128, ui.w);
     set(s + 136, ui.h);
-    let total = layout(ui, off, rows, false);
+    // Ein einheitlicher Lesehintergrund hält die Schrift unabhängig
+    // vom Bild unter dem durchscheinenden Fenster gut lesbar.
+    ui.panel(18, 149, ui.w - 36, ui.h - 215, 8, INK);
+    let total = layout(ui, off, rows, 0);
     if total == 0 {
-        ui.label(
-            30,
-            TOP,
-            WHITE,
-            match code {
-                1 => ptr!(b"Offline. Mit Netzwerk neu starten.\0"),
-                2 => ptr!(b"Adresse ungueltig oder unbekannt.\0"),
-                3 => ptr!(b"Name nicht aufgeloest.\0"),
-                4 => ptr!(b"Verbindung fehlgeschlagen oder Zeitlimit.\0"),
-                5 => ptr!(b"Ungueltige Antwort.\0"),
-                6 => ptr!(b"Seite groesser als 8192 Byte.\0"),
-                7 => ptr!(b"Format oder Protokoll nicht unterstuetzt.\0"),
-                10 => ptr!(b"TLS-Ziel oder Zertifikat fehlt.\0"),
-                11 => ptr!(b"TLS-Verbindung fehlgeschlagen.\0"),
-                12 => ptr!(b"TLS erfordert VirtIO-Ethernet.\0"),
-                _ => ptr!(b"Kein lesbarer Inhalt.\0"),
-            },
-        );
+        let code = get(s + STATUS_CODE);
+        if code == 0 {
+            ui.panel(20, 166, ui.w - 40, 134, 14, LIT);
+            ui.title(42, 192, MINT, ptr!(b"Wohin soll es gehen?\0"));
+            label!(
+                ui,
+                42,
+                228,
+                WHITE,
+                b"Adresse eingeben und Enter dr\xfccken\0"
+            );
+            label!(
+                ui,
+                42,
+                258,
+                SOFT,
+                b"Oder mit F4 eine HTML-Datei \xf6ffnen\0"
+            );
+        } else {
+            ui.label(
+                30,
+                TOP,
+                WHITE,
+                match code {
+                    1 => ptr!(b"Offline. Mit Netzwerk neu starten.\0"),
+                    2 => ptr!(b"Bitte die Adresse pr\xfcfen.\0"),
+                    3 => ptr!(b"Servername nicht gefunden.\0"),
+                    4 => ptr!(b"Der Server antwortet nicht.\0"),
+                    5 => ptr!(b"Antwort unvollst\xe4ndig oder ung\xfcltig.\0"),
+                    6 => ptr!(b"Seite gr\xf6\xdfer als 8192 Byte.\0"),
+                    7 => ptr!(b"Format nicht unterst\xfctzt.\0"),
+                    10 => ptr!(b"HTTPS-Ziel oder Zertifikat pr\xfcfen.\0"),
+                    11 => ptr!(b"Sichere Verbindung fehlgeschlagen.\0"),
+                    12 => ptr!(b"HTTPS erfordert Ethernet.\0"),
+                    404 => ptr!(b"Die Seite wurde nicht gefunden.\0"),
+                    _ => ptr!(b"Kein lesbarer Inhalt.\0"),
+                },
+            );
+        }
     }
     let last = if total > rows { total - rows } else { 0u64 };
     set(s + LAST, last);
-    ui.panel(26, ui.h - 60, ui.w - 52, 1, 0, LINE);
-    ui.label(
-        30,
-        ui.h - 36,
-        MINT,
-        match get(ui.d + NETWORK) {
-            1 => ptr!(b"Ethernet\0"),
-            2 => ptr!(b"WLAN\0"),
-            _ => ptr!(b"Offline\0"),
-        },
-    );
-    let js = javascript::badge(ui);
     if last > 0 {
-        label!(ui, 170, ui.h - 36, SOFT, b"Zeile\0");
-        ui.num(248, ui.h - 36, WHITE, min(off, last) + 1);
-        if !js {
-            label!(ui, ui.w - 210, ui.h - 36, SOFT, b"Pfeile zum Lesen\0");
+        let track = rows * STEP - 4;
+        let mut size = div(track * rows, total);
+        if size < 18 {
+            size = 18;
         }
-    } else if !js {
-        label!(ui, ui.w - 304, ui.h - 36, SOFT, b"Textmodus   /   EL0\0");
+        ui.panel(ui.w - 14, TOP, 5, track, 2, LINE);
+        ui.panel(
+            ui.w - 14,
+            TOP + div(min(off, last) * (track - size), last),
+            5,
+            size,
+            2,
+            MINT,
+        );
     }
+    footer(ui, last, rows);
 }
 pub fn update(ui: &App) {
+    tabs::init(ui);
     let s = ui.s;
-    let mut n = get(s + EDIT_LEN);
     let rows = div(ui.h - 60 - TOP, STEP);
     let off = get(s + SCROLL);
     if ui.ev == REPLY || ui.ev == LOAD {
         receive(ui);
     } else if ui.ev == DRAW {
         draw(ui, rows);
+    } else if find::handle(ui, rows) || tabs::handle(ui) || navigation(ui, rows) {
+        return;
     } else if ui.key(134) {
         javascript::run(ui, 0);
         set(s + SCROLL, 0);
-    } else if ui.hit(100, 70, 86, 40) {
-        address(ui, ptr!(b"luma://start\0"), 12);
-        request(ui, 12);
-    } else if ui.hit(20, 70, 72, 40) || ui.key(140) {
-        let depth = get(s + DEPTH);
-        if depth > 0 {
-            let index = depth - 1;
-            let size = get(s + HISTORY + index * 8);
-            address(ui, ui.d + FIELD + 1024 + index * 512, size);
-            if size >= 7 && eq(ui.d + FIELD, 7, ptr!(b"luma://\0")) {
-                set(s + DEPTH, index);
-                set(s + BACK, 1);
-                request(ui, size);
-            } else {
-                set(s + EDIT, 3);
-            }
-        }
-    } else if ui.hit(ui.w - 100, 70, 80, 40) || ui.key(13) {
-        if get(s + EDIT) >= 2 && n > div(ui.w - 60, 12) * rows {
-            return;
-        }
-        if n > 0 && (get(s + EDIT) != 0 || get(s + STATUS_CODE) != LOCAL_FILE) {
-            if get(s + EDIT) == 3 && get(s + DEPTH) > 0 {
-                set(s + DEPTH, get(s + DEPTH) - 1);
-                set(s + BACK, 1);
-            } else if get(s + EDIT) == 0 {
-                // Aktualisieren erzeugt keinen weiteren Verlaufseintrag.
-                set(s + BACK, 1);
-            }
-            request(ui, n);
-        }
     } else if ui.key(141) && off > 0 {
         set(s + SCROLL, off - 1);
     } else if ui.key(143) {
         set(s + SCROLL, min(off + 1, get(s + LAST)));
-    } else if ui.ev == KEY && ui.a >= 32 && ui.a < 127 {
-        if get(s + EDIT) != 1 {
-            n = 0;
-        }
-        if n < URL_LIMIT {
-            put(ui.d + FIELD + n, ui.a);
-            set(s + EDIT_LEN, n + 1);
-            set(s + EDIT, 1);
-        }
-    } else if ui.hit(194, 70, ui.w - 302, 40) || (ui.key(8) && get(s + EDIT) >= 2) {
-        address(ui, ui.d + FIELD + URL_LIMIT, get(s + CURRENT));
-        set(s + EDIT, 0);
-    } else if ui.key(8) && n > 0 {
-        set(s + EDIT_LEN, n - 1);
-        set(s + EDIT, 1);
     } else if ui.ev == CLICK && ui.b >= TOP && ui.b < TOP + STEP * rows {
-        let meta = get(s + ROWS + div(ui.b - TOP, STEP) * 8);
-        if meta != 0 && ui.a >= 30 && ui.a < 30 + (meta >> 32) * 12 {
+        if ui.a >= ui.w - 19 {
+            set(
+                s + SCROLL,
+                div(get(s + LAST) * (ui.b - TOP), rows * STEP - 1),
+            );
+            return;
+        }
+        let line = div(ui.b - TOP, STEP);
+        let meta = get(s + ROWS + line * 8);
+        let x = get(s + ROW_X + line * 8);
+        if meta != 0 && ui.a >= x && ui.a < x + (meta >> 32) * 12 {
             if (meta & 0xffffffff) < 65536 {
                 javascript::run(ui, meta & 65535);
             } else {

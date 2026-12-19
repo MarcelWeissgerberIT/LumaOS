@@ -1,8 +1,12 @@
-# LumaOS 0.8 · Desktop
+# LumaOS 0.9 · Desktop
 
-![Luma hat das Projekt Aurora gesichert. Web zeigt einen JavaScript-Zähler von einem lokalen HTTPS-Server.](LumaOS-0.8.png)
+![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.png)
 
-Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png) liefert den Landschaftsausschnitt und die Symbole. Der [Renderer](../Kernel/paint.rs) setzt den Hintergrund, die Fenster, die eigene 5×7-Schrift und den Mauszeiger im Gast zusammen. Der Code-Lizenzhinweis im Hauptverzeichnis bezieht sich auf Programmcode. Die ursprüngliche Grafik ist ein gesonderter Higgsfield-Entwurf.
+Die Aufnahme zeigt den Bildspeicher des laufenden ARM64-Gasts. Unten öffnet ein Klick auf Symbol oder Namen die App. Petrol markiert das vorderste Fenster. Eine kurze Linie zeigt weitere offene Apps auf dieser Arbeitsfläche. Oben wechselt man zwischen **Studio**, **Code** und **Modelle**. Das LumaOS-Zeichen öffnet Luma, die Netz- und Zeitanzeige öffnet System. Die Uhr verwendet beim regulären Start die Ortszeit des Hosts und zählt danach die Gastzeit weiter.
+
+Der [Renderer](../Kernel/paint.rs) berechnet die Glasflächen aus dem [Higgsfield-Panorama Morgenlicht](Morgenlicht.png). Dazu filtert er beim Start die Landschaft auf einem Raster und interpoliert sie auf Bildschirmgröße. Beim Verschieben eines Fensters ändert sich der sichtbare Ausschnitt. Die Glasflächen greifen nur auf diese Landschaft zu. Text oder Bilder aus anderen Fenstern werden dafür nie abgetastet. Leseflächen für Dateien, Webseiten und Eingaben bleiben deckend.
+
+Die [sechs App-Symbole](symbole.py) stammen aus dem [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png). Die [eigene Schrift](schrift.py) besteht aus Linien und Bézierkurven. Der Desktop nutzt zwei Größen und geglättete Zeichenränder. Im Editor bleiben die Zellen für die Positionierung des Cursors gleich breit. Aus dem Projektordner prüfen `python3 -B Desktop/schrift.py --check` und `python3 -B Desktop/symbole.py --check` die eingebetteten Masken. Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
 
 ## Das Zeichen von LumaOS
 
@@ -14,16 +18,20 @@ Die [Vektorgrafik](LumaOS.svg) stammt aus Higgsfield, erstellt mit Recraft V4.1 
 
 Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. Im Terminal die Passphrase für [LumaFS](../Kernel/LumaFS.md) festlegen oder das vorhandene Laufwerk entsperren. Die Passphrase lässt sich nicht zurücksetzen.
 
-1. **Was ist ein Kernel?** eintippen und Enter drücken. Das [Sprachmodell](../Kernel/llm/README.md) erzeugt die Antwort im Gast. Über **Leeren** eine neue Frage beginnen.
-2. **Schreib eine Notiz** eingeben. **F7** oder **App suchen** fragt den [Klassifikator](../Kernel/Intent.md) nach einer passenden App. Noch einmal F7 oder **App starten** öffnet die vorgeschlagene Anwendung.
+1. **Was ist ein Kernel?** eintippen und Enter drücken. Das [Sprachmodell](../Kernel/llm/README.md) erzeugt die Antwort im Gast. Für die nächste Frage direkt weiterschreiben. **Neue Frage** zeigt wieder den Schnellstart.
+2. **Schreib eine Notiz** eingeben. **F7** oder **App finden** fragt den [Klassifikator](../Kernel/Intent.md) nach einer passenden App. Noch einmal F7 oder **App öffnen** öffnet die vorgeschlagene Anwendung.
 3. Text eingeben und **Strg+S** oder **Speichern** wählen. Warten, bis **Gespeichert** erscheint. Nach einem Neustart öffnet **F2** die feste Notiz.
 4. Über **F4** eigene Ordner und Dateien auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) verwalten. Das verschlüsselte Laufwerk übernimmt beim ersten Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie. Das Original bleibt im Klartext auf dem Host.
 
-Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
+Der Desktop verwendet die deutsche QWERTZ-Belegung. Die Oberfläche zeigt deutsche Umlaute an. Bei der Texteingabe erscheinen sie als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
 
 ## Systemagent und eigene Modelle
 
-`projekt Aurora` erstellt den Ordner und die erste Arbeitsnotiz. Im Luma-Fenster zeigt **F8** die freien Seiten, das Modell und den Laufwerkszustand. Der [Systemagent](../Kernel/Agent.md) ist auch über `sh Start.command` im Terminal erreichbar. Beim Wechsel die bisherige VM schließen.
+**Neues Projekt** bereitet den Auftrag vor. Den Namen `Aurora` ergänzen und Enter drücken. In der Standardanordnung sind danach Lumas Antwort und der Projektordner nebeneinander zu sehen. Davor verschobene oder vergrößerte Fenster behalten ihre Anordnung.
+
+![Das neue Projekt neben Luma](LumaOS-0.9-Projekt.png)
+
+Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffnet die Fundstelle. Im Luma-Fenster zeigt **F8** die freien Seiten, das Modell und den Laufwerkszustand. Der [Systemagent](../Kernel/Agent.md) ist auch über `sh Start.command` im Terminal erreichbar. Beim Wechsel die bisherige VM schließen.
 
 `python3 desktop.py --model tinyllama.Q4_0.gguf --tokens 2` verwendet eine lokale Modelldatei. Große Modelle können das Fenster während der Berechnung für längere Zeit blockieren. Luma zeigt in dieser Zeit eine Meldung an.
 
@@ -33,9 +41,11 @@ Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`,
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.
 
-Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Die Kopfzeile zeigt die Zahl der fertigen Kopien. `aufgaben` meldet den letzten Stand. Der separate Auftrag `entwurf Text.txt Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
+Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.txt Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
-**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Start, Adresse und Los liegen in einer Zeile. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit einem vorgegebenen Zertifikat](../Kernel/HTTPS.md).
+**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Vor, Start, Adresse und Los liegen in einer Zeile. **Strg+T** öffnet einen weiteren Tab und **Strg+F** die Seitensuche. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit bis zu acht vorgegebenen Zielen](../Kernel/HTTPS.md). Für den Mac gibt es die Option [`--mac-wifi`](../Kernel/Mac-WLAN.md).
+
+![Web mit drei geöffneten Tabs](LumaOS-0.9-Web.png)
 
 ## Fenster
 
@@ -60,8 +70,8 @@ Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es d
 | Taste | Aktion |
 |---|---|
 | Pfeil auf oder ab, Enter | Auswählen und öffnen |
-| Rücktaste oder `..` | Zum übergeordneten Ordner wechseln |
-| F oder **Suche** | Einen Teil des Namens eingeben und mit Enter suchen. F und Enter wählen den nächsten Treffer im aktuellen Ordner. |
+| Rücktaste oder **Zurück** | Zum übergeordneten Ordner wechseln |
+| F oder **Ordner durchsuchen** | Einen Teil des Namens eingeben und mit Enter suchen. F und Enter wählen den nächsten Treffer im aktuellen Ordner. |
 | N oder O | Datei oder Ordner anlegen |
 | R | Umbenennen |
 | C oder X | Kopieren oder Ausschneiden vormerken |
@@ -70,17 +80,17 @@ Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es d
 
 Dateien über 4.096 Bytes öffnen eine schreibgeschützte Vorschau. **N** und **P** wechseln zwischen Abschnitten von 4 KiB. Für das Übertragen ganzer Dateien sind [Import und Export](../Kernel/LumaFS.md) vorgesehen.
 
-Die Schaltflächen bieten dieselben Aktionen. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.TXT` lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger zeigt der Desktop **Nur im RAM** an.
+Nach Auswahl einer eigenen Datei oder eines Ordners erscheinen die zugehörigen Bearbeitungsaktionen. **Einfügen** erscheint nach dem Kopieren oder Ausschneiden. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.TXT` lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger warnt die Anzeige **Temporäre Dateien** vor Datenverlust beim Ausschalten.
 
 ## Wie die Eingabe zum Bild kommt
 
 - [VirtIO-MMIO](../Kernel/virtio.rs) sucht die Geräte auf dem [virtuellen ARM64-Board](https://www.qemu.org/docs/master/system/arm/virt.html). Der [Eingabetreiber](../Kernel/input.rs) nimmt Tastencodes und Zeigerdaten über getrennte Warteschlangen mit je 64 Puffern entgegen. Die Implementierung folgt den Abschnitten 2.7, 4.2 und 5.8 der [VirtIO-Spezifikation](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
 - Die Standardkonfiguration verwendet die absolute Mausposition eines virtuellen Tablets. Für relative Bewegungen unterstützt der Treiber auch eine VirtIO-Maus. CPU 0 bearbeitet in einer Runde bis zu 32 Eingaben. Im Leerlauf wartet sie über `WFI` auf den lokalen Timer.
 - Der [Fenstermanager](../Kernel/desktop.rs) verarbeitet die Ereignisse. Eine reine Mausbewegung aktualisiert nur den Bereich des Zeigers. Andere Veränderungen werden zunächst in einen zweiten Bildpuffer gezeichnet und danach in den sichtbaren Speicher kopiert.
-- Das [Startprogramm](../Kernel/desktop.py) dekodiert auf dem Entwicklungsrechner die PNG-Textur und legt sie bei `0xc4000000` ab. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`. Diese Adressen sind für EL0 gesperrt.
+- Das [Startprogramm](../Kernel/desktop.py) dekodiert auf dem Entwicklungsrechner die PNG-Textur und legt sie bei `0xc4000000` ab. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`, das gefilterte Bild bei `0xc7400000` und das Farbraster bei `0xc7800000`. Diese Adressen sind für EL0 gesperrt.
 
 Die sechs [Desktop-Apps](../Kernel/apps/main.rs) verarbeiten Eingaben und entwerfen ihren Fensterinhalt in eigenen EL0-Adressräumen. Der [Fenstermanager](../Kernel/desktop/service.rs) in EL1 prüft die Zeichenbefehle und die angeforderten Aktionen. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
 
 ## Automatischer Test
 
-`python3 -B desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an virtuelle Geräte und vergleicht Bildausschnitte. Er prüft Textgenerierung, App-Auswahl, Fenstergrößen, Arbeitsflächen, Dateioperationen, das Wiederöffnen gespeicherter Texte nach einem Neustart und das Verhalten bei einem beschädigten Abbild. Alle Testdaten liegen in einem temporären Verzeichnis.
+`python3 -B desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an virtuelle Geräte und vergleicht Bildausschnitte. Er prüft Textgenerierung, App-Auswahl, Fenstergrößen, Arbeitsflächen, Dateioperationen, das Wiederöffnen gespeicherter Texte nach einem Neustart und das Verhalten bei einem beschädigten Abbild. `python3 -B test_agent_dialog.py --desktop` prüft zusätzlich den Schnellstart, alle sechs Ziele in der unteren Leiste, das Öffnen des Projekts neben Luma und Folgefragen. Alle Testdaten liegen in einem temporären Verzeichnis.

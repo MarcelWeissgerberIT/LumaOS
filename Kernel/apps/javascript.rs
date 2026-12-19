@@ -97,18 +97,22 @@ pub(super) fn badge(ui: &App) -> bool {
         EMPTY => ptr!(b"Kein Inline-JS\0"),
         _ => ptr!(b"JS blockiert\0"),
     };
-    ui.label(
-        ui.w - 202,
-        ui.h - 36,
+    ui.panel(ui.w - 228, ui.h - 45, 205, 32, 12, INK);
+    ui.panel(
+        ui.w - 217,
+        ui.h - 33,
+        8,
+        8,
+        4,
         if state == ON {
             MINT
         } else if state == IDLE {
-            SOFT
+            LINE
         } else {
-            PEACH
+            0xc8612e
         },
-        label,
     );
+    ui.text(ui.w - 202, ui.h - 36, WHITE, label, string(label));
     true
 }
 
@@ -333,7 +337,7 @@ pub(super) fn run(ui: &App, button: u64) {
         if was == ON {
             return;
         }
-        layout(ui, 0, 0, true);
+        layout(ui, 0, 0, 1);
         if get(d + STATE) != 0 {
             js.fail(get(d + STATE));
         }

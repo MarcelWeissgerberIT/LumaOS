@@ -134,7 +134,12 @@ macro_rules! add {
         $out.label($text as *const _ as u64);
     }};
 }
+fn token_byte(p: u64) -> u64 {
+    get(p)
+}
+mod dialog;
 mod jobs;
+mod phrases;
 pub use self::jobs::{job, progress, stop, tick};
 pub struct Answer {
     pub n: u64,
@@ -324,6 +329,13 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
         target: 0,
     };
     match action {
+        PROJ_DIALOG => {
+            if target != 0 && target == phrases::parse(input, n) {
+                let tmp = frames.need(SYSTEM);
+                dialog::handle(&mut out, input, n, target, tmp);
+                frames.put(SYSTEM, tmp);
+            }
+        }
         STATUS => {
             add!(out, b"4 CPU  /  \0");
             out.number(before);
@@ -344,6 +356,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
                 add!(out, b"\nLumaLM  /  lokal\0");
             }
             match crate::browser::network() {
+                3 => add!(out, b"\nNetzwerk  /  Mac-WLAN\0"),
                 2 => add!(out, b"\nNetzwerk  /  WLAN\0"),
                 1 => add!(out, b"\nNetzwerk  /  Ethernet\0"),
                 _ => add!(out, b"\nNetzwerk  /  aus\0"),
@@ -355,6 +368,10 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
         PROJECT => {
             let tmp = frames.need(SYSTEM);
             answer.target = project(&mut out, arg, len, tmp);
+            if answer.target != 0 && fs::parent(answer.target) == 0 {
+                dialog::select(answer.target);
+                add!(out, b"\nProjekt ist aktiv.\0");
+            }
             frames.put(SYSTEM, tmp);
         }
         LIST | INSPECT | NEW_DIR | NEW_TEXT => {
@@ -374,9 +391,10 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
         }
         GUIDE => {
-            add!(out,b"status  /  liste  /  lies PFAD\nziel PROJEKT FRAGE\nprojekt NAME  /  ordner PFAD\nnotiz PFAD TEXT  /  wache PFAD\nentwurf PFAD FRAGE  /  aufgaben  /  stopp\noeffne APP  /  desktop 1 bis 3\nfrage TEXT  /  ende\0");
+            add!(out,b"arbeite mit PROJEKT  /  zeige das Projekt\nWas steht zu THEMA?  /  mehr  /  lies Treffer 1\nnotiere NAME TEXT  /  vergiss Projekt\nziel NAME FRAGE  /  aufgaben  /  stopp\nstatus  /  liste  /  lies PFAD  /  wache PFAD\nfrage TEXT  /  ende\0");
         }
         END_CHAT => {
+            dialog::clear();
             add!(out, b"Sitzung beendet.\0");
         }
         ASK => {

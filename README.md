@@ -1,14 +1,16 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.8
+# LumaOS 0.9
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Luma plant die Schritte für ein Projekt, befragt das lokale Modell und legt die Ergebnisse auf dem verschlüsselten Laufwerk ab. Der Desktop und die Terminalkonsole laufen auf einem virtuellen Vierkern-Board. Der Rust-Kernel, die Treiber, die Apps, der JavaScript-Interpreter und der Modell-Decoder kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-![Laufender ARM64-Gast mit Lumas Projektbericht und einer lokalen HTTPS-Testseite nach drei Klicks.](Desktop/LumaOS-0.8.png)
+![LumaOS 0.9 im ARM64-Gast. Die untere Glasleiste öffnet sechs Apps.](Desktop/LumaOS-0.9.png)
 
 [Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
 
-**Apple Silicon** hat einen [eigenen frühen Startkern](Kernel/apple/README.md). Das ARM64-Mach-O wurde mit simulierter Firmware-Übergabe in QEMU getestet. Der physische Start auf dem M5 Max ist offen. Die [N1-Erkennung](Kernel/apple/wlan/README.md) ordnet die WLAN-Hardware zu. Funkbetrieb, Netzbeitritt und Desktop auf diesem Startpfad stehen aus. Das Abbild ist ausschließlich für Entwicklungstests vorgesehen.
+**Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
+
+**Separater Apple-Startkern** · Im [Mach-O für Apple Silicon](Kernel/apple/README.md) tauschen zwei unprivilegierte Dienste Nachrichten über getrennte Adressräume aus. Geprüft wurde die Firmware-Übergabe in QEMU. Der [N1-Abgleich](Kernel/apple/wlan/README.md) erkennt das Geräteprofil des M5 Max. Physischer Start, Funkverbindung in eigener Regie und Desktop auf diesem Startpfad stehen aus. Das Abbild ist ausschließlich für Entwicklungstests vorgesehen.
 
 ## Ausprobieren
 
@@ -22,16 +24,18 @@ python3 desktop.py
 ```
 
 1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
-2. Im QEMU-Fenster `ziel Aurora Was ist ein Kernel?` eingeben und Enter drücken. Luma legt ein Projekt an, schreibt eine lokale Modellantwort und die nächsten Schritte und sichert das Projekt im selben LumaFS. **F10** bricht einen laufenden Auftrag zwischen zwei Schritten ab.
-3. **Leeren** anklicken und `aufgaben` eingeben. **F4** öffnet die Dateien. Zum Lesen `Aurora` und dann `Modell.txt` öffnen. Mit **F5** zurück zu Luma wechseln.
-4. QEMU beenden. Im selben Verzeichnis `sh Start.command` starten und das Laufwerk entsperren. Mit `lies Aurora/Modell.txt` die Antwort im Terminal lesen. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
+3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
+4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-### Neu in 0.8
+### Neu in 0.9
 
-- Der [Planer](Kernel/Agent.md) sucht vor jedem Schritt einen Weg zum Ziel und prüft das Ergebnis. Ist ein vorgesehener Dateiname bereits belegt, kann Luma einen Ausweichnamen wählen. Die erlaubten Aktionen beschränken sich auf lokale Projektaufgaben.
-- **F9** öffnet [Web](Kernel/Browser.md). Mit **F7** im Browser lässt sich [eingebettetes JavaScript](Kernel/JavaScript.md) für das aktuelle Dokument freigeben. Ein lokaler Beispielzähler funktioniert auch offline. Für umfangreiche Webanwendungen reichen die unterstützten Sprach- und HTML-Funktionen noch nicht aus.
-- [HTTPS](Kernel/HTTPS.md) funktioniert über [VirtIO-Ethernet](Kernel/Netzwerk.md) mit TLS 1.3 und einem vorab festgelegten öffentlichen Serverzertifikat für genau einen Host und Port. Es gibt keinen allgemeinen Zertifikatsspeicher. HTTP bleibt unverschlüsselt, auch über das separat getestete [ESP-AT-Modul](Kernel/wifi/README.md) mit simulierter Gegenstelle. Nur Testdaten verwenden.
-- Das einfarbige [Higgsfield-Logo](Desktop/LumaOS.svg) erscheint in der Titelleiste und auf dem [simulierten Apple-Startbildschirm](Kernel/apple/Start-QEMU.png).
+- **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
+- **[Systemagent](Kernel/Agent.md)** · Luma merkt sich das aktive Projekt bis zum Sitzungsende, sucht lokal nach Textstellen und bezieht Folgefragen auf vorherige Ergebnisse. Die Suche und Auftragsplanung folgen festen Regeln. Für freie Fragen nutzt Luma das lokale Modell.
+- **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
+- **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
+
+![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9-Projekt.png)
 
 **Bestehende Daten** bleiben beim Umstieg erhalten. Das verschlüsselte Laufwerk aus 0.6 wird unverändert weiterverwendet. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
@@ -46,11 +50,11 @@ python3 -B launch.py --model /pfad/zum/modell.gguf --tokens 8
 
 Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet standardmäßig ohne Netzwerkkarte.
 
-Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) enthält den Vergleich der beiden Modi mit Stories15M Q8_0 und acht Ausgabetokens. Modellimport und VM-Start gehören nicht zur Decoderzeit. Die Messung gilt für den simulierten Cortex-A72.
+Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Die [Messungen mit Stories15M Q8_0](Kernel/llm/README.md) vergleichen beide Modi mit acht Ausgabetokens. Modellimport und VM-Start gehören nicht zur Decoderzeit. Die Messung gilt für den simulierten Cortex-A72.
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.8 |
+| Bereich | Geprüft in 0.9 |
 |---|---|
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
 | Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
@@ -77,13 +81,17 @@ python3 -B test_gguf.py build/test.gguf Hi --tokens 2 --expect 'gelb gelb'
 python3 -B test_system.py --fixture build/test.gguf
 python3 -B test_agent.py --fixture build/test.gguf
 python3 -B test_agent_plan.py --desktop --fixture build/test.gguf
+python3 -B test_agent_dialog.py --desktop
 python3 -B test_javascript.py
 python3 -B test_https.py
 python3 -B test_network.py
+python3 -B test_mac_wifi.py
 python3 -B test_browser.py
 python3 -B test_wlan.py
 python3 -B llm/fault_check.py
 python3 -B ../Desktop/mark.py --check
+python3 -B ../Desktop/symbole.py --check
+python3 -B ../Desktop/schrift.py --check
 sh apple/build.sh
 python3 -B apple/test.py
 python3 -B apple/wlan/check.py

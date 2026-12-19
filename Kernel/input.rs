@@ -175,7 +175,14 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         // Nur die vom Desktop benutzte Steuerkombination durchreichen.
         // Strg+M soll z. B. kein unbeabsichtigtes Enter auslösen.
         if bits & 12 != 0 {
-            return if letter == b's' as u64 { 19 } else { 0 };
+            return match letter {
+                115 => 19, // Speichern
+                108 => 12, // Adresszeile
+                116 => 20, // Neuer Tab
+                119 => 23, // Tab schließen
+                102 => 6,  // Suchen
+                _ => 0,
+            };
         }
         if code == 26 || code == 39 || code == 40 {
             unsafe {

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LumaOS 0.8 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
+"""LumaOS 0.9 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
 import launch
 import json
 import os
@@ -13,7 +13,7 @@ import pixels
 from guest import Guest
 from volume import KERNEL, ROOT, SIZE, emulator
 
-PNG = ROOT.parent / 'Desktop' / 'LumaOS-Desktop.png'
+PNG = ROOT.parent / 'Desktop' / 'Morgenlicht.png'
 
 
 def validate_disk(path, info):
@@ -156,7 +156,7 @@ def test(args, tmp, disk):
         vm.wait('WM OPEN id=0x3', 5)
         check('APP STOP' not in vm.log(), 'Ein EL0-Fenster ist ausgefallen')
         print('DESKTOP PASS | local text, suggestion, drag, resize, snap, maximize, restore, focus, workspaces')
-        vm.click(51, 319)
+        vm.click(482, 721)
         vm.wait('WM OPEN id=0x4', 5)
         vm.click(536, 281)  # + Ordner
         vm.type('Projekte')
@@ -240,7 +240,7 @@ def test(args, tmp, disk):
     with Guest(relative, tmp) as vm:
         vm.wait(ready)
         check('STORAGE DENIED' in vm.log(), 'Fremdes Abbild akzeptiert')
-        vm.relative_click(-758, -18)
+        vm.relative_click(-79, 718)
         vm.wait('WM OPEN id=0x1', 5)
         vm.type('nur ram')
         expect_event(vm, lambda: vm.key('s', 'ctrl'), 'WM SAVE DENIED')

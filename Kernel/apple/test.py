@@ -32,7 +32,38 @@ def node(props, *children):
     return bytes(payload) + b''.join(children)
 
 
-def fixture(wlan=WLAN, mapper=MAPPER, *, slide=0x400000, depth=30, case='valid', high=False):
+def port_fixture():
+    # Künstliche Busbereiche. Sie dienen nur dem Test der Übersetzung.
+    def le(number):
+        return struct.pack('<I',number)
+    cells=bytearray(20*16)
+    for i,where in ((16,0x10000),(18,0x20000),(19,0x30000)):
+        struct.pack_into('<2Q',cells,i*16,where,0x4000)
+    port={'name':b'pci-bridge0\0','compatible':b'apcie-bridge\0'}
+    for key in ('apcie-config-tunables','pcie-rc-tunables','pcie-rc-gen3-shadow-tunables',
+                'pcie-rc-gen4-shadow-tunables','pcie-rc-gen5-shadow-tunables'):
+        port[key]=struct.pack('<IIQQ',4,4,0,0)
+    data={
+        'chosen':{'chip-id':le(0x6050),'board-id':le(6)},
+        'io':{'name':b'arm-io\0','device_type':b't6050-io\0','compatible':b'arm-io,t6050\0',
+              '#address-cells':le(2),'#size-cells':le(2),
+              'ranges':struct.pack('<3Q',0,0x300000000,0x100000)},
+        'host':{'name':b'apcie0\0','compatible':b'apcie,t6050\0','device_type':b'pci\0',
+                'reg':bytes(cells),'interrupts':le(1523)},
+        'port':port,
+        'dart':{'name':b'dart-apcie0\0','device_type':b'dart\0','compatible':b'dart,t8110\0',
+                'reg':struct.pack('<2Q',0x40000,0x4000)},
+    }
+    for key,stream,identifier in (('control',1,7),('beta',3,9)):
+        data[key]={'name':b'centauri-'+key.encode()+b'\0','device_type':b'pcie-device\0',
+                   'iommu-parent':le(identifier)}
+        data['map-'+key]={'name':b'mapper-apcie0-'+key.encode()+b'\0',
+                         'device_type':b'dart-mapper\0','compatible':b'iommu-mapper\0',
+                         'AAPL,phandle':le(identifier),'reg':le(stream)}
+    return data
+
+
+def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30, case='valid', high=False):
     base=HIGH if high else BASE
     ram=(128<<30) if high else RAM
     tree_pa=base+0x100000
@@ -55,17 +86,27 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, slide=0x400000, depth=30, case='valid',
         memory['BootArgs']=struct.pack('<QQ',args+0x4000,0x4000)
     if case=='range':
         chosen['dram-size']=struct.pack('<Q',0xffffffffffffffff)
-    devices=[node(p) for p in (wlan,mapper) if p]
+    active = port_fixture() if profile is None else profile
+    chosen.update(active['chosen'])
+    endpoints = [node(active['control']), node(active['beta'])]
+    mappers = [node(active['map-control']), node(active['map-beta'])]
+    if wlan:
+        endpoints.append(node(wlan))
+    if mapper:
+        mappers.append(node(mapper))
+    devices = []
     if case=='deep':
         sub=node({'name':b'leaf\0'})
         for k in range(41):
             sub=node({'name':b'branch\0'},sub)
         devices.append(sub)
     if case=='duplicate-handle':
-        devices.append(node(mapper))
+        mappers.append(node(mapper))
     if case=='duplicate-wlan':
-        devices.append(node(wlan))
-    adt=node(root,node(chosen,node(memory)),node({'name':b'arm-io\0'},*devices))
+        endpoints.append(node(wlan))
+    devices.append(node(active['host'], node(active['port'], *endpoints)))
+    devices.append(node(active['dart'], *mappers))
+    adt=node(root,node(chosen,node(memory)),node(active['io'],*devices))
     if case=='count':
         adt=struct.pack('<I',0xffffffff)+adt[4:]
     if case=='truncated':
@@ -129,7 +170,7 @@ def startup(args,entry):
     return struct.pack('<IIIIQQ',0x58000080,0x580000a1,0xd61f0020,0xd503201f,args,entry)
 
 
-def run(f,cpu='max',el=2):
+def run(f,cpu='max',el=2,seconds=0):
     image=IMAGE.read_bytes()
     pc,offset=parse(image)
     address=f['base']+offset
@@ -184,7 +225,37 @@ def run(f,cpu='max',el=2):
                 require(time.monotonic()<deadline,f'Timeout {status}')
                 time.sleep(.005)
             qmp('stop')
-            pixels=dump(f['fb'],f['pitch']*f['height'])
+            snapshots=[]
+            if status[1]==0:
+                stamp=0
+                while True:
+                    state=struct.unpack('<7Q',dump(address+160,56))
+                    active,denied,count,elapsed,encoded,rate,wfxt=state
+                    require(active==1 and denied==8 and count>stamp and rate>0, str(state))
+                    hhmmss=f'{(elapsed//3600)%100:02}:{(elapsed//60)%60:02}:{elapsed%60:02}'
+                    require(encoded.to_bytes(8,'little')==hhmmss.encode('ascii'),str(state))
+                    trace=struct.unpack('<8Q',dump(address+512,64))
+                    require(tuple(n>>26 for n in trace)==(36,36,36,32,21,7,36,36),str(trace))
+                    for role in (1,2):
+                        ctx=dump(address+512+role*512,304)
+                        turn=(role<<48)+count
+                        require(struct.unpack_from('<Q',ctx,19*8)[0]==turn and
+                                struct.unpack_from('<Q',ctx,272)[0]==turn, 'EL0 register or TLS')
+                    require(struct.unpack('<2Q',dump(address+2048+32,16))==(count,count), 'EL0 IPC')
+                    pixels=dump(f['fb'],f['pitch']*f['height'])
+                    snapshots.append((elapsed,pixels))
+                    if elapsed>=seconds and len(snapshots)>=seconds+1:
+                        break
+                    stamp=count
+                    qmp('cont')
+                    until=time.monotonic()+3
+                    while struct.unpack('<Q',dump(address+176,8))[0]==stamp:
+                        require(time.monotonic()<until,'No EL0 progress')
+                        time.sleep(.025)
+                    qmp('stop')
+                pixels=snapshots[0][1]
+            else:
+                pixels=dump(f['fb'],f['pitch']*f['height'])
             require(dump(f['args'],len(f['boot']))==f['boot'],'boot_args modified')
             require(dump(f['tree_pa'],len(f['tree']))==f['tree'],'ADT modified')
             require(dump(f['base'],offset)==image[:offset],'code or constants modified')
@@ -193,10 +264,11 @@ def run(f,cpu='max',el=2):
                 require(log==b'IPC PASS messages=1024 capacity=16 denied=1 revoked=1 fifo=1\r\n',
                         'IPC summary missing')
                 require(dump(status[9],192)==bytes(192),'IPC channel not cleared')
+            handoff=dump(address+3072,96)
             qmp('quit')
             proc.wait(timeout=3)
             return dict(code=status[1],el=status[2],nodes=status[4],wlan=status[5],
-                        status=status,pixels=pixels)
+                        status=status,pixels=pixels,snapshots=snapshots,handoff=handoff)
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -205,13 +277,20 @@ def run(f,cpu='max',el=2):
             proc.stdin.close()
 
 
-def check(wlan_properties,mapper_properties):
-    r=run(fixture(wlan_properties,mapper_properties))
+def check(wlan_properties,mapper_properties,profile=None):
+    r=run(fixture(wlan_properties,mapper_properties,profile=profile))
     require(r['code']==0,str(r['status']))
+    if r['wlan'] == 3:
+        platform, protocol, irq, records, *windows = struct.unpack_from('<8Q', r['handoff'])
+        require((platform, protocol, irq)==(0x66050,27,1523) and records>0, 'N1 profile')
+        require(r['handoff'][64:].split(b'\0')[0]==b'apple/centauri/k116c-ftab.bin','N1 identity')
+        require(len(set(windows))==4 and min(windows)>0,'bus ranges')
+    else:
+        require(not any(r['handoff']), 'ambiguous N1 handoff')
     return r['wlan']
 
 
-def expected_frame(f, el, depth):
+def expected_frame(f, el, depth, seconds=0):
     """Unabhängige Rasterisierung der erwarteten Anzeige samt Zeilenfüllung."""
     import re
     root = Path(__file__).resolve().parents[1]
@@ -241,14 +320,14 @@ def expected_frame(f, el, depth):
             color = bytes(round(c + (255-c)*a/255) for c in (16, 35, 43))
             fill(x, y, 1, 1, int.from_bytes(color, 'big'))
     mib = 131072 if f['high'] else 128
-    lines = [(6, 2, 'LumaOS 0.8   /   Apple Silicon ABI', mint),
+    lines = [(6, 2, 'LumaOS 0.9   /   Apple Silicon ABI', mint),
              (6, 16, 'Test ohne Apple-CPU', muted),
              (0, 44, 'ADT   Mac17,10    K116c    t6050', light),
-             (0, 61, f'EL{el}   MMU 16 KiB    Stackschutz aktiv', light),
-             (0, 78, f'RAM   {mib:<8}MiB     ADT  6      Knoten', light),
+             (0, 61, f'Start EL{el}   Kern EL1    MMU 16 KiB    Stackschutz', light),
+             (0, 78, f'RAM   {mib:<8}MiB     ADT  13     Knoten', light),
              (0, 95, 'IPC   1024 Nachrichten    FIFO OK', light),
              (0, 112, 'WLAN  N1 CENTAURI-ALPHA / RADIO OFFLINE', muted),
-             (0, 143, 'Selbsttest beendet   /   CPU im Wartemodus', mint)]
+             (0, 143, f'EL0   2 Dienste aktiv    Laufzeit  {(seconds//3600)%100:02}:{seconds//60%60:02}:{seconds%60:02}', mint)]
     for start, row, line, color in lines:
         for index, character in enumerate(line):
             shape = font[ord(character)].to_bytes(7, 'big')
@@ -283,16 +362,20 @@ def main():
                                          (2, 30, False, 0x1ffc000, 'flag'),
                                          (2, 32, True, 0x800000, 'valid')):
         f = fixture(slide=slide, depth=depth, high=high, case=case)
-        result = run(f, el=el)
-        reference = (0, el, 0x20003, 6, 3, HIGH if high else BASE,
+        result = run(f, el=el, seconds=2 if high else 0)
+        reference = (0, el, 0x20003, 13, 3, HIGH if high else BASE,
                      128 << (30 if high else 20), depth)
         state = result['status']
         require(state[1:9] == reference and state[10:12] == (16384, 1024), str(state))
-        require(result['pixels'] == expected_frame(f, el, depth), f'Framebuffer EL{el} / {depth}')
+        for seconds, frame in result['snapshots']:
+            require(frame == expected_frame(f, el, depth, seconds), f'Framebuffer EL{el} / {depth}')
+        if high:
+            require(len(result['snapshots'])>=3,'missing multiple resumed EL0 cycles')
+            print('APPLE EL0 PASS | EL2 to EL1 | 2 address spaces | 8 denials | IPC clock 0..2 s')
         print(f'APPLE ABI PASS | EL{el} | base={f["base"]:#x} | MMU=16K | guard=1 | '
               f'IPC=1024 | ADT={result["nodes"]} | WLAN=3 | RGB{depth} byte match')
         if depth == 32:
-            capture(IMAGE.with_name('Start.png'), f, result['pixels'])
+            capture(IMAGE.with_name('Start.png'), f, result['snapshots'][-1][1])
     for case in ('duplicate-wlan', 'duplicate-handle'):
         r = run(fixture(case=case))
         require(r['code'] == 0 and r['wlan'] == 4, case)

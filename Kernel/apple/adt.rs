@@ -7,7 +7,7 @@ pub fn byte(a: u64) -> u64 {
 pub fn cell(a: u64) -> u64 {
     byte(a) | (byte(a + 1) << 8) | (byte(a + 2) << 16) | (byte(a + 3) << 24)
 }
-fn wide(a: u64) -> u64 {
+pub fn wide(a: u64) -> u64 {
     cell(a) | (cell(a + 4) << 32)
 }
 pub fn length(prop: u64) -> u64 {
@@ -140,6 +140,7 @@ pub struct Tree {
     pub chosen: u64,
     pub map: u64,
     pub wlan: u64,
+    path: crate::wlan::Path,
 }
 impl Tree {
     pub fn new() -> Self {
@@ -148,6 +149,7 @@ impl Tree {
             chosen: 0,
             map: 0,
             wlan: 0,
+            path: crate::wlan::Path::new(),
         }
     }
     fn walk(&mut self, n: u64, end: u64, depth: u64, parent: u64) -> u64 {
@@ -213,6 +215,7 @@ impl Tree {
             }
             self.map = n;
         }
+        self.path.record(n, parent, depth);
         self.nodes = self.nodes + 1;
         count = 0;
         while count < children {
@@ -262,6 +265,7 @@ impl Tree {
             self.wlan = crate::wlan::merge(self.wlan, crate::wlan::inspect(p));
             p = after(p);
         }
+        self.wlan = self.path.complete(self.chosen, self.wlan);
         unsafe {
             write(index(), 0);
             write(index() + 8, 0);

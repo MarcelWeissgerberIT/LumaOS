@@ -1,80 +1,16 @@
-LumaOS 0.8 | Korrektur des Scheduler-Selbsttests
-ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | Basisstart offline
-
-Bei konkurrierenden QEMU-Instanzen konnte der erste Starttest zu früh
-fehlenden Fortschritt melden. Die betroffene Prüfung erwartet jetzt
-zwei vollständige Messfenster mit Fortschritt jedes einzelnen Threads.
-Zeitscheibe, Schutzgrenzen und die Freigabeprüfung bleiben aktiv.
-
-sh build.sh
-shasum -a 256 build/kernel.elf
-python3 -B verify.py --boot
-a0a185be4ba2e107b7fcdc56ba178113ca94f39b0174c2f350d98fec49054bba  build/kernel.elf
-ELF PASS | 2625224 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
-ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
-cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0xe42a3 multi=0x5fc68e hz=0x3b9aca0 restored=0x7dfc
-cortex-a53 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
-cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
-cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
-cortex-a53 | SMP PASS | EL0 timer IRQs per core (74, 74, 77, 75) | 4 queues | 64 threads
-cortex-a53 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
-cortex-a53 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
-cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
-cortex-a53 | MULTI PASS | all four scheduler counters advanced twice
-cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
-cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
-cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
-cortex-a53 | LM PASS | 5 generations, 3 rejections, frame balance OK
-cortex-a53 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
-cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0xba66c multi=0x10b808 hz=0x3b9aca0 restored=0x7dfc
-cortex-a72 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
-cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
-cortex-a72 | BOOT PASS | EL0 IRQs (3, 4) | 13 processes | 9 expected faults | 32252 free frames
-cortex-a72 | SMP PASS | EL0 timer IRQs per core (64, 64, 63, 64) | 4 queues | 64 threads
-cortex-a72 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
-cortex-a72 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
-cortex-a72 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
-cortex-a72 | MULTI PASS | all four scheduler counters advanced twice
-cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
-cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
-cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
-cortex-a72 | LM PASS | 5 generations, 3 rejections, frame balance OK
-cortex-a72 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
-
-16 Kaltstarts mit je vier virtuellen CPUs, jeweils bis zu vier Test-VMs gleichzeitig,
-temporärem verschlüsseltem LumaFS und derselben synthetischen GGUF-Datei.
-BOOT PASS | 16/16 VMs erreichten den Kernelmonitor
-
-python3 -B test_scheduler.py
-SCHEDULER RECOVERY PASS | cortex-a53 | expired IRQs [2, 2], 96 dispatches, IPC, frames
-SCHEDULER RECOVERY PASS | cortex-a72 | expired IRQs [2, 2], 96 dispatches, IPC, frames
-SCHEDULER STALL PASS | cortex-a53 | 256 dispatches, 0x423
-SCHEDULER STALL PASS | cortex-a72 | 256 dispatches, 0x423
-
-python3 -B test_agent_plan.py --desktop --fixture test.gguf
-Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
-GOAL GUI PASS | F5, F10, background completion
-GOAL PLAN PASS | EL0 search, local LM, replan, reuse, collision, stop, HTML, reboot, frames
-
-Weitere Prüfungen der Version 0.8 vor der Scheduler-Korrektur
-Git-Stand e83ed5ddb4a2075280de183d0e358f0237601c8d
-Der folgende ELF-Prüfwert und die Zeitmessungen gehören zum ersten Build.
-
-LumaOS 0.8 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | Basisstart offline
+LumaOS 0.9 | ARM64 | QEMU virt | GICv2 | 4 vCPU | 8192 MiB | Basisstart offline
 QEMU emulator version 11.2.0
 rustc 1.87.0-nightly (287487624 2025-02-28)
 
 sh build.sh
-1a519356a7a348df5227c67ad784802d74056884d829031328bf62a23df0573e  build/kernel.elf
+827f8a7480263c93cec92fff7cb9063e700e6d94c6c17ab49f8a3cac07fadbb2  build/kernel.elf
 
 python3 -B verify.py --trace --stress 32
-ELF PASS | 2625120 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 2713328 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
-LumaOS 0.8 | AArch64 EL1 | virt GICv2 | 4 CPUs
+ELF PASS | user_entry 0x400c6000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4018a000
+LumaOS 0.9 | AArch64 EL1 | virt GICv2 | 4 CPUs
 MMU PASS 4K TTBR0 EL1-RX WXN EL0-NX-data
 CRYPTO PASS RFC8439 XChaCha20-Poly1305 seal open reject
 ONLINE cpus=4
@@ -110,10 +46,10 @@ MODEL FAULT esr=0x8200000e far=0x11ffe00000
 MODEL PASS virtual=8GiB pool=4GiB block=2MiB peak=6MiB readers=2 faults=4 restored=0x7dfc
 INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
-LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x354c8 multi=0x24c61 hz=0x3b9aca0 restored=0x7dfc
+LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x32b48 multi=0x25b84 hz=0x3b9aca0 restored=0x7dfc
 READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | q park
 s status | a/b claim | w write A | x/y release A/B
-cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x354c8 multi=0x24c61 hz=0x3b9aca0 restored=0x7dfc
+cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x32b48 multi=0x25b84 hz=0x3b9aca0 restored=0x7dfc
 cortex-a53 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
@@ -126,9 +62,9 @@ cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
 > j
 MULTI live cores=4 threads=64 | s counts | x leave
 > s
-MULTI turns=0x11,0x11,0x11,0x11
+MULTI turns=0x12,0x12,0x12,0x12
 > s
-MULTI turns=0x23,0x23,0x23,0x23
+MULTI turns=0x24,0x24,0x24,0x24
 > x
 MULTI closed restored=0x7dfc
 > i
@@ -142,43 +78,43 @@ cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 f
 > l
 LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave
 > s
-LIVE A running irqs=0x6 counters=0x37981c,0x3bf90d,0x1ed799,0x1fa401
-LIVE B running irqs=0x6 counters=0x3add21,0x335a48,0x1eee7d,0x1b9596
+LIVE A running irqs=0x6 counters=0x425e1b,0x3a7000,0x216bf4,0x217574
+LIVE B running irqs=0x5 counters=0x425bc8,0x1747e3,0x215325,0x1f2acb
 > p
 LIVE A paused
 > s
-LIVE A paused irqs=0x7 counters=0x37981c,0x3bf90d,0x3e44b3,0x1fa401
-LIVE B running irqs=0x7 counters=0x3add21,0x335a48,0x3bca05,0x1b9596
+LIVE A paused irqs=0x6 counters=0x425e1b,0x3a7000,0x216bf4,0x217574
+LIVE B running irqs=0x7 counters=0x425bc8,0x3add29,0x412fa1,0x1f2acb
 > s
-LIVE A paused irqs=0x7 counters=0x37981c,0x3bf90d,0x3e44b3,0x1fa401
-LIVE B running irqs=0x13 counters=0x8cf631,0x8c9881,0x9877b2,0x76fd8a
+LIVE A paused irqs=0x6 counters=0x425e1b,0x3a7000,0x216bf4,0x217574
+LIVE B running irqs=0x13 counters=0xa0a9a2,0x99418c,0x9ae574,0x8408a9
 > c
 LIVE A continued
 > s
-LIVE A running irqs=0xd counters=0x737a0c,0x58b2d9,0x5dad30,0x5b9d2b
-LIVE B running irqs=0x19 counters=0xc94acd,0xaace79,0xb6c7da,0xb2c1da
+LIVE A running irqs=0xc counters=0x5d1e2f,0x5b1ed2,0x638b84,0x62c105
+LIVE B running irqs=0x1a counters=0xe3c830,0xe680f9,0xba4bd8,0xc07aa7
 > f
 LIVE A fault requested
 LIVE stopped pid=0x1 threads=0x4 esr=0x9200000f far=0x40080000
 > s
 LIVE A off
-LIVE B running irqs=0x1a counters=0xc94acd,0xc83fae,0xb6c7da,0xb2c1da
+LIVE B running irqs=0x1c counters=0xe3c830,0xe680f9,0xdc6a54,0xe29502
 > s
 LIVE A off
-LIVE B running irqs=0x26 counters=0x11e8363,0x124d549,0x110b27e,0x108a100
+LIVE B running irqs=0x28 counters=0x14ebf18,0x148a069,0x141c352,0x147804b
 > n
 LIVE A created
 > s
-LIVE A running irqs=0x6 counters=0x3c4367,0x3bc996,0x1c917e,0x1c3452
-LIVE B running irqs=0x2d counters=0x1606f12,0x1413d79,0x14bba7b,0x148916e
+LIVE A running irqs=0x6 counters=0x441ced,0x43f0b7,0x225201,0x233286
+LIVE B running irqs=0x2f counters=0x1963879,0x18e45ff,0x193596c,0x1693fc9
 > k
 LIVE A killed
 > s
 LIVE A off
-LIVE B running irqs=0x2e counters=0x1606f12,0x16078dc,0x14bba7b,0x148916e
+LIVE B running irqs=0x30 counters=0x1963879,0x18e45ff,0x193596c,0x18b982d
 > s
 LIVE A off
-LIVE B running irqs=0x39 counters=0x1af61c7,0x19a047a,0x1a4cfe8,0x19f2a78
+LIVE B running irqs=0x3a counters=0x1fcec13,0x1f6dbe8,0x1d83cb1,0x1cf6ef6
 > x
 LIVE closed restored=0x7dfc
 > i
@@ -187,7 +123,7 @@ cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 3225
 cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a53 | LM PASS | 5 generations, 3 rejections, frame balance OK
 cortex-a53 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
-cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x35025 multi=0x24f11 hz=0x3b9aca0 restored=0x7dfc
+cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1332,0x492,0x492,0x49c single=0x2e9da multi=0x1dec2 hz=0x3b9aca0 restored=0x7dfc
 cortex-a72 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a72 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
@@ -202,14 +138,70 @@ cortex-a72 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a72 | LM PASS | 5 generations, 3 rejections, frame balance OK
 cortex-a72 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
 
+python3 -B test_scheduler.py
+SCHEDULER RECOVERY PASS | cortex-a53 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER RECOVERY PASS | cortex-a72 | expired IRQs [2, 2], 96 dispatches, IPC, frames
+SCHEDULER STALL PASS | cortex-a53 | 256 dispatches, 0x423
+SCHEDULER STALL PASS | cortex-a72 | 256 dispatches, 0x423
+
+python3 -B intent_check.py
+INTENT COMPARE PASS | 214 Fälle je CPU-Modell | Cortex-A53 und A72
+
+LumaOS 0.9 | Apple Silicon | separater Startkern, simulierte Firmware-Übergabe in QEMU
+Kein physischer Bootversuch. Nur der N1-Profilabgleich liest Geräteangaben auf dem Mac.
+Kein nativer Funkbetrieb. Keine Änderung der Startkonfiguration.
+Im Verzeichnis Kernel/apple
+sh build.sh
+python3 -B test.py
+python3 -B wlan/check.py --host
+
+MACHO PASS | ARM64 | 819200 bytes | offset=0x4040 | R/RX/R/RW | 559 slide-safe references
+a82bfc8bcf7f92ef29fb7918bd463a6acdf897d95c30dfbdab79e3892db144fe  ../build/apple/LumaOS.macho
+APPLE ABI PASS | EL1 | base=0x40400000 | MMU=16K | guard=1 | IPC=1024 | ADT=13 | WLAN=3 | RGB30 byte match
+APPLE ABI PASS | EL2 | base=0x41ffc000 | MMU=16K | guard=1 | IPC=1024 | ADT=13 | WLAN=3 | RGB30 byte match
+APPLE EL0 PASS | EL2 to EL1 | 2 address spaces | 8 denials | IPC clock 0..2 s
+APPLE ABI PASS | EL2 | base=0x10000800000 | MMU=16K | guard=1 | IPC=1024 | ADT=13 | WLAN=3 | RGB32 byte match
+APPLE WLAN PASS | ambiguous node and mapper rejected
+APPLE NEGATIVE PASS | 25 invalid handoffs | 2 incompatible CPUs | no framebuffer writes
+N1 ADT PASS | 19 Profile und Gegenproben, Funk offline
+N1 PATH PASS | 14 rejections | no handoff
+N1 HANDOFF PASS | K116c | 0x66050 | protocol=27 | IRQ=1523 | 3 streams | 17 records
+N1 HOST PROFILE PASS | WLAN-Dienst, PCIe-Funktion und DART-Verweis stimmen überein
+
+LumaOS 0.9 | Desktop und Mac-WLAN
+python3 -B test_mac_wifi.py
+python3 -B test_agent_dialog.py --desktop
+python3 -B ../Desktop/mark.py --check
+python3 -B ../Desktop/symbole.py --check
+python3 -B ../Desktop/schrift.py --check
+
+MAC WIFI OPTIONS PASS | simulated routes, disabled without flag, errors, incompatible options
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+WORKSPACE PASS | 3 shortcuts, side-by-side project, 6 app targets
+PROJECT GUI PASS | F5, search, follow-up, scoped note
+PROJECT DIALOG PASS | German, citations, ranking, follow-ups, bounds, isolation, restart
+MARK PASS | 24 x 24 | LumaOS.svg
+ICONS PASS | 6 Higgsfield masks
+TYPE PASS | 101 Zeichen in zwei Größen
+
+Einmaliger öffentlicher Test mit --monitor --mac-wifi und temporärem Laufwerk.
+http://example.com/ im Gast über VirtIO und die beim Start geprüfte WLAN-Route.
+HTTP bestätigt weder die Identität des Servers noch einen nativen Treiber.
+
+Mac-WLAN beim Start geprüft. QEMU folgt späteren Routenwechseln des Macs.
+MAC WIFI GUEST PASS | public test example.com | status=200, bytes=577, EL0 text=example/domain/documentation
+MAC WIFI FRAMES PASS
+
+LumaOS 0.9 | Klassifikator und Laufwerkstests
+Die Prüfungen liefen während der Entwicklung von 0.9. Die letzte Änderung am
+Gast betraf die Ausrichtung der Zahlenspalten in Dateien. Die Kernel-, Dialog-
+und Desktop-Prüfungen oben verwenden den abschließenden Build.
+
 python3 -B intent_train.py
 Training reproduziert · 160 Beispiele · 222 Merkmale
 Abweichung bei „ich suche die Dokumentation“ · Soll 3 · Modell 4
 Abweichung bei „welche laufwerke sind verbunden“ · Soll 4 · Modell 0
 Entwicklungsbeispiele · 38 von 40 richtig
-
-python3 -B intent_check.py
-INTENT COMPARE PASS | 214 Fälle je CPU-Modell | Cortex-A53 und A72
 
 python3 -B test_volume.py --mac
 LumaFS export and import | PASS | 32 MiB | 786432 words OK
@@ -237,30 +229,9 @@ VAULT PROTECTION PASS | falscher Schlüssel, Generation, Nonce, Tag, Metadaten, 
 VAULT IMPORT PASS | 0.5-Notiz, Unterordner, Texte und leere Datei
 VAULT LARGE PASS | 120 MiB, Kopie, Teiländerung, Platzgrenze, Lesetest nach Neustart
 
-LumaOS 0.8 | Apple Silicon | separater Startkern, simulierte Firmware-Übergabe in QEMU
-Kein physischer Bootversuch. Nur der N1-Profilabgleich liest Geräteangaben auf dem Mac.
-Kein Funkbetrieb. Keine Änderung der Startkonfiguration.
-Im Verzeichnis Kernel/apple
-sh build.sh
-python3 -B test.py
-python3 -B wlan/check.py --host
-
-MACHO PASS | ARM64 | 622592 bytes | offset=0x4040 | R/RX/R/RW | 266 slide-safe references
-a5ebd3e1a823f30ffbab891705e0f20d2a37939bdea046cf912eb93863de8f7e  ../build/apple/LumaOS.macho
-APPLE ABI PASS | EL1 | base=0x40400000 | MMU=16K | guard=1 | IPC=1024 | ADT=6 | WLAN=3 | RGB30 byte match
-APPLE ABI PASS | EL2 | base=0x41ffc000 | MMU=16K | guard=1 | IPC=1024 | ADT=6 | WLAN=3 | RGB30 byte match
-APPLE ABI PASS | EL2 | base=0x10000800000 | MMU=16K | guard=1 | IPC=1024 | ADT=6 | WLAN=3 | RGB32 byte match
-APPLE WLAN PASS | ambiguous node and mapper rejected
-APPLE NEGATIVE PASS | 25 invalid handoffs | 2 incompatible CPUs | no framebuffer writes
-N1 ADT PASS | 19 Profile und Gegenproben, Funk offline
-N1 HOST PROFILE PASS | WLAN-Dienst, PCIe-Funktion und DART-Verweis stimmen überein
-
-python3 -B Desktop/mark.py --check
-MARK PASS | 24 x 24 | LumaOS.svg
-
-LumaOS 0.8 | Agent, lokales Testnetz, ESP-AT-Simulation und Desktop
+LumaOS 0.9 | Agent, lokales Testnetz, ESP-AT-Simulation und Desktop
 Temporäre Testlaufwerke, lokale Gegenstellen und künstliche Zugangsdaten.
-Kein physischer WLAN-Test. Die GGUF-Testdatei stammt aus llm/gguf_check.py --fixture.
+Die GGUF-Testdatei stammt aus llm/gguf_check.py --fixture.
 
 python3 -B test_agent_plan.py --desktop --fixture test.gguf
 Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
@@ -276,7 +247,9 @@ JS LIMITS PASS | no fetch, files, eval, innerHTML or external scripts, time and 
 
 python3 -B test_https.py
 Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
-HTTPS GUI PASS | F9, encrypted JS page, F7, button and pixel comparison
+HTTPS PINS PASS | 8 targets, A/B/unknown/A, swapped certificates, duplicate and limit
+Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
+HTTPS GUI PASS | F9, two pinned tabs, encrypted JS page, F7, button and pixel comparison
 HTTPS PASS | TLS 1.3, X25519, RSA-PSS, ChaCha20-Poly1305, SAN, pin, port, time, close_notify, reconnect
 
 python3 -B test_agent.py --fixture test.gguf
@@ -296,6 +269,7 @@ python3 -B test_browser.py
 BROWSER TEXT PASS | entities, hidden content, malformed tag, page boundary, scheme, frames
 Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.
 LumaFS hat 67 Bytes übertragen.
+BROWSER TABS PASS | CSS, cursor, 3 tabs, find next, forward, no background fetch
 BROWSER GUI PASS | F9, back, confirmed link, scroll, encrypted HTML, background job, F10
 
 python3 -B test_system.py --fixture test.gguf
@@ -320,21 +294,20 @@ user.o
 kernel.o
 programs.o
 LM RECOVERY PASS | cortex-a53 | worker 2 trap | 0.0004 s | 4 cores reused
-LM RECOVERY PASS | cortex-a53 | worker 3 timer | 8.0053 s | 4 cores reused
+LM RECOVERY PASS | cortex-a53 | worker 3 timer | 8.0054 s | 4 cores reused
 LM RECOVERY PASS | cortex-a72 | worker 2 trap | 0.0003 s | 4 cores reused
-LM RECOVERY PASS | cortex-a72 | worker 3 timer | 8.0053 s | 4 cores reused
+LM RECOVERY PASS | cortex-a72 | worker 3 timer | 8.0041 s | 4 cores reused
 
 Referenzvergleiche und Tests der Zielprogramme
-Gleiche Ausführung und Modellqualität werden getrennt geprüft.
 LumaLM erreicht bei 30 von 32 zurückgehaltenen Aufgaben den Zieltext.
 Die beiden protokollierten Abweichungen treten auch mit nur einem Kern auf.
 Die letzte GGUF-Probe verwendet eine dünn besetzte Datei mit Daten oberhalb von 4 GiB.
 
 python3 -B llm/check.py --guest --cores 1
-ELF PASS | 2625120 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 2713328 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
+ELF PASS | user_entry 0x400c6000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4018a000
 REPLAY PASS | 577 training inputs | 52 target texts
 Deviation | Was macht der Kernel mit dem Speicher? | 'Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'Der Kernel verwaltet Speicher, Prozesse und Geraete.'
 Deviation | Wie finde ich den freien RAM? | 'Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'System zeigt den freien Speicher an.'
@@ -347,10 +320,10 @@ REFERENCE PASS | 32 held-out prompts | 30 exact target matches
 GUEST PASS | cortex-a72 | cores=1 | activity and frame balance per request
 
 python3 -B llm/check.py --guest --cores 4
-ELF PASS | 2625120 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 2713328 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
+ELF PASS | user_entry 0x400c6000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4018a000
 REPLAY PASS | 577 training inputs | 52 target texts
 Deviation | Was macht der Kernel mit dem Speicher? | 'Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'Der Kernel verwaltet Speicher, Prozesse und Geraete.'
 Deviation | Wie finde ich den freien RAM? | 'Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.' | target 'System zeigt den freien Speicher an.'
@@ -368,11 +341,11 @@ cpu.o
 user.o
 kernel.o
 programs.o
-ELF PASS | 4542048 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
+ELF PASS | 4630256 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o + programs.o
 ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols
-ELF PASS | user_entry 0x400b3000 | EL0 2732 bytes | 32256 frame records
-ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x40177000
-cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1f0f2,0x492,0x492,0x49c single=0x3a5de5 multi=0x3b6e5b hz=0x3b9aca0 restored=0x7dfc
+ELF PASS | user_entry 0x400c6000 | EL0 2732 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4018a000
+cortex-a53 | LM SMP PASS cores=4 same=1 rows=0x1f0f2,0x492,0x492,0x49c single=0x389710 multi=0x367624 hz=0x3b9aca0 restored=0x7dfc
 cortex-a53 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a53 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
@@ -386,7 +359,7 @@ cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 3225
 cortex-a53 | LUMA PASS | 6 console requests, frame balance OK
 cortex-a53 | LM PASS | 5 generations, 3 rejections, frame balance OK
 cortex-a53 | MONITOR PASS | 2 pool tests | 1 EL0 replays | 1 SMP/IPC and model replays | frame balance OK
-cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1f0f2,0x492,0x492,0x49c single=0x3aa89a multi=0x3b182d hz=0x3b9aca0 restored=0x7dfc
+cortex-a72 | LM SMP PASS cores=4 same=1 rows=0x1f0f2,0x492,0x492,0x49c single=0x3a211b multi=0x37b57a hz=0x3b9aca0 restored=0x7dfc
 cortex-a72 | PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=0x7dfc
 cortex-a72 | INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 cortex-a72 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
@@ -437,9 +410,9 @@ programs.o
 cortex-a53 WYCHEPROOF PASS valid=502 rejected=120
 cortex-a72 WYCHEPROOF PASS valid=502 rejected=120
 GGUF PASS | cortex-a53 | 4295956000 bytes | 2 tokens maximum | 'gelb gelb'
-LM STATS | cores=4 | rows=(1800, 1800, 1800, 1800) | decode=9.484 ms | UART=16.341 ms
+LM STATS | cores=4 | rows=(1800, 1800, 1800, 1800) | decode=10.195 ms | UART=16.458 ms
 GGUF PASS | cortex-a72 | 4295956000 bytes | 2 tokens maximum | 'gelb gelb'
-LM STATS | cores=4 | rows=(1800, 1800, 1800, 1800) | decode=10.018 ms | UART=21.848 ms
+LM STATS | cores=4 | rows=(1800, 1800, 1800, 1800) | decode=8.167 ms | UART=14.577 ms
 
 Externe GGUF-Modelle | Reihenfolge je CPU
 Stories15M Q8_0, TinyLlama Q4_0, TinyLlama Q4_K_M
@@ -447,35 +420,35 @@ Eingaben und Bezugsquellen siehe llm/README.md. Die Messwerte dieser Funktionste
 entstanden teils unter paralleler Testlast und dienen keinem Zeitvergleich.
 
 GGUF PASS | cortex-a53 | 26671328 bytes | 8 tokens maximum | ', there was a little girl named L'
-LM STATS | cores=4 | rows=(115168, 115168, 115168, 115168) | decode=245.273 ms | UART=268.099 ms
+LM STATS | cores=4 | rows=(115168, 115168, 115168, 115168) | decode=210.831 ms | UART=222.668 ms
 GGUF PASS | cortex-a53 | 637699456 bytes | 2 tokens maximum | 'Paris.'
-LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=13109.847 ms | UART=13132.820 ms
+LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=11809.863 ms | UART=11816.624 ms
 GGUF PASS | cortex-a53 | 668788096 bytes | 2 tokens maximum | 'Paris.'
-LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=20178.572 ms | UART=20186.679 ms
+LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=17482.017 ms | UART=17499.761 ms
 GGUF PASS | cortex-a72 | 26671328 bytes | 8 tokens maximum | ', there was a little girl named L'
-LM STATS | cores=4 | rows=(115168, 115168, 115168, 115168) | decode=265.675 ms | UART=308.517 ms
+LM STATS | cores=4 | rows=(115168, 115168, 115168, 115168) | decode=215.576 ms | UART=222.960 ms
 GGUF PASS | cortex-a72 | 637699456 bytes | 2 tokens maximum | 'Paris.'
-LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=13432.150 ms | UART=13462.758 ms
+LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=11755.233 ms | UART=11762.515 ms
 GGUF PASS | cortex-a72 | 668788096 bytes | 2 tokens maximum | 'Paris.'
-LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=19617.444 ms | UART=19703.023 ms
+LM STATS | cores=4 | rows=(684160, 684160, 684160, 684160) | decode=18421.810 ms | UART=18436.220 ms
 
 Separater Zeitvergleich | Cortex-A72 | QEMU TCG | 4 vCPU
 python3 -B llm/bench.py stories15M-q8_0.gguf --prompt "Once upon a time" --tokens 8 --pairs 2 --runs 3
 Je VM ein Aufwärmlauf, anschließend drei Messungen. Identische Zeichenfolge und
 gleiche Gesamtzahl der Matrixzeilen. Keine Aussage über native Hardware.
 
-pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=46625625 hz=62500000 decode_ms=746.010 uart_ms=757.331
-pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=46630250 hz=62500000 decode_ms=746.084 uart_ms=762.683
-pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=46335000 hz=62500000 decode_ms=741.360 uart_ms=756.787
-pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=12895688 hz=62500000 decode_ms=206.331 uart_ms=218.023
-pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=12971750 hz=62500000 decode_ms=207.548 uart_ms=218.789
-pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=12368875 hz=62500000 decode_ms=197.902 uart_ms=214.513
-pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=11709875 hz=62500000 decode_ms=187.358 uart_ms=198.737
-pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=11663938 hz=62500000 decode_ms=186.623 uart_ms=203.326
-pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=12161125 hz=62500000 decode_ms=194.578 uart_ms=210.107
-pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=44078938 hz=62500000 decode_ms=705.263 uart_ms=716.869
-pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=44700250 hz=62500000 decode_ms=715.204 uart_ms=732.953
-pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=45624062 hz=62500000 decode_ms=729.985 uart_ms=747.239
-cores=1 n=6 median_ms=735.672 min_ms=705.263 max_ms=746.084 median_uart_ms=752.013
-cores=4 n=6 median_ms=196.240 min_ms=186.623 max_ms=207.548 median_uart_ms=212.310
-LM COMPARE PASS | cortex-a72 | median(1)/median(4)=3.749 | ', there was a little girl named L'
+pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=45131812 hz=62500000 decode_ms=722.109 uart_ms=738.634
+pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=46205938 hz=62500000 decode_ms=739.295 uart_ms=781.079
+pair=1 cores=1 rows=(460672, 0, 0, 0) ticks=48394063 hz=62500000 decode_ms=774.305 uart_ms=796.254
+pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=14255250 hz=62500000 decode_ms=228.084 uart_ms=239.816
+pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=14534812 hz=62500000 decode_ms=232.557 uart_ms=244.995
+pair=1 cores=4 rows=(115168, 115168, 115168, 115168) ticks=14245062 hz=62500000 decode_ms=227.921 uart_ms=246.799
+pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=16147375 hz=62500000 decode_ms=258.358 uart_ms=285.545
+pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=14995313 hz=62500000 decode_ms=239.925 uart_ms=287.596
+pair=2 cores=4 rows=(115168, 115168, 115168, 115168) ticks=15650500 hz=62500000 decode_ms=250.408 uart_ms=277.577
+pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=55566625 hz=62500000 decode_ms=889.066 uart_ms=911.443
+pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=56180563 hz=62500000 decode_ms=898.889 uart_ms=925.909
+pair=2 cores=1 rows=(460672, 0, 0, 0) ticks=57096875 hz=62500000 decode_ms=913.550 uart_ms=930.683
+cores=1 n=6 median_ms=831.686 min_ms=722.109 max_ms=913.550 median_uart_ms=853.848
+cores=4 n=6 median_ms=236.241 min_ms=227.921 max_ms=258.358 median_uart_ms=262.188
+LM COMPARE PASS | cortex-a72 | median(1)/median(4)=3.520 | ', there was a little girl named L'

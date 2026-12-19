@@ -78,12 +78,15 @@ def desktop_check(tmp, authority, cert, password):
     import test_javascript as js
     (tmp / 'ref.html').write_text(js.REF, encoding='ascii')
     (tmp / 'js.html').write_text(js.JS, encoding='ascii')
-    with launch.volume(tmp / 'test.img', lambda _: password) as (actual, key, _, _):
+    peer = tmp / 'peer'
+    peer.mkdir()
+    alternate = certificate(peer, 'cert.pem')
+    with server(peer) as second, launch.volume(tmp / 'test.img', lambda _: password) as (actual, key, _, _):
         # Nur Testdaten, eigener QMP-Kanal für die Desktop-Ereignisse.
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
         args = (boot.machine(network=True) + launch.drive(actual)
                 + boot.blob(0xc300c008, tmp/'control') + launch.graphics(tmp)
-                + launch.pinned_server(tmp, authority, cert))
+                + launch.pinned_servers(tmp, [(authority, cert), (second, alternate)]))
         vm = Guest(args, tmp)
         pos = vm.args.index('-serial')
         vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',
@@ -94,24 +97,85 @@ def desktop_check(tmp, authority, cert, password):
             channel.sendall(secrets.token_bytes(32))
             vm.wait('READY desktop')
             vm.key('f9')
-            def load(path):
-                vm.type('https://' + authority + path)
-                desktop.expect_event(vm, lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
+            def load(path, host=authority, code=200):
+                vm.type('https://' + host + path)
+                desktop.expect_event(vm, lambda: vm.key('ret'), f'BROWSER HTTP status={code:#x} ')
             load('/ref')
             time.sleep(.25)
             screen = desktop.capture(vm)
             ref = {s: js.glyphs(screen, i) for i, s in enumerate(js.MARKS)}
             if len(set(ref.values())) != len(ref):
                 raise RuntimeError('Statische Vergleichszeilen fehlen')
+            vm.key('t', 'ctrl')
+            load('/tab', second)
+            vm.key('l', 'ctrl')
+            load('/unknown', '10.0.2.2:1', 10)
+            vm.click(420, 233)
             load('/js')
             js.check(vm, ref, 'Statisch', 'F7 JS aus')
             vm.key('f7')
             js.check(vm, ref, 'Wert 42', 'F7 JS an')
             vm.click(420, 286)
             js.check(vm, ref, 'Wert 43', 'F7 JS an')
-            if vm.log().count('BROWSER TLS1.3 PIN PASS') != 2:
+            if [json.loads(row)[2] for row in (peer / 'log').read_text().splitlines()] != ['/tab']:
+                raise RuntimeError('Unerwarteter GET im zweiten Tab')
+            if vm.log().count('BROWSER TLS1.3 PIN PASS') != 3:
                 raise RuntimeError('Authentifizierte Verbindungen fehlen')
-    print('HTTPS GUI PASS | F9, encrypted JS page, F7, button and pixel comparison')
+    print('HTTPS GUI PASS | F9, two pinned tabs, encrypted JS page, F7, button and pixel comparison')
+
+
+def multiple(tmp, password):
+    a, b = tmp / 'alpha', tmp / 'beta'
+    a.mkdir()
+    b.mkdir()
+    leaf_a, leaf_b = certificate(a, 'cert.pem'), certificate(b, 'cert.pem')
+
+    def parse(flags):
+        return launch.pin_targets(launch.options().parse_args(flags))
+
+    def reject(flags):
+        try:
+            launch.pinned_servers(tmp, parse(flags))
+        except ValueError:
+            return
+        raise RuntimeError('Ungültige TLS-Freigabe akzeptiert')
+
+    reject(['--tls-pin', f'test.invalid={leaf_a}'])
+    reject(['--network', '--tls-host', 'test.invalid'])
+    reject(['--network', '--tls-pin', 'test.invalid'])
+    reject(['--network', '--tls-host', 'Test.invalid', '--tls-cert', str(leaf_a),
+            '--tls-pin', f'test.invalid:443={leaf_b}'])
+
+    with server(a) as one, server(b) as two:
+        flags = ['--network', '--tls-pin', f'{one}={leaf_a}']
+        for i in range(6):
+            flags += ['--tls-pin', f'local{i}.invalid={leaf_a}']
+        flags += ['--tls-pin', f'{two}={leaf_b}']
+        reject(flags + ['--tls-pin', f'ninth.invalid={leaf_a}'])
+        # Position 1 und 8 derselben VM, danach unbekannter Port und Rückwechsel.
+        with launch.volume(tmp / 'pins.img', lambda _: password) as (actual, key, _, publish):
+            args = boot.machine(network=True) + ['-display', 'none'] + launch.drive(actual)
+            args += launch.pinned_servers(tmp, parse(flags))
+            with launch.running(args, tmp, key, tls=True) as uart:
+                uart.until(b'READY h help')
+                publish()
+                visit(uart, 'https://' + one + '/alpha', 200)
+                visit(uart, 'https://' + two + '/beta', 200)
+                visit(uart, 'https://10.0.2.2:1/unknown', 10)
+                visit(uart, 'https://' + one + '/return', 200)
+
+        # Das richtige Blatt am anderen Port darf keine Freigabe erteilen.
+        with launch.volume(tmp / 'pins.img', lambda _: password) as (actual, key, _, _):
+            args = boot.machine(network=True) + ['-display', 'none'] + launch.drive(actual)
+            args += launch.pinned_servers(tmp, [(one, leaf_b), (two, leaf_a)])
+            with launch.running(args, tmp, key, tls=True) as uart:
+                uart.until(b'READY h help')
+                visit(uart, 'https://' + one + '/wrong', 11)
+                visit(uart, 'https://' + two + '/wrong', 11)
+        for folder, paths in ((a, ['/alpha', '/return']), (b, ['/beta'])):
+            if [json.loads(row)[2] for row in (folder / 'log').read_text().splitlines()] != paths:
+                raise RuntimeError('Unerwarteter GET beim Wechsel des TLS-Ziels')
+    print('HTTPS PINS PASS | 8 targets, A/B/unknown/A, swapped certificates, duplicate and limit')
 
 
 def main():
@@ -122,6 +186,7 @@ def main():
         wrong_host = certificate(tmp, 'name.pem', '10.0.2.9')
         valid = certificate(tmp, 'cert.pem')
         password = secrets.token_hex(16)
+        multiple(tmp, password)
         with server(tmp) as authority:
             for leaf, days, code in ((valid, 0, 200), (wrong_host, 0, 10), (other, 0, 11),
                                      (valid, -2, 10), (valid, 2, 10)):

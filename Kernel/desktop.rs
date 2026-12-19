@@ -8,6 +8,11 @@ use crate::paint::*;
 use crate::program::Program;
 use crate::{input, lumafs};
 const NONE: u64 = 0;
+const APPS_X: u64 = 284;
+const APPS_Y: u64 = 696;
+const PITCH: u64 = 132;
+const WORK_BOTTOM: u64 = 685;
+
 fn minw(id: u64) -> u64 {
     if id == FILES {
         600
@@ -16,7 +21,9 @@ fn minw(id: u64) -> u64 {
     }
 }
 fn minh(id: u64) -> u64 {
-    if id == LUMA || id == WEB {
+    if id == LUMA {
+        524
+    } else if id == WEB {
         508
     } else if id == FILES {
         488
@@ -73,7 +80,7 @@ impl Window {
             self.x = 110;
             self.y = 76;
             self.w = 1220;
-            self.h = 630;
+            self.h = WORK_BOTTOM - 76;
         } else {
             self.x = self.old_x;
             self.y = self.old_y;
@@ -120,9 +127,9 @@ fn dock(i: u64) -> u64 {
         0 => LUMA,
         1 => FILES,
         2 => NOTES,
-        3 => SYSTEM_APP,
-        4 => HELP,
-        _ => WEB,
+        3 => WEB,
+        4 => SYSTEM_APP,
+        _ => HELP,
     }
 }
 fn inside(x: u64, y: u64, a: u64, b: u64, w: u64, h: u64) -> bool {
@@ -200,6 +207,29 @@ impl Desktop {
         crate::hex(id);
         crate::newline();
     }
+    fn show_project(&mut self) {
+        // Das erste Projekt erhält ein Fenster neben der Antwort.
+        // Manuelle Fensteranordnungen bleiben bei Folgeaufträgen erhalten.
+        if self.files.order == 0
+            && self.files.old_w == 0
+            && self.agent.old_w == 0
+            && self.agent.x == 133
+            && self.agent.y == 129
+            && self.agent.w == 620
+            && self.agent.h == 526
+            && self.files.x == 446
+            && self.files.y == 113
+            && self.files.w == 776
+            && self.files.h == 520
+        {
+            self.agent.x = 41;
+            self.files.x = 679;
+            self.files.y = self.agent.y;
+            self.files.w = 640;
+            self.files.h = self.agent.h;
+        }
+        self.raise(FILES);
+    }
     fn close(&mut self, id: u64) {
         if id == NONE {
             return;
@@ -254,8 +284,23 @@ impl Desktop {
             self.switch(1 + div(x - 470, 140));
             return;
         }
-        if inside(x, y, 18, 235, 66, 336) {
-            self.raise(dock(div(y - 235, 56)));
+        if inside(
+            x,
+            y,
+            if local_minute() < 1440 { 1090 } else { 1184 },
+            18,
+            if local_minute() < 1440 { 248 } else { 154 },
+            46,
+        ) {
+            self.raise(SYSTEM_APP);
+            return;
+        }
+        if inside(x, y, 22, 18, 142, 46) {
+            self.raise(LUMA);
+            return;
+        }
+        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 50) {
+            self.raise(dock(div(x - APPS_X, PITCH)));
             return;
         }
         let mut z = 0u64;
@@ -330,10 +375,10 @@ impl Desktop {
                 let w = if mx < win.x { 0u64 } else { mx - win.x + dx };
                 let h = if my < win.y { 0u64 } else { my - win.y + dy };
                 win.w = bound(w, minw(id), bound(WIDTH - 18 - win.x, minw(id), 1220));
-                win.h = bound(h, minh(id), bound(HEIGHT - 56 - win.y, minh(id), 630));
+                win.h = bound(h, minh(id), bound(WORK_BOTTOM - win.y, minh(id), 630));
             } else {
-                win.x = clamp(mx, dx, 100, WIDTH - win.w - 18);
-                win.y = clamp(my, dy, 76, HEIGHT - win.h - 56);
+                win.x = clamp(mx, dx, 18, WIDTH - win.w - 18);
+                win.y = clamp(my, dy, 76, WORK_BOTTOM - win.h);
             }
             changed = true;
             if !down {
@@ -357,40 +402,79 @@ impl Desktop {
     }
     fn draw(&mut self, free: u64) {
         begin();
-        panel(18, 16, 196, 46, 16, INK);
-        brand(38, 27);
-        label!(74, 32, WHITE, b"LumaOS\0");
-        label!(158, 32, PEACH, b"0.8\0");
-        panel(470, 16, 420, 46, 16, INK);
-        panel(475 + (self.desk - 1) * 140, 20, 130, 38, 12, LIT);
-        rect(515 + (self.desk - 1) * 140, 56, 48, 3, PEACH);
-        label!(486, 32, WHITE, b"01 Studio\0");
-        label!(639, 32, WHITE, b"02 Code\0");
-        label!(762, 32, WHITE, b"03 Modelle\0");
-        panel(1106, 16, 236, 46, 16, INK);
-        panel(1123, 34, 10, 10, 5, MINT);
-        match crate::browser::network() {
-            2 => label!(1146, 32, WHITE, b"WLAN   /  ARM64\0"),
-            1 => label!(1146, 32, WHITE, b"Netz   /  ARM64\0"),
-            _ => label!(1146, 32, WHITE, b"Lokal  /  ARM64\0"),
-        }
-        panel(18, 228, 66, 350, 19, INK);
-        let front = self.front();
+        glass(22, 18, 142, 46, 22, 0x0b3034, 170);
+        emblem(40, 29, 0, INK);
+        label!(76, 34, INK, b"LumaOS\0");
+        glass(470, 16, 420, 48, 24, 0xf6faf7, 115);
+        panel(476 + (self.desk - 1) * 140, 22, 128, 36, 18, INK);
         let mut i = 0u64;
+        while i < 3 {
+            centered(
+                470 + i * 140,
+                33,
+                140,
+                match i {
+                    0 => b"Studio\0" as *const _ as u64,
+                    1 => b"Code\0" as *const _ as u64,
+                    _ => b"Modelle\0" as *const _ as u64,
+                },
+                if i + 1 == self.desk { PEACH } else { WHITE },
+            );
+            i = i + 1;
+        }
+        let minute = local_minute();
+        let has_clock = minute < 1440;
+        let left = if has_clock { 1090 } else { 1184 };
+        glass(left, 18, 1338 - left, 46, 23, 0xf6faf7, 142);
+        let net = crate::browser::network();
+        panel(left + 19, 37, 8, 8, 4, if net != 0 { MINT } else { SOFT });
+        let status = if net == 2 {
+            b"WLAN\0" as *const _ as u64
+        } else if net == 3 {
+            b"Mac-WLAN\0" as *const _ as u64
+        } else if net == 1 {
+            b"Netzwerk\0" as *const _ as u64
+        } else {
+            b"Offline\0" as *const _ as u64
+        };
+        centered(left + 30, 34, 116, status, WHITE);
+        if has_clock {
+            rect(1241, 31, 1, 20, 0xaabdbc);
+            let hh = div(minute, 60);
+            let mm = minute - hh * 60;
+            digit_pair(1258, 34, hh);
+            label!(1284, 34, WHITE, b":\0");
+            digit_pair(1292, 34, mm);
+        }
+        let front = self.front();
+        // Feste Startleiste außerhalb des für Fenster nutzbaren Bereichs.
+        // Die Beschriftungen stehen neben den Symbolen, auch bei inaktiven Apps.
+        glass(
+            APPS_X - 7,
+            APPS_Y - 6,
+            PITCH * WEB + 14,
+            62,
+            31,
+            0xf4faf7,
+            184,
+        );
+        i = 0;
         while i < WEB {
-            let n = dock(i);
-            let y = 235 + 56 * i;
-            if n == front {
-                panel(26, y + 4, 50, 48, 12, LINE);
+            let id = dock(i);
+            let win = self.window(id);
+            let left = APPS_X + i * PITCH;
+            let name = name(id);
+            let n = width(name, 24, false);
+            let x = left + ((PITCH - n - 32) >> 1);
+            let active = id == front;
+            if active {
+                panel(left, APPS_Y, PITCH, 50, 25, 0x125e51);
             }
-            let win = self.window(n);
-            if win.order != 0 && win.desk == self.desk {
-                panel(20, y + 18, 4, 20, 2, PEACH);
-            }
-            if n == WEB {
-                label!(34, y + 21, MINT, b"Web\0");
-            } else {
-                symbol(39, y + 16, n);
+            let color = if active { INK } else { WHITE };
+            emblem(x, APPS_Y + 13, id, color);
+            text(x + 32, APPS_Y + 18, name, color, 2);
+            if !active && win.order != 0 && win.desk == self.desk {
+                panel(left + (PITCH >> 1) - 9, APPS_Y + 41, 18, 3, 1, MINT);
             }
             i = i + 1;
         }
@@ -402,18 +486,22 @@ impl Desktop {
             self.draw_window(id, win.x, win.y, id == front);
             id = self.after(win.order);
         }
-        label!(
-            32,
-            727,
-            SOFT,
-            b"F1 Hilfe   F2 Notizen   F3 System   F4 Dateien   F5 Luma   F6 Wechseln   F9 Web\0"
-        );
-        if lumafs::persistent() && lumafs::encrypted() {
-            label!(1060, 727, MINT, b"LumaFS verschluesselt\0");
-        } else if lumafs::persistent() {
-            label!(1160, 727, MINT, b"LumaFS aktiv\0");
-        } else {
-            label!(1160, 727, PEACH, b"Nur im RAM\0");
+        if !lumafs::persistent() {
+            glass(22, 692, 232, 58, 18, 0xffefe3, 222);
+            centered(
+                22,
+                701,
+                232,
+                b"Tempor\xe4re Dateien\0" as *const _ as u64,
+                0x893210,
+            );
+            centered(
+                22,
+                725,
+                232,
+                b"Bis zum Ausschalten\0" as *const _ as u64,
+                0x893210,
+            );
         }
         present();
     }
@@ -421,55 +509,55 @@ impl Desktop {
         let win = self.window(id);
         let w = win.w;
         let h = win.h;
-        panel(x + 4, y + 7, w, h, 21, 0x0b1c22);
-        panel(x, y, w, h, 21, if active { 0x709195 } else { LINE });
-        panel(
-            x + 1,
-            y + 1,
-            w - 2,
-            h - 2,
-            20,
-            if active { CARD } else { INK },
-        );
-        if id == WEB {
-            label!(x + 18, y + 21, MINT, b"//\0");
-        } else {
-            symbol(x + 21, y + 15, id);
-        }
-        text(x + 58, y + 21, name(id), WHITE, 2);
-        if active {
-            rect(x + 58, y + 51, 54, 3, PEACH);
-        }
-        label!(x + 176, y + 20, MINT, b"EL0\0");
+        shadow(x, y, w, h, 26);
+        glass(x, y, w, h, 26, CARD, if active { 178 } else { 165 });
+        emblem(x + 20, y + 15, id, PEACH);
+        text(x + 52, y + 21, name(id), WHITE, 2);
+        // Links und rechts anordnen, maximieren, ausblenden.
         let mut i = 0u64;
         while i < 4 {
             let bx = x + w - 167 + 40 * i;
-            panel(bx, y + 11, 32, 32, 10, LIT);
-            let c = match i {
-                0 => 60u64,
-                1 => 62,
-                2 => {
-                    if win.old_w == 0 {
-                        43
-                    } else {
-                        45
-                    }
-                }
-                _ => 120,
-            };
-            letter(bx + 11, y + 20, c, if i == 3 { WHITE } else { SOFT }, 2);
+            let by = y + 11;
+            let c = if i == 3 { 0x944632 } else { SOFT };
+            panel(bx, by, 32, 32, 16, if i == 3 { 0xffe6dc } else { LIT });
+            if i < 2 {
+                letter(bx + 10, by + 9, if i == 0 { 60 } else { 62 }, c, 2);
+            } else if i == 2 {
+                letter(bx + 10, by + 9, if win.old_w == 0 { 43 } else { 45 }, c, 2);
+            } else {
+                letter(bx + 10, by + 7, 120, c, 2);
+            }
             i = i + 1;
         }
-        rect(x + 1, y + 54, w - 2, 1, LINE);
+        if id != LUMA {
+            rect(x + 20, y + 54, w - 40, 1, LINE);
+        }
         win.content();
-        // Anfasser zum Vergrößern und Verkleinern.
         let mut j = 0u64;
         while j < 3 {
-            rect(x + w - 14 - j * 4, y + h - 22 + j * 4, 3, 3, SOFT);
-            rect(x + w - 14 - j * 4, y + h - 16 + j * 4, 3, 3, SOFT);
+            panel(x + w - 16 - j * 4, y + h - 24 + j * 4, 3, 3, 1, 0x839d98);
             j = j + 1;
         }
     }
+}
+fn local_minute() -> u64 {
+    let start = unsafe { crate::memory::read(0xc300d028) };
+    if start == 0 || start > 86400 {
+        return 1440;
+    }
+    let now: u64;
+    let hz: u64;
+    unsafe {
+        asm!("mrs {},cntpct_el0",out(reg)now,options(nostack));
+        asm!("mrs {},cntfrq_el0",out(reg)hz,options(nostack));
+    }
+    let m = div(start - 1 + div(now, hz), 60);
+    m - div(m, 1440) * 1440
+}
+fn digit_pair(x: u64, y: u64, n: u64) {
+    let hi = div(n, 10);
+    letter(x, y, 48 + hi, WHITE, 2);
+    letter(x + 12, y, 48 + n - hi * 10, WHITE, 2);
 }
 // Mit maskierten IRQs aus WFI zurückkehren. Die lokale Timerleitung vor
 // jedem EL0-Wechsel wieder deaktivieren und den Pending-Zustand löschen.
@@ -515,9 +603,15 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     say!(b"READY desktop devices=\0");
     crate::hex(count);
     say!(b" apps=6 isolated=6\r\n\0");
+    let mut minute = local_minute();
     loop {
         let mut n = 0u64;
         let mut dirty = crate::agent::tick(frames, kernel);
+        let current = local_minute();
+        if minute != current {
+            minute = current;
+            dirty = true;
+        }
         let x = ui.mx;
         let y = ui.my;
         while n < 32 {

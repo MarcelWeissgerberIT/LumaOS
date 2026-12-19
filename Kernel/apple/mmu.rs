@@ -1,13 +1,20 @@
-//! Minimale Identitätsabbildung für einen Startkern mit 16-KiB-Seiten.
-//! Nur das aktuelle Abbild und der Boot-Framebuffer bleiben erreichbar.
+//! Ein EL1-Adressraum und je eine 16-KiB-Tabelle als Wurzel der beiden
+//! Dienste. Sie teilen die privilegierten Übersetzungen. Die EL0-Seite
+//! für Daten und Stack hat in beiden Adressräumen dieselbe VA.
 use crate::phys::{read, write};
 extern "C" {
     static __tables: u8;
     static __guard: u8;
     static __ro: u8;
     static __data: u8;
+    static __el0: u8;
+    static __private: u8;
 }
-const PAGE: u64 = 16384;
+pub const PAGE: u64 = 16384;
+pub const TEXT: u64 = 1u64 << 45;
+pub const STACK: u64 = TEXT + 2 * PAGE;
+const USER_RX: u64 = 0xfc3 | (1u64 << 53);
+const USER_RW: u64 = 0xf43 | (3u64 << 53);
 const RW: u64 = 0x703 | (3u64 << 53);
 const RX: u64 = 0x783;
 const RO: u64 = RX | (3u64 << 53);
@@ -24,7 +31,7 @@ impl Tables {
             let mut va = read(slot) & MASK;
             if va == 0 {
                 va = self.next;
-                if va >= self.root + 24 * PAGE {
+                if va >= self.root + 30 * PAGE {
                     return 0;
                 }
                 self.next = va + PAGE;
@@ -33,8 +40,8 @@ impl Tables {
             va
         }
     }
-    fn map(&mut self, p: u64, rights: u64) -> bool {
-        let l2 = self.descend(self.root, p, 36);
+    fn alias(&mut self, root: u64, p: u64, pa: u64, rights: u64) -> bool {
+        let l2 = self.descend(root, p, 36);
         if l2 == 0 {
             return false;
         }
@@ -47,21 +54,15 @@ impl Tables {
             if read(slot) != 0 {
                 return false;
             }
-            write(slot, p | rights);
+            write(slot, pa | rights);
         }
         true
     }
 }
-fn test(el: u64, p: u64, store: bool) -> bool {
+fn test(p: u64, store: bool) -> bool {
     let v: u64;
     unsafe {
-        if el == 2 {
-            if store {
-                asm!("at s1e2w, {}",in(reg)p,options(nostack));
-            } else {
-                asm!("at s1e2r, {}",in(reg)p,options(nostack));
-            }
-        } else if store {
+        if store {
             asm!("at s1e1w, {}",in(reg)p,options(nostack));
         } else {
             asm!("at s1e1r, {}",in(reg)p,options(nostack));
@@ -70,7 +71,19 @@ fn test(el: u64, p: u64, store: bool) -> bool {
     }
     v & 1 == 0 && v & MASK == p & MASK
 }
-pub fn start(el: u64, start: u64, end: u64, video: u64, bytes: u64) -> bool {
+pub fn table(id: u64) -> u64 {
+    let root = (&raw const __tables) as u64;
+    if id == 0 {
+        return root;
+    }
+    crate::ensure(id <= 2, 0xa10);
+    (root + (29 + id) * PAGE) | (id << 48)
+}
+pub fn data(id: u64) -> u64 {
+    crate::ensure(id > 0 && id <= 2, 0xa11);
+    (&raw const __private) as u64 + (id - 1) * PAGE
+}
+pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
     let caps: u64;
     unsafe {
         asm!("mrs {},id_aa64mmfr0_el1",out(reg)caps,options(nostack));
@@ -96,49 +109,53 @@ pub fn start(el: u64, start: u64, end: u64, video: u64, bytes: u64) -> bool {
         } else {
             RX
         };
-        if p != guard && !tab.map(p, flags) {
+        if p != guard && !tab.alias(root, p, p, flags) {
             return false;
         }
         p = p + PAGE;
     }
     p = video;
     while p < video + bytes {
-        if !tab.map(p, VIDEO) {
+        if !tab.alias(root, p, p, VIDEO) {
             return false;
         }
         p = p + PAGE;
     }
+    // Die ASIDs 1 und 2 sind fest vergeben. Die 32. und 31. Seite
+    // enthalten die eigenen Tabellenwurzeln und werden nie verliehen.
+    let mut id = 1u64;
+    while id <= 2 {
+        let target = table(id) & MASK;
+        let mut at = 0u64;
+        while at < PAGE {
+            unsafe {
+                write(target + at, read(root + at));
+            }
+            at = at + 8;
+        }
+        if !tab.alias(target, TEXT, (&raw const __el0) as u64, USER_RX)
+            || !tab.alias(target, STACK, data(id), USER_RW)
+        {
+            return false;
+        }
+        id = id + 1;
+    }
     // TTBR0, 47 Bit VA, 42 Bit PA. Tabellenzugriffe nicht cachebar.
     // Index 0 = Normal NC, Index 1 = Device nGnRE.
-    let low = 17u64 | (3u64 << 12) | (2u64 << 14) | (1u64 << 23);
-    let common = low | (3u64 << 32);
-    let host = low | (3u64 << 16) | (1u64 << 31);
+    let tcr = 17u64 | (3u64 << 12) | (2u64 << 14) | (1u64 << 23) | (3u64 << 32);
     let attrs = 0x0444u64;
     unsafe {
-        if el == 2 {
-            let hcr: u64;
-            asm!("mrs {},hcr_el2",out(reg)hcr,options(nostack));
-            let tcr = if hcr & (1u64 << 34) != 0 {
-                common
-            } else {
-                host
-            };
-            asm!("dsb sy","msr mair_el2,{0}","msr tcr_el2,{1}","msr ttbr0_el2,{2}",
-                 "isb","tlbi alle2","dsb sy","isb","mrs x9,sctlr_el2","orr x9,x9,#1",
-                 "msr sctlr_el2,x9","isb",in(reg)attrs,in(reg)tcr,in(reg)root,
-                 out("x9") _,options(nostack));
-        } else {
-            asm!("dsb sy","msr mair_el1,{0}","msr tcr_el1,{1}","msr ttbr0_el1,{2}",
-                 "isb","tlbi vmalle1","dsb sy","isb","mrs x9,sctlr_el1","orr x9,x9,#1",
-                 "msr sctlr_el1,x9","isb",in(reg)attrs,in(reg)common,in(reg)root,
-                 out("x9") _,options(nostack));
-        }
+        asm!("dsb sy","msr mair_el1,{0}","msr tcr_el1,{1}","msr ttbr0_el1,{2}",
+             "isb","tlbi vmalle1","dsb sy","isb","mrs x9,sctlr_el1","orr x9,x9,#1",
+             "msr sctlr_el1,x9","isb",in(reg)attrs,in(reg)tcr,in(reg)root,
+             out("x9") _,options(nostack));
     }
-    test(el, start + PAGE, false)
-        && !test(el, start + PAGE, true)
-        && !test(el, ro, true)
-        && test(el, root, true)
-        && !test(el, guard, false)
-        && !test(el, 0, false)
-        && test(el, video, true)
+    test(start + PAGE, false)
+        && !test(start + PAGE, true)
+        && !test(ro, true)
+        && test(root, true)
+        && !test(guard, false)
+        && !test(0, false)
+        && test(video, true)
+        && !test(STACK, false)
 }
