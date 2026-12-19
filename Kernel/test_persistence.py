@@ -1,4 +1,4 @@
-"""LumaFS 0.4 mit getrennten QEMU-Starts und temporären Rohabbildern testen."""
+"""LumaFS 0.5 mit getrennten QEMU-Starts und temporären Rohabbildern testen."""
 import argparse
 import os
 import plistlib
@@ -15,6 +15,9 @@ KERNEL = ROOT / 'build' / 'kernel.elf'
 SIZE = 32 * 1024 * 1024
 NOTE = 0x802000
 STATE = NOTE + 4096
+INDEX = STATE + 4096
+DATA = INDEX + 16384
+END = DATA + 256 * 4096
 SAMPLE = b'LumaOS 0.4\n'
 
 
@@ -23,12 +26,12 @@ def require(ok, message):
         raise SystemExit('FAIL ' + message)
 
 
-def boot(image, mode, result, cpu='cortex-a72', readonly=False):
+def boot(image, mode, result, cpu='cortex-a72', readonly=False, tree=None):
     """Nur die private, selbst erzeugte Datei im temporären Verzeichnis anschließen."""
     name = os.environ.get('QEMU') or 'qemu-system-aarch64'
     qemu = shutil.which(name)
     require(qemu, 'QEMU fehlt')
-    drive = 'if=none,file=disk.raw,format=raw,id=disk,cache=writeback'
+    drive = 'if=none,file=' + image.name.replace(',', ',,') + ',format=raw,id=disk,cache=writeback'
     if readonly:
         drive += ',readonly=on'
     cmd = [str(Path(qemu).resolve()), '-machine', 'virt,gic-version=2',
@@ -37,6 +40,8 @@ def boot(image, mode, result, cpu='cortex-a72', readonly=False):
            '-device', 'virtio-blk-device,drive=disk', '-display', 'none',
            '-nodefaults', '-monitor', 'none', '-serial', 'stdio', '-nic', 'none',
            '-kernel', str(KERNEL)]
+    if tree:
+        cmd.extend(['-device', 'loader,addr=0xc300b000,data=1,data-len=8'])
     proc = subprocess.Popen(cmd, cwd=image.parent, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                             stderr=subprocess.STDOUT)
     log = bytearray()
@@ -55,7 +60,7 @@ def boot(image, mode, result, cpu='cortex-a72', readonly=False):
                 if len(log) > 262144 or b'FATAL ' in log or b'FAIL code=' in log:
                     break
                 if b'READY ' in log and not sent:
-                    proc.stdin.write(b'pq')
+                    proc.stdin.write(b'pzq' if tree else b'pq')
                     proc.stdin.flush()
                     sent = True
                 if b'PARKED' in log:
@@ -71,7 +76,11 @@ def boot(image, mode, result, cpu='cortex-a72', readonly=False):
     text = log.decode('utf-8', errors='replace')
     require(sent and 'PARKED' in text and 'LUMAFS PASS' in text and 'MODEL PASS' in text,
             'Boot oder Monitor fehlgeschlagen\n' + text)
+    if tree:
+        require('FILES ' + tree + ' PASS' in text, 'Dateibaum ' + tree + ' fehlgeschlagen\n' + text)
     lines = [line for line in text.splitlines() if line.startswith('STORAGE ')]
+    if tree == 'WRITE':
+        require(lines.pop() == 'STORAGE SAVED note bytes=0xb', 'Notiz nach Upgrade')
     require(len(lines) == 2 and lines[0].startswith('STORAGE ' + mode + ' ')
             and lines[1] == 'STORAGE ' + result, f'{mode} erwartet, erhalten {lines}')
 
@@ -103,13 +112,60 @@ def inspect(raw):
             'Kennung oder VolumeDirty')
 
 
+def inspect_tree(raw):
+    """Über echte exFAT-Datensätze einsteigen, ohne FILES.IDX für die Suche zu verwenden."""
+    def entries(at):
+        found = {}
+        for pos in range(at, at + 4096 - 95, 96):
+            if not raw[pos]:
+                break
+            name = raw[pos+66:pos+66 + raw[pos+35]*2].decode('utf-16le')
+            attr = raw[pos+4]
+            first, size = struct.unpack_from('<IQ', raw, pos+52)
+            flags = raw[pos+33]
+            require(name not in found and raw[pos:pos+2] == b'\x85\x02'
+                    and raw[pos+32] == 0xc0 and raw[pos+64] == 0xc1
+                    and attr in (0x10, 0x20), 'Dateisatz ' + name)
+            require(size == struct.unpack_from('<Q', raw, pos+40)[0]
+                    and ((size == 0 and first == 0 and flags == 1)
+                         or (size and 2 <= first < 7685 and flags == 3)), 'Stream ' + name)
+            offset = 0x1fd000 + (first - 2) * 4096 if first else 0
+            require(offset + size <= SIZE, 'Dateiende ' + name)
+            found[name] = (attr, offset, size)
+        return found
+
+    root = entries(0x1ff000 + 96)
+    require(root['FILES.IDX'] == (0x20, INDEX, 16384) and root['USER'] == (0x10, DATA, 4096),
+            'Position von Index und Nutzerordner')
+    home = entries(DATA)
+    require(set(home) == {'Projekte', 'Archiv', 'Leer'} and home['Leer'] == (0x20, 0, 0),
+            'Wurzel des Dateibaums')
+    for folder, expected in [('Projekte', b'Hallo'), ('Archiv', b'Hallo LumaFS!\n')]:
+        attr, at, size = home[folder]
+        require((attr, size) == (0x10, 4096), 'Ordner ' + folder)
+        attr, at, size = entries(at)['Kapitel']
+        require((attr, size) == (0x10, 4096), 'Unterordner ' + folder)
+        attr, at, size = entries(at)['Text 01.txt']
+        require(attr == 0x20 and raw[at:at + size] == expected, 'Dateitext ' + folder)
+
+
+def reseal(raw):
+    """Auch bei korrekten Summen müssen die Strukturprüfungen greifen."""
+    a = b = 0
+    for (word,) in struct.iter_unpack('<Q', memoryview(raw)[INDEX:END]):
+        a += word
+        b += a
+    mask = (1 << 64) - 1
+    struct.pack_into('<QQ', raw, STATE+56, a & mask, b & mask)
+
+
 def unchanged(image, raw, readonly=False):
     image.write_bytes(raw)
     boot(image, 'DENIED', 'OFFLINE', readonly=readonly)
     require(image.read_bytes() == raw, 'Abgewiesener Datenträger verändert')
 
 
-def mac_check(image):
+def mac_check(image, tree=False):
     """Nur das selbst erzeugte temporäre Image am Mac schreibgeschützt prüfen."""
     for mount in (False, True):
         flags = [] if mount else ['-nomount']
@@ -122,6 +178,14 @@ def mac_check(image):
                 folder = Path(next(e['mount-point'] for e in entities if 'mount-point' in e))
                 require((folder / 'NOTE.TXT').read_bytes() == SAMPLE, 'Notizinhalt unter macOS')
                 require((folder / 'LUMA.SYS').read_bytes()[:8] == b'LUMAST04', 'Kennung unter macOS')
+                if tree:
+                    home = folder / 'USER'
+                    require((home / 'Projekte' / 'Kapitel' / 'Text 01.txt').read_bytes() == b'Hallo',
+                            'Original unter macOS')
+                    require((home / 'Archiv' / 'Kapitel' / 'Text 01.txt').read_bytes() == b'Hallo LumaFS!\n',
+                            'Kopie unter macOS')
+                    require((home / 'Leer').read_bytes() == b'', 'Leere Datei unter macOS')
+                    print('MAC PASS | Verzeichnisse, leere Datei und unabhängige Kopie')
                 print('MAC PASS | NOTE.TXT und LUMA.SYS schreibgeschützt gelesen')
             else:
                 subprocess.run(['/sbin/fsck_exfat', '-n', device], check=True, stdout=subprocess.PIPE)
@@ -148,6 +212,39 @@ def main():
 
         if args.mac:
             mac_check(image)
+
+        import desktop
+        previous = image
+        image = previous.with_name('LumaFS-0.5.img')
+        desktop.image(image, previous)
+        require(image.read_bytes() == raw and image.stat().st_mode & 0o077 == 0,
+                'Private Kopie beim Wechsel von 0.4 fehlt')
+        boot(image, 'OPEN', 'READ PASS note bytes=0xb', tree='WRITE')
+        extended = image.read_bytes()
+        inspect_tree(extended)
+        require(extended[STATE + 48:STATE + 56] == b'LUMAFS05', 'Erweiterungskennung')
+        desktop.image(image, previous)
+        require(previous.read_bytes() == raw, 'Altes Abbild verändert')
+        print('MIGRATION PASS | separate private 0.5 image | 0.4 unchanged')
+        boot(image, 'OPEN', 'READ PASS note bytes=0xb', cpu='cortex-a53', tree='READ')
+        require(image.read_bytes() == extended, 'Lesender Neustart veränderte Dateien')
+        print('FILES PASS | Upgrade, Verzeichnisbaum, Kopieren, Verschieben, Löschen und Neustart')
+        if args.mac:
+            mac_check(image, True)
+        for offset in (STATE + 48, 0x804040, 0x808002, 0x80b000):
+            damaged = bytearray(extended)
+            damaged[offset] ^= 1
+            unchanged(image, damaged)
+        for offset, value in ((INDEX + 64 + 8, 2),  # Projekte unter dem eigenen Unterordner
+                              (INDEX + 64 + 8, (1 << 64) - 1),
+                              (INDEX + 64 + 24, 16),
+                              (INDEX + 3 * 64 + 16, 4097),
+                              (DATA + 52, (1 << 64) - 1)):
+            damaged = bytearray(extended)
+            struct.pack_into('<Q', damaged, offset, value)
+            reseal(damaged)
+            unchanged(image, damaged)
+        print('FILES PROTECTION PASS | vier Defekte und fünf Strukturfehler bei korrekten Summen')
 
         # Nur ein einziges gesetztes Bit am Ende darf die Formatierung verhindern.
         unchanged(image, bytes(SIZE - 1) + b'\x01')

@@ -1,4 +1,4 @@
-# LumaOS 0.4 · ARM64-Kernel
+# LumaOS 0.5 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -12,11 +12,11 @@ python3 verify.py --boot
 sh Start.command
 ```
 
-Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und einem eigenen 32-MiB-Laufwerk. Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) ruft für Modellvorschläge denselben geschützten Prozess auf wie die serielle Konsole.
+Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und einem eigenen 32-MiB-Laufwerk. Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) und die serielle Konsole nutzen dieselben Schnittstellen für [Texterzeugung](language.rs) und [App-Vorschläge](tasks/intent.rs).
 
-Der [Build](build.sh) verwendet den Zieltyp `aarch64-unknown-none-softfloat`. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
+Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch64-unknown-none-softfloat`. Der Decoder verwendet `aarch64-unknown-none` mit FP32. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
 
-Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o` und `kernel.o`. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
+Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o`, `kernel.o` und `programs.o`. Das [zweite Build-Skript](build_program.sh) erzeugt dafür aus dem eigenen Quellcode zwei eigenständig gelinkte Programme für EL0. Beide Programme und die trainierten Gewichte liegen in einem schreibgeschützten ELF-Segment. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
 
 ## Die Konsole
 
@@ -28,9 +28,11 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 | `u` | Vierkerntest mit individuellen Timerwerten und anschließender Kommunikation zwischen zwei Kernen. |
 | `l` | Interaktiver Isolationstest mit zwei Prozessen auf CPU 0. `s` zeigt vier Zähler je Prozess. `p` pausiert A, `c` setzt A fort. `f` löst einen echten Zugriff auf die geschützte Adresse `0x40080000` aus. A wird beendet, B rechnet weiter. `n` erzeugt A neu, `k` beendet A gezielt, `x` verlässt den Versuch. |
 | `v` | Gemeinsame Modellblöcke, Budget, Entzug, Schreibschutz und Ausführungsverbot prüfen. |
-| `c` | Eine lokale Anfrage an [Luma](Intent.md) eingeben. Eingabetaste schließt die Zeile ab. Die serielle Konsole zeigt den Vorschlag an. |
+| `e` | Eine Frage an das [lokale Sprachmodell](llm/README.md) eingeben. Enter erzeugt die Antwort. `LM EMPTY` signalisiert, dass keine verwertbare Antwort vorliegt. |
+| `c` | Eine lokale Anfrage an die [App-Suche](Intent.md) eingeben. Eingabetaste schließt die Zeile ab. Die serielle Konsole zeigt den Vorschlag an. |
 | `g` | Klassifikation, ungültige Eingaben, Schreibschutz und Freigabe prüfen. |
 | `p` | Datenträgertest für die separate Test-VM mit VirtIO-Laufwerk. Schreibt bei leerer Notiz eine Testzeile. Im normalen seriellen Modus erscheint `STORAGE OFFLINE`. |
+| `z` | Zahl der eigenen Einträge im obersten Ordner anzeigen. Nur mit dem Startsignal aus [test_persistence.py](test_persistence.py) wird ein Testbaum angelegt und geprüft. |
 | `d` | Index und Nutzdaten des [LumaFS-Laufwerks](LumaFS.md) prüfen. |
 | `m`, `r`, `t` | Vollständiger Seitentest, 13 EL0-Testprozesse oder 64 Threads auf einem einzelnen Kern als Vergleich. |
 | `i` | Zahl der freien Seiten im allgemeinen Pool. Bei freier Testseite sind es nach den Prüfungen `0x7dfc`, also 32.252 Seiten. |
@@ -46,9 +48,27 @@ Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfunge
 - **[Seitenverwaltung](memory.rs)**. Die ersten 2 MiB des RAMs sind reserviert. Der allgemeine Pool liegt bei `0x40200000` bis vor `0x48000000`. Vier seiner 32.256 Seiten dienen den gemeinsamen Kernelabbildungen. Private Seiten werden vor der ersten Nutzung und danach bei jeder Freigabe genullt. Das feste RAM-Layout lässt große Teile der 8 GiB Gast-RAM bewusst ungenutzt.
 - **[Modelle](model.rs)**. CPU 0 steuert die Modellverwaltung zwischen den Mehrkernaufträgen. Der physische Bereich von 4 bis vor 8 GiB ist ein separater Pool für 2-MiB-Blöcke. Der Test reserviert 8 GiB virtuell mit 36 KiB Verwaltungsdaten für das Modell, zuzüglich der Seitentabellen seiner Leser. Der Kernel lädt die drei ausgewählten Blöcke einmal aus dem RAM-Laufwerk. Erst nach dem Versiegeln können beide Prozesse dieselben Seiten nur lesend und ohne Ausführungsrecht einblenden. Solange eine Referenz besteht, scheitert die Freigabe.
 
-Die Prozesse teilen sich eine unveränderliche Programmseite bei `0x80000000`. Die private Datenseite liegt bei `0x80001000`, der Heap umfasst bis zu 16 Seiten ab `0x80010000`. Unterhalb von `0x80200000` liegt je Thread ein eigener Stack mit einer Schutzseite. **Die Isolationsgrenze ist der Prozess.** Threads eines Prozesses teilen sich den Adressraum. Die Register aller vier Threads liegen zusammen mit der Prozessverwaltung in einer privilegierten Seite.
+Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite bei `0x80000000`. Die private Datenseite liegt bei `0x80001000`, der Heap umfasst bis zu 16 Seiten ab `0x80010000`. Unterhalb von `0x80200000` liegt je Thread ein eigener Stack mit einer Schutzseite. **Die Isolationsgrenze ist der Prozess.** Threads eines Prozesses teilen sich den Adressraum. Die Register aller vier Threads liegen zusammen mit der Prozessverwaltung in einer privilegierten Seite.
 
-## Systemaufrufe und Nachrichten
+## Fünf App-Prozesse und der Decoder
+
+Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien und Luma fünf eigene Seitentabellen mit den ASIDs 128 bis 132. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Jede Instanz erhält private Daten von 32 KiB ab `0x80080000` und einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
+
+Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
+
+| Absender | Vom Dienst vermittelte Aktionen |
+|---|---|
+| Notizen | Das vom Kernel geöffnete Dokument mit bis zu 4.096 Bytes speichern |
+| System | Angaben wie die Zahl freier Seiten anzeigen |
+| Hilfe | Luma öffnen |
+| Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
+| Luma | Einen Prompt übergeben, einen App-Vorschlag anfordern oder eine der vier übrigen Apps öffnen |
+
+Der [Decoder](llm/main.rs) erhält pro Anfrage einen neuen Adressraum mit ASID 133. Seine Modellgewichte ab `0x90000000` sind nur lesbar und nicht ausführbar. Der Kernel berechnet die Zahl privater Arbeitsseiten ab `0x81000000` anhand der Modelldimensionen. Obergrenzen sind 512 MiB Gewichte und 64 MiB Arbeitsbereich. Nur für den Decoder wird FP/SIMD freigeschaltet. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
+
+Diese Programme laufen synchron auf CPU 0. Die Oberfläche wartet während der Inferenz. Die einzige reguläre Rückkehr ist `svc #0` mit `x8=0`. Der Timer begrenzt einen App-Aufruf auf eine halbe Sekunde und den Decoder auf acht Sekunden. Ein fehlerhaftes Fenster wird als beendet angezeigt. Die Startprüfung `PROGRAM PASS` kontrolliert getrennte Daten, sieben erwartete Ablehnungen, einen Zeitabbruch, FP-Register und die Zahl der freien Seiten.
+
+## Systemaufrufe und Nachrichten der Scheduler-Tests
 
 Die [Testprogramme](user.S) verwenden `svc #0`. In `x8` steht die Nummer, in `x0` und `x1` stehen die Argumente. Das Ergebnis kommt in `x0` zurück. Unbekannte Aufrufe liefern null.
 
@@ -73,9 +93,11 @@ python3 test_volume.py
 python3 test_persistence.py
 python3 intent_train.py
 python3 intent_check.py
+python3 llm/check.py --guest
+python3 llm/check.py --shape-guest
 python3 desktop.py --check
 ```
 
 Ohne Optionen prüft [verify.py](verify.py) die ELF-Struktur, die Linkereingaben, Speichersegmente, Symbole, Registerroutinen und Stackgrenzen. Mit `--boot` folgen beide CPU-Modelle. `--trace` zeigt einen Start und die Monitordialoge. `--stress N` wiederholt Prozess-, Mehrkern-, Kanal- und Modelltests N-mal pro CPU-Modell. Das [Protokoll](Pruefprotokoll.txt) enthält den getesteten Stand und die freien Seiten nach den Läufen.
 
-Der Kernel lädt noch keine externen Programme. FP und SIMD sind für EL0 gesperrt. Der [lokale Klassifikator](Intent.md) läuft in einem eigenen EL0-Prozess. Die eingebauten Fenster laufen noch mit Kernelrechten. Automatische Lastmigration, eine generative LLM-Laufzeit und Treiber für physische Massenspeicher stehen aus. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.
+Der Kernel lädt noch keine externen Programme. Automatische Lastmigration, ein Import gängiger LLM-Formate und Treiber für physische Massenspeicher stehen aus. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.

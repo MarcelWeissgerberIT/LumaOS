@@ -239,3 +239,111 @@ run_user:
     ldp x21, x22, [sp, #16]
     ldp x19, x20, [sp], #144
     ret
+
+// Der Kernel und die übrigen Gäste nutzen die Softfloat-Aufrufkonvention.
+// Nur der Modell-Thread erhält Zugriff auf die AArch64-FP/SIMD-Einheit.
+// Alle 32 Register und beide Statusregister vor und nach jedem Lauf leeren,
+// auch beim Abbruch durch eine Zeitgrenze oder einen Speicherfehler.
+.Lclear_vector_state:
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+        movi v\n\().16b, #0
+    .endr
+    msr fpcr, xzr
+    msr fpsr, xzr
+    ret
+
+.global run_model
+.type run_model, %function
+run_model:
+    mrs x9, cpacr_el1
+    stp x9, x30, [sp, #-16]!
+    bl .Lclear_vector_state
+    orr x9, x9, #(3 << 20)
+    msr cpacr_el1, x9
+    isb
+    bl run_user
+    bl .Lclear_vector_state
+    ldp x9, x30, [sp], #16
+    msr cpacr_el1, x9
+    isb
+    ret
+.size run_model, .-run_model
+
+// Vom Test nach dem Modelllauf und nach künstlichen Fehlern aufgerufen.
+.global model_registers_clean
+.type model_registers_clean, %function
+model_registers_clean:
+    mrs x0, cpacr_el1
+    ubfx x0, x0, #20, #2
+    sub x0, x0, #1
+    mrs x1, fpcr
+    orr x0, x0, x1
+    mrs x1, fpsr
+    orr x0, x0, x1
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+        umov x1, v\n\().d[0]
+        orr x0, x0, x1
+        umov x1, v\n\().d[1]
+        orr x0, x0, x1
+    .endr
+    cmp x0, #0
+    cset x0, eq
+    ret
+.size model_registers_clean, .-model_registers_clean
+
+// Eigene EL0-Prüfseite. Keine Zuordnung in den produktiven Prozessen.
+// x0 = Prüfnummer, x1 = Zieladresse.
+.section .probe,"a"
+    cmp x0, #1
+    b.eq .Lread
+    cmp x0, #2
+    b.eq .Lwrite
+    cmp x0, #3
+    b.eq .Lexec
+    cmp x0, #4
+    b.eq .Lfloat
+    cmp x0, #5
+    b.eq .Lcall
+    cmp x0, #6
+    b.eq .Lspin
+    ldr x0, [x1]
+    add x0, x0, #1
+    str x0, [x1]
+    b .Ldone
+.Lread:
+    ldr x0, [x1]
+    b .Ldone
+.Lwrite:
+    str x0, [x1]
+    b .Ldone
+.Lexec:
+    br x1
+.Lfloat:
+    mrs x0, fpcr
+    mrs x2, fpsr
+    orr x0, x0, x2
+    umov x2, v31.d[1]
+    orr x0, x0, x2
+    .irp n,0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23,24,25,26,27,28,29,30,31
+        movi v\n\().16b, #255
+    .endr
+    mov x2, #0x400000
+    msr fpcr, x2
+    mov x2, #1
+    msr fpsr, x2
+    b .Ldone
+.Lcall:
+    mov x8, #1
+    svc #0
+    brk #0
+.Lspin:
+    b .Lspin
+.Ldone:
+    mov x8, #0
+    svc #0
+    brk #0
+
+.bss
+.balign 8
+.global __program_asids
+__program_asids: .skip 8

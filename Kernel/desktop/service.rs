@@ -1,0 +1,379 @@
+//! Nur hier werden die von den Apps beantragten Aktionen vermittelt.
+//! Der Aufrufer kennt Sender, Fenstergeometrie und aktives Dokument.
+//! Die Apps können weder eine fremde Identität noch einen Zeiger übergeben.
+use super::*;
+use crate::memory::{byte, put, read, write};
+use crate::{language, lumafs, tasks};
+fn val(a: u64) -> u64 {
+    unsafe { read(a) }
+}
+fn set(a: u64, v: u64) {
+    unsafe {
+        write(a, v);
+    }
+}
+fn string(p: u64, src: u64) {
+    let mut n = 0u64;
+    unsafe {
+        while n < 15 && byte(src + n) != 0 {
+            put(p + n, byte(src + n));
+            n = n + 1;
+        }
+        put(p + n, 0);
+    }
+}
+fn name_at(p: u64, id: u64) {
+    let n = lumafs::name(id, p, 15);
+    unsafe {
+        put(p + if n > 15 { 0u64 } else { n }, 0);
+    }
+}
+fn enabled(b: bool) -> u64 {
+    if b {
+        1u64
+    } else {
+        0u64
+    }
+}
+impl Window {
+    pub(super) fn send(&mut self, ev: u64, a: u64, b: u64, focused: bool, free: u64) -> u64 {
+        if self.failed {
+            return 0;
+        }
+        let d = self.proc.page(0);
+        set(d + EVENT, ev);
+        set(d + WIDTH_IN, self.w);
+        set(d + HEIGHT_IN, self.h);
+        set(d + A, a);
+        set(d + B, b);
+        set(d + ACTIVE, enabled(focused));
+        set(d + FREE, free);
+        set(d + ONLINE, enabled(lumafs::persistent()));
+        set(d + OP, 0);
+        set(d + NPAINT, 0);
+        if self.proc.run() != 0 {
+            self.failed = true;
+            say!(b"APP STOP isolated\r\n\0");
+            return 0;
+        }
+        val(d + OP)
+    }
+    pub(super) fn content(&self) {
+        let d = self.proc.page(0);
+        if self.failed {
+            label!(
+                self.x + 22,
+                self.y + 98,
+                PEACH,
+                b"App beendet. Schutzraum isoliert.\0"
+            );
+            return;
+        }
+        let count = val(d + NPAINT);
+        if count > MAX_CMDS {
+            return;
+        }
+        let mut i = 0u64;
+        while i < count {
+            let at = self.proc.page(5 + (i >> 5)) + (i & 31) * CMD_BYTES;
+            let header = val(at);
+            let x = (header >> 16) & 65535;
+            let y = (header >> 32) & 65535;
+            let c = val(at + 8) & 0xffffff;
+            let arg = val(at + 16);
+            let left = self.x + x;
+            let top = self.y + y;
+            if x >= 4 && y >= 56 && x < self.w - 4 && y + 14 <= self.h - 8 {
+                let avail = self.w - x - 4;
+                match header & 65535 {
+                    LABEL => {
+                        if arg <= TEXT_BYTES && arg * 12 <= avail {
+                            let mut j = 0u64;
+                            while j < arg {
+                                letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
+                                j = j + 1;
+                            }
+                        }
+                    }
+                    PANEL => {
+                        let w = arg & 65535;
+                        let h = (arg >> 16) & 65535;
+                        let r = arg >> 32;
+                        if w <= avail && y + h <= self.h - 6 && r <= 20 && r * 2 <= w && r * 2 <= h
+                        {
+                            panel(left, top, w, h, r, c);
+                        }
+                    }
+                    NUMBER => {
+                        let mut n = arg;
+                        let mut need = 12u64;
+                        while n >= 10 {
+                            n = div(n, 10);
+                            need = need + 12;
+                        }
+                        if need <= avail {
+                            number(left, top, arg, c);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            i = i + 1;
+        }
+    }
+}
+impl Desktop {
+    pub(super) fn load(&mut self, id: u64) -> bool {
+        let page = self.notes.proc.page(2);
+        // Bei invalidem Leseergebnis das bisherige Dokument erhalten.
+        let temp = self.notes.proc.page(4);
+        let len = if id == 0 {
+            if lumafs::persistent() {
+                lumafs::load_note(temp, 4096)
+            } else {
+                0u64
+            }
+        } else {
+            lumafs::read_file(id, temp, 4096)
+        };
+        if len > 4096 {
+            return false;
+        }
+        let mut i = 0u64;
+        while i < 4096 {
+            unsafe {
+                put(page + i, if i < len { byte(temp + i) } else { 0 });
+                put(temp + i, 0);
+            }
+            i = i + 1;
+        }
+        self.document = id;
+        self.notes.send(LOAD, len, 0, false, 0);
+        say!(b"WM LOAD bytes=\0");
+        crate::hex(len);
+        crate::newline();
+        true
+    }
+    pub(super) fn prepare(&self, id: u64) {
+        if id == NOTES {
+            let name = self.notes.proc.page(0) + NAME;
+            if self.document == 0 {
+                string(name, b"NOTE.TXT\0" as *const _ as u64);
+            } else {
+                name_at(name, self.document);
+            }
+        } else if id == FILES {
+            let d = self.files.proc.page(0);
+            let list = self.files.proc.page(3);
+            let online = lumafs::persistent();
+            let count = if online {
+                lumafs::count(self.folder)
+            } else {
+                0u64
+            };
+            set(d + CLIP, self.clip);
+            if self.clip != 0 && online {
+                name_at(d + NAME + 32, self.source);
+            }
+            if self.folder == 0 {
+                string(d + NAME, b"Meine Dateien\0" as *const _ as u64);
+                string(list, b"NOTE.TXT\0" as *const _ as u64);
+                set(list + 16, 0);
+                set(
+                    list + 24,
+                    if online {
+                        lumafs::file_length(b"NOTE.TXT" as *const _ as u64, 8)
+                    } else {
+                        0
+                    },
+                );
+            } else {
+                if online {
+                    name_at(d + NAME, self.folder);
+                }
+                string(list, b"..\0" as *const _ as u64);
+                set(list + 16, 1);
+            }
+            let mut i = 0u64;
+            while i < count && i < 126 {
+                let node = lumafs::item(self.folder, i);
+                let row = list + (i + 1) * ITEM_BYTES;
+                name_at(row, node);
+                set(row + 16, enabled(lumafs::is_dir(node)));
+                set(row + 24, lumafs::size(node));
+                i = i + 1;
+            }
+            set(d + COUNT, i + 1);
+        }
+    }
+    // Status 1 Erfolg, 2 Fehler, 3 ungesicherter Text, 4/5 Zwischenablage,
+    // 6 Ordner nicht leer, 7 geschützter Eintrag.
+    fn manage(&mut self, op: u64, index: u64, n: u64) -> u64 {
+        if index >= 127 || n > 15 {
+            return 2;
+        }
+        let path = self.files.proc.page(0) + NEWNAME;
+        let dirty = val(self.notes.proc.page(0) + UNSAVED) != 0;
+        if op == OPEN && index == 0 && self.folder == 0 {
+            if self.document != 0 && dirty {
+                return 3;
+            }
+            if self.document != 0 && !self.load(0) {
+                return 2;
+            }
+            self.raise(NOTES);
+            return 1;
+        }
+        if !lumafs::persistent() {
+            return 2;
+        }
+        let folder = self.folder;
+        if op == UP || (op == OPEN && index == 0) {
+            if folder != 0 {
+                self.folder = lumafs::parent(folder);
+            }
+            return 1;
+        }
+        if op == MKDIR || op == MKFILE {
+            return if n > 0 && lumafs::create(folder, path, n, op == MKDIR) != 0 {
+                1
+            } else {
+                2
+            };
+        }
+        if op == PASTE {
+            let ok = if self.clip == COPY {
+                n > 0 && lumafs::copy_to(self.source, folder, path, n) != 0
+            } else {
+                self.clip == CUT && lumafs::move_to(self.source, folder)
+            };
+            if !ok {
+                return 2;
+            }
+            self.clip = 0;
+            self.source = 0;
+            return 1;
+        }
+        if index == 0 {
+            return 7;
+        }
+        if index > lumafs::count(folder) {
+            return 2;
+        }
+        let id = lumafs::item(folder, index - 1);
+        if id == 0 {
+            return 2;
+        }
+        let dir = lumafs::is_dir(id);
+        if op == OPEN {
+            if dir {
+                self.folder = id;
+            } else {
+                if self.document != id && dirty {
+                    return 3;
+                }
+                if self.document != id && !self.load(id) {
+                    return 2;
+                }
+                self.raise(NOTES);
+            }
+        } else if op == RENAME {
+            if n == 0 || !lumafs::rename(id, path, n) {
+                return 2;
+            }
+        } else if op == COPY || op == CUT {
+            self.clip = op;
+            self.source = id;
+            return if op == COPY { 4 } else { 5 };
+        } else if op == REMOVE {
+            if dir && lumafs::count(id) != 0 {
+                return 6;
+            }
+            if id == self.document && dirty {
+                return 3;
+            }
+            if !lumafs::remove(id) {
+                return 2;
+            }
+            if id == self.source {
+                self.clip = 0;
+                self.source = 0;
+            }
+            if id == self.document {
+                self.load(0);
+            }
+        } else {
+            return 2;
+        }
+        1
+    }
+    pub(super) fn dispatch(
+        &mut self,
+        id: u64,
+        ev: u64,
+        a: u64,
+        b: u64,
+        frames: &mut Frames,
+        kernel: u64,
+    ) {
+        if id == 0 || id > 5 {
+            return;
+        }
+        self.prepare(id);
+        let op = self.edit_window(id).send(ev, a, b, true, frames.free);
+        if op == 0 {
+            return;
+        }
+        let d = self.window(id).proc.page(0);
+        let arg = val(d + ARG);
+        let n = val(d + LEN);
+        let src = self.window(id).proc.page(2);
+        if op == LAUNCH && ((id == LUMA && arg >= 1 && arg <= 4) || (id == HELP && arg == LUMA)) {
+            self.raise(arg);
+            return;
+        }
+        let mut reply = 0u64;
+        let mut extra = 0u64;
+        if id == NOTES && op == SAVE && n <= 4096 {
+            let ok = if self.document == 0 {
+                lumafs::save_note(src, n)
+            } else {
+                lumafs::write_file(self.document, src, n)
+            };
+            if ok {
+                reply = 1;
+                say!(b"WM SAVED bytes=\0");
+                crate::hex(n);
+                crate::newline();
+            } else {
+                say!(b"WM SAVE DENIED\r\n\0");
+            }
+        } else if id == LUMA && op == GENERATE && n <= 128 {
+            let length = language::generate(frames, kernel, src, n, self.agent.proc.page(4));
+            reply = if length == 0 { 257 } else { length };
+            say!(b"WM TEXT bytes=\0");
+            crate::hex(length);
+            crate::newline();
+        } else if id == LUMA && op == CLASSIFY && n <= 64 {
+            let found = tasks::infer(frames, kernel, src, n);
+            extra = if found == 0 { 6 } else { found };
+            say!(b"WM INTENT id=\0");
+            crate::hex(found);
+            crate::newline();
+        } else if id == FILES && op >= OPEN && op <= UP {
+            let prev = self.folder;
+            reply = self.manage(op, arg, n);
+            extra = enabled(prev != self.folder);
+            say!(b"WM FS op=\0");
+            crate::hex(op);
+            say!(b" status=\0");
+            crate::hex(reply);
+            crate::newline();
+        } else {
+            say!(b"WM DENIED\r\n\0");
+            return;
+        }
+        self.edit_window(id)
+            .send(REPLY, reply, extra, true, frames.free);
+    }
+}

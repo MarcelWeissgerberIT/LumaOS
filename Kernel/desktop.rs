@@ -1,33 +1,85 @@
-//! Fenster, Arbeitsflächen und Eingabe in EL1. Nur die Inferenz wechselt zu EL0.
-//! Das Modell liefert eine Kategorie. Ausschließlich der Nutzer öffnet die App.
-mod editor;
-use self::editor::Editor;
+//! Der Fenstermanager verwaltet Geometrie, Fokus und den Bildschirm in EL1.
+//! Jede Anwendung verarbeitet Ereignisse und erzeugt Zeichenaufträge in EL0.
+mod service;
+use crate::app_abi::*;
 use crate::display::{HEIGHT, WIDTH};
-use crate::memory::{Frames, SYSTEM};
+use crate::memory::Frames;
 use crate::paint::*;
-use crate::{input, lumafs, tasks};
-const W: u64 = 568;
-const H: u64 = 378;
-const NOTES: u64 = 1;
-const SYSTEM_APP: u64 = 2;
-const HELP: u64 = 3;
-const FILES: u64 = 4;
-const LUMA: u64 = 5;
+use crate::program::Program;
+use crate::{input, lumafs};
 const NONE: u64 = 0;
-const UNKNOWN: u64 = 6;
+fn minw(id: u64) -> u64 {
+    if id == FILES {
+        600
+    } else {
+        560
+    }
+}
+fn minh(id: u64) -> u64 {
+    if id == LUMA {
+        508
+    } else if id == FILES {
+        488
+    } else {
+        390
+    }
+}
+fn bound(value: u64, lo: u64, hi: u64) -> u64 {
+    if value < lo {
+        lo
+    } else if value > hi {
+        hi
+    } else {
+        value
+    }
+}
 struct Window {
     x: u64,
     y: u64,
+    w: u64,
+    h: u64,
     desk: u64,
     order: u64,
+    proc: Program,
+    failed: bool,
+    old_x: u64,
+    old_y: u64,
+    old_w: u64,
+    old_h: u64,
 }
 impl Window {
-    fn new(x: u64, y: u64) -> Self {
+    fn new(frames: &mut Frames, kernel: u64, id: u64, x: u64, y: u64, w: u64, h: u64) -> Self {
         Self {
             x,
             y,
+            w,
+            h,
             desk: 0,
             order: 0,
+            proc: Program::create(frames, kernel, id),
+            failed: false,
+            old_x: 0,
+            old_y: 0,
+            old_w: 0,
+            old_h: 0,
+        }
+    }
+    fn maximize(&mut self) {
+        if self.old_w == 0 {
+            self.old_x = self.x;
+            self.old_y = self.y;
+            self.old_w = self.w;
+            self.old_h = self.h;
+            self.x = 110;
+            self.y = 76;
+            self.w = 1220;
+            self.h = 630;
+        } else {
+            self.x = self.old_x;
+            self.y = self.old_y;
+            self.w = self.old_w;
+            self.h = self.old_h;
+            self.old_w = 0;
         }
     }
 }
@@ -45,12 +97,11 @@ struct Desktop {
     mx: u64,
     my: u64,
     down: bool,
-    query: Editor,
-    note: Editor,
-    choice: u64,
-    persistent: bool,
-    failed: bool,
-    free: u64,
+    resizing: bool,
+    document: u64,
+    folder: u64,
+    clip: u64,
+    source: u64,
 }
 fn name(id: u64) -> u64 {
     match id {
@@ -160,32 +211,6 @@ impl Desktop {
         crate::hex(desk);
         crate::newline();
     }
-    fn submit(&mut self, frames: &mut Frames, kernel: u64) {
-        if self.choice > 0 && self.choice <= 4 {
-            let id = self.choice;
-            self.choice = NONE;
-            self.query.clear();
-            self.raise(id);
-        } else if self.query.len > 0 {
-            let id = tasks::infer(frames, kernel, self.query.data, self.query.len);
-            self.choice = if id > 0 && id <= 4 { id } else { UNKNOWN };
-            say!(b"WM INTENT id=\0");
-            crate::hex(id);
-            crate::newline();
-        }
-    }
-    fn save(&mut self) {
-        if self.persistent && lumafs::save_note(self.note.data, self.note.len) {
-            self.failed = false;
-            self.note.dirty = false;
-            say!(b"WM SAVED bytes=\0");
-            crate::hex(self.note.len);
-            crate::newline();
-        } else {
-            self.failed = true;
-            self.persistent = lumafs::persistent();
-        }
-    }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
         let f = self.front();
         match k {
@@ -195,35 +220,22 @@ impl Desktop {
             131 => self.raise(FILES),
             132 => self.raise(LUMA),
             133 => self.switch(if self.desk == 3 { 1 } else { self.desk + 1 }),
+            138 => {
+                if f != 0 {
+                    self.edit_window(f).maximize();
+                }
+            }
             9 => self.raise(self.after(0)),
-            27 => self.close(f),
-            _ => match f {
-                LUMA => {
-                    if k == 13 {
-                        self.submit(frames, kernel);
-                    } else if self.query.edit(k) {
-                        self.choice = NONE;
-                    }
+            27 => {
+                if f == FILES
+                    && unsafe { crate::memory::read(self.files.proc.page(0) + MODAL) } != 0
+                {
+                    self.dispatch(f, KEY, k, 0, frames, kernel);
+                } else {
+                    self.close(f);
                 }
-                NOTES => {
-                    if k == 19 {
-                        self.save();
-                    } else {
-                        self.note.edit(k);
-                    }
-                }
-                FILES => {
-                    if k == 13 {
-                        self.raise(NOTES);
-                    }
-                }
-                HELP => {
-                    if k == 13 {
-                        self.raise(LUMA);
-                    }
-                }
-                _ => {}
-            },
+            }
+            _ => self.dispatch(f, KEY, k, 0, frames, kernel),
         }
     }
     fn click(&mut self, frames: &mut Frames, kernel: u64) {
@@ -242,7 +254,7 @@ impl Desktop {
         let mut i = 1u64;
         while i <= 5 {
             let win = self.window(i);
-            if win.desk == self.desk && win.order > z && inside(x, y, win.x, win.y, W, H) {
+            if win.desk == self.desk && win.order > z && inside(x, y, win.x, win.y, win.w, win.h) {
                 z = win.order;
                 id = i;
             }
@@ -253,59 +265,40 @@ impl Desktop {
         }
         let a = x - self.window(id).x;
         let b = y - self.window(id).y;
-        if b < 54 && a >= W - 56 {
+        let w = self.window(id).w;
+        let h = self.window(id).h;
+        if b < 54 && a >= w - 56 {
             self.close(id);
             return;
         }
         if self.front() != id {
             self.raise(id);
         }
-        if b < 54 && a >= W - 135 {
+        if b < 54 && a >= w - 95 {
+            self.edit_window(id).maximize();
+            say!(b"WM MAX\r\n\0");
+            return;
+        }
+        if b < 54 && a >= w - 175 {
             let win = self.edit_window(id);
-            win.x = if a < W - 95 { 126 } else { 755 };
-            win.y = 174;
+            win.old_w = 0;
+            win.w = 600;
+            win.h = bound(488, minh(id), 630);
+            win.x = if a < w - 135 { 110 } else { WIDTH - 22 - win.w };
+            win.y = 153;
             say!(b"WM SNAP x=\0");
             crate::hex(win.x);
             crate::newline();
             return;
         }
-        if b < 54 {
+        self.resizing = a + 28 >= w && b + 28 >= h;
+        if b < 54 || self.resizing {
             self.drag = id;
-            self.dx = a;
-            self.dy = b;
+            self.dx = if self.resizing { w - a } else { a };
+            self.dy = if self.resizing { h - b } else { b };
             return;
         }
-        let button = inside(a, b, 362, 308, 182, 46);
-        match id {
-            LUMA => {
-                if button {
-                    self.submit(frames, kernel);
-                } else if inside(a, b, 36, 176, 496, 50) {
-                    self.query.click(a - 36, b - 176, 2);
-                } else if inside(a, b, 26, 308, 112, 46) {
-                    self.query.clear();
-                    self.choice = NONE;
-                }
-            }
-            NOTES => {
-                if button {
-                    self.save();
-                } else if inside(a, b, 36, 80, 496, 207) {
-                    self.note.click(a - 36, b - 80, 9);
-                }
-            }
-            FILES => {
-                if button || inside(a, b, 24, 118, 520, 46) {
-                    self.raise(NOTES);
-                }
-            }
-            HELP => {
-                if button {
-                    self.raise(LUMA);
-                }
-            }
-            _ => {}
-        }
+        self.dispatch(id, CLICK, a, b, frames, kernel);
     }
     fn pointer_event(&mut self, e: u64, frames: &mut Frames, kernel: u64) -> bool {
         self.mx = ((e & 65535) * WIDTH) >> 15;
@@ -316,17 +309,36 @@ impl Desktop {
             self.click(frames, kernel);
             changed = true;
         } else if self.drag != NONE {
-            let x = clamp(self.mx, self.dx, 100, WIDTH - W - 12);
-            let y = clamp(self.my, self.dy, 77, HEIGHT - H - 40);
-            let w = self.edit_window(self.drag);
-            w.x = x;
-            w.y = y;
+            let id = self.drag;
+            let mx = self.mx;
+            let my = self.my;
+            let dx = self.dx;
+            let dy = self.dy;
+            let resize = self.resizing;
+            let win = self.edit_window(id);
+            win.old_w = 0;
+            if resize {
+                let w = if mx < win.x { 0u64 } else { mx - win.x + dx };
+                let h = if my < win.y { 0u64 } else { my - win.y + dy };
+                win.w = bound(w, minw(id), bound(WIDTH - 18 - win.x, minw(id), 1220));
+                win.h = bound(h, minh(id), bound(HEIGHT - 56 - win.y, minh(id), 630));
+            } else {
+                win.x = clamp(mx, dx, 100, WIDTH - win.w - 18);
+                win.y = clamp(my, dy, 76, HEIGHT - win.h - 56);
+            }
             changed = true;
             if !down {
-                say!(b"WM MOVE x=\0");
-                crate::hex(x);
-                say!(b" y=\0");
-                crate::hex(y);
+                if resize {
+                    say!(b"WM RESIZE w=\0");
+                    crate::hex(win.w);
+                    say!(b" h=\0");
+                    crate::hex(win.h);
+                } else {
+                    say!(b"WM MOVE x=\0");
+                    crate::hex(win.x);
+                    say!(b" y=\0");
+                    crate::hex(win.y);
+                }
                 crate::newline();
                 self.drag = NONE;
             }
@@ -334,11 +346,11 @@ impl Desktop {
         self.down = down;
         changed
     }
-    fn draw(&self) {
+    fn draw(&mut self, free: u64) {
         begin();
         panel(18, 16, 177, 46, 16, INK);
         label!(40, 32, WHITE, b"LumaOS\0");
-        label!(128, 32, PEACH, b"0.4\0");
+        label!(128, 32, PEACH, b"0.5\0");
         panel(470, 16, 420, 46, 16, INK);
         panel(475 + (self.desk - 1) * 140, 20, 130, 38, 12, LIT);
         rect(515 + (self.desk - 1) * 140, 56, 48, 3, PEACH);
@@ -366,6 +378,8 @@ impl Desktop {
         }
         let mut id = self.after(0);
         while id != NONE {
+            self.prepare(id);
+            self.edit_window(id).send(DRAW, 0, 0, id == front, free);
             let win = self.window(id);
             self.draw_window(id, win.x, win.y, id == front);
             id = self.after(win.order);
@@ -376,7 +390,7 @@ impl Desktop {
             SOFT,
             b"F1 Hilfe     F2 Notizen     F3 System     F4 Dateien     F5 Luma     F6 Wechseln\0"
         );
-        if self.persistent {
+        if lumafs::persistent() {
             label!(1160, 727, MINT, b"LumaFS aktiv\0");
         } else {
             label!(1160, 727, PEACH, b"Nur im RAM\0");
@@ -384,13 +398,16 @@ impl Desktop {
         present();
     }
     fn draw_window(&self, id: u64, x: u64, y: u64, active: bool) {
-        panel(x + 4, y + 7, W, H, 21, 0x0b1c22);
-        panel(x, y, W, H, 21, if active { 0x709195 } else { LINE });
+        let win = self.window(id);
+        let w = win.w;
+        let h = win.h;
+        panel(x + 4, y + 7, w, h, 21, 0x0b1c22);
+        panel(x, y, w, h, 21, if active { 0x709195 } else { LINE });
         panel(
             x + 1,
             y + 1,
-            W - 2,
-            H - 2,
+            w - 2,
+            h - 2,
             20,
             if active { CARD } else { INK },
         );
@@ -399,118 +416,37 @@ impl Desktop {
         if active {
             rect(x + 58, y + 51, 54, 3, PEACH);
         }
-        panel(x + 441, y + 11, 32, 32, 10, LIT);
-        panel(x + 481, y + 11, 32, 32, 10, LIT);
-        panel(x + 521, y + 11, 32, 32, 10, LIT);
-        label!(x + 452, y + 20, SOFT, b"<\0");
-        label!(x + 492, y + 20, SOFT, b">\0");
-        label!(x + 532, y + 19, WHITE, b"x\0");
-        rect(x + 1, y + 54, W - 2, 1, LINE);
-        let a = x + 26;
-        if id == LUMA {
-            text(
-                a,
-                y + 83,
-                b"Was brauchst du?\0" as *const _ as u64,
-                WHITE,
-                3,
-            );
-            label!(a, y + 125, MINT, b"Lokales Modell  /  EL0  /  Offline\0");
-            panel(x + 24, y + 158, 520, 78, 12, INK);
-            if self.query.len == 0 {
-                label!(x + 42, y + 177, SOFT, b"Zeig mir meine Dateien\0");
-            }
-            self.query.paint(x + 36, y + 177, 2, active);
-            if self.choice == UNKNOWN {
-                label!(a, y + 264, PEACH, b"Unklar. Bitte anders formulieren.\0");
-            } else if self.choice == NONE {
-                label!(a, y + 264, SOFT, b"Du entscheidest, welche App startet.\0");
-            } else {
-                label!(a, y + 264, SOFT, b"Vorschlag\0");
-                text(x + 158, y + 264, name(self.choice), WHITE, 2);
-            }
-            panel(x + 26, y + 308, 112, 46, 12, LIT);
-            label!(x + 46, y + 324, WHITE, b"Leeren\0");
-            button(x, y);
-            if self.choice > 0 && self.choice <= 4 {
-                label!(x + 392, y + 324, INK, b"App starten\0");
-            } else {
-                label!(x + 393, y + 324, INK, b"Vorschlagen\0");
-            }
-        } else if id == NOTES {
-            panel(x + 24, y + 68, 520, 222, 12, INK);
-            if self.note.len == 0 {
-                label!(x + 42, y + 80, SOFT, b"Deine Notiz ...\0");
-            }
-            self.note.paint(x + 36, y + 80, 9, active);
-            if self.note.len == 4096 {
-                label!(x + 300, y + 21, PEACH, b"4096 / 4096\0");
-            }
-            if self.failed {
-                label!(a, y + 324, PEACH, b"Speichern fehlgeschlagen\0");
-            } else if !self.persistent {
-                label!(a, y + 324, PEACH, b"Nur im Arbeitsspeicher\0");
-            } else if self.note.dirty {
-                label!(a, y + 324, PEACH, b"Ungespeichert  /  Strg+S\0");
-            } else {
-                label!(a, y + 324, MINT, b"NOTE.TXT  /  Gespeichert\0");
-            }
-            button(x, y);
-            label!(x + 400, y + 324, INK, b"Speichern\0");
-        } else if id == FILES {
-            label!(a, y + 82, MINT, b"LumaFS   /   32 MiB\0");
-            label!(x + 421, y + 82, SOFT, b"Bytes\0");
-            panel(x + 24, y + 118, 520, 46, 10, LIT);
-            file(x, y + 134, b"NOTE.TXT\0" as *const _ as u64, 8);
-            file(x, y + 174, b"WEIGHTS.BIN\0" as *const _ as u64, 11);
-            file(x, y + 207, b"MODEL.IDX\0" as *const _ as u64, 9);
-            file(x, y + 240, b"README.TXT\0" as *const _ as u64, 10);
-            if self.persistent {
-                file(x, y + 273, b"LUMA.SYS\0" as *const _ as u64, 8);
-            }
-            button(x, y);
-            label!(x + 382, y + 324, INK, b"Notiz oeffnen\0");
-        } else if id == SYSTEM_APP {
-            text(a, y + 84, b"LumaOS 0.4\0" as *const _ as u64, WHITE, 3);
-            label!(a, y + 136, MINT, b"ARM64     4 Kerne     8 GiB RAM\0");
-            rect(a, y + 176, 515, 1, LINE);
-            label!(a, y + 204, SOFT, b"Freie 4-KiB-Seiten\0");
-            number(x + 407, y + 204, self.free, WHITE);
-            label!(a, y + 239, SOFT, b"Modellspeicher\0");
-            label!(x + 407, y + 239, WHITE, b"4 GiB Pool\0");
-            label!(a, y + 274, SOFT, b"Netzwerk\0");
-            label!(x + 407, y + 274, MINT, b"Offline\0");
-            label!(a, y + 324, WHITE, b"VirtIO    Tastatur / Maus / Block\0");
-        } else {
-            label!(
-                a,
-                y + 88,
-                WHITE,
-                b"Titelleiste ziehen, um Fenster zu bewegen.\0"
-            );
-            label!(a, y + 132, SOFT, b"Tab       Fenster wechseln\0");
-            label!(a, y + 167, SOFT, b"Esc       Fenster ausblenden\0");
-            label!(a, y + 202, SOFT, b"Strg+S    Notiz auf LumaFS speichern\0");
-            label!(a, y + 237, SOFT, b"F6        Arbeitsflaeche wechseln\0");
-            label!(a, y + 272, SOFT, b"Enter     Vorschlag / App starten\0");
-            button(x, y);
-            label!(x + 389, y + 324, INK, b"Luma oeffnen\0");
+        label!(x + 176, y + 20, MINT, b"EL0\0");
+        let mut i = 0u64;
+        while i < 4 {
+            let bx = x + w - 167 + 40 * i;
+            panel(bx, y + 11, 32, 32, 10, LIT);
+            let c = match i {
+                0 => 60u64,
+                1 => 62,
+                2 => {
+                    if win.old_w == 0 {
+                        43
+                    } else {
+                        45
+                    }
+                }
+                _ => 120,
+            };
+            letter(bx + 11, y + 20, c, if i == 3 { WHITE } else { SOFT }, 2);
+            i = i + 1;
+        }
+        rect(x + 1, y + 54, w - 2, 1, LINE);
+        win.content();
+        // Anfasser zum Vergrößern und Verkleinern.
+        let mut j = 0u64;
+        while j < 3 {
+            rect(x + w - 14 - j * 4, y + h - 22 + j * 4, 3, 3, SOFT);
+            rect(x + w - 14 - j * 4, y + h - 16 + j * 4, 3, 3, SOFT);
+            j = j + 1;
         }
     }
 }
-fn file(x: u64, y: u64, path: u64, len: u64) {
-    let size = lumafs::file_length(path, len);
-    text(x + 39, y, path, WHITE, 2);
-    if size == 0 {
-        label!(x + 421, y, PEACH, b"RAM\0");
-    } else {
-        number(x + 421, y, size, SOFT);
-    }
-}
-fn button(x: u64, y: u64) {
-    panel(x + 362, y + 308, 182, 46, 12, PEACH);
-}
-
 // Mit maskierten IRQs aus WFI zurückkehren. Die lokale Timerleitung vor
 // jedem EL0-Wechsel wieder deaktivieren und den Pending-Zustand löschen.
 fn idle() {
@@ -524,20 +460,12 @@ fn idle() {
 }
 pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     let count = input::init();
-    let data = frames.need(SYSTEM);
-    let query = frames.need(SYSTEM);
-    let disk = lumafs::persistent();
-    let size = if disk {
-        lumafs::load_note(data, 4096)
-    } else {
-        0u64
-    };
     let mut ui = Desktop {
-        notes: Window::new(629, 213),
-        system: Window::new(551, 126),
-        help: Window::new(428, 173),
-        files: Window::new(667, 151),
-        agent: Window::new(137, 176),
+        notes: Window::new(frames, kernel, NOTES, 628, 164, 644, 468),
+        system: Window::new(frames, kernel, SYSTEM_APP, 575, 133, 584, 403),
+        help: Window::new(frames, kernel, HELP, 450, 172, 624, 418),
+        files: Window::new(frames, kernel, FILES, 446, 113, 776, 520),
+        agent: Window::new(frames, kernel, LUMA, 133, 129, 620, 526),
         desk: 1,
         serial: 0,
         drag: 0,
@@ -546,22 +474,20 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         mx: 798,
         my: 551,
         down: false,
-        note: Editor::new(data, size, 4096),
-        query: Editor::new(query, 0, 64),
-        choice: 0,
-        persistent: disk,
-        failed: false,
-        free: frames.free,
+        resizing: false,
+        document: 0,
+        folder: 0,
+        clip: 0,
+        source: 0,
     };
+    ui.load(0);
     wallpaper();
     ui.raise(LUMA);
-    ui.draw();
+    ui.draw(frames.free);
     pointer(ui.mx, ui.my, true);
     say!(b"READY desktop devices=\0");
     crate::hex(count);
-    say!(b" bytes=\0");
-    crate::hex(size);
-    crate::newline();
+    say!(b" apps=5 isolated=5\r\n\0");
     loop {
         let mut n = 0u64;
         let mut dirty = false;
@@ -586,7 +512,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
             idle();
         } else {
             if dirty {
-                ui.draw();
+                ui.draw(frames.free);
             } else {
                 pointer(x, y, false);
             }

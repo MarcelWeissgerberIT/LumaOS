@@ -1,9 +1,13 @@
-//! LumaFS 0.4. Austauschbares Modellprofil im RAM, zusätzlich ein eigener
-//! exFAT-Datenträger mit Notiz. Ausschließlicher Zugriff durch CPU 0.
+//! LumaFS 0.5. Austauschbares Modellprofil im RAM, zusätzlich ein eigener
+//! exFAT-Datenträger mit Notiz und Dateibaum. Ausschließlicher Zugriff durch CPU 0.
 use crate::memory::{read, write};
 use crate::model::{Model, BASE, BLOCK, SIZE};
 use crate::storage::{CACHE, PREFIX};
 use crate::{ensure, exfat, storage};
+
+#[path = "fs/tree.rs"]
+mod tree;
+pub use self::tree::*;
 
 const DISK: u64 = 0xc0000000;
 const MAGIC: u64 = 0x31305346414d554c; // LUMAFS01, little endian
@@ -293,7 +297,10 @@ pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
     }
     // Nur die begrenzten Textdaten stammen vom Medium. Die Metadaten
     // werden unabhängig erzeugt und danach mit dem ganzen Medium verglichen.
-    update_note(loaded, length)
+    if !update_note(loaded, length) {
+        return false;
+    }
+    tree::prepare(loaded + NOTE_BYTES, blank)
 }
 
 pub fn update_note(src: u64, length: u64) -> bool {
@@ -346,7 +353,7 @@ pub fn load_note(dst: u64, capacity: u64) -> u64 {
         return 0;
     }
     let mut size = 0u64;
-    let data = exfat::open(CACHE, note_name(), 8, &mut size);
+    let data = exfat::lookup(CACHE, note_name(), 8, &mut size, true);
     if data != CACHE + NOTE
         || size != (if len == 0 { 1 } else { len })
         || unsafe { read(STATE) } != MARK
@@ -393,7 +400,7 @@ pub fn probe_note() {
 pub fn file_length(name: u64, len: u64) -> u64 {
     let mut size = 0u64;
     let base = if persistent() { CACHE } else { DISK };
-    if exfat::open(base, name, len, &mut size) == 0 {
+    if exfat::lookup(base, name, len, &mut size, persistent()) == 0 {
         0
     } else {
         size

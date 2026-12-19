@@ -1,4 +1,4 @@
-# LumaOS 0.4 · Lokale App-Vorschläge
+# LumaOS 0.5 · Lokale App-Vorschläge
 
 Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleibt beim Nutzer. Der Klassifikator kann weder Texte erzeugen noch Befehle ausführen. Er ist kein LLM.
 
@@ -10,7 +10,7 @@ Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleib
 | Zeig mir meine Dateien | Dateien | 4 |
 | wie wird das wetter morgen | kein Vorschlag | 0 |
 
-Im Grafikfenster öffnet F5 das Modell. Enter zeigt den Vorschlag. Ein zweites Enter öffnet die Anwendung. Im seriellen Modus liest die Taste `c` nach `READY` eine Zeile ein, die mit Enter endet. Dort erscheint nur der Vorschlag. In die serielle Konsole eingegebener Text wird dort angezeigt. Der Desktop schreibt seine Anfragetexte und Notizinhalte nicht auf die serielle Schnittstelle.
+Im Grafikfenster öffnet F5 die Luma-App. F7 zeigt den Vorschlag. Erneutes Drücken von F7 öffnet die vorgeschlagene Anwendung. Enter erzeugt eine Antwort mit dem [separaten Sprachmodell](llm/README.md). Im seriellen Modus liest die Taste `c` nach `READY` eine Zeile ein, die mit Enter endet. Dort erscheint nur der Vorschlag. In die serielle Konsole eingegebener Text wird dort angezeigt. Der Desktop schreibt seine Anfragetexte und Notizinhalte nicht auf die serielle Schnittstelle.
 
 ## Schutzraum
 
@@ -18,7 +18,7 @@ Im Grafikfenster öffnet F5 das Modell. Enter zeigt den Vorschlag. Ein zweites E
 
 Der Kernel lädt die Gewichte in einen 2-MiB-Block des [Modellpools](model.rs), versiegelt ihn und gibt dem Prozess nur Lesezugriff. Das [AArch64-Programm](intent.inc) berechnet die Klasse mit ganzzahliger Arithmetik. Der Prozess bekommt keinen IPC-Endpunkt. Er hat ein Budget von 32 Scheduler-Aufrufen. Der Kernel akzeptiert das Ergebnis erst nach regulärem Ende und nur im Bereich 0 bis 4. Ungültige Eingaben, fehlende Ressourcen und ausbleibende Ergebnisse führen ebenfalls zu 0.
 
-Je Anfrage werden zusätzlich 17 Seiten zu 4 KiB für Prozess, Scheduler und Tabellen belegt. Nach der Anfrage entfernt der Kernel die Abbildung, invalidiert die TLB-Einträge und löscht die freigegebenen Seiten und den Modellblock. Der ursprüngliche Text bleibt im Puffer der Oberfläche. Der Prototyp lädt das Modell für jede Anfrage neu. Die Oberfläche selbst läuft weiterhin in EL1.
+Je Anfrage werden zusätzlich 17 Seiten zu 4 KiB für Prozess, Scheduler und Tabellen belegt. Nach der Anfrage entfernt der Kernel die Abbildung, invalidiert die TLB-Einträge und löscht die freigegebenen Seiten und den Modellblock. Der ursprüngliche Text bleibt im Puffer der Oberfläche. Der Prototyp lädt das Modell für jede Anfrage neu. Die Luma-App arbeitet in ihrem eigenen EL0-Adressraum. Der Fenstermanager vermittelt den Aufruf in EL1.
 
 ## Training und Grenzen
 

@@ -1,10 +1,10 @@
-# LumaOS 0.4
+# LumaOS 0.5
 
-LumaOS ist ein experimentelles Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Auf dem interaktiven Desktop ordnet ein kleines, lokal trainiertes Modell kurze deutsche Anfragen einer von vier Anwendungen zu. Der freistehende ARM64-Kernel besteht aus eigenem Rust-Code und AArch64-Assembler. Das Zielabbild enthält ausschließlich vier eigene Objektdateien.
+LumaOS ist ein experimentelles ARM64-Betriebssystem für Entwickler und Nutzer lokaler KI-Agenten. Auf dem Desktop beantwortet ein selbst trainierter Transformer kurze Fragen zu LumaOS. Alle fünf Apps haben eigene Adressräume. Der Kernel, die Apps und der Decoder laufen ohne externe Bibliotheken.
 
-![Aufnahme aus dem laufenden LumaOS-Gast. Links empfiehlt Luma die Systemansicht, rechts ist die auf LumaFS gespeicherte Notiz geöffnet.](Desktop/LumaOS-0.4.png)
+![Aufnahme aus dem ARM64-Gast. Links beantwortet Luma eine Frage zum Kernel. Rechts zeigt die Datei-App zwei Ordner und eine Textdatei.](Desktop/LumaOS-0.5.png)
 
-[Desktop bedienen](Desktop/README.md) · [Lokales Modell](Kernel/Intent.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
+[Desktop bedienen](Desktop/README.md) · [Sprachmodell und Training](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [Prüfprotokoll](Kernel/Pruefprotokoll.txt)
 
 ## Ausprobieren
 
@@ -17,17 +17,22 @@ sh build.sh
 python3 desktop.py
 ```
 
-Im QEMU-Fenster **Schreib eine Notiz** eingeben und Enter drücken. Luma schlägt die Notizen vor. Ein zweites Enter öffnet den Editor. **Strg+S** speichert den Text. Nach einem Neustart öffnet **F2** dieselbe Notiz. Das private 32-MiB-Abbild liegt unter `Kernel/data/LumaFS-0.4.img`. **Die Notiz liegt im Klartext vor.** Das Abbild gehört weder ins Repository noch in Fehlerberichte.
+1. Im QEMU-Fenster **Was ist ein Kernel?** eingeben und **Enter** drücken. Luma erzeugt die Antwort Wort für Wort. **F7** sucht zur aktuellen Eingabe eine passende App.
+2. **F4** öffnet die Dateiverwaltung. Mit **O** den Ordner `Projekte` anlegen, auswählen und öffnen. Mit **N** eine Datei erstellen und mit Enter öffnen. **Strg+S** speichert den Text.
+3. Am Griff unten rechts das Fenster vergrößern. Mit **F11** maximieren und zur vorherigen Größe zurückkehren. Die Pfeile in der Titelleiste ordnen zwei Fenster nebeneinander an.
 
-Für die serielle Konsole im Verzeichnis `Kernel` stattdessen `sh Start.command` ausführen. Nach `READY` öffnet die Taste `c` die lokale Klassifikation. Eine Frage eingeben und Enter drücken. Mit `h` erscheint die Befehlsübersicht. Strg+C beendet QEMU.
+**Eigene Dateien liegen im Klartext** in `Kernel/data/LumaFS-0.5.img`. Vor dem ersten Start eine laufende 0.4-VM beenden. Ist nur das alte Abbild vorhanden, legt der Starter eine private Kopie für 0.5 an. Das Original bleibt erhalten. Diese Laufwerke gehören weder ins Repository noch in Fehlerberichte.
+
+Für die serielle Konsole im Verzeichnis `Kernel` den Befehl `sh Start.command` ausführen. Nach `READY` öffnet die Taste `e` die Texteingabe für das Sprachmodell. `c` startet die lokale App-Suche und `h` zeigt alle Befehle. Strg+C beendet QEMU.
 
 ## Was heute läuft
 
-| Bereich | Geprüft in 0.4 |
+| Bereich | Geprüft in 0.5 |
 |---|---|
-| Desktop | Eigener Fenstermanager mit drei Arbeitsflächen, fünf integrierten Ansichten, Fokuswechsel, Verschieben und seitlichem Anordnen. Tastatur und Maus laufen über eigene VirtIO-Treiber. |
-| Luma | Ein mit 160 Beispielen trainierter Klassifikator schlägt Notizen, System, Hilfe oder Dateien vor. Jede Anfrage läuft in einem neuen EL0-Prozess mit schreibgeschützten Gewichten und einem Rechenzeitbudget. |
-| LumaFS | Eigene exFAT-Implementierung mit Modellindex und VirtIO-Blocktreiber. Eine Notiz mit bis zu 4.096 Bytes bleibt nach einem Kaltstart erhalten. macOS und Linux konnten die gespeicherten Dateien schreibgeschützt lesen. |
+| Desktop | Fünf isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
+| Lokale Inferenz | Ein [Rust-Decoder](Kernel/llm/main.rs) erzeugt Text mit Attention, KV-Cache und FP32. Bei jeder Anfrage startet ein frischer EL0-Prozess. Der [Klassifikator](Kernel/Intent.md) schlägt separat Apps vor. |
+| Schutzräume | Jede App hat eigene Seitentabellen, private Daten und einen eigenen Stack. Der [Fenstermanager](Kernel/desktop/service.rs) prüft Zeichenaufträge und vermittelt Datei- und Modellzugriffe nach Absender. |
+| LumaFS | Über den VirtIO-Blocktreiber lassen sich Ordner und Textdateien dauerhaft anlegen, öffnen, suchen, umbenennen, kopieren, verschieben und löschen. macOS und Linux konnten den Dateibaum schreibgeschützt lesen. |
 | Mehrkernbetrieb | Vier virtuelle CPUs mit lokalen Timern und Warteschlangen führen im Test 16 Prozesse mit insgesamt 64 Threads aus. |
 | Isolation und Nachrichten | Private Seitentabellen, begrenzte Heaps und ein widerrufbarer Kanal. Zwei Prozesse übertragen im Test 1.024 Werte in Reihenfolge. |
 | Modellspeicher | Ein eigener 4-GiB-Pool liefert Blöcke von 2 MiB. Zwei Prozesse lesen im Speichertest dieselben 6 MiB synthetischer Gewichte in einem virtuellen 8-GiB-Fenster. |
@@ -43,11 +48,17 @@ python3 -B test_persistence.py
 python3 -B test_volume.py
 python3 -B intent_train.py
 python3 -B intent_check.py
+python3 -B llm/check.py --guest
+python3 -B llm/check.py --shape-guest
 ```
 
 ## Entwicklungsstand
 
-Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 GiB Gast-RAM. QEMU startet ohne Netzwerkkarte. Die Fenster und der Editor sind Teil des Kernels. Das Modell klassifiziert Eingaben und erzeugt keine Texte. Ein generatives Sprachmodell, frei installierbare Anwendungen, ein allgemeines Dateisystem mit Verzeichnissen und der direkte Start auf physischer Hardware stehen noch aus. Ein Windows-Lesetest fehlt. Geschwindigkeit und Sicherheit auf realen Geräten sind offen.
+Das mitgelieferte Modell hat **65.760 Parameter**. Es ist auf kurze Fragen zu Betriebssystemen und LumaOS beschränkt. Es traf in einem Entwicklungstest bei 30 von 32 neuen Formulierungen die Zielantwort. [Die beiden Fehler](Kernel/llm/README.md) zeigen, wie schnell die Aussagekraft außerhalb der Trainingsbeispiele abnimmt. Der Decoder unterstützt das eigene Format `LUMALM01`. Größere kompatible Gewichte müssen beim Build eingebettet werden. GGUF und ein Modellwechsel im laufenden System stehen aus.
+
+LumaFS verwaltet bis zu 255 eigene Einträge, 42 je Ordner und 4.096 Bytes je Textdatei. Namen umfassen bis zu 15 ASCII-Zeichen. Die Speicherung hat noch keine Wiederherstellung nach Schreibabbrüchen. Ein Lesetest unter Windows steht aus.
+
+Ziel ist ein virtuelles ARM64-Board mit vier CPUs und 8 GiB Gast-RAM. QEMU startet ohne Netzwerkkarte. Die mitgelieferten Anwendungen werden beim Build eingebettet. Eine freie App-Installation, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus.
 
 Der [Systementwurf](Systementwurf.md) beschreibt den weiteren Ausbau. Die [Agentenkonsole im Browser](Agentenkonsole.html) ist eine getrennte Offline-Demo.
 

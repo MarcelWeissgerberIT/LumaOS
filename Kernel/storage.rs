@@ -19,10 +19,11 @@ const FLUSH: u64 = 4;
 const F_RO: u64 = 1 << 5;
 const F_FLUSH: u64 = 1 << 9;
 
-// Die vollständige belegte Region des 0.4-Profils passt in den Cache.
+// Die vollständige belegte Region des 0.5-Profils passt in den Cache.
 // Die restlichen Sektoren müssen bei jedem Vergleich genau Null enthalten.
 pub const CACHE: u64 = 0xc340_0000;
-pub const PREFIX: u64 = 0x804000;
+pub const INDEX: u64 = 0x804000;
+pub const PREFIX: u64 = 0x908000;
 pub const PROBE: u64 = 0xc300_8000;
 
 fn capacity_ok(dev: u64) -> bool {
@@ -120,21 +121,32 @@ fn matches(dev: u64, blank: bool) -> bool {
 }
 
 fn initialize(dev: u64) -> bool {
-    // Sektor 0 wird erst nach den Nutzdaten und der ersten FLUSH-Barriere
-    // veröffentlicht. Ein abgebrochener Erststart bleibt erkennbar.
-    let mut offset = SECTOR;
+    transfer(dev, OUT, SECTOR) && flush(dev) && request(dev, OUT, 0, SECTOR) && flush(dev)
+}
+
+fn transfer(dev: u64, op: u64, start: u64) -> bool {
+    let mut offset = start;
     while offset < PREFIX {
         let n = if PREFIX - offset > CHUNK {
             CHUNK
         } else {
             PREFIX - offset
         };
-        if !request(dev, OUT, offset, n) {
+        if !request(dev, op, offset, n) {
             return false;
+        }
+        if op == IN {
+            let mut i = 0u64;
+            while i < n {
+                unsafe {
+                    write(CACHE + offset + i, read(BUFFER + i));
+                }
+                i = i + 8;
+            }
         }
         offset = offset + n;
     }
-    flush(dev) && request(dev, OUT, 0, SECTOR) && flush(dev)
+    true
 }
 
 fn mount(dev: u64, template: u64) -> bool {
@@ -148,7 +160,11 @@ fn mount(dev: u64, template: u64) -> bool {
         return false;
     }
     let blank = unsafe { read(BUFFER + 4096) } == 0;
-    if !crate::lumafs::prepare_disk(template, BUFFER, blank) || !matches(dev, blank) {
+    if !crate::lumafs::prepare_disk(template, BUFFER, blank)
+        || !transfer(dev, IN, INDEX)
+        || !crate::lumafs::restore()
+        || !matches(dev, blank)
+    {
         return false;
     }
     if blank {
@@ -196,17 +212,25 @@ pub fn online() -> bool {
     crate::smp::id() == 0 && unsafe { read(DEVICE) } != 0
 }
 
-pub fn save(src: u64, length: u64) -> bool {
+pub fn begin() -> bool {
     if !online() {
         return false;
     }
     let dev = unsafe { read(DEVICE) };
     // Vor jedem Speichern das komplette Medium erneut mit dem zuletzt
     // geprüften Zustand vergleichen. Ein fremdes Medium bleibt unangetastet.
-    if !matches(dev, false) || !crate::lumafs::update_note(src, length) {
+    if !matches(dev, false) {
         disable(dev);
         return false;
     }
+    true
+}
+
+pub fn commit(files: bool) -> bool {
+    if !online() {
+        return false;
+    }
+    let dev = unsafe { read(DEVICE) };
     // VolumeDirty und PercentInUse sind aus der Boot-Prüfsumme ausgenommen.
     unsafe {
         put(CACHE + 106, 2);
@@ -214,7 +238,11 @@ pub fn save(src: u64, length: u64) -> bool {
     let persisted = request(dev, OUT, 0, SECTOR)
         && flush(dev)
         && request(dev, OUT, crate::lumafs::NOTE, 4096 + SECTOR)
-        && request(dev, OUT, crate::exfat::ROOT, SECTOR)
+        && if files {
+            request(dev, OUT, crate::exfat::BITMAP, 3 * 4096) && transfer(dev, OUT, INDEX)
+        } else {
+            request(dev, OUT, crate::exfat::ROOT, SECTOR)
+        }
         && flush(dev);
     if !persisted {
         disable(dev);
@@ -225,6 +253,13 @@ pub fn save(src: u64, length: u64) -> bool {
     }
     if !request(dev, OUT, 0, SECTOR) || !flush(dev) || !matches(dev, false) {
         disable(dev);
+        return false;
+    }
+    true
+}
+
+pub fn save(src: u64, length: u64) -> bool {
+    if !begin() || !crate::lumafs::update_note(src, length) || !commit(false) {
         return false;
     }
     say!(b"STORAGE SAVED note bytes=\0");

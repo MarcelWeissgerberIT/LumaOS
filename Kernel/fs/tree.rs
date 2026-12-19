@@ -1,0 +1,525 @@
+//! Begrenzter exFAT-Dateibaum auf CPU 0. Aus dem geprüften Index entstehen
+//! die Verzeichnissätze und die Belegungstabelle bei jeder Änderung neu.
+//! Adressen hängen nur vom festen Layout und von geprüften IDs ab.
+use super::{copy, sums, STATE};
+use crate::exfat::{self, put, upper, BITMAP};
+use crate::memory::{byte, read, write};
+use crate::storage::{self, CACHE, INDEX, PREFIX};
+
+pub const ROOT: u64 = 0;
+const LIMIT: u64 = 256;
+const CHILDREN: u64 = 42;
+const CLUSTER: u64 = 4096;
+const FILE: u64 = 1;
+const DIR: u64 = 2;
+const EXT: u64 = STATE + 48;
+const MAGIC: u64 = 0x35305346414d554c; // LUMAFS05
+const TABLE: u64 = CACHE + INDEX;
+const DATA: u64 = TABLE + LIMIT * 64;
+const END: u64 = CACHE + PREFIX;
+const HEAP: u64 = CACHE + BITMAP;
+const ROOT_SET: u64 = CACHE + exfat::ROOT + 6 * 96;
+const MAP: u64 = 0xc300_a000; // temporäre Zuordnung Quelle -> Ziel für Kopien
+const MAX: u64 = 0xffff_ffff_ffff_ffff;
+
+// Ein 64-Byte-Satz pro ID. ID 0 bleibt genullt und bezeichnet USER.
+fn row(id: u64) -> u64 {
+    TABLE + id * 64
+}
+fn block(id: u64) -> u64 {
+    DATA + id * CLUSTER
+}
+fn kind(id: u64) -> u64 {
+    if id == ROOT {
+        DIR
+    } else if id >= LIMIT {
+        0
+    } else {
+        unsafe { read(row(id)) }
+    }
+}
+fn up(id: u64) -> u64 {
+    unsafe { read(row(id) + 8) }
+}
+fn length(id: u64) -> u64 {
+    unsafe { read(row(id) + 16) }
+}
+fn chars(id: u64) -> u64 {
+    unsafe { read(row(id) + 24) }
+}
+fn title(id: u64) -> u64 {
+    row(id) + 32
+}
+fn reset(p: u64, len: u64) {
+    let mut i = 0u64;
+    while i < len {
+        unsafe {
+            write(p + i, 0);
+        }
+        i = i + 8;
+    }
+}
+fn zeros(p: u64, len: u64) -> bool {
+    let mut i = 0u64;
+    while i < len {
+        if unsafe { byte(p + i) } != 0 {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn valid_name(src: u64, n: u64) -> bool {
+    if n == 0 || n > 15 || src == 0 || src > MAX - n {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let c = unsafe { byte(src + i) };
+        if c < 32
+            || c > 126
+            || c == 34
+            || c == 42
+            || c == 47
+            || c == 58
+            || c == 60
+            || c == 62
+            || c == 63
+            || c == 92
+            || c == 124
+            || (c == 32 && (i == 0 || i + 1 == n))
+            || (c == 46 && i + 1 == n)
+        {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn equal(lhs: u64, src: u64, n: u64) -> bool {
+    let mut i = 0u64;
+    while i < n {
+        if upper(unsafe { byte(lhs + i) }) != upper(unsafe { byte(src + i) }) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn reserved(p: u64, src: u64, n: u64) -> bool {
+    // Die Oberfläche zeigt die 0.4-Notiz direkt neben den Inhalten von USER.
+    p == ROOT && n == 8 && equal(super::note_name(), src, n)
+}
+fn child_of(id: u64, p: u64) -> bool {
+    kind(id) != 0 && up(id) == p
+}
+fn available(p: u64, src: u64, n: u64, except: u64) -> bool {
+    if !valid_name(src, n) || !is_dir(p) || reserved(p, src, n) {
+        return false;
+    }
+    let mut used = 0u64;
+    let mut id = 1u64;
+    while id < LIMIT {
+        if id != except && child_of(id, p) {
+            if chars(id) == n && equal(title(id), src, n) {
+                return false;
+            }
+            used = used + 1;
+        }
+        id = id + 1;
+    }
+    used < CHILDREN
+}
+
+// Höchstens 255 Kanten. Auch ein indirekter Zyklus im Abbild terminiert.
+fn below(mut id: u64, ancestor: u64) -> bool {
+    let mut steps = 0u64;
+    while id != ancestor {
+        if id == ROOT || id >= LIMIT || steps >= LIMIT {
+            return false;
+        }
+        id = up(id);
+        steps = steps + 1;
+    }
+    true
+}
+
+pub fn count(p: u64) -> u64 {
+    if !is_dir(p) || !storage::online() {
+        return 0;
+    }
+    let mut found = 0u64;
+    let mut id = 1u64;
+    while id < LIMIT {
+        if child_of(id, p) {
+            found = found + 1;
+        }
+        id = id + 1;
+    }
+    found
+}
+
+pub fn item(p: u64, mut index: u64) -> u64 {
+    if !is_dir(p) || !storage::online() || index >= CHILDREN {
+        return 0;
+    }
+    let mut id = 1u64;
+    while id < LIMIT {
+        if child_of(id, p) {
+            if index == 0 {
+                return id;
+            }
+            index = index - 1;
+        }
+        id = id + 1;
+    }
+    0
+}
+pub fn is_dir(id: u64) -> bool {
+    id == ROOT || (storage::online() && kind(id) == DIR)
+}
+pub fn parent(id: u64) -> u64 {
+    if !storage::online() || id == ROOT || kind(id) == 0 {
+        ROOT
+    } else {
+        up(id)
+    }
+}
+pub fn size(id: u64) -> u64 {
+    if storage::online() && kind(id) == FILE {
+        length(id)
+    } else {
+        0
+    }
+}
+pub fn name(id: u64, dst: u64, cap: u64) -> u64 {
+    if !storage::online() || id == ROOT || kind(id) == 0 || dst == 0 {
+        return 0;
+    }
+    let n = chars(id);
+    if n == 0 || n > 15 || n > cap || dst > MAX - n {
+        return 0;
+    }
+    copy(dst, title(id), n);
+    n
+}
+
+pub fn read_file(id: u64, dst: u64, cap: u64) -> u64 {
+    if !storage::online() || kind(id) != FILE || dst == 0 {
+        return CLUSTER + 1;
+    }
+    let n = length(id);
+    if n > cap || n > CLUSTER || dst > MAX - n {
+        return CLUSTER + 1;
+    }
+    copy(dst, block(id), n);
+    n
+}
+
+// Der vollständige Rest des Systemclusters muss der erzeugten Vorlage
+// entsprechen. Das alte LUMAST04 bleibt für die Notiz unverändert gültig.
+pub(super) fn prepare(header: u64, blank: bool) -> bool {
+    if !blank {
+        let marker = unsafe { read(header + 48) };
+        if marker != 0 && marker != MAGIC {
+            return false;
+        }
+        copy(EXT, header + 48, 24);
+    }
+    true
+}
+
+pub fn restore() -> bool {
+    if unsafe { read(EXT) } == 0 {
+        return zeros(EXT, 24) && zeros(TABLE, END - TABLE);
+    }
+    if !sums(TABLE, END - TABLE, EXT + 8, false) || !zeros(TABLE, 64) {
+        return false;
+    }
+    let mut id = 1u64;
+    while id < LIMIT {
+        let t = kind(id);
+        if t == 0 {
+            if !zeros(row(id), 64) || !zeros(block(id), CLUSTER) {
+                return false;
+            }
+        } else {
+            let n = chars(id);
+            let len = length(id);
+            if (t != DIR && t != FILE)
+                || len > CLUSTER
+                || (t == DIR && len != 0)
+                || kind(up(id)) != DIR
+                || !valid_name(title(id), n)
+                || reserved(up(id), title(id), n)
+                || !zeros(title(id) + n, 32 - n)
+                || (t == FILE && !zeros(block(id) + len, CLUSTER - len))
+            {
+                return false;
+            }
+        }
+        id = id + 1;
+    }
+    // Erst jetzt sind alle Namen, Typen und Eltern für Quervergleiche geprüft.
+    id = 1;
+    while id < LIMIT {
+        if kind(id) != 0 {
+            if !below(id, ROOT) {
+                return false;
+            }
+            let mut j = 1u64;
+            let mut siblings = 0u64;
+            while j < LIMIT {
+                if child_of(j, up(id)) {
+                    if j < id && chars(j) == chars(id) && equal(title(j), title(id), chars(id)) {
+                        return false;
+                    }
+                    siblings = siblings + 1;
+                }
+                j = j + 1;
+            }
+            if siblings > CHILDREN {
+                return false;
+            }
+        }
+        id = id + 1;
+    }
+    // Der anschließende Vergleich in storage::mount prüft auch die neu
+    // erzeugten exFAT-Verzeichnisse gegen alle tatsächlich gelesenen Bytes.
+    render();
+    true
+}
+
+fn mark(p: u64, allocated: bool) {
+    let bit = (p - HEAP) >> 12;
+    let addr = HEAP + (bit >> 3);
+    let mask = 1u64 << (bit & 7);
+    unsafe {
+        let before = byte(addr);
+        put(
+            addr,
+            if allocated {
+                before | mask
+            } else {
+                before & (255 - mask)
+            },
+        );
+    }
+}
+fn render() {
+    // Vier Indexcluster und USER ergänzen die feste Wurzel ab Satz sechs.
+    exfat::entry(
+        ROOT_SET,
+        b"FILES.IDX" as *const _ as u64,
+        9,
+        2 + ((TABLE - HEAP) >> 12),
+        DATA - TABLE,
+        false,
+    );
+    exfat::entry(
+        ROOT_SET + 96,
+        b"USER" as *const _ as u64,
+        4,
+        2 + ((DATA - HEAP) >> 12),
+        CLUSTER,
+        true,
+    );
+    let mut p = TABLE;
+    while p < DATA {
+        mark(p, true);
+        p = p + CLUSTER;
+    }
+    let mut used = (DATA - HEAP) >> 12;
+    let mut id = 0u64;
+    while id < LIMIT {
+        let t = kind(id);
+        let occupied = t == DIR || (t == FILE && length(id) > 0);
+        mark(block(id), occupied);
+        if occupied {
+            used = used + 1;
+        }
+        if t == DIR {
+            reset(block(id), CLUSTER);
+            let mut j = 1u64;
+            let mut at = block(id);
+            while j < LIMIT {
+                if child_of(j, id) {
+                    let dir = kind(j) == DIR;
+                    let len = if dir { CLUSTER } else { length(j) };
+                    exfat::entry(
+                        at,
+                        title(j),
+                        chars(j),
+                        2 + ((block(j) - HEAP) >> 12),
+                        len,
+                        dir,
+                    );
+                    at = at + 96;
+                }
+                j = j + 1;
+            }
+        }
+        id = id + 1;
+    }
+    unsafe {
+        put(CACHE + 112, exfat::percent(used));
+        write(EXT, MAGIC);
+    }
+    sums(TABLE, END - TABLE, EXT + 8, true);
+}
+fn finish() -> bool {
+    render();
+    storage::commit(true)
+}
+
+fn set_name(id: u64, src: u64, n: u64) {
+    unsafe {
+        write(row(id) + 24, n);
+    }
+    reset(title(id), 32);
+    copy(title(id), src, n);
+}
+
+pub fn create(p: u64, src: u64, n: u64, dir: bool) -> u64 {
+    if !storage::online() || !available(p, src, n, 0) {
+        return 0;
+    }
+    let mut id = 1u64;
+    while id < LIMIT && kind(id) != 0 {
+        id = id + 1;
+    }
+    if id == LIMIT || !storage::begin() {
+        return 0;
+    }
+    unsafe {
+        write(row(id), if dir { DIR } else { FILE });
+        write(row(id) + 8, p);
+    }
+    set_name(id, src, n);
+    if finish() {
+        id
+    } else {
+        0
+    }
+}
+
+pub fn write_file(id: u64, src: u64, n: u64) -> bool {
+    if !storage::online()
+        || kind(id) != FILE
+        || n > CLUSTER
+        || (n > 0 && src == 0)
+        || src > MAX - n
+        || !storage::begin()
+    {
+        return false;
+    }
+    reset(block(id), CLUSTER);
+    copy(block(id), src, n);
+    unsafe {
+        write(row(id) + 16, n);
+    }
+    finish()
+}
+
+pub fn remove(id: u64) -> bool {
+    if !storage::online() || id == ROOT || kind(id) == 0 || count(id) != 0 || !storage::begin() {
+        return false;
+    }
+    reset(row(id), 64);
+    reset(block(id), CLUSTER);
+    finish()
+}
+
+pub fn rename(id: u64, src: u64, n: u64) -> bool {
+    if !storage::online()
+        || id == ROOT
+        || kind(id) == 0
+        || !available(up(id), src, n, id)
+        || !storage::begin()
+    {
+        return false;
+    }
+    set_name(id, src, n);
+    finish()
+}
+
+pub fn move_to(id: u64, p: u64) -> bool {
+    if !storage::online()
+        || id == ROOT
+        || kind(id) == 0
+        || !available(p, title(id), chars(id), id)
+        || below(p, id)
+        || !storage::begin()
+    {
+        return false;
+    }
+    unsafe {
+        write(row(id) + 8, p);
+    }
+    finish()
+}
+
+fn mapped(id: u64) -> u64 {
+    unsafe { read(MAP + id * 8) }
+}
+pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
+    if !storage::online() || id == ROOT || kind(id) == 0 || !available(p, src, n, 0) || below(p, id)
+    {
+        return 0;
+    }
+    // Vor der ersten Änderung Platz für den vollständigen Teilbaum prüfen.
+    // Die Zuordnung ist unabhängig von der Reihenfolge der Eltern und Kinder.
+    reset(MAP, LIMIT * 8);
+    let mut next = 1u64;
+    let mut i = 1u64;
+    while i < LIMIT {
+        if kind(i) != 0 && below(i, id) {
+            while next < LIMIT && kind(next) != 0 {
+                next = next + 1;
+            }
+            if next == LIMIT {
+                return 0;
+            }
+            unsafe {
+                write(MAP + i * 8, next);
+            }
+            next = next + 1;
+        }
+        i = i + 1;
+    }
+    if !storage::begin() {
+        return 0;
+    }
+    i = 1;
+    while i < LIMIT {
+        let dest = mapped(i);
+        if dest != 0 {
+            unsafe {
+                write(row(dest), kind(i));
+                write(row(dest) + 8, if i == id { p } else { mapped(up(i)) });
+                write(row(dest) + 16, length(i));
+            }
+            if i == id {
+                set_name(dest, src, n);
+            } else {
+                set_name(dest, title(i), chars(i));
+            }
+            if kind(i) == FILE {
+                copy(block(dest), block(i), length(i));
+            }
+        }
+        i = i + 1;
+    }
+    if finish() {
+        mapped(id)
+    } else {
+        0
+    }
+}
+
+#[path = "probe.rs"]
+mod probe;
+pub use self::probe::probe_files;

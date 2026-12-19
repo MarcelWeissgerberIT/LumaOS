@@ -1,6 +1,6 @@
 # Speicher und Threading in LumaOS
 
-## Stand in Version 0.4
+## Stand in Version 0.5
 
 Im [ARM64-Kernel](Kernel/README.md) teilen sich vier virtuelle CPUs die Arbeit. Jede führt einen eigenen Scheduler mit lokaler Warteschlange und Timer aus. Der Mehrkerntest startet vier Prozesse mit je vier Threads pro CPU. Der [Prüflauf](Kernel/Pruefprotokoll.txt) erfasst die CPU-Kennungen und die Timer-Interrupts pro Kern. Die Lastverteilung ist vorgegeben. Automatisches Verschieben von Aufgaben zwischen Kernen ist ein Entwicklungsziel.
 

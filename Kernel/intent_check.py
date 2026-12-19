@@ -57,10 +57,10 @@ def main():
     # bei 0x800, in derselben Reihenfolge wie in cases().
     with tempfile.TemporaryDirectory() as tmp:
         target = Path(tmp)
-        for mask in ('*.rs', '*.S', '*.inc', '*.ld', 'build.sh', 'verify.py'):
+        for mask in ('*.rs', '*.S', '*.inc', '*.ld', 'build.sh', 'build_program.sh', 'verify.py'):
             for source in root.glob(mask):
                 shutil.copyfile(source, target / source.name)
-        for folder in ('tasks', 'desktop'):
+        for folder in ('tasks', 'desktop', 'apps', 'llm', 'fs'):
             shutil.copytree(root / folder, target / folder)
         test = target / 'tasks' / 'intent.rs'
         source = test.read_text(encoding='utf-8')

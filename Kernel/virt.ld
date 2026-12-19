@@ -4,6 +4,7 @@ PHDRS {
     code PT_LOAD FLAGS(5);
     ro PT_LOAD FLAGS(4);
     data PT_LOAD FLAGS(6);
+    programs PT_LOAD FLAGS(4);
 }
 SECTIONS {
     . = 0x40080000;
@@ -36,9 +37,37 @@ SECTIONS {
         . += 4096;
         __smp_end = .;
     } :data
+    /* Auch für EL1 sind die eingebetteten Dateien schreibgeschützt
+       und nicht ausführbar. Nur unveränderlicher Programmcode erhält
+       eine ausführbare Abbildung an einer anderen Adresse in EL0. */
+    .programs 0x48000000 : {
+        __apps_start = .;
+        KEEP(*(.apps))
+        __apps_end = .;
+        . = ALIGN(4096);
+        __llm_start = .;
+        KEEP(*(.llm))
+        __llm_end = .;
+        . = ALIGN(4096);
+        __probe_start = .;
+        KEEP(*(.probe))
+        __probe_end = .;
+        . = ALIGN(0x200000);
+        __weights_start = .;
+        KEEP(*(.weights))
+        __weights_end = .;
+        . = ALIGN(4096);
+        __programs_end = .;
+    } :programs =0
     /DISCARD/ : { *(.comment .note* .eh_frame*) }
 }
 ASSERT(__stacks_end - __stack_guard == 4 * 0x11000, "incorrect stack stride")
 ASSERT(__smp_end <= 0x40200000, "kernel exceeds reserved region")
 ASSERT(__user_end - __user_start <= 4096, "EL0 code exceeds one page")
 ASSERT(user_entry == __user_start, "EL0 entry must begin its own page")
+
+ASSERT(__apps_end > __apps_start && __apps_end - __apps_start <= 0x80000, "invalid app")
+ASSERT(__llm_end > __llm_start && __llm_end - __llm_start <= 0x80000, "invalid model program")
+ASSERT(__probe_end > __probe_start && __probe_end - __probe_start <= 4096, "invalid probes")
+ASSERT(__weights_start == 0x48200000, "incorrect weights alignment")
+ASSERT(__weights_end > __weights_start && __weights_end - __weights_start <= 0x20000000, "invalid weights")

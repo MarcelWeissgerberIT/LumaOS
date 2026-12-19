@@ -1,9 +1,9 @@
 //! exFAT 1.00 für LumaFS im RAM und auf dem dedizierten VirtIO-Laufwerk.
 //! https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification
 //!
-//! Festes Profil mit einem FAT, einem Wurzelcluster und fortlaufend
-//! angelegten Dateien ohne FAT-Kette. Keine Löschungen, Unterverzeichnisse
-//! oder Fragmentierung. Nur NOTE.TXT kann innerhalb eines Clusters wachsen.
+//! Systemdateien und RAM-Profil liegen fortlaufend im Cluster-Heap.
+//! fs/tree.rs erzeugt die veränderlichen Unterverzeichnisse und Dateien
+//! auf dem persistenten Medium mit denselben Verzeichnissätzen.
 //! Der Kernel stellt 32 MiB RAM oder den begrenzten, belegten Präfix und
 //! einen lesbaren statischen ASCII-Namen bereit. Keine EL0-Zeiger.
 
@@ -15,7 +15,7 @@ const FAT_SECTORS: u64 = 64;
 const FIRST_DATA: u64 = 0x20_0000;
 // Die ersten drei Cluster ab Nummer 2 enthalten Bitmap, Großschreibung
 // und Wurzelverzeichnis. Cluster 5 beginnt genau bei 2 MiB.
-const BITMAP: u64 = FIRST_DATA - 3 * CLUSTER;
+pub const BITMAP: u64 = FIRST_DATA - 3 * CLUSTER;
 const UPPER: u64 = BITMAP + CLUSTER;
 pub const ROOT: u64 = UPPER + CLUSTER;
 const CLUSTERS: u64 = (SIZE - BITMAP) >> 12;
@@ -280,7 +280,7 @@ fn same_name(entry: u64, name: u64, len: u64) -> bool {
     true
 }
 
-fn percent(used: u64) -> u64 {
+pub fn percent(used: u64) -> u64 {
     let p: u64;
     unsafe {
         asm!("udiv {}, {}, {}", out(reg)p, in(reg)(used * 100), in(reg)CLUSTERS, options(nostack,preserves_flags));
@@ -307,13 +307,18 @@ impl Directory {
 
     // Niemals einer Adresse aus dem Abbild folgen. Jede Datei muss genau
     // beim nächsten freien Cluster beginnen und vollständig ins Volume passen.
-    fn scan(&mut self, base: u64, name: u64, len: u64) -> bool {
+    fn scan(&mut self, base: u64, name: u64, len: u64, system: bool) -> bool {
         if !valid_name(name, len, 1) || !volume_valid(base) {
             return false;
         }
         let end = base + ROOT + CLUSTER;
         let mut at = base + ROOT + 96;
         while at + SET_SIZE <= end && unsafe { byte(at) } != 0 {
+            // Im bereits vollständig geprüften Persistenz-Cache brauchen
+            // Notiz und Systemübersicht nur die festen ersten fünf Einträge.
+            if system && at == base + ROOT + 6 * SET_SIZE {
+                return true;
+            }
             let n = get(at + 35, 1);
             let length = get(at + 56, 8);
             if get(at, 2) != 0x0285
@@ -378,7 +383,7 @@ pub fn append(base: u64, mapped: u64, name: u64, len: u64, size: u64) -> u64 {
         return 0;
     }
     let mut dir = Directory::new();
-    if !dir.scan(base, name, len)
+    if !dir.scan(base, name, len, false)
         || dir.found != 0
         || dir.entry + SET_SIZE > base + ROOT + CLUSTER
         || size > (CLUSTERS - dir.used) * CLUSTER
@@ -402,36 +407,20 @@ pub fn append(base: u64, mapped: u64, name: u64, len: u64, size: u64) -> u64 {
         }
         i = i + 1;
     }
-    set(at, 2, 0x0285);
-    set(at + 4, 2, 0x20);
-    // Der Prototyp hat keine Echtzeituhr. Dokumentierter Platzhalter
-    // für alle drei gültigen DOS-Zeitstempel ist 1980-01-01 00:00 UTC.
-    set(at + 8, 4, 0x0021_0000);
-    set(at + 12, 4, 0x0021_0000);
-    set(at + 16, 4, 0x0021_0000);
-    set(at + 22, 3, 0x808080);
-    set(at + 32, 2, 0x03c0); // AllocationPossible | NoFatChain
-    set(at + 35, 1, len);
-    set(at + 40, 8, size);
-    set(at + 52, 4, dir.used + 2);
-    set(at + 56, 8, size);
-    set(at + 64, 1, 0xc1);
-    i = 0;
-    while i < len {
-        set(at + 66 + i * 2, 2, unsafe { byte(name + i) });
-        i = i + 1;
-    }
-    set(at + 36, 2, sum16(at + 66, len * 2, false));
-    set(at + 2, 2, sum16(at, SET_SIZE, true));
+    entry(at, name, len, dir.used + 2, size, false);
     set(base + 112, 1, percent(dir.used + count));
     set(base + 106, 2, 0);
     data
 }
 
 pub fn open(base: u64, name: u64, len: u64, size: &mut u64) -> u64 {
+    lookup(base, name, len, size, false)
+}
+
+pub fn lookup(base: u64, name: u64, len: u64, size: &mut u64, system: bool) -> u64 {
     *size = 0;
     let mut dir = Directory::new();
-    if !dir.scan(base, name, len) {
+    if !dir.scan(base, name, len, system) {
         return 0;
     }
     *size = dir.size;
@@ -455,11 +444,54 @@ pub fn resize_note(base: u64, size: u64) -> bool {
     let mut dir = Directory::new();
     let name = b"NOTE.TXT" as *const _ as u64;
     let at = base + ROOT + 96 + 3 * SET_SIZE;
-    if !dir.scan(base, name, 8) || dir.found == 0 || dir.size > CLUSTER || !same_name(at, name, 8) {
+    if !dir.scan(base, name, 8, true)
+        || dir.found == 0
+        || dir.size > CLUSTER
+        || !same_name(at, name, 8)
+    {
         return false;
     }
     set(at + 40, 8, size);
     set(at + 56, 8, size);
     set(at + 2, 2, sum16(at, SET_SIZE, true));
     true
+}
+
+pub fn upper(c: u64) -> u64 {
+    if c >= 97 && c <= 122 {
+        c - 32
+    } else {
+        c
+    }
+}
+
+// Aufrufer garantiert ein freies, genulltes 96-Byte-Feld und 1..15 ASCII-Zeichen.
+pub fn entry(at: u64, name: u64, len: u64, cluster: u64, size: u64, directory: bool) {
+    set(at, 2, 0x0285);
+    set(at + 4, 2, if directory { 0x10 } else { 0x20 });
+    // Der Prototyp hat keine Echtzeituhr. Dokumentierter Platzhalter
+    // für alle drei gültigen DOS-Zeitstempel ist 1980-01-01 00:00 UTC.
+    set(at + 8, 4, 0x0021_0000);
+    set(at + 12, 4, 0x0021_0000);
+    set(at + 16, 4, 0x0021_0000);
+    set(at + 22, 3, 0x808080);
+    // AllocationPossible, bei leerer Datei ohne NoFatChain und ohne Cluster.
+    set(at + 32, 2, if size == 0 { 0x01c0 } else { 0x03c0 });
+    set(at + 35, 1, len);
+    set(at + 40, 8, size);
+    set(at + 52, 4, if size == 0 { 0 } else { cluster });
+    set(at + 56, 8, size);
+    set(at + 64, 1, 0xc1);
+    let mut hash = 0u64;
+    let mut i = 0u64;
+    while i < len {
+        let c = unsafe { byte(name + i) };
+        set(at + 66 + i * 2, 2, c);
+        // NameHash über die Großschreibung beider UTF-16LE-Bytes.
+        hash = (((hash >> 1) | ((hash & 1) << 15)) + upper(c)) & 0xffff;
+        hash = (hash >> 1) | ((hash & 1) << 15);
+        i = i + 1;
+    }
+    set(at + 36, 2, hash);
+    set(at + 2, 2, sum16(at, SET_SIZE, true));
 }

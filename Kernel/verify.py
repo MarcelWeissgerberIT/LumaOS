@@ -1,4 +1,4 @@
-"""LumaOS 0.4. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
+"""LumaOS 0.5. Ohne Optionen nur das ELF prüfen. Keine Zielbibliotheken."""
 import argparse
 import os
 from pathlib import Path
@@ -12,7 +12,7 @@ import time
 root = Path(__file__).resolve().parent
 build = root / 'build'
 image = build / 'kernel.elf'
-OBJECTS = ['virt.o', 'cpu.o', 'user.o', 'kernel.o']
+OBJECTS = ['virt.o', 'cpu.o', 'user.o', 'kernel.o', 'programs.o']
 PAGE = 4096
 ENTRY = 0x40080000
 POOL = 0x40200000
@@ -60,11 +60,11 @@ def verify_elf():
     require(raw[:7] == b'\x7fELF\x02\x01\x01', 'ELF64 little endian')
     kind, arch, ver, entry, poff, soff, _, eh, psz, pc, ssz, sc, sn = get('HHIQQQIHHHHHH', 16)
     require((kind, arch, ver, entry) == (2, 183, 1, ENTRY), 'machine or entry')
-    require((eh, psz, pc, ssz) == (64, 56, 3, 64) and 0 < sn < sc, 'ELF layout')
+    require((eh, psz, pc, ssz) == (64, 56, 4, 64) and 0 < sn < sc, 'ELF layout')
     segments = [get('IIQQQQQQ', poff + i*psz) for i in range(pc)]
-    require([p[1] for p in segments] == [5, 4, 6], 'expected RX/R/RW')
+    require([p[1] for p in segments] == [5, 4, 6, 4], 'expected RX/R/RW/R')
     previous_end = ENTRY
-    for ptype, flags, offset, addr, physical, size, mem, align in segments:
+    for ptype, flags, offset, addr, physical, size, mem, align in segments[:3]:
         require(ptype == 1, 'non-load program header, possible loader')
         require(addr == physical == aligned(previous_end), 'segment order or overlap')
         require(align == PAGE and offset % PAGE == 0, 'segment alignment')
@@ -72,6 +72,11 @@ def verify_elf():
         require(size <= mem and offset + size <= len(raw), 'segment size')
         previous_end = addr + mem
 
+    pt, flags, offset, addr, physical, size, mem, alignment = segments[3]
+    require(pt == 1 and flags == 4 and addr == physical == POOL_END
+            and 0 < size == mem <= 0x20200000 and alignment == PAGE and offset % PAGE == 0
+            and offset >= segments[2][2]+segments[2][5] and offset + size <= len(raw),
+            'EL0 binaries and weights segment')
     sections = [get('IIQQQQIIQQ', soff + i*ssz) for i in range(sc)]
     for sec in sections:
         require(sec[1] not in (4, 6, 9, 11, 19), 'dynamic or relocation section')
@@ -80,7 +85,7 @@ def verify_elf():
     require(len(named) == sc, 'duplicate ELF section name')
     # .user ist im EL1-Identitätsmapping nur lesbar. Erst EL0 bildet sie RX ab.
     layout = {'.text': (0, 6), '.rodata': (1, 2), '.user': (1, 6),
-              '.data': (2, 3), '.bss': (2, 3)}
+              '.data': (2, 3), '.bss': (2, 3), '.programs': (3, 2)}
     require({'.text', '.rodata', '.user', '.bss'} <= named.keys(), 'missing section')
     for name, sec in named.items():
         if not sec[2] & 2:
@@ -145,8 +150,23 @@ def verify_elf():
     require(sym['__smp_state'] == sym['__stacks_end'] and sym['__smp_state'] % PAGE == 0 and
             sym['__smp_state'] + PAGE == sym['__smp_end'] == previous_end ==
             named['.bss'][3] + named['.bss'][5], 'SMP control page extent')
+    previous = POOL_END
+    for part in ('apps', 'llm', 'probe', 'weights'):
+        start, end = sym['__'+part+'_start'], sym['__'+part+'_end']
+        require(start == (0x48200000 if part == 'weights' else aligned(previous))
+                and previous <= start < end <= addr+mem, 'EL0 region ' + part)
+        if part == 'weights':
+            require(raw[offset+start-addr:offset+end-addr] == (root/'llm/model.bin').read_bytes(),
+                    'embedded model mismatch')
+        elif part != 'probe':
+            require(end-start <= 0x80000, 'program extent')
+            binary = build / (part+'.bin')
+            if binary.is_file():
+                require(raw[offset+start-addr:offset+end-addr] == binary.read_bytes(), 'embedded ' + part)
+        previous = end
+    require(aligned(previous) == addr+mem == sym['__programs_end'], 'EL0 pool boundary')
     print(f'ELF PASS | {len(raw)} bytes | AArch64 | entry {entry:#x} | ' + ' + '.join(trace))
-    print('ELF PASS | 3 LOAD segments RX/R/RW | no dynamic loader | 0 undefined symbols')
+    print('ELF PASS | 4 LOAD segments RX/R/RW/R | no dynamic loader | 0 undefined symbols')
     print(f'ELF PASS | user_entry {user[3]:#x} | EL0 {user_size} bytes | {FRAMES} frame records')
     print(f'ELF PASS | {CPUS} EL1 stacks of 64 KiB with 4 KiB guards | '
           f'SMP state {sym["__smp_state"]:#x}')
@@ -397,7 +417,7 @@ def test_monitor(m, cpu, stress, trace):
     m.trace = trace
     lines = m.help()
     m.trace = False
-    require(any(s.startswith('LumaOS 0.4 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
+    require(any(s.startswith('LumaOS 0.5 ') and 'AArch64 EL1' in s for s in lines), 'boot banner')
     start = next((i for i, line in enumerate(lines) if line.startswith('CORE ')), None)
     require(start is not None, 'missing SMP reports')
     first = lines[:start]
@@ -409,6 +429,9 @@ def test_monitor(m, cpu, stress, trace):
     check_pool(pools[0], FREE)
     ticks = verify_el0(first, FREE)
     core_ticks = verify_smp(lines[start:start + CPUS + 2])
+    require(lines[-1] == 'PROGRAM PASS apps=5 isolated=5 fp=clean weights=RO-NX timeout=1 '
+            f'denied=7 restored={FREE:#x}', 'protected apps and runtime')
+    print(f'{cpu} | {lines.pop()}')
     require(lines[-1] == f'INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored={FREE:#x}', 'protected classifier')
     verify_model(lines[start + CPUS + 2:-1])
     print(f'{cpu} | {lines[-1]}')
@@ -458,6 +481,18 @@ def test_monitor(m, cpu, stress, trace):
         require(m.line() == 'LUMA ' + app, 'wrong serial inference result')
         m.expect('i', f'FREE FRAMES={FREE:#x}')
     print(f'{cpu} | LUMA PASS | 6 console requests, frame balance OK')
+    for prompt, answer in [('Was ist ein Kernel?', 'Der Kernel verwaltet Speicher, Prozesse und Geraete.'),
+                           ('Was ist ein Thread?', 'Ein Thread teilt den Speicher seines Prozesses.'),
+                           ('Wie funktioniert eine Sandbox?', 'Eine Sandbox begrenzt die Rechte eines Programms.'),
+                           ('Was ist LumaOS?', 'LumaOS ist ein experimentelles Betriebssystem fuer ARM64.'),
+                           ('Wie speichere ich eine Notiz?', 'Oeffne Notizen und klicke auf Speichern.'),
+                           ('', ''), ('!!!!!', ''), ('a'*129, '')]:
+        m.send('e' + prompt + '\r')
+        require(m.line() == ('Luma LM > ' + prompt[:128]).strip(), 'LM prompt')
+        result = m.line()
+        require(result == ('LM TEXT ' + answer if answer else 'LM EMPTY'), 'LM output ' + result)
+        m.expect('i', f'FREE FRAMES={FREE:#x}')
+    print(f'{cpu} | LM PASS | 5 generations, 3 rejections, frame balance OK')
     m.expect('q', 'PARKED')
     print(f'{cpu} | MONITOR PASS | 2 pool tests | {(stress or 0) + 1} EL0 replays | '
           f'{repeats} SMP/IPC and model replays | frame balance OK')

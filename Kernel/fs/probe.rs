@@ -1,0 +1,154 @@
+//! Der Test schreibt nur bei einem expliziten Startsignal von test_persistence.py.
+//! Im normalen Betrieb zeigt z lediglich die Zahl der obersten Einträge.
+use super::*;
+
+const TEST_FLAG: u64 = 0xc300_b000;
+const BUF: u64 = storage::PROBE;
+fn same(src: u64, n: u64) -> bool {
+    let mut i = 0u64;
+    while i < n {
+        if unsafe { byte(BUF + i) != byte(src + i) } {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+fn named(id: u64, src: u64, n: u64) -> bool {
+    id != 0 && name(id, BUF, 15) == n && same(src, n)
+}
+
+fn exercise() -> bool {
+    let text = b"Hallo LumaFS!\n" as *const _ as u64;
+    let project = b"Projekte" as *const _ as u64;
+    let archive = b"Archiv" as *const _ as u64;
+    let child = b"Kapitel" as *const _ as u64;
+    let file = b"Text 01.txt" as *const _ as u64;
+    let empty = b"Leer" as *const _ as u64;
+    if count(ROOT) == 0 {
+        let a = create(ROOT, project, 8, true);
+        let b = create(ROOT, b"TEMP" as *const _ as u64, 4, true);
+        let f = create(ROOT, b"TEST" as *const _ as u64, 4, false);
+        // Voller Cluster, Rückkehr zur leeren Datei und Wiederverwendung
+        // desselben Slots. Der Vergleich prüft alle 4096 Bytes.
+        let mut i = 0u64;
+        while i < CLUSTER {
+            unsafe {
+                put(BUF + i, 65 + (i & 15));
+            }
+            i = i + 1;
+        }
+        if !write_file(f, BUF, CLUSTER) {
+            return false;
+        }
+        reset(BUF, CLUSTER);
+        if read_file(f, BUF, CLUSTER) != CLUSTER {
+            return false;
+        }
+        i = 0;
+        while i < CLUSTER {
+            if unsafe { byte(BUF + i) } != 65 + (i & 15) {
+                return false;
+            }
+            i = i + 1;
+        }
+        if a == 0
+            || b == 0
+            || f == 0
+            || !write_file(f, 0, 0)
+            || read_file(f, BUF, 1) != 0
+            || !write_file(f, text, 14)
+            || !rename(f, file, 11)
+            || !move_to(f, b)
+            || !rename(b, child, 7)
+            || !move_to(b, a)
+            || move_to(a, b)
+            || copy_to(a, b, archive, 6) != 0
+            || remove(a)
+            || create(ROOT, b"PROJEKTE" as *const _ as u64, 8, false) != 0
+            || create(ROOT, b"NoTe.TxT" as *const _ as u64, 8, false) != 0
+            || rename(a, b"../oops" as *const _ as u64, 7)
+            || create(ROOT, MAX, 2, true) != 0
+            || create(ROOT, file, 16, false) != 0
+            || write_file(a, text, 14)
+            || write_file(f, text, 4097)
+            || write_file(f, MAX, 1)
+            || name(MAX, BUF, 15) != 0
+            || name(f, BUF, 10) != 0
+            || size(f) != 14
+            || read_file(f, BUF, 13) != 4097
+            || read_file(b, BUF, 4096) != 4097
+            || !is_dir(ROOT)
+            || parent(ROOT) != ROOT
+            || remove(ROOT)
+        {
+            return false;
+        }
+        let other = copy_to(a, ROOT, archive, 6);
+        if other == 0 || !write_file(f, text, 5) {
+            return false;
+        }
+        let trash = copy_to(f, ROOT, empty, 4);
+        if trash == 0
+            || !remove(trash)
+            || read_file(trash, BUF, 4096) != 4097
+            || create(ROOT, empty, 4, false) == 0
+            || !super::super::save_note(b"LumaOS 0.4\n" as *const _ as u64, 11)
+        {
+            return false;
+        }
+    }
+    let a = item(ROOT, 0);
+    let b = item(a, 0);
+    let f = item(b, 0);
+    let c = item(ROOT, 1);
+    let d = item(c, 0);
+    let g = item(d, 0);
+    let e = item(ROOT, 2);
+    count(ROOT) == 3
+        && item(ROOT, 3) == 0
+        && named(a, project, 8)
+        && named(c, archive, 6)
+        && named(b, child, 7)
+        && named(d, child, 7)
+        && named(f, file, 11)
+        && named(g, file, 11)
+        && f != g
+        && b != d
+        && parent(g) == d
+        && parent(d) == c
+        && parent(b) == a
+        && parent(f) == b
+        && named(e, empty, 4)
+        && !is_dir(e)
+        && size(e) == 0
+        && read_file(e, BUF, 4096) == 0
+        && read_file(f, BUF, 5) == 5
+        && same(text, 5)
+        && read_file(g, BUF, 14) == 14
+        && same(text, 14)
+}
+pub fn probe_files() {
+    if !storage::online() {
+        say!(b"FILES OFFLINE\r\n\0");
+    } else if unsafe { read(TEST_FLAG) } != 1 {
+        say!(b"FILES USER count=\0");
+        crate::hex(count(ROOT));
+        crate::newline();
+    } else {
+        unsafe {
+            write(TEST_FLAG, 0);
+        }
+        let fresh = count(ROOT) == 0;
+        if super::super::load_note(BUF, 4096) != 11
+            || !same(b"LumaOS 0.4\n" as *const _ as u64, 11)
+            || !exercise()
+        {
+            say!(b"FILES TEST FAILED\r\n\0");
+        } else if fresh {
+            say!(b"FILES WRITE PASS\r\n\0");
+        } else {
+            say!(b"FILES READ PASS\r\n\0");
+        }
+    }
+}

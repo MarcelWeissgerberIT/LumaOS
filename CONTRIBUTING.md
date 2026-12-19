@@ -4,7 +4,7 @@
 
 Der selbst entwickelte Programmcode in diesem Repository einschließlich Kernel, Systemprogrammen, Labor und Prüfwerkzeugen steht unter der **GNU General Public License, Version 3** (`GPL-3.0-only`). Der vollständige Lizenztext liegt in [LICENSE](LICENSE). Beiträge zu diesen Komponenten sollen unter derselben Lizenz stehen. Der Code kommt ohne Gewährleistung im Umfang der Lizenzbedingungen.
 
-Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Version 0.4 enthält noch keinen solchen Netzwerkdienst.
+Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Version 0.5 enthält noch keinen solchen Netzwerkdienst.
 
 ## Offizieller App-Katalog
 

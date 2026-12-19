@@ -10,6 +10,7 @@ asm_bin=${CLANG:-clang}
 host=$("$rustc_bin" -vV | sed -n 's/^host: //p')
 sysroot=$("$rustc_bin" --print sysroot)
 linker=${LLD:-"$sysroot/lib/rustlib/$host/bin/rust-lld"}
+sh build_program.sh
 mkdir -p build
 cd build
 for source in virt cpu user; do
@@ -20,5 +21,5 @@ done
     -C overflow-checks=off -C codegen-units=1 -Dwarnings ../kernel.rs -o kernel.o
 "$linker" -flavor gnu -m aarch64elf -T ../virt.ld -static --no-undefined --no-dynamic-linker \
     -z max-page-size=4096 --gc-sections --fatal-warnings --trace -Map=kernel.map \
-    virt.o cpu.o user.o kernel.o -o kernel.elf > objects.txt
+    virt.o cpu.o user.o kernel.o programs.o -o kernel.elf > objects.txt
 cat objects.txt

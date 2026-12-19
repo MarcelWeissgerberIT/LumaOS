@@ -17,10 +17,11 @@ const K_RO: u64 = K_RW | 0x80;
 const MMIO: u64 = 0x604 | PXN | UXN | 1;
 // Alle EL0-Übersetzungen sind nicht global, auch beim gemeinsamen Code.
 const NG: u64 = 1u64 << 11;
-const USER_RW: u64 = AF_SH | PXN | UXN | NG | 0x40 | 3;
-const USER_RX: u64 = AF_SH | PXN | NG | 0xc0 | 3;
+pub(super) const USER_RW: u64 = AF_SH | PXN | UXN | NG | 0x40 | 3;
+pub(super) const USER_RX: u64 = AF_SH | PXN | NG | 0xc0 | 3;
 extern "C" {
     static __text_end: u8;
+    static __programs_end: u8;
     static __ro_end: u8;
     static __stack_guard: u8;
     static __user_start: u8;
@@ -42,7 +43,7 @@ fn sync() {
     }
 }
 pub fn switch(ttbr: u64) {
-    // Kernel 0, Prozesse 1..64. Der ASID-Wechsel erhält die übrigen
+    // Kernel 0, Prozesse 1..64, Programme ab 128. Der ASID-Wechsel erhält die übrigen
     // Übersetzungen. Alle globalen EL1-Abbildungen sind identisch.
     unsafe {
         asm!("dsb ishst","msr ttbr0_el1, {}","isb",in(reg)ttbr,options(nostack));
@@ -86,6 +87,12 @@ pub fn init(frames: &mut Frames) -> u64 {
         pa = BASE;
         while pa < END {
             write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RW | 1);
+            pa = pa + 0x200000;
+        }
+        // Die eingebetteten EL0-Programme und Gewichte folgen direkt auf
+        // den Frame-Pool. Das direkte EL1-Mapping bleibt RO + PXN + UXN.
+        while pa < (&raw const __programs_end) as u64 {
+            write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RO | 1);
             pa = pa + 0x200000;
         }
         // Separate 4 GiB für Gewichte als vier privilegierte 1-GiB-Blöcke.

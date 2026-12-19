@@ -1,6 +1,6 @@
-# LumaOS 0.4 · Desktop
+# LumaOS 0.5 · Desktop
 
-![Luma schlägt das Systemfenster vor, daneben die gespeicherte Notiz](LumaOS-0.4.png)
+![Zwei Fenster auf der Arbeitsfläche Studio. Luma erklärt den Kernel und Dateien zeigt einen Ausschnitt aus dem Testlaufwerk.](LumaOS-0.5.png)
 
 Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png) liefert den Landschaftsausschnitt und die Symbole. Der [Renderer](../Kernel/paint.rs) setzt den Hintergrund, die Fenster, die eigene 5×7-Schrift und den Mauszeiger im Gast zusammen. Der Code-Lizenzhinweis im Hauptverzeichnis bezieht sich auf Programmcode. Die ursprüngliche Grafik ist ein gesonderter Higgsfield-Entwurf.
 
@@ -8,27 +8,42 @@ Diese Aufnahme stammt aus dem RAM-Framebuffer des laufenden ARM64-Gasts. Der [Hi
 
 Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. QEMU öffnet ein Grafikfenster. Die serielle Ausgabe im Terminal zeigt auch die absichtlich provozierten Schutzfehler der Starttests.
 
-1. Im Grafikfenster „Schreib eine Notiz“ eingeben und Enter drücken. [Das lokale Modell](../Kernel/Intent.md) schlägt **Notizen** vor.
-2. Erneut Enter drücken oder **App starten** anklicken. Ein zweites Fenster öffnet sich.
-3. Text eingeben und **Strg+S** oder **Speichern** wählen. Warten, bis **Gespeichert** erscheint.
-4. QEMU beenden. Im selben Verzeichnis wieder `python3 desktop.py` starten. **F2** öffnet die gespeicherte Notiz.
+1. **Was ist ein Kernel?** eintippen und Enter drücken. Das [Sprachmodell](../Kernel/llm/README.md) erzeugt die Antwort im Gast. Über **Leeren** eine neue Frage beginnen.
+2. **Schreib eine Notiz** eingeben. **F7** oder **App suchen** fragt den [Klassifikator](../Kernel/Intent.md) nach einer passenden App. Noch einmal F7 oder **App starten** öffnet die vorgeschlagene Anwendung.
+3. Text eingeben und **Strg+S** oder **Speichern** wählen. Warten, bis **Gespeichert** erscheint. Nach einem Neustart öffnet **F2** die feste Notiz.
+4. Über **F4** eigene Ordner und Dateien auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) verwalten. Beim ersten Start übernimmt der Starter ein vorhandenes 0.4-Abbild als Kopie. Dateien liegen im Klartext vor.
 
-Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Notiz umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Die Pfeiltasten bewegen die Einfügemarke. Ein Klick in den Text positioniert sie direkt. Die Eingabe bei Luma ist auf 64 Zeichen begrenzt.
+Der Desktop verwendet die deutsche QWERTZ-Belegung. Umlaute erscheinen als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
 
-## Bedienung
+## Fenster
 
 | Aktion | Wirkung |
 |---|---|
 | Titelleiste ziehen | Fenster bewegen |
+| Gepunkteten Griff unten rechts ziehen | Breite und Höhe ändern. Text und Dateiliste passen sich an. |
 | `<` und `>` in der Titelleiste | Fenster links oder rechts anordnen |
+| `+`, `-` oder F11 | Maximieren oder die vorherige Größe und Position wiederherstellen |
 | Klick auf ein Fenster oder Tab | Fokus wechseln und Fenster nach vorn holen |
-| `x` oder Esc | Fenster ausblenden. Der Text bleibt bis zum Ende der Sitzung im RAM. |
+| `x` oder Esc | Fenster ausblenden. Bei aktivem Dateidialog bricht Esc zuerst den Dialog ab. |
 | F1 bis F5 | Hilfe, Notizen, System, Dateien oder Luma öffnen |
 | F6 oder Klick auf eine Arbeitsfläche | Zwischen Studio, Code und Modelle wechseln |
-| Enter in Dateien | `NOTE.TXT` im Notizfenster öffnen |
-| Strg+S in Notizen | Daten auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) sichern |
 
-Jedes der fünf Fenster existiert einmal und hat eine feste Größe. Das Öffnen auf einer anderen Arbeitsfläche holt es dorthin. Pro Sitzung bleiben Fensterpositionen, Stapelreihenfolge und Eingaben im RAM. Nur die ausdrücklich gespeicherte Notiz bleibt nach dem Beenden erhalten. Die Dateiansicht liest die Größen der Dateien aus dem exFAT-Verzeichnis. Sie kann nur die Notiz bearbeiten. Auf einem abgelehnten Datenträger zeigt der Desktop **Nur im RAM** an.
+Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es dorthin. Fensterpositionen, Stapelreihenfolge und ungespeicherte Eingaben bleiben bis zum Ende der Sitzung im RAM.
+
+## Dateien
+
+| Taste | Aktion |
+|---|---|
+| Pfeil auf oder ab, Enter | Auswählen und öffnen |
+| Rücktaste oder `..` | Zum übergeordneten Ordner wechseln |
+| F oder **Suche** | Einen Teil des Namens eingeben und mit Enter suchen. F und Enter wählen den nächsten Treffer im aktuellen Ordner. |
+| N oder O | Datei oder Ordner anlegen |
+| R | Umbenennen |
+| C oder X | Kopieren oder Ausschneiden vormerken |
+| V | Ins aktuelle Verzeichnis einfügen. Beim Kopieren den Namen bestätigen oder ändern. |
+| Entf | Datei oder leeren Ordner löschen. Enter bestätigt, Esc bricht ab. |
+
+Die Schaltflächen bieten dieselben Aktionen. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.TXT` lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger zeigt der Desktop **Nur im RAM** an.
 
 ## Wie die Eingabe zum Bild kommt
 
@@ -37,8 +52,8 @@ Jedes der fünf Fenster existiert einmal und hat eine feste Größe. Das Öffnen
 - Der [Fenstermanager](../Kernel/desktop.rs) verarbeitet die Ereignisse. Eine reine Mausbewegung aktualisiert nur den Bereich des Zeigers. Andere Veränderungen werden zunächst in einen zweiten Bildpuffer gezeichnet und danach in den sichtbaren Speicher kopiert.
 - Das [Startprogramm](../Kernel/desktop.py) dekodiert auf dem Entwicklungsrechner die PNG-Textur und legt sie bei `0xc4000000` ab. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`. Diese Adressen sind für EL0 gesperrt.
 
-Der Fenstermanager und seine eingebauten Ansichten laufen in EL1. Die Klassifikation findet in einem eigenen EL0-Prozess statt. Auf dem Desktop stehen keine extern ladbaren Apps zur Verfügung. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
+Die fünf [Desktop-Apps](../Kernel/apps/main.rs) verarbeiten Eingaben und entwerfen ihren Fensterinhalt in eigenen EL0-Adressräumen. Der [Fenstermanager](../Kernel/desktop/service.rs) in EL1 prüft die Zeichenbefehle und die angeforderten Aktionen. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
 
 ## Automatischer Test
 
-`python3 desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an die virtuellen Geräte und vergleicht Bildausschnitte. Er prüft unter anderem die App-Auswahl, Fensterposition, Arbeitsflächen, Text nach einem Neustart und das Verhalten bei einem beschädigten Abbild. Alle Testdaten liegen in einem temporären Verzeichnis. Das persönliche Desktop-Abbild bleibt unberührt.
+`python3 -B desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an virtuelle Geräte und vergleicht Bildausschnitte. Er prüft Textgenerierung, App-Auswahl, Fenstergrößen, Arbeitsflächen, Dateioperationen, das Wiederöffnen gespeicherter Texte nach einem Neustart und das Verhalten bei einem beschädigten Abbild. Alle Testdaten liegen in einem temporären Verzeichnis.

@@ -1,4 +1,4 @@
-//! LumaOS 0.4. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.5. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -70,8 +70,11 @@ pub extern "C" fn fatal_exception(esr: u64, far: u64, pc: u64, vector: u64) -> !
     unsafe { park() }
 }
 
+mod app_abi;
 mod display;
 mod input;
+mod language;
+mod program;
 mod storage;
 mod virtio;
 #[macro_use]
@@ -88,7 +91,7 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.4 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.5 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
     let gui = display::init(&mut frames);
@@ -99,6 +102,7 @@ pub extern "C" fn kernel_main() -> ! {
     smp::test(&mut frames, kernel);
     tasks::weights(&mut frames, kernel);
     tasks::infer_test(&mut frames, kernel);
+    program::test(&mut frames, kernel);
     if gui {
         desktop::run(&mut frames, kernel);
     }
@@ -114,6 +118,8 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
         let c = unsafe { uart_get() };
         match c {
             104 => help(),
+            122 => lumafs::probe_files(),
+            101 => language::console(frames, kernel),
             112 => lumafs::probe_note(),
             103 => tasks::infer_test(frames, kernel),
             99 => classify(frames, kernel),
@@ -181,7 +187,7 @@ fn result(ok: bool) {
     }
 }
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | c Luma | g intent | j multicore | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | e text | c Luma | g intent | j multicore | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
 }
 
