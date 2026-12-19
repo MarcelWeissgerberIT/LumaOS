@@ -20,6 +20,8 @@ macro_rules! say {
     };
 }
 
+mod run;
+
 const MAX_LINE: u64 = 1024;
 const MAX_FILE: u64 = 65536;
 const NOFOLLOW: u64 = 0x8000;
@@ -137,25 +139,33 @@ fn scalar(p: u64, n: u64) -> u64 {
         bytes
     }
 }
-fn show(p: u64, n: u64) {
+fn valid_text(p: u64, n: u64, multiline: bool) -> bool {
     // Erst vollständig prüfen. ESC, isoliertes CR und unvollständiges
     // UTF-8 gelangen auch am Ende einer großen Datei nicht ans Terminal.
     let mut i = 0u64;
     while i < n {
         let c = byte(p + i);
-        let size = if c == 10 || c == 9 || (c == 13 && i + 1 < n && byte(p + i + 1) == 10) {
+        let size = if multiline
+            && (c == 10 || c == 9 || (c == 13 && i + 1 < n && byte(p + i + 1) == 10))
+        {
             1
         } else {
             scalar(p + i, n - i)
         };
         if size == 0 || size > 4 {
-            say!(b"Fehler: kein sicherer UTF-8-Text.\n\0");
-            return;
+            return false;
         }
         i = i + size;
     }
+    true
+}
+fn show(p: u64, n: u64) {
+    if !valid_text(p, n, true) {
+        say!(b"Fehler: kein sicherer UTF-8-Text.\n\0");
+        return;
+    }
     let mut used = 0u64;
-    i = 0;
+    let mut i = 0u64;
     while i < n {
         let c = byte(p + i);
         if c != 13 {
@@ -451,7 +461,13 @@ fn interact(dir: u64, line: u64) -> u64 {
     }
 }
 #[no_mangle]
-pub extern "C" fn shell(mem: u64) -> u64 {
+pub extern "C" fn shell(mem: u64, argc: u64, arg: u64) -> u64 {
+    if argc == 2 && arg != 0 && equal(arg, ptr!(b"run\0")) {
+        return run::once(mem);
+    }
+    if argc != 1 {
+        return 2;
+    }
     let saved = mem + 2048;
     let raw = saved + 64;
     if sys(17, mem, 256, 0) != 9 || !equal(mem, ptr!(b"/project\0")) {

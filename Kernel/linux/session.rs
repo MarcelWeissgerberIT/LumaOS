@@ -1,6 +1,9 @@
 //! Ein einmaliger Auftrag aus dem Startprotokoll. Nur der geprüfte ARM64-
 //! Build darf die Identität lesen. Keine Freigaben an --run-app vererben.
 use super::*;
+#[path = "tree.rs"]
+mod tree;
+pub(super) use tree::{batch_call, batch_output};
 #[path = "../build/linux/lsh_hash.rs"]
 mod lsh_hash;
 const BASE: u64 = 0xcd800000;
@@ -40,7 +43,7 @@ pub(super) fn interactive() -> bool {
     active() && (r(MODE) == 1 || r(MODE) == 5 || r(MODE) == 6)
 }
 pub(super) fn online() -> bool {
-    active() && r(BASE + 16) == 1 && (r(MODE) == 1 || r(MODE) == 5 || r(MODE) == 7)
+    active() && r(BASE + 16) == 1 && (r(MODE) == 1 || r(MODE) == 5 || asking())
 }
 pub(super) fn epoch() -> u64 {
     if active() {
@@ -53,7 +56,13 @@ pub(super) fn login() -> bool {
     active() && r(MODE) == 2
 }
 pub(super) fn asking() -> bool {
-    active() && r(MODE) == 7
+    active() && (r(MODE) == 7 || r(MODE) == 9)
+}
+pub(super) fn tools() -> bool {
+    active() && r(MODE) == 9
+}
+pub(super) fn batch() -> bool {
+    active() && r(MODE) == 8
 }
 fn shell() -> bool {
     active() && r(MODE) == 6
@@ -83,8 +92,13 @@ pub(super) fn environment(top: u64, va: u64, list: u64) -> u64 {
     p
 }
 fn approved(src: u64, n: u64, args: u64, len: u64) -> bool {
-    if r(MODE) == 6 {
-        if n == 0 || n != lsh_hash::SIZE || len != 3 || !equal(args, b"lsh" as *const _ as u64, 3) {
+    if r(MODE) == 6 || r(MODE) == 8 {
+        let cmd = if r(MODE) == 6 {
+            b"lsh\0" as *const _ as u64
+        } else {
+            b"lsh run\0" as *const _ as u64
+        };
+        if n == 0 || n != lsh_hash::SIZE || len != length(cmd) || !equal(args, cmd, len) {
             return false;
         }
         crate::net::digest(src, n, DIGEST);
@@ -96,6 +110,7 @@ fn approved(src: u64, n: u64, args: u64, len: u64) -> bool {
         3 => b"codex login status\0" as *const _ as u64,
         4 => b"codex logout\0" as *const _ as u64,
         5 => b"codex login --device-auth\0" as *const _ as u64,
+        9=>b"codex exec --ephemeral --skip-git-repo-check -s read-only -o /tmp/answer -\0" as *const _ as u64,
         7=>b"codex exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only -o /tmp/answer -\0" as *const _ as u64,
         _ => return false,
     };
@@ -132,6 +147,13 @@ fn seed() -> bool {
             return false;
         }
         i = i + 1;
+    }
+    if batch() {
+        if !tree::init() {
+            return false;
+        }
+        say!(b"LUMA COMMAND\r\n\0");
+        return input(1024);
     }
     // Die Shell erhält nie Anmeldedaten, Netz oder das Home der CLI.
     if shell() {
@@ -173,32 +195,26 @@ fn seed() -> bool {
     {
         return false;
     }
+    if tools() {
+        // Nur dieser unveränderliche Eintrag. Keine Konfiguration vom Host
+        // und keine frei wählbare Loopback-Verbindung im Gast.
+        let cfg=b"model = \"gpt-5.4\"\nfeatures.code_mode.enabled = false\n[mcp_servers.luma]\nurl = \"http://127.0.0.1:8765/mcp\"\nrequired = true\nstartup_timeout_sec = 45\ntool_timeout_sec = 180\nenabled_tools = [\"lsh\"]\ndefault_tools_approval_mode = \"approve\"\n\0" as *const _ as u64;
+        if !home::seed(
+            b"/home/luma/.codex/config.toml" as *const _ as u64,
+            29,
+            cfg,
+            length(cfg),
+        ) {
+            return false;
+        }
+    }
     if asking() {
         if n == 0 {
             say!(b"CODEX SIGNIN\r\n\0");
             return false;
         }
         say!(b"CODEX PROMPT\r\n\0");
-        let mut size = 0u64;
-        i = 0;
-        while i < 4 {
-            size = size | (unsafe { crate::uart_get() } << (8 * i));
-            i = i + 1;
-        }
-        if size == 0 || size > QUESTION_LIMIT {
-            return false;
-        }
-        i = 0;
-        while i < size {
-            let c = unsafe { crate::uart_get() };
-            if c == 0 {
-                return false;
-            }
-            set(KEY + i, c);
-            i = i + 1;
-        }
-        w(LEN, size);
-        w(OFFSET, 0);
+        return input(QUESTION_LIMIT);
     }
     if login() {
         say!(b"CODEX KEY\r\n\0");
@@ -222,8 +238,31 @@ fn seed() -> bool {
     }
     true
 }
+fn input(limit: u64) -> bool {
+    let mut size = 0u64;
+    let mut i = 0u64;
+    while i < 4 {
+        size = size | (unsafe { crate::uart_get() } << (8 * i));
+        i = i + 1;
+    }
+    if size == 0 || size > limit {
+        return false;
+    }
+    i = 0;
+    while i < size {
+        let c = unsafe { crate::uart_get() };
+        if c == 0 {
+            return false;
+        }
+        set(KEY + i, c);
+        i = i + 1;
+    }
+    w(LEN, size);
+    w(OFFSET, 0);
+    true
+}
 pub(super) fn stdin(t: u64, p: u64, n: u64) -> u64 {
-    if !login() && !asking() {
+    if !login() && !asking() && !batch() {
         return 0;
     }
     let at = r(OFFSET);
@@ -285,6 +324,9 @@ fn frames(index: u64, n: u64) {
     vault::clear(BUFFER, n);
 }
 fn export() -> u64 {
+    if batch() {
+        return tree::export();
+    }
     if asking() {
         let n = home::answer(BUFFER);
         if n == 0 || n > 65536 {
@@ -317,10 +359,12 @@ pub(super) fn finish(mut status: u64) -> u64 {
         {
             status = 266;
         }
-        if status == 0 && !shell() && r(MODE) != 3 {
+        if status == 0 && !shell() && !batch() && r(MODE) != 3 {
             let n = home::auth(AUTH, CAP);
             if n > CAP
                 || (n == 0 && (login() || r(MODE) == 5))
+                // Nur eine explizite Abmeldung darf die bestehende Identität löschen.
+                || (n == 0 && r(OLD_LEN) != 0 && r(MODE) != 4)
                 || (r(MODE) == 4 && n != 0)
                 || ((n != r(OLD_LEN) || !equal(SAVED, AUTH, n)) && !vault::store_identity(AUTH, n))
             {
@@ -334,6 +378,9 @@ pub(super) fn finish(mut status: u64) -> u64 {
         if !interactive() {
             unsafe { write(USED, 0) }
         }
+    }
+    if batch() {
+        tree::reset();
     }
     internet::reset();
     tty::reset();

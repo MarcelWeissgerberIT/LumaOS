@@ -1,4 +1,4 @@
-# Codex unter LumaOS 0.9.4
+# Codex unter LumaOS 0.9.5
 
 Die interaktive Oberfläche stammt aus der unveränderten Codex CLI 0.179.0 für Linux ARM64. Sie läuft als EL0-Prozess im virtuellen ARM64-Gast. Den Bildschirm und die Tastatur verbindet der [Starter](../codex.py) mit dem [Terminaltreiber](tty.rs) des Rust-Kernels. Der Starter führt keine Codex-Kopie auf dem Entwicklungsrechner aus.
 
@@ -6,7 +6,7 @@ Die interaktive Oberfläche stammt aus der unveränderten Codex CLI 0.179.0 für
 
 ## Erster Start
 
-Alle Befehle im Verzeichnis `Kernel` ausführen. Die reguläre VM vorher beenden. Für eine vorhandene 0.9.2- oder 0.9.3-Installation der geprüften Version genügt für Codex ein neuer Kernel. `lsh` wird gesondert installiert. Eine Neuinstallation kann ein 256-MiB-Abbild auf 512 MiB vergrößern. Vorher das ganze Laufwerk sichern. Siehe [Installation und Prüfsumme](README.md#dauerhaft-installieren).
+Alle Befehle im Verzeichnis `Kernel` ausführen. Die reguläre VM vorher beenden. Für eine vorhandene 0.9.2-, 0.9.3- oder 0.9.4-Installation der geprüften Version genügt für Codex ein neuer Kernel. Nur die ältere `shell --share` benötigt eine gesonderte dauerhafte Installation von `lsh`. Eine Neuinstallation kann ein 256-MiB-Abbild auf 512 MiB vergrößern. Vorher das ganze Laufwerk sichern. Siehe [Installation und Prüfsumme](README.md#dauerhaft-installieren).
 
 ```sh
 sh build.sh
@@ -15,7 +15,7 @@ python3 -B linux/fetch_codex.py
 python3 -B launch.py --install-app build/linux/codex
 ```
 
-Für die lokale Shell genügen die ersten beiden Schritte. Wenn du sie nach einem Build mit verändertem Fingerabdruck aktualisierst, zuerst `python3 -B launch.py --remove-app lsh` ausführen. Jeder folgende Aufruf startet eine neue VM und entsperrt dasselbe LumaFS. Die Prüfung des rund 309 MB großen Programms kann einige Sekunden dauern. Für die Eingabe wird ein interaktives POSIX-Terminal benötigt.
+Für `shell --project` genügt der Build. Für `shell --share` genügen die ersten beiden Schritte. Wenn du sie nach einem Build mit verändertem Fingerabdruck aktualisierst, zuerst `python3 -B launch.py --remove-app lsh` ausführen. Die Codex-Aufrufe starten jeweils eine neue VM und entsperren dasselbe LumaFS. Die Prüfung des rund 309 MB großen Programms kann einige Sekunden dauern. Für die Eingabe wird ein interaktives POSIX-Terminal benötigt.
 
 ## Anmelden
 
@@ -46,7 +46,50 @@ Der [Starter](../codex.py) verwendet im Gast [`codex exec`](https://developers.o
 
 **Kosten und Datenschutz** · Jede Online-Anfrage kann Kontingent verbrauchen oder Kosten verursachen. Dateien können Anweisungen enthalten, die eine Modellantwort beeinflussen. Kontrolliere die Auswahl vor dem Start und jeden Änderungsvorschlag danach.
 
-## Offline-Shell
+## Projektshell
+
+Die Projektshell kann offline oder durch Codex bedient werden. Die Beispiele verwenden einen Projektordner mit einer vorhandenen Datei `src/main.rs` im Entwicklungsrechner. Falls der Ordner kein Git-Repository ist, `--git` weglassen.
+
+```sh
+python3 -B codex.py shell --project /pfad/zum/projekt --git --write src/main.rs
+python3 -B codex.py agent --online --project /pfad/zum/projekt --git --write src/main.rs
+```
+
+1. **Auswahl prüfen.** Der [Starter](../codex_tree.py) zeigt relative Namen, Größen, Rechte und die Zahl der übersprungenen Einträge. Nur `ja` gibt die gesamte Liste für die Sitzung frei. Bei einem falschen Eintrag abbrechen und einen engeren Ordner wählen. Ohne `--write` bleibt alles schreibgeschützt. Für bis zu 32 vorhandene Ziele `--write` wiederholen. Die Pfade sind relativ zum Projekt. `--share` gehört zur separaten Einzeldateiauswahl.
+2. **Lokal arbeiten.** Mit `shell` kannst du z. B. `find src`, `grep main src/main.rs`, `append src/main.rs // Beispiel` und `git diff src/main.rs` eingeben. `exit` öffnet die Prüfung. Strg+C bricht ab. Im lokalen Modus gibt es keine Codex-Anfrage.
+3. **Codex beauftragen.** Mit `agent` gibst du einen Auftrag ein, etwa „Nutze lsh. Finde die main-Funktion und erkläre die Änderungen im Vergleich zum Git-Index.“ In der ersten Anfrage stehen der Auftrag, die Information zur Git-Freigabe und die Namen der Schreibziele. Der Starter fügt keine Arbeitsdateien ein. Prüfe jeden angezeigten Befehl. **Mit `ja` gestattest du sowohl die Ausführung als auch die Übertragung seiner Ausgabe an OpenAI.** Enter lehnt ihn ab. Ein abgelehnter Befehl liefert dem Modell eine Ablehnungsmeldung.
+4. **Dateien vergleichen.** Vorgeschlagene Fassungen sind im nächsten Befehl sichtbar. Erst bei erfolgreichem Sitzungsende folgt die [Prüfung pro Datei](#projektänderungen-prüfen). Der letzte Text der CLI ist keine Bestätigung der Übernahme. Entscheidend sind die lokale Anzeige der ausgeführten Befehle und die Zahl der übernommenen Dateien.
+
+### Befehle und Grenzen
+
+| Eingabe | Funktion |
+|---|---|
+| `help`, `pwd`, `ls [ORDNER]`, `find [ORDNER]` | Hilfe, Arbeitsverzeichnis, direkte Einträge und rekursive Dateiliste |
+| `cat PFAD [SEITE]` | Text lesen. Seiten 1 bis 9 enthalten bis zu 8.192 Bytes und lassen UTF-8-Zeichen sowie CRLF zusammen. |
+| `grep WORT [PFAD]` | Ein Wort als feste Zeichenfolge suchen. Ohne Pfad werden alle freigegebenen Texte durchsucht. |
+| `echo TEXT` | Text ausgeben |
+| `write PFAD TEXT` | Den **gesamten Text** durch eine Zeile mit abschließendem LF ersetzen |
+| `append PFAD TEXT` | Text und ein LF direkt an die bisherigen Bytes anhängen |
+| `git status [--short]`, `git diff [PFAD]` | Stand des ausgewählten Projektausschnitts und Änderungen der Arbeitskopie gegenüber dem Index |
+| `git branch`, `git rev-parse HEAD`, `git log [--oneline]`, `git ls-files` | Aktueller Branch, HEAD-ID, bis zu 32 Commit-IDs entlang des ersten Elternteils und erkannte Indexpfade |
+
+Die [Rust-Shell](shell/run.rs) versteht eine Befehlszeile bis 1.024 UTF-8-Bytes und relative Pfade ohne Leerzeichen. Sie startet keine Fremdprogramme und wertet weder Verkettungen noch Umleitungen, Variablen oder Skripte aus. Pro Auftrag sind höchstens zwölf Werkzeugaufrufe möglich, einschließlich Ablehnungen. Die lokale Ausgabe ist auf 256 KiB pro Befehl begrenzt. Codex erhält höchstens die ersten 8 KiB plus Status und gegebenenfalls einen Kürzungshinweis. Für große Dateien gezielt `cat PFAD 2` und weitere Seiten verwenden.
+
+**Projektaufnahme.** Bis zu 1.024 Textdateien, jeweils maximal 64 KiB und zusammen höchstens 16 MiB. Relative Pfade sind höchstens 200 ASCII-Zeichen lang, Komponenten höchstens 54. Der Scan bricht oberhalb von 16.384 Einträgen, 32 Verzeichnisebenen oder 64 MiB Prüfdaten ab. Versteckte Namen, Links, andere Dateisysteme, manche generierten Verzeichnisse, Binärdaten und erkannte Geheimnisse entfallen. Ein übersprungener Ordner zählt als ein Eintrag. Der Filter wertet `.gitignore` nicht aus. Er kann vertraulichen Freitext übersehen. Auch ignorierte Dateien können in der Freigabeliste stehen.
+
+**Git.** Mit `--git` liest der [Starter](../codex_git.py) aus einem lokalen `.git`-Verzeichnis SHA-1-Objekte, Referenzen und den Index der Versionen 2 bis 4. Er nutzt die Python-Standardbibliothek einschließlich `hashlib` und `zlib`. Die [Git-Befehle](shell/git.rs) laufen in Rust im Gast. Die Projektfunktion führt auf dem Host weder Git noch Hooks aus. Der Gast bekommt eine Momentaufnahme mit Branch, IDs sowie geprüften Indextexten für ausgewählte Pfade. Auch ein älterer Indextext kann vertraulich sein. Zugangsdaten, Remotes und Commit-Nachrichten werden nicht aus der Git-Konfiguration oder Historie exportiert.
+
+Die beiden Statusspalten vergleichen Index mit HEAD und Arbeitskopie mit Index. `!` bedeutet unbestimmt, `??` steht für einen Pfad ohne Indexeintrag. Arbeitsdateien werden byteweise verglichen. Dateimodus der Arbeitskopie, Git-Filter, ignorierte oder gelöschte Pfade außerhalb der Auswahl und Umbenennungserkennung sind nicht abgebildet. Der Diff fasst Änderungen pro Datei in einem Block zusammen. Verknüpfte Worktrees mit `.git`-Datei, SHA-256-Repositories, `add`, `commit`, `push` und Git-Netzwerkzugriff sind nicht unterstützt.
+
+### Wie Codex die Shell erreicht
+
+Nur `agent` lädt im Gast eine vorgegebene [MCP-Konfiguration](https://developers.openai.com/codex/mcp/). Die CLI läuft mit `codex exec --ephemeral --skip-git-repo-check -s read-only -o /tmp/answer -`. In diesem Profil ist `gpt-5.4` eingestellt und der Code-Modus deaktiviert. Mit dieser Kombination bot die geprüfte CLI das einzelne Werkzeug `lsh` direkt an. Modellverfügbarkeit und Dienstzugang hängen vom Konto ab. Im normalen interaktiven Terminal ist das Werkzeug nicht eingebunden.
+
+Der [Kernel](mcp.rs) bildet `127.0.0.1:8765` ausschließlich in diesem Profil auf einen seriellen Kanal ab. Auf dem Host wird kein Port geöffnet. Der [Starter](../codex_mcp.py) verarbeitet einen begrenzten Teil von [MCP über HTTP](https://modelcontextprotocol.io/specification/2025-06-18/basic/transports). Er kontrolliert die Initialisierung, die Anfragenummern, das einzige Werkzeug und die Argumente. Die automatische Freigabe innerhalb der CLI reicht nicht aus. Vor der Ausführung verlangt [der lokale Dialog](../codex_workspace.py) ein eigenes `ja` am Terminal.
+
+Der Codex-Gast hat keinen Zugriff auf das Projektabbild. Jeder freigegebene Befehl startet `lsh run` in einem separaten Gast ohne Netzwerkkarte auf einem temporären LumaFS ohne Benutzeridentität. Der [Kernel](session.rs) prüft das Programm anhand des beim Build ermittelten Fingerabdrucks. Die Shell liest das Abbild über Aufruf 1000 und meldet höchstens einen Vorschlag über Aufruf 1001. Gast und Starter überprüfen Index und Schreibrecht. Der Starter hält die Arbeitsfassungen im RAM. Die private temporäre Datei mit den Projektdaten wird nach dem Laden entfernt. Ein Absturz kann temporäre Dateien hinterlassen. Host und QEMU müssen vertrauenswürdig sein. Es findet keine automatische Anonymisierung statt.
+
+## Offline-Shell für Einzeldateien
 
 ```sh
 python3 -B codex.py shell --share README.md --write Notizen.txt
@@ -68,7 +111,7 @@ exit
 
 ## Projektänderungen prüfen
 
-`--share` öffnet eine schreibgeschützte Kopie. Nur `shell` und `edit` erlauben zusätzlich `--write` für einzelne vorhandene Dateien. Die Shell darf ausschließlich diese Kopien im Gast ändern. Bei `edit` wählt das Modell nur unter den vorher festgelegten Indizes. Es darf keine Pfade, Programme oder Befehle zur Ausführung zurückgeben. Die [Übernahme](../codex_changes.py) erfolgt auf dem Entwicklungsrechner nach dem Ende der VM.
+`--share` öffnet eine schreibgeschützte Kopie. Bei der Einzeldateiauswahl erlauben `shell` und `edit` zusätzlich `--write` für einzelne vorhandene Dateien. Die Shell darf ausschließlich diese Kopien im Gast ändern. Bei `edit` wählt das Modell nur unter den vorher festgelegten Indizes. Es darf keine Pfade, Programme oder Befehle zur Ausführung zurückgeben. Die [Übernahme](../codex_changes.py) erfolgt auf dem Entwicklungsrechner nach dem Ende der VM.
 
 1. Vergleiche die entfernten Zeilen (`-`) mit den vorgeschlagenen (`+`). Unsichtbare Zeichen und Unicode erscheinen als Escape-Sequenzen.
 2. Tippe pro Datei `ja` zur Übernahme. Enter lehnt sie ab. `abbrechen` verwirft alle bisherigen Zusagen dieser Sitzung.
@@ -109,14 +152,19 @@ python3 -B linux/test_bridge.py
 python3 -B linux/test_changes.py
 python3 -B linux/test_results.py
 python3 -B linux/test_uart.py
+python3 -B linux/test_tree.py
+python3 -B linux/test_git.py
+python3 -B linux/test_mcp.py
+python3 -B linux/test_workspace.py
+python3 -B test_tree_shell.py
 python3 -B test_shell.py
 python3 -B test_session.py
 ```
 
-Die ersten sechs Tests brauchen keine VM. `test_shell.py` prüft die Shell über ein echtes Pseudoterminal und temporäre Dateien. Der letzte installiert die geprüfte Originaldatei auf einem temporären Laufwerk und bleibt offline. Er verändert zusätzlich eine Kopie des ELF um genau ein Byte und prüft, dass der Kernel die Anmeldung dafür vor der Schlüsselabfrage verweigert.
+Die ersten zehn Tests brauchen keine VM. `test_git.py`, `test_tree_shell.py` und `test_answers.py` benötigen Git zum Erstellen temporärer Testprojekte. `test_tree_shell.py` prüft zusätzlich die Grenze von 1.024 Dateien und 16 MiB. `test_shell.py` prüft die Shell über ein echtes Pseudoterminal und temporäre Dateien. Der letzte installiert die geprüfte Originaldatei auf einem temporären Laufwerk und bleibt offline. Er verändert zusätzlich eine Kopie des ELF um genau ein Byte und prüft, dass der Kernel die Anmeldung dafür vor der Schlüsselabfrage verweigert.
 
-`python3 -B test_answers.py` verwendet die gleiche originale CLI, einen künstlichen Schlüssel und zwei zufällige Antworten. Der Test baut einen separaten Kernel in einem temporären Verzeichnis. Nur dort zeigt das API-Ziel auf `model.luma.invalid` und einen zufälligen Port der lokalen Testgegenstelle. Die temporäre Sitzung setzt dafür `-c openai_base_url=…` anstelle von `--ignore-user-config`. Die CLI prüft das temporäre Zertifikat. Der Server prüft den Anfragetext und die Anmeldung mit dem Testwert und liefert Ereignisse über TLS 1.3. Als externe Testwerkzeuge werden dafür wie beim [HTTPS-Test](../test_https.py) Node und OpenSSL auf dem Entwicklungsrechner gebraucht. Der reguläre Kernel und das persönliche LumaFS bleiben unverändert.
+`python3 -B test_answers.py` verwendet die gleiche originale CLI, einen künstlichen Schlüssel und zufällige Prüftexte. Er prüft `ask`, `edit` und einen vollständigen `agent`-Durchlauf mit `cat`, `append`, `git diff` und einer abgelehnten Leseanforderung. Der Test baut einen separaten Kernel in einem temporären Verzeichnis. Nur dort zeigt das API-Ziel auf `model.luma.invalid` und einen zufälligen Port der lokalen Testgegenstelle. Bei `ask` und `edit` ersetzt `-c openai_base_url=…` die Option `--ignore-user-config`. Bei `agent` erhält die temporäre Gastkonfiguration diese Adresse. Die CLI prüft das temporäre Zertifikat. Der Server prüft den Anfragetext und die Anmeldung mit dem Testwert und liefert Ereignisse über TLS 1.3. Als externe Testwerkzeuge werden dafür wie beim [HTTPS-Test](../test_https.py) Node und OpenSSL auf dem Entwicklungsrechner gebraucht. Der reguläre Kernel und das persönliche LumaFS bleiben unverändert.
 
-Optional startet `python3 -B test_session.py --device-check` eine echte Geräteanfrage ohne Projektdateien, bestätigt den Empfang der OpenAI-Anmeldeadresse und bricht vor einer Kontofreigabe ab. Die Testausgabe enthält weder Gerätecode noch Terminalmitschnitt. Die [Prüfergebnisse](Pruefprotokoll-0.9.4.txt) beschreiben den erreichten Stand.
+Optional startet `python3 -B test_session.py --device-check` eine echte Geräteanfrage ohne Projektdateien, bestätigt den Empfang der OpenAI-Anmeldeadresse und bricht vor einer Kontofreigabe ab. Die Testausgabe enthält weder Gerätecode noch Terminalmitschnitt. Die [Prüfergebnisse](Pruefprotokoll-0.9.5.txt) beschreiben den erreichten Stand.
 
 Nach eigener Anmeldung kann `python3 -B test_live.py --online` eine zufällige Rechenaufgabe stellen. Nur eine exakt passende Antwort ergibt `LIVE PASS`. Es werden keine Projektdateien freigegeben. Ohne `--online` überspringt der Test den Modellaufruf. Weder der lokale Status noch die Anzeige eines Gerätecodes bestätigen den erfolgreichen Zugriff auf ein Modell.

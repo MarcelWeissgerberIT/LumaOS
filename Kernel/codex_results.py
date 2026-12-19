@@ -9,7 +9,7 @@ import codex_project
 
 LIMIT = 262144
 QUERY = 'codex exec --ephemeral --skip-git-repo-check --ignore-user-config -s read-only -o /tmp/answer -'
-RESULT = re.compile(rb'LUMA RESULT 0x([0-9a-f]{1,2}) 0x([0-9a-f]{1,5}) 0x([0-9a-f]{1,5}) ((?:[0-9a-f]{2}){0,1024})')
+RESULT = re.compile(rb'LUMA RESULT 0x([0-9a-f]{1,3}) 0x([0-9a-f]{1,5}) 0x([0-9a-f]{1,5}) ((?:[0-9a-f]{2}){0,1024})')
 
 
 def request(question, records, mask):
@@ -102,17 +102,20 @@ class Results:
             raise ValueError('Ungültiges Ergebnisformat.')
         i, size, offset = (int(value, 16) for value in match.groups()[:3])
         data = bytes.fromhex(match[4].decode('ascii'))
-        if (i > 32 or not self.allowed & (1 << i) or size > 65536
-                or (i == 32 and (not self.sent or size == 0))
+        if (i > (1023 if self.action == 'run' else 32) or not self.allowed & (1 << i) or size > 65536
+                or (i == 32 and self.action != 'run' and (not self.sent or size == 0))
                 or (i in self.sizes and (self.sizes[i] != size or len(self.parts[i]) == size))
                 or offset != len(self.parts.get(i, b'')) or len(data) != min(1024, size - offset)):
             raise ValueError('Ergebniskanal, Reihenfolge oder Dateigröße ungültig.')
         self.parts.setdefault(i, bytearray()).extend(data)
         self.sizes[i] = size
 
-    def finish(self, display=print):
+    def complete(self):
         if any(len(part) != self.sizes[i] for i, part in self.parts.items()):
             raise ValueError('Unvollständige Übertragung. Keine Übernahme.')
+
+    def finish(self, display=print):
+        self.complete()
         if self.action in ('ask', 'edit'):
             if not self.sent or 32 not in self.parts:
                 raise ValueError('Bestätigte Modellantwort fehlt.')

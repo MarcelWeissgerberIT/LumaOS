@@ -40,6 +40,10 @@ def _identity(info):
     return project._identity(info), info.st_mode, info.st_uid, info.st_gid
 
 
+def _directory(info):
+    return info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid
+
+
 @contextlib.contextmanager
 def _parent(root, parts):
     """Jede Pfadkomponente ohne Linkauflösung öffnen und identifizieren."""
@@ -52,7 +56,7 @@ def _parent(root, parts):
                 os.close(fd)
                 fd = child
             info = os.fstat(fd)
-            chain.append((info.st_dev, info.st_ino, info.st_mode, info.st_uid, info.st_gid))
+            chain.append(_directory(info))
         yield fd, chain
     finally:
         os.close(fd)
@@ -63,10 +67,11 @@ def _stat(fd, name):
 
 
 class _File:
-    def __init__(self, path):
+    def __init__(self, path, label=None):
         self.path = path
         self.root, self.parts = project._parts(path)
         self.name = self.parts[-1]
+        self.label = label or self.name
         with _parent(self.root, self.parts) as (fd, self.parents):
             info = _stat(fd, self.name)
             self.original = _identity(info)
@@ -137,7 +142,7 @@ def _ask(target, data):
     print(f'\nDatei {ascii(target.path)}')
     before = _text(target.before).splitlines(keepends=True)
     after = _text(data).splitlines(keepends=True)
-    for line in difflib.unified_diff(before, after, 'a/' + target.name, 'b/' + target.name):
+    for line in difflib.unified_diff(before, after, 'a/' + target.label, 'b/' + target.label):
         # Sichtbare CR, Tabulatoren und Unicode-Escapes. Terminal und
         # Schreibrichtung dürfen durch den Inhalt nicht verändert werden.
         print(line.removesuffix('\n').encode('unicode_escape').decode('ascii'))
@@ -145,35 +150,21 @@ def _ask(target, data):
             print('\\ Kein Zeilenumbruch am Dateiende')
     sys.stdout.flush()
     termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
-    print(f'{target.name} übernehmen? [ja/Nein/abbrechen] ', end='', flush=True)
+    print(f'{target.label} übernehmen? [ja/Nein/abbrechen] ', end='', flush=True)
     reply = sys.stdin.readline()
     if not reply.endswith('\n') or reply.strip().lower() in ('abbrechen', 'abbruch'):
         return None
     return reply.strip().lower() == 'ja'
 
 
-class Changes:
-    def __init__(self, read_paths, write_paths):
-        if not isinstance(read_paths, list) or not isinstance(write_paths, list):
-            raise ValueError('Lese- und Schreibfreigaben als Listen angeben.')
-        self.count = len(read_paths) + len(write_paths)
-        if self.count > project.MAX_FILES:
-            raise ValueError('Bitte höchstens 32 Projektdateien auswählen.')
-        try:
-            paths = [os.fspath(p) for p in read_paths + write_paths]
-        except TypeError:
-            raise ValueError('Ein Pfad muss eine Zeichenkette oder ein Pfadobjekt sein.') from None
-        first = len(read_paths)
-        self.mask = ((1 << len(write_paths)) - 1) << first
-        self._targets = {i: _File(paths[i]) for i in range(first, self.count)}
-        self.snapshot = project.snapshot(paths)
-        for index, target in self._targets.items():
-            _, n, _, payload = project.RECORD.unpack_from(self.snapshot, index * project.RECORD.size)
-            target.before = payload[:n]
-            _text(target.before)
-            target.verify()
+class _Review:
+    """Gemeinsame Übernahme für Einzeldateien und relative Projektpfade."""
+
+    def __init__(self, targets, *, enabled=True):
+        self._targets = targets
+        self.mask = sum(1 << i for i in targets)
         self._changes = {}
-        self._closed = False
+        self._closed = not enabled
 
     def stage(self, index: int, data: bytes):
         if self._closed:
@@ -215,3 +206,25 @@ class Changes:
             for file, prepared in pending:
                 file.commit(prepared)
         return len(approved)
+
+
+class Changes(_Review):
+    def __init__(self, read_paths, write_paths):
+        if not isinstance(read_paths, list) or not isinstance(write_paths, list):
+            raise ValueError('Lese- und Schreibfreigaben als Listen angeben.')
+        self.count = len(read_paths) + len(write_paths)
+        if self.count > project.MAX_FILES:
+            raise ValueError('Bitte höchstens 32 Projektdateien auswählen.')
+        try:
+            paths = [os.fspath(p) for p in read_paths + write_paths]
+        except TypeError:
+            raise ValueError('Ein Pfad muss eine Zeichenkette oder ein Pfadobjekt sein.') from None
+        first = len(read_paths)
+        targets = {i: _File(paths[i]) for i in range(first, self.count)}
+        self.snapshot = project.snapshot(paths)
+        for index, target in targets.items():
+            _, n, _, payload = project.RECORD.unpack_from(self.snapshot, index * project.RECORD.size)
+            target.before = payload[:n]
+            _text(target.before)
+            target.verify()
+        super().__init__(targets)

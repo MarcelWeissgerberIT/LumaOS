@@ -1,4 +1,4 @@
-# ARM64-Programme in LumaOS 0.9.4
+# ARM64-Programme in LumaOS 0.9.5
 
 **[Interaktive Sitzung, Anmeldung und Projekte](Codex.md)** · Nach der dauerhaften Installation öffnet `python3 -B codex.py` das Terminal. Das Netzwerk bleibt ohne `--online` gesperrt. Die folgenden Beispiele zur gewöhnlichen App-Konsole verwenden das getrennte Offline-Profil ohne Anmeldedaten.
 
@@ -14,7 +14,7 @@ Die zweite Zeile stammt aus der installierten Datei. Die App-Konsole kennzeichne
 
 ## Demo auf einem temporären Laufwerk
 
-Alle Beispiele beginnen im Verzeichnis `Kernel`. Für einen frischen Git-Klon gelten die [Build-Voraussetzungen](../README.md#start). Bei einem bereits gebauten 0.9.4-Kernel entfällt die erste Zeile. Die Demo benötigt Python und QEMU auf dem Entwicklungsrechner.
+Alle Beispiele beginnen im Verzeichnis `Kernel`. Für einen frischen Git-Klon gelten die [Build-Voraussetzungen](../README.md#start). Bei einem bereits gebauten 0.9.5-Kernel entfällt die erste Zeile. Die Demo benötigt Python und QEMU auf dem Entwicklungsrechner.
 
 ```sh
 sh build.sh
@@ -93,7 +93,9 @@ Die Tabelle beschreibt den gewöhnlichen Aufruf. Der [Sitzungsmodus](Codex.md#wa
 
 ## Grenzen und weitere Programme
 
-Die interaktive CLI hat ein eigenes Startprofil. Der eigene Prozess `lsh` und die Befehle `ask` und `edit` verwenden [getrennte Sitzungsprofile](Codex.md). Die interaktive CLI kann weder eine Host-Shell noch beliebige Unterprogramme starten. Der reguläre App-Aufruf ist für `--version` und `--help` geprüft. Für eine Anmeldung und deren Status ausschließlich [codex.py](../codex.py) verwenden. Die [reguläre Codex-Dokumentation](https://developers.openai.com/codex/cli/) beschreibt die Funktionen auf unterstützten Systemen.
+Im [Projektmodus](Codex.md#projektshell) führt die CLI über ein festgelegtes Werkzeug Befehle in einem eigenen Offline-Gast aus. Die Aufrufe 1000 und 1001 sind LumaOS-Erweiterungen nur für das geprüfte `lsh run`. Sie übertragen Teile des Projektabbilds und einen Änderungsvorschlag anhand eines Dateiindex. Der [Kernel](tree.rs) kontrolliert Grenzen und Schreibfreigabe. Die [Git-Befehle](shell/git.rs) arbeiten direkt auf der Aufnahme. Die JSON-RPC-Anfragen der CLI laufen auf einem [virtuellen Kanal](mcp.rs).
+
+Die interaktive CLI hat ein eigenes Startprofil. Der eigene Prozess `lsh` und die Befehle `ask`, `edit` und `agent` verwenden [getrennte Sitzungsprofile](Codex.md). Die interaktive CLI kann weder eine Host-Shell noch beliebige Unterprogramme starten. Der reguläre App-Aufruf ist für `--version` und `--help` geprüft. Für eine Anmeldung und deren Status ausschließlich [codex.py](../codex.py) verwenden. Die [reguläre Codex-Dokumentation](https://developers.openai.com/codex/cli/) beschreibt die Funktionen auf unterstützten Systemen.
 
 Die beiden untersuchten [Claude-Code](https://code.claude.com/docs/en/setup)-Pakete 2.1.353 für glibc und musl verlangen jeweils einen dynamischen Interpreter und mehr als 16 Programmköpfe. LumaOS unterstützt weiterhin weder dynamische Bindung noch PIE. Der [Kopfvergleich](check_cli.py) liest lokale Dateien ohne Ausführung. `--reference` fragt zusätzlich begrenzte Ausschnitte von drei festgelegten npm-Archiven ab.
 

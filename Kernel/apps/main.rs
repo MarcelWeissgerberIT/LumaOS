@@ -1,4 +1,4 @@
-//! LumaOS 0.9.4. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
+//! LumaOS 0.9.5. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
 //! Instanzen. Kein Zugriff auf Framebuffer, Laufwerk oder Eingabegeräte.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
@@ -511,7 +511,7 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.title(26, 87, WHITE, ptr!(b"LumaOS 0.9.4\0"));
+    ui.title(26, 87, WHITE, ptr!(b"LumaOS 0.9.5\0"));
     label!(
         ui,
         26,

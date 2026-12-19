@@ -1,0 +1,88 @@
+LumaOS 0.9.5 · Projektshell und Git
+
+QEMU virt, vier virtuelle ARM64-CPUs, 8 GiB. Gastprogramme im EL0 auf CPU 0.
+QEMU 11.2.0, rustc nightly-2025-03-01 (287487624), Python 3.9.6.
+Die Tests liefen mit Wegwerflaufwerken und synthetischen Projekten.
+Kein persönliches Konto, keine Abrechnung und keine Anfrage an ein Live-Modell.
+Die originale Codex CLI 0.179.0 wird separat bezogen.
+
+Build und SHA-256 im Verzeichnis Kernel
+sh build.sh
+python3 -B linux/fetch_codex.py
+35ce1972ef8b6bcb619ef10a8aaa4251b7a20ade0f7c2f4a30258431fdf5b616  build/kernel.elf
+11109625b12065822500303c92d0046bd2dc5e9b608618f2e7adea7cbdd937d0  build/linux/lsh
+ee3d5dc0b4aa3dd3ad758d580b91dac0e88a464d24e49c4e506d965969bbf6ac  build/linux/codex
+
+114 Einzeltests ohne VM
+python3 -B linux/test_terminal.py  # 9
+python3 -B linux/test_project.py  # 7
+python3 -B linux/test_bridge.py  # 17
+python3 -B linux/test_results.py  # 14
+python3 -B linux/test_changes.py  # 10
+python3 -B linux/test_uart.py  # 7
+python3 -B linux/test_mcp.py  # 14
+python3 -B linux/test_tree.py  # 10
+python3 -B linux/test_git.py  # 10
+python3 -B linux/test_workspace.py  # 16
+
+Die Zahlen rechts geben die bestandenen Fälle je Gruppe an. Geprüft sind
+u. a. Verzeichniswechsel vor der Git-Aufnahme, Link- und Namenskollisionen,
+Dateigrenzen, fehlende TTY-Freigabe, ungültige und wiederholte RPC-Aufrufe,
+abgeschnittene Ergebnisse sowie das Verwerfen bei Fehlern und Abbruch.
+Die Git-Tests erzeugen private Repositories mit Git. Während der Aufnahme
+dürfen keine externen Programme starten. Geprüft wurden lose und gepackte
+Objekte, Deltas, Referenzen, verschiedene Indexversionen und Fehlerfälle.
+
+Echte Shell im Gast
+python3 -B test_tree_shell.py
+TREE SHELL PASS · 39 Offline-Gaststarts, Git, 1024 Texte, 16 MiB, selektive Übernahme.
+
+Die 39 Starts umfassen drei Installationen und 36 Befehle. Der Test
+erlaubt nur QEMU ohne Netzwerk und überprüft die Ausgabe jedes Befehls.
+Im Projekt mit 44 Texten wurden zwei gleichnamige Dateien unterschieden,
+ein Index oberhalb von 32 bearbeitet und eine zweite Änderung abgelehnt.
+Branch und Index blieben bytegleich. Geprüft wurden u. a. Status, Diff,
+HEAD, Historie, Indexliste, UTF-8 und CRLF an Seitengrenzen. Ein zweites
+Projekt hatte genau 1024 Dateien und 16 MiB. Der letzte Text von 65536 Bytes
+wurde bis zur neunten Seite gelesen und gezielt ersetzt. Ohne --git wurde
+git status abgelehnt. Frei wählbare Programme und Pfade blieben gesperrt.
+
+Originale CLI, Werkzeugaufrufe und lokaler TLS-Server
+python3 -B test_answers.py
+ANSWERS PASS · Originale CLI im Gast, lokales TLS 1.3, ask, edit, agent mit cat, append, git diff und Ablehnung in lsh.
+
+Nur die temporäre Kernelkopie kennt das lokale Testziel model.luma.invalid
+und das Testzertifikat. Node und OpenSSL stellen den lokalen Dienst für
+die Prüfung bereit. Er prüft den künstlichen Anmeldewert, die Anfrage und
+die Ergebnisse der unveränderten ARM64-CLI. Er sendet vorgegebene
+Werkzeuganforderungen im Responses-Format. Er enthält kein Sprachmodell.
+
+Der Server prüft die Bekanntgabe von lsh und das Fehlen des zufälligen
+Dateiinhalts in der ersten agent-Anfrage. Danach fordert er nacheinander
+cat src/a.txt, append src/a.txt mit einem zufälligen Text und git diff
+src/a.txt an. Jede Antwort muss zur Aufruf-ID und zur echten Ausgabe
+passen. Der vierte Aufruf zum Lesen einer weiteren Datei wird abgelehnt.
+Ihr zufälliger Inhalt darf in keiner Anfrage auftauchen. Die Zustimmung
+ist im Test auf vorab verglichene Testdaten beschränkt. Bis zur Kontrolle
+des vollständigen Vorschlags bleibt die Originaldatei unverändert.
+Der Test prüft ebenfalls die Antworttexte von ask und agent sowie edit.
+
+Weitere Regressionstests
+python3 -B test_shell.py
+Vier PTY-Fälle für Bestätigung, Ablehnung, Konflikt und Unterbrechung.
+python3 -B test_session.py
+Original-CLI mit künstlichem Eingabewert, geändertes ELF abgewiesen,
+Projektanzeige, /status, /exit und Abmeldung über den Neustart hinweg.
+python3 -B verify.py --stress 8
+Cortex-A53 und Cortex-A72, vier Kerne, 64 Threads, statisches ELF ohne
+dynamischen Lader und ohne undefinierte Symbole. Auch Scheduler, Speicher,
+App-Isolation, Netzwerk, Desktop und LumaFS mit 120-MiB-Datei geprüft.
+
+Grenzen
+Die Prüfung belegt den Ausführungspfad mit einem lokalen Dienst. Eine
+echte Modellentscheidung, die Verfügbarkeit von gpt-5.4 und die gesamte
+Anmeldung mit persönlichem Konto wurden hier nicht geprüft. Nur agent
+bietet lsh über den virtuellen Kanal an. Der interaktive Modus start
+führt keine Unterprogramme aus. Git bleibt eine lesende Ansicht auf die
+ausgewählten Texte. Der Python-Starter und QEMU sind Teil des Testsystems.
+Das separate Apple-Startabbild bietet diese Sitzung bisher nicht.

@@ -10,6 +10,8 @@ use crate::vault;
 const EXE: u64 = 0xcf120000;
 const BASE: u64 = 0xcf121000;
 const FDS: u64 = 0xcf130000;
+// Wird erst beim Import gesetzt und mit dem RAM-Dateisystem verworfen.
+const TOOL_CONFIG: u64 = BASE;
 const PATH: u64 = BASE + 1024;
 const TARGET: u64 = PATH + 512;
 const TMP: u64 = TARGET + 512;
@@ -251,7 +253,9 @@ fn cwd() -> u64 {
     }
 }
 fn writable(node: u64) -> bool {
-    node == HOME || node == TEMP || (node >= FIRST && node < END && r(node + 8) != PROJECT)
+    node == HOME
+        || node == TEMP
+        || (node >= FIRST && node < END && node != r(TOOL_CONFIG) && r(node + 8) != PROJECT)
 }
 // Getrennt von writable(): Eine Datenfreigabe erlaubt weder chmod noch
 // Verzeichnisänderungen, Shared Memory oder größere Datenbankbereiche.
@@ -264,7 +268,11 @@ fn write_data(node: u64) -> bool {
             && r(extra(node) + 8) == PROJECT_RW)
 }
 fn changeable(node: u64) -> bool {
-    node >= FIRST && writable(node) && r(node + 8) != 0 && r(r(node + 8)) & 0o300 == 0o300
+    node >= FIRST
+        && !(session::tools() && node == FIRST)
+        && writable(node)
+        && r(node + 8) != 0
+        && r(r(node + 8)) & 0o300 == 0o300
 }
 fn install(node: u64, parent: u64, mode: u64, name: u64, len: u64) {
     w(node, mode);
@@ -363,6 +371,13 @@ pub(super) fn seed(path: u64, len: u64, src: u64, n: u64) -> bool {
         }
         install(HOSTS, ETC, FILE | 0o400, PATH + 5, 5);
         HOSTS
+    } else if session::tools() && exact(text!(b"/home/luma/.codex/config.toml\0")) {
+        let item = resolve(CWD, FILE | 0o400, true);
+        if item >= END {
+            return false;
+        }
+        w(TOOL_CONFIG, item);
+        item
     } else if exact(text!(b"/home/luma/.codex/auth.json\0")) {
         if n == 0 || n > AUTH_LIMIT {
             return false;

@@ -138,7 +138,10 @@ fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
     let n = unsafe { read(ctx + 16) };
     let console =
         (session::interactive() || session::asking()) && (fd <= 2 || (fd >= 48 && fd <= 55));
-    let result = match nr {
+    let mut result = match nr {
+        1000 | 1001 if session::batch() => {
+            session::batch_call(nr, table, unsafe { read(ctx) }, p, n)
+        }
         63 if fd == 0 && !console => session::stdin(table, p, n),
         64 | 66 if console && !tty::writable(fd) => error(9),
         64 if console || fd == 1 || fd == 2 => send(table, fd, p, n, deadline),
@@ -146,6 +149,13 @@ fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
         66 if fd < 16 => error(9),
         _ => return abi::call(nr, ctx, table, deadline),
     };
+    if session::batch() && (nr == 64 || nr == 66) && (fd == 1 || fd == 2) && result <= MAX_OUT {
+        if !session::batch_output(OUT, result) {
+            result = error(27);
+        }
+        vault::clear(OUT, MAX_OUT);
+        unsafe { write(USED, 0) }
+    }
     if console && result <= MAX_OUT {
         if session::interactive() {
             tty::send(fd, OUT, result);

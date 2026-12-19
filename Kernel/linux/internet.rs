@@ -8,6 +8,9 @@ use crate::{
     vault,
 };
 
+#[path = "mcp.rs"]
+mod mcp;
+
 const OWNER: u64 = 0xce200000;
 const DATA: u64 = OWNER + 4096;
 const CAP: u64 = 32768;
@@ -24,12 +27,19 @@ pub(super) fn allowed() -> bool {
     session::online() && net::online()
 }
 pub(super) fn reset() {
+    mcp::reset();
+    disconnect();
+}
+fn disconnect() {
     wire::close();
     vault::clear(OWNER, 4096 + CAP);
 }
 pub(super) fn close(obj: u64) {
+    if mcp::owns(obj) {
+        mcp::reset();
+    }
     if obj == at(OWNER) {
-        reset();
+        disconnect();
     }
 }
 pub(super) fn ready(obj: u64) -> u64 {
@@ -37,6 +47,9 @@ pub(super) fn ready(obj: u64) -> u64 {
     // melden können. Für neue Verbindungen bleibt ein aktives Gerät nötig.
     if !session::online() {
         return 0x18;
+    }
+    if mcp::owns(obj) {
+        return mcp::ready();
     }
     if obj != at(OWNER) {
         return 0;
@@ -49,11 +62,8 @@ pub(super) fn ready(obj: u64) -> u64 {
     }
 }
 fn connect(t: u64, obj: u64, p: u64, len: u64) -> u64 {
-    if at(OWNER) == obj {
+    if at(OWNER) == obj || mcp::owns(obj) {
         return error(106);
-    }
-    if at(OWNER) != 0 {
-        return error(11);
     }
     if len < 16 {
         return error(22);
@@ -62,6 +72,12 @@ fn connect(t: u64, obj: u64, p: u64, len: u64) -> u64 {
         return error(14);
     }
     let ip = abi::load(t, p + 4, 4);
+    if ip == mcp::ADDRESS && abi::load(t, p, 2) == 2 && abi::load(t, p + 2, 2) == 0x3d22 {
+        return mcp::open(obj);
+    }
+    if at(OWNER) != 0 {
+        return error(11);
+    }
     let id = ip >> 24;
     if abi::load(t, p, 2) != 2
         || abi::load(t, p + 2, 2) != 0xbb01
@@ -82,7 +98,7 @@ fn connect(t: u64, obj: u64, p: u64, len: u64) -> u64 {
 }
 
 fn address(t: u64, obj: u64, p: u64, size: u64, peer: bool) -> u64 {
-    if obj != at(OWNER) {
+    if obj != at(OWNER) && !mcp::owns(obj) {
         return error(107);
     }
     if !abi::valid(t, size, 4, true) {
@@ -94,8 +110,18 @@ fn address(t: u64, obj: u64, p: u64, size: u64, peer: bool) -> u64 {
     if !abi::valid(t, p, 16, true) {
         return error(14);
     }
-    let port = if peer { 443 } else { at(obj + 32) };
-    let ip = if peer { at(obj + 24) } else { 0x0f02000a };
+    let port = if peer && mcp::owns(obj) {
+        mcp::PORT
+    } else if peer {
+        443
+    } else {
+        at(obj + 32)
+    };
+    let ip = if peer || mcp::owns(obj) {
+        at(obj + 24)
+    } else {
+        0x0f02000a
+    };
     abi::store(
         t,
         p,
@@ -144,6 +170,9 @@ fn option(t: u64, obj: u64, level: u64, key: u64, p: u64, size: u64, query: bool
 }
 
 fn stream(t: u64, obj: u64, p: u64, n: u64, send: bool, flags: u64) -> u64 {
+    if mcp::owns(obj) {
+        return mcp::stream(t, obj, p, n, send, flags);
+    }
     if obj != at(OWNER) {
         return error(107);
     }
@@ -246,7 +275,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64, obj: u64) -> u64 {
         204 | 205 => address(t, obj, b, c, nr == 205),
         208 | 209 => option(t, obj, b & MASK, c & MASK, d, e, nr == 209),
         210 => {
-            if obj != at(OWNER) {
+            if obj != at(OWNER) && !mcp::owns(obj) {
                 return error(107);
             }
             if b > 2 {

@@ -21,7 +21,9 @@ from codex_terminal import Console
 import launch
 
 
+AGENT = 'codex exec --ephemeral --skip-git-repo-check -s read-only -o /tmp/answer -'
 COMMANDS = {
+    'agent': (9, AGENT),
     'start': (1, 'codex --no-daemon'),
     'login': (2, 'codex login --with-api-key'),
     'status': (3, 'codex login status'),
@@ -40,13 +42,17 @@ def options():
     p.add_argument('action', nargs='?', choices=COMMANDS, default='start',
                    help='start öffnet Codex, shell startet lsh offline. device startet die Geräteanmeldung. '
                         'login liest einen API-Schlüssel verdeckt. status und logout arbeiten lokal. '
-                        'ask stellt eine Frage, edit fordert Änderungsvorschläge an.')
+                        'ask stellt eine Frage, edit fragt nach Änderungen und agent bietet Codex die Projektshell an.')
     p.add_argument('--online', action='store_true',
-                   help='Für start, ask, edit oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
+                   help='Für start, ask, edit, agent oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
     p.add_argument('--share', action='append', metavar='DATEI', default=[],
                    help='Textdatei zum Lesen freigeben. Bei ask und edit geht der ganze Text an OpenAI.')
     p.add_argument('--write', action='append', metavar='DATEI', default=[],
-                   help='Für shell oder edit Änderungen an einer bestehenden Datei zur Prüfung zulassen.')
+                   help='Für shell, agent und edit Änderungsvorschläge erlauben. Bei --project relativ zum Projekt.')
+    p.add_argument('--project', metavar='ORDNER',
+                   help='Für shell oder agent den Projektbaum nach Vorschau freigeben.')
+    p.add_argument('--git', action='store_true',
+                   help='Mit --project auch Git-Status, Branch, Commit-IDs und Indextexte zulassen.')
     return p
 
 
@@ -82,7 +88,7 @@ def certificate_bundle():
     raise ValueError('Kein geeignetes System-CA-Bündel vorhanden. Online-Start abgebrochen.')
 
 
-def exchange(uart, action, console, prompt, results=None):
+def exchange(uart, action, console, prompt, results=None, tools=None):
     """Eingaben nur zwischen Freigabe und Exit. Keine Ausgabe fremder Bootzeilen."""
     ready = False
     asked = False
@@ -109,9 +115,13 @@ def exchange(uart, action, console, prompt, results=None):
         if line == b'CODEX SIGNIN':
             raise ValueError('Keine Anmeldung. Bitte zuerst device --online oder login verwenden.')
         if line == b'CODEX PROMPT':
-            if ready or results is None or action not in ('ask', 'edit'):
+            if ready or results is None or action not in ('ask', 'edit', 'agent'):
                 raise ValueError('Unerwartete Frageanforderung.')
             results.send(uart)
+        elif line.startswith(b'LUMA MCP'):
+            if not ready or action != 'agent' or tools is None:
+                raise ValueError('Unerwarteter Werkzeugaufruf.')
+            tools.exchange(line, uart)
         elif line.startswith(b'LUMA RESULT'):
             if not ready or results is None:
                 raise ValueError('Unerwartete Rückgabe.')
@@ -149,6 +159,9 @@ def exchange(uart, action, console, prompt, results=None):
 def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, terminal=Console,
           question=input, display=print):
     action = opts.action
+    if action == 'agent' or opts.project is not None or opts.git:
+        from codex_workspace import project_session
+        return project_session(opts, disk, password, question, display, run_guest, COMMANDS['agent'])
     if opts.online and action not in ('start', 'device', 'ask', 'edit'):
         raise ValueError('Für diese Aktion bleibt der Netzwerkzugriff gesperrt.')
     if action == 'device' and not opts.online:
@@ -181,17 +194,26 @@ def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, termina
         # keine beschreibbaren Dateien, auch nicht im Gast.
         files = b''
     results = Results(action, changes, query)
-    ca = certificate_bundle() if opts.online else b''
+    status = run_guest(disk, password, mode, action, command, opts.online, results, screen,
+                       prompt, cols, rows, files, mask, len(opts.share) + len(opts.write) if not query else 0)
+    if status == 0:
+        results.finish(display)
+    return status
+
+
+def run_guest(disk, password, mode, action, command, online, results, screen=None,
+              prompt=None, cols=100, rows=30, files=b'', mask=0, count=0, tools=None):
+    ca = certificate_bundle() if online else b''
     with tempfile.TemporaryDirectory(prefix='luma-cli-') as name, launch.volume(disk, password) as volume:
         actual, key, new, _ = volume
         if new:
             raise ValueError('Codex ist noch nicht installiert.')
         tmp = Path(name)
-        args = boot.machine(tmp=tmp, network=opts.online) + ['-display', 'none']
+        args = boot.machine(tmp=tmp, network=online) + ['-display', 'none']
         args += app_launch.request(tmp, 'start ' + command)
-        metadata = HEADER.pack(MAGIC, mode, opts.online, int(time.time()), cols, rows,
-                               0 if query else len(opts.share) + len(opts.write), len(ca))
-        if mask and not query:
+        metadata = HEADER.pack(MAGIC, mode, online, int(time.time()), cols, rows,
+                               count, len(ca))
+        if mask and mode == 6:
             args += boot.flag(0xcd800090, mask)
         for addr, label, content in ((0xcd800000, 'session', metadata), (0xcd900000, 'project', files),
                                      (0xcdc00000, 'ca', ca)):
@@ -203,10 +225,7 @@ def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, termina
         with app_launch.diagnostics(tmp) as log, launch.running(args + launch.drive(actual), tmp, key, stderr=log) as uart:
             (tmp / 'project').unlink(missing_ok=True)
             with screen if screen else contextlib.nullcontext():
-                status = exchange(uart, action, screen, prompt, results)
-    if status == 0:
-        results.finish(display)
-    return status
+                return exchange(uart, action, screen, prompt, results, tools)
 
 
 def main():
@@ -215,16 +234,16 @@ def main():
         raise ValueError('Bitte ein interaktives Terminal verwenden.')
     if opts.online:
         print('Online · Eingaben und freigegebene Inhalte können an OpenAI übertragen werden.')
-    if opts.action in ('ask', 'edit'):
+    if opts.action in ('ask', 'edit', 'agent'):
         print('Die Anfrage kann Kontingent verbrauchen oder Kosten verursachen.')
-        if opts.share or opts.write:
+        if opts.action != "agent" and (opts.share or opts.write):
             print('Vollständige Texte für die Anfrage')
             for path in opts.share + opts.write:
                 print('  ' + ascii(path))
     if opts.write:
         print('Nur bestätigte Dateien werden ersetzt. Besondere ACLs und erweiterte Attribute '
               'können dabei verloren gehen.')
-    if opts.action in ('start', 'device', 'shell'):
+    if opts.action in ('start', 'device', 'shell') and opts.project is None:
         print('Zum Abbrechen Strg+] drücken. Die Sitzung dauert höchstens 15 Minuten.')
     code = start(opts)
     if code == 0:
@@ -238,7 +257,9 @@ def main():
         print('Keine Anmeldung erkannt. Bei Bedarf mit login oder device --online anmelden.')
     elif code == 130:
         print('Sitzung abgebrochen.')
-    elif code and opts.action in ('ask', 'edit'):
+    elif code == 131 and opts.action == 'agent':
+        pass  # Antwort ohne ausgeführtes Werkzeug bereits angezeigt.
+    elif code and opts.action in ('ask', 'edit', 'agent'):
         print(f'Keine Modellantwort (Status {code}). Anmeldung, Kontingent und Verbindung prüfen. '
               'Keine Änderungen übernommen.', file=sys.stderr)
     elif code:

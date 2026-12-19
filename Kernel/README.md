@@ -1,4 +1,4 @@
-# LumaOS 0.9.4 · ARM64-Kernel
+# LumaOS 0.9.5 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -24,7 +24,9 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Externe ARM64-Programme
 
-`python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, Modellanfragen, die eigene Rust-Shell `lsh` und die Übernahme freigegebener Textänderungen. Die Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.4](linux/Pruefprotokoll-0.9.4.txt) benennen Testumfang und Grenzen.
+`python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, Modellanfragen, die eigene Rust-Shell `lsh` und die Übernahme freigegebener Textänderungen. Die Codex-Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.5](linux/Pruefprotokoll-0.9.5.txt) benennen Testumfang und Grenzen.
+
+`python3 -B codex.py shell --project .` startet nach `sh build.sh` die Projektshell mit einer gefilterten Aufnahme des aktuellen Verzeichnisses. Mit `agent --online --project ORDNER` kann Codex nach jeder einzelnen Freigabe [Befehle in dieser Shell ausführen](linux/Codex.md#projektshell). Die Shell nutzt ein temporäres, eigenes LumaFS ohne Benutzeranmeldung. Die optionale Git-Ansicht bleibt schreibgeschützt.
 
 Mit `python3 -B demo_codex.py --fetch --console` lässt sich die separat bezogene [Codex CLI](linux/README.md) in einem temporären LumaFS installieren und direkt im Gast starten. Der Starter prüft das Paket. `codex --version` und `codex --help` laufen nach einem Neustart ohne Netzwerk und ohne Hostzugriff aus der App. Die [Prüfergebnisse](linux/Pruefprotokoll-0.9.2.txt) enthalten auch die Tests der neuen Speicher- und Threadfunktionen.
 
