@@ -70,6 +70,7 @@ pub extern "C" fn fatal_exception(esr: u64, far: u64, pc: u64, vector: u64) -> !
     unsafe { park() }
 }
 
+mod display;
 mod exfat;
 mod ipc;
 mod lumafs;
@@ -84,6 +85,7 @@ pub extern "C" fn kernel_main() -> ! {
     say!(b"LumaOS 0.3 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
+    display::init(&mut frames);
     smp::init(kernel);
     lumafs::init();
     frames.test(kernel, tasks::pressure);

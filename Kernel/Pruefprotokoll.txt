@@ -8,9 +8,9 @@ virt.o
 cpu.o
 user.o
 kernel.o
-376ead807e989ca25fcdab548a5b0d4e2549be2a186f225b2cc946c372f3bb64  build/kernel.elf
+520a494d3e29e15b867c5f82377163db8f38fcfa54e62e9352e30d92ca6919f7  build/kernel.elf
 python3 verify.py --trace --stress 32
-ELF PASS | 61512 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o
+ELF PASS | 61632 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o
 ELF PASS | 3 LOAD segments RX/R/RW | no dynamic loader | 0 undefined symbols
 ELF PASS | user_entry 0x4008b000 | EL0 2432 bytes | 32256 frame records
 ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4014f000
@@ -75,43 +75,43 @@ cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 f
 > l
 LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave
 > s
-LIVE A running irqs=0x6 counters=0x49325e,0x46fad9,0x21fbf0,0x24ca25
-LIVE B running irqs=0x6 counters=0x47c50e,0x48cefa,0x1e5f1a,0x24a983
+LIVE A running irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
+LIVE B running irqs=0x5 counters=0x572147,0x2a4677,0x2b9b0a,0x2c39d7
 > p
 LIVE A paused
 > s
-LIVE A paused irqs=0x7 counters=0x49325e,0x46fad9,0x4a0f92,0x24ca25
-LIVE B running irqs=0x7 counters=0x47c50e,0x48cefa,0x4331df,0x24a983
+LIVE A paused irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
+LIVE B running irqs=0x7 counters=0x572147,0x591dc2,0x571b1c,0x2c39d7
 > s
-LIVE A paused irqs=0x7 counters=0x49325e,0x46fad9,0x4a0f92,0x24ca25
-LIVE B running irqs=0x13 counters=0xb53412,0xb6fab4,0xb1a639,0x92d709
+LIVE A paused irqs=0x6 counters=0x58429b,0x464222,0x2c1fdc,0x2c3942
+LIVE B running irqs=0x11 counters=0xdbbde0,0xb0dfae,0xaed315,0xa15e5c
 > c
 LIVE A continued
 > s
-LIVE A running irqs=0xd counters=0x929fa8,0x6bbd2a,0x6d5a18,0x6e8abc
-LIVE B running irqs=0x1a counters=0xff14bd,0xfc4f0c,0xd62a57,0xdc3f51
+LIVE A running irqs=0xc counters=0x84ba7b,0x716f82,0x833dfd,0x84c2a8
+LIVE B running irqs=0x18 counters=0xfb18dc,0x10736f2,0x104a4ca,0xf1cf98
 > f
 LIVE A fault requested
 LIVE stopped pid=0x1 threads=0x4 esr=0x9200000f far=0x40080000
 > s
 LIVE A off
-LIVE B running irqs=0x1b counters=0xff14bd,0xfc4f0c,0xfaf901,0xdc3f51
+LIVE B running irqs=0x1a counters=0x12791ea,0x132460d,0x104a4ca,0xf1cf98
 > s
 LIVE A off
-LIVE B running irqs=0x28 counters=0x16d7828,0x1656369,0x1692285,0x1692e38
+LIVE B running irqs=0x24 counters=0x17fec45,0x189af66,0x188803a,0x179329b
 > n
 LIVE A created
 > s
-LIVE A running irqs=0x6 counters=0x4bb071,0x49ab62,0x24b68b,0x248daf
-LIVE B running irqs=0x2e counters=0x1b6feeb,0x1af42d4,0x18ae196,0x18e1044
+LIVE A running irqs=0x6 counters=0x549151,0x565927,0x2c6953,0x2c09a6
+LIVE B running irqs=0x2b counters=0x1cd713c,0x1de7a2e,0x1e0f9e7,0x1a52ea0
 > k
 LIVE A killed
 > s
 LIVE A off
-LIVE B running irqs=0x30 counters=0x1b6feeb,0x1af42d4,0x1afb709,0x1b2a6cc
+LIVE B running irqs=0x2c counters=0x1cd713c,0x1de7a2e,0x1e0f9e7,0x1d12494
 > s
 LIVE A off
-LIVE B running irqs=0x3c counters=0x223ac7a,0x218fd67,0x21b713d,0x21df506
+LIVE B running irqs=0x38 counters=0x2496666,0x25c3eb6,0x260a3a6,0x24b6b1a
 > x
 LIVE closed restored=0x7dfc
 > i
@@ -128,11 +128,18 @@ cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 f
 cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
 cortex-a72 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
 
+python3 desktop.py --check
+DISPLAY PASS | QMP screendump | 2720 x 1530 | 4161600 pixels match the PNG
+
 python3 test_volume.py --mac
 LumaFS export and import | PASS | 32 MiB | 786432 words OK
 macOS fsck_exfat -n | PASS
 macOS read-only mount | PASS | 3 files | 786432 words OK
 LumaFS rejection | PASS | 6 altered images rejected by kernel
+
+python3 volume.py check build/LumaFS.img
+LUMAFS IMPORT PASS
+CHECK PASS | 33554432 Bytes | build/LumaFS.img
 
 Linux read-only interop | Alpine Linux 3.25.1 aarch64 | Linux 7.3.9-0-virt
 QEMU 11.2.0 | virtio-blk readonly=on | no network

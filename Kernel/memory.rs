@@ -203,3 +203,12 @@ impl Frames {
         self.free = self.free + n;
     }
 }
+
+// Der Aufrufer garantiert ein lesbares bzw. beschreibbares Byte im
+// Direktmapping. Die Assembleroperationen vermeiden unaligned u64-Zugriffe.
+#[inline(always)]
+pub unsafe fn byte(addr: u64) -> u64 {
+    let v: u64;
+    asm!("ldrb {0:w}, [{1}]", out(reg)v, in(reg)addr, options(nostack,preserves_flags));
+    v
+}

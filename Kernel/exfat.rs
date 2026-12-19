@@ -24,14 +24,7 @@ const UPPER_SIZE: u64 = 260;
 const SET_SIZE: u64 = 96;
 const LIMIT: u64 = 0xffff_ffff_ffff_ffff;
 
-// Der Aufrufer garantiert ein lesbares bzw. beschreibbares Byte im
-// Direktmapping. Die Assembleroperationen vermeiden unaligned u64-Zugriffe.
-#[inline(always)]
-pub unsafe fn byte(addr: u64) -> u64 {
-    let v: u64;
-    asm!("ldrb {0:w}, [{1}]", out(reg)v, in(reg)addr, options(nostack,preserves_flags));
-    v
-}
+use crate::memory::byte;
 
 #[inline(always)]
 pub unsafe fn put(addr: u64, value: u64) {

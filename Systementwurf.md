@@ -19,7 +19,7 @@ Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) dokumentiert die Ergebnisse für
 
 - **[Agentenkonsole im Browser](Agentenkonsole.html).** Die Datei lokal öffnen. An erfundenen Daten lassen sich eine Diagnose, zwei Projektfreigaben und die Vorschau einer Zähler-App durchspielen. Grafik und eingebettetes Terminal teilen sich eine Sitzung. Die [Bauanleitung](Labor/Konsole/README.md) erklärt auch die separate Terminalfassung.
 - **[Speicher und Threading](Labor/Messung/README.md).** 3.888 Messungen eines Matrix-Vektor-Produkts unter macOS zeigen, wie sich die Threadzahl auf unterschiedliche Aufgaben auswirkt. Sie liefern einen Vergleichspunkt für die spätere Optimierung.
-- **[Desktop-Entwurf](Desktop/LumaOS-Desktop.png).** Die Abbildung zeigt eine geplante Arbeitsumgebung. Die Bedienung des Kernels erfolgt aktuell über die serielle Konsole.
+- **[Desktop-Entwurf](Desktop/LumaOS-Desktop.png).** Der Kernel zeigt die geplante Arbeitsumgebung optional als statisches Bild über den QEMU-Framebuffer an. Die Bedienung des Kernels erfolgt aktuell über die serielle Konsole.
 
 ## Ziele der weiteren Entwicklung
 

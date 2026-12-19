@@ -4,7 +4,7 @@ LumaOS ist ein experimentelles Betriebssystem für Entwickler und Nutzer lokaler
 
 ![Entwurf des LumaOS-Desktops mit den Arbeitsflächen Studio, Code und Modelle, links der App-Leiste und unten der lokalen Agentenkonsole](Desktop/LumaOS-Desktop.png)
 
-*Erster Desktopentwurf, mit Higgsfield gestaltet. Der aktuelle Kernel wird über die serielle Konsole bedient. Die [grafische Agentenkonsole](Agentenkonsole.html) ist ein getrenntes Browserexperiment und lässt sich nach dem Herunterladen offline öffnen.*
+*Erster Desktopentwurf, mit Higgsfield gestaltet. Der Kernel kann dieses Standbild über den eigenen Framebuffer-Treiber anzeigen. Die Bedienung erfolgt über die serielle Konsole. Die [grafische Agentenkonsole](Agentenkonsole.html) ist ein getrenntes Browserexperiment und lässt sich nach dem Herunterladen offline öffnen.*
 
 ## Was heute läuft
 
@@ -27,10 +27,10 @@ rustup toolchain install nightly-2025-03-01 --profile minimal
 cd Kernel
 sh build.sh
 python3 verify.py --boot
-./Start.command
+sh Start.command
 ```
 
-Der Starttest erzeugt absichtlich Schutzfehler. Nach `READY` startet `j` den Vierkernbetrieb. Zweimal `s` zeigt den Fortschritt aller vier Scheduler an. `x` verlässt den Versuch. Mit `l` startet der Isolationstest. `f` löst in Prozess A einen verbotenen Zugriff aus. `s` zeigt, dass B weiterläuft. Strg+C beendet QEMU.
+Mit `python3 desktop.py` startet die VM stattdessen mit einem Grafikfenster. Das Bild ist statisch. Die Tasten werden im Terminal eingegeben. Der Starttest erzeugt absichtlich Schutzfehler. Nach `READY` startet `j` den Vierkernbetrieb. Zweimal `s` zeigt den Fortschritt aller vier Scheduler an. `x` verlässt den Versuch. Mit `l` startet der Isolationstest. `f` löst in Prozess A einen verbotenen Zugriff aus. `s` zeigt, dass B weiterläuft. Strg+C beendet QEMU.
 
 ## Entwicklungsstand
 

@@ -9,8 +9,10 @@ Das Ziel ist `virt,gic-version=2` mit vier CPUs und 8 GiB Gast-RAM, ohne Gastlau
 ```sh
 sh build.sh
 python3 verify.py --boot
-./Start.command
+sh Start.command
 ```
+
+Optional startet `python3 desktop.py` die VM mit dem [statischen Desktopbild](../Desktop/README.md). Der [Framebuffer-Treiber](display.rs) richtet die Anzeige im Kernel ein. Die serielle Konsole bleibt der Eingabekanal.
 
 Der [Build](build.sh) verwendet den Zieltyp `aarch64-unknown-none-softfloat`. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
 
@@ -65,6 +67,7 @@ Ein [IPC-Kanal](ipc.rs) enthält bis zu 16 Nachrichten. Nur der Kernel legt eine
 python3 verify.py
 python3 verify.py --trace --stress 32
 python3 test_volume.py
+python3 desktop.py --check
 ```
 
 Ohne Optionen prüft [verify.py](verify.py) die ELF-Struktur, die Linkereingaben, Speichersegmente, Symbole, Registerroutinen und Stackgrenzen. Mit `--boot` folgen beide CPU-Modelle. `--trace` zeigt einen Start und die Monitordialoge. `--stress N` wiederholt Prozess-, Mehrkern-, Kanal- und Modelltests N-mal pro CPU-Modell. Das [Protokoll](Pruefprotokoll.txt) enthält den getesteten Stand und die freien Seiten nach den Läufen.

@@ -176,7 +176,7 @@ pub fn init() {
     ensure(idx != 0, 0x705);
     let text=b"LumaFS 0.3\r\nSynthetic weights for LumaOS kernel tests.\r\nWEIGHTS.BIN contains three 2 MiB blocks. MODEL.IDX maps them into an 8 GiB window.\r\n\0" as *const _ as u64;
     let mut len = 0u64;
-    while unsafe { exfat::byte(text + len) } != 0 {
+    while unsafe { crate::memory::byte(text + len) } != 0 {
         len = len + 1;
     }
     let note = exfat::create(DISK, b"README.TXT" as *const _ as u64, 10, len);
@@ -184,7 +184,7 @@ pub fn init() {
     unsafe {
         let mut i = 0u64;
         while i < len {
-            exfat::put(note + i, exfat::byte(text + i));
+            exfat::put(note + i, crate::memory::byte(text + i));
             i = i + 1;
         }
         write(idx, MAGIC);
