@@ -48,7 +48,7 @@ pub fn boot() {
     let len = unsafe { read(REQUEST + 16) };
     if n > 0
         && n <= 128
-        && len <= MAX
+        && len <= if action == 3 { 384 << 20 } else { MAX }
         && fs::encrypted()
         && fs::persistent()
         && (unsafe { read(VAULT + 56) }) == 0
@@ -72,7 +72,7 @@ pub fn boot() {
         }
         if action == 2 && path.id != 0 && !fs::is_dir(path.id) {
             let size = fs::size(path.id);
-            if size <= MAX {
+            if size <= crate::vault::max_file() {
                 let mut pos = 0u64;
                 while pos < size {
                     let amount = if size - pos > 65536 {

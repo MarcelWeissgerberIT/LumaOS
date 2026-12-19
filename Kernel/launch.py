@@ -1,4 +1,4 @@
-"""LumaOS 0.9.1 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.9.2 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -28,6 +28,7 @@ from volume import KERNEL, ROOT, SIZE
 DISK = ROOT / 'data' / 'LumaFS-0.6.img'
 HEADER = 4096
 VAULT = 256 << 20
+LARGE_VAULT = 512 << 20
 MAX_FILE = 120 << 20
 MODE = 0x4c554d4156303601
 MAGIC = b'LUMAKEY6'
@@ -61,7 +62,7 @@ def host_file(path, size=None):
 
 
 @contextlib.contextmanager
-def volume(path, password=ask):
+def volume(path, password=ask, large=False):
     """Erst nach erfolgreichem Gaststart bekommt eine neue Datei ihren Namen."""
     path = path.absolute()
     if path.parent.is_symlink():
@@ -74,6 +75,7 @@ def volume(path, password=ask):
         lock = stack.enter_context(os.fdopen(fd, 'r+b'))
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         new = not os.path.lexists(path)
+        growing = False
         if new:
             if any(os.path.lexists(path.parent / f'LumaFS-{v}.img') for v in ('0.5', '0.4')):
                 print('Das alte Abbild bleibt als Klartext erhalten.', flush=True)
@@ -83,19 +85,42 @@ def volume(path, password=ask):
             stack.callback(actual.unlink, missing_ok=True)
             salt = secrets.token_bytes(32)
             stream.write(MAGIC + salt + bytes(HEADER-40))
-            stream.truncate(VAULT + HEADER)
+            stream.truncate((LARGE_VAULT if large else VAULT) + HEADER)
             stream.flush()
             os.fsync(stream.fileno())
         else:
-            info = host_file(path, VAULT + HEADER)
+            info = host_file(path)
+            if info.st_size - HEADER not in (VAULT, LARGE_VAULT):
+                raise ValueError('LumaFS hat eine unerwartete Größe.')
             stream = stack.enter_context(os.fdopen(os.open(path, os.O_NOFOLLOW | os.O_RDWR), 'r+b'))
             if not os.path.samestat(info, os.fstat(stream.fileno())):
                 raise ValueError('Laufwerksdatei während des Öffnens geändert.')
             actual = path
             header = stream.read(HEADER)
-            if header[:8] != MAGIC or any(header[40:]) or stream.read(8) != b'LVAULT06':
+            volume_magic = b'LVAULT06' if info.st_size == VAULT + HEADER else b'LVAULT07'
+            if header[:8] != MAGIC or any(header[40:]) or stream.read(8) != volume_magic:
                 raise ValueError('Unbekannter oder beschädigter LumaFS-Kopf.')
             salt = header[8:40]
+            if large and volume_magic == b'LVAULT06':
+                # Nur die Kopie vergrößern. Erst nach Freigabe durch den
+                # Gast die alte Datei durch die neue Generation ersetzen.
+                growing = True
+                original = stream
+                original.seek(0)
+                stream = stack.enter_context(tempfile.NamedTemporaryFile(
+                    dir=path.parent, prefix='.luma07-', delete=False))
+                actual = Path(stream.name)
+                stack.callback(actual.unlink, missing_ok=True)
+                while True:
+                    data = original.read(1 << 20)
+                    if not data:
+                        break
+                    stream.write(data)
+                if stream.tell() != info.st_size:
+                    raise ValueError('Abbild während des Kopierens verändert.')
+                stream.truncate(LARGE_VAULT + HEADER)
+                stream.flush()
+                os.fsync(stream.fileno())
         key = derive(password(new), salt)
 
         def publish():
@@ -103,14 +128,24 @@ def volume(path, password=ask):
                 os.fsync(stream.fileno())
                 os.link(actual, path)
                 actual.unlink()
+            elif growing:
+                os.fsync(stream.fileno())
+                current = host_file(path, info.st_size)
+                if not os.path.samestat(info, current) or current.st_mtime_ns != info.st_mtime_ns:
+                    raise ValueError('Abbild während des Umstiegs verändert.')
+                os.replace(actual, path)
         yield actual, key, new, publish
 
 
 def drive(path):
-    drive = dict(driver='raw', offset=HEADER, size=VAULT, **{'node-name': 'luma'},
+    size = path.stat().st_size - HEADER
+    if size not in (VAULT, LARGE_VAULT):
+        raise ValueError('Ungültige LumaFS-Größe.')
+    drive = dict(driver='raw', offset=HEADER, size=size, **{'node-name': 'luma'},
                  file=dict(driver='file', filename=str(path)))
     return (['-global', 'virtio-mmio.force-legacy=false', '-blockdev', json.dumps(drive),
-             '-device', 'virtio-blk-device,drive=luma'] + boot.flag(0xc300c000, MODE))
+             '-device', 'virtio-blk-device,drive=luma'] + boot.flag(0xc300c000, MODE)
+            + boot.flag(0xc300c050, int(size == LARGE_VAULT)))
 
 
 def import_previous(folder):
@@ -153,7 +188,7 @@ def transfer(tmp, source, name):
 
 def export(tmp, size, target):
     """Ausschließlich den vom Gast freigegebenen Puffer in eine neue Datei kopieren."""
-    if not 0 <= size <= MAX_FILE:
+    if not 0 <= size <= app_launch.MAX_ELF + 32:
         raise ValueError('Ungültige Ausgabelänge.')
     src = tmp / 'out.raw'
     if size:
@@ -317,6 +352,11 @@ def running(args, tmp, key, wifi=None, tls=False, stderr=None):
     # Schlüssel und frische 128 Zufallsbits über eine anonyme Pipe.
     # Auf der Kommandozeile stehen nur Modus, Adressen und Dateinamen.
     args = args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio']
+    # Eigener Vorrat für AT_RANDOM und getrandom. Der Gast entnimmt
+    # jedes Byte höchstens einmal. Kein Schlüsselmaterial aus LumaFS.
+    entropy = tmp / 'app.random'
+    entropy.write_bytes(struct.pack('<Q', 65536) + secrets.token_bytes(65536))
+    args += boot.blob(0xcf01fff8, entropy)
     if wifi is not None:
         path = wifi.resolve(strict=True)
         if not stat.S_ISCHR(path.stat().st_mode):
@@ -416,7 +456,10 @@ def start(opts, disk=DISK, password=ask):
             args += ['-display', 'none']
         else:
             args += graphics(tmp)
-        with volume(disk, password) as (actual, key, new, publish):
+        large = installing and (tmp / 'input.elf').stat().st_size + 32 > MAX_FILE
+        with volume(disk, password, large) as (actual, key, new, publish):
+            if large and not new and actual != disk.absolute():
+                args += boot.flag(0xc300c058, 1)
             if new and cmd is not None:
                 raise ValueError('Noch kein LumaFS-Laufwerk vorhanden. Zuerst eine App installieren oder normal starten.')
             if new and (moving or installing) and (outgoing or import_previous(disk.parent)):

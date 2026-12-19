@@ -11,12 +11,12 @@ import tempfile
 
 import boot
 
-MAX_ELF = 16 << 20
+MAX_ELF = 384 << 20
 REASONS = {
     1: 'Keine ELF-Datei.',
     2: 'Nur ELF64 Little Endian für AArch64 mit System-V- oder Linux-ABI.',
     3: 'Positionsunabhängige Programme (PIE) werden noch nicht geladen.',
-    4: 'Dynamischer Linker, dynamische Segmente oder TLS werden noch nicht unterstützt.',
+    4: 'Dynamischer Linker oder dynamische Segmente werden noch nicht unterstützt.',
     5: 'Abbild, Adressbereich oder Ladeumfang außerhalb der Grenzen.',
     6: 'Ungültige ELF-Struktur oder Ausrichtung.',
     7: 'Unzulässige Seitenrechte.',
@@ -97,26 +97,31 @@ def install(tmp, source, label):
     name = identifier(source.name if label is None else label).encode('ascii')
     if not stat.S_ISREG(source.stat().st_mode):
         raise ValueError('Nur eine reguläre ELF-Datei ist zulässig.')
-    with source.open('rb') as src:
-        data = src.read(MAX_ELF + 1)
-    if not 64 <= len(data) <= MAX_ELF:
-        raise ValueError('ELF-Dateien müssen zwischen 64 Bytes und 16 MiB groß sein.')
     image = tmp / 'input.elf'
-    image.write_bytes(data)
+    size = 0
+    with source.open('rb') as src, image.open('xb') as dst:
+        while size <= MAX_ELF:
+            block = src.read(1 << 20)
+            if not block:
+                break
+            size += len(block)
+            dst.write(block)
+    if not 64 <= size <= MAX_ELF:
+        raise ValueError('ELF-Dateien müssen zwischen 64 Bytes und 384 MiB groß sein.')
     req = tmp / 'request.raw'
-    req.write_bytes(struct.pack('<QQQ', 3, len(name), len(data)) + name)
+    req.write_bytes(struct.pack('<QQQ', 3, len(name), size) + name)
     return boot.blob(0xe0000020, image) + boot.blob(0xc300e000, req)
 
 
 def check_install(uart):
-    uart.until(b'APP INSTALL ', 180)
+    uart.until(b'APP INSTALL ', 240)
     code = int(uart.until(b'\r\n'), 16)
     if code:
         raise ValueError(REASONS.get(code, 'Installation abgelehnt.'))
 
 
 def result(uart):
-    uart.until(b'APP DATA ', 180)
+    uart.until(b'APP DATA ', 240)
     data = uart.until(b'\r\n')[:-2]
     uart.until(b'APP STATUS ')
     status = int(uart.until(b'\r\n'), 16)

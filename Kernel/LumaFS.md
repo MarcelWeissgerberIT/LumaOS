@@ -1,8 +1,16 @@
-# LumaFS 0.6 · Verschlüsselte Dateien im Gast
+# LumaFS 0.6 und 0.7 · Verschlüsselte Dateien im Gast
 
-LumaOS speichert Notizen, Ordner und Dateien auf dem verschlüsselten Laufwerk `data/LumaFS-0.6.img`. Der Rust-Kernel ver- und entschlüsselt die Inhalte im Gast und greift über VirtIO auf das Laufwerk zu. Große Dateien können bis zu **120 MiB** umfassen. Das Notizfenster bearbeitet Texte bis 4096 Bytes.
+LumaOS speichert Notizen, Ordner und Dateien auf dem verschlüsselten Laufwerk `data/LumaFS-0.6.img`. Der Rust-Kernel ver- und entschlüsselt die Inhalte im Gast und greift über VirtIO auf das Laufwerk zu. Der allgemeine Dateiimport erlaubt bis zu **120 MiB**. Die App-Installation unterstützt im erweiterten Format Programmdateien bis **384 MiB**. Das Notizfenster bearbeitet Texte bis 4096 Bytes.
 
 **Die Passphrase lässt sich nicht zurücksetzen.** Sie wird beim ersten Start zweimal abgefragt. Für spätere Starts wird dieselbe Passphrase benötigt. Solange LumaOS läuft, sind Dateien im Gast zugänglich. Die Verschlüsselung ist für ruhende Daten gedacht. Die eigene Implementierung ist experimentell und hat kein unabhängiges Sicherheitsaudit durchlaufen.
+
+## Große Programme ab LumaOS 0.9.2
+
+Passt ein Programmpaket einschließlich 32-Byte-Kopf nicht in die 120-MiB-Dateigrenze, richtet der Starter ein 512-MiB-Laufwerk ein. Der [Codex-Test](test_codex.py) prüft den Umstieg mit einem bestehenden Text, einem fehlerhaften Paket und der unveränderten Codex CLI. Der normale Systemstart lässt ein bestehendes 256-MiB-Laufwerk im bisherigen Format.
+
+**Vor einer dauerhaften Installation die VM beenden und das vollständige Abbild sichern.** Der Starter vergrößert zunächst eine private Kopie. Der Gast prüft die alte Generation, erweitert die Blockzuordnung und schreibt die neue Generation mit der bisherigen Passphrase. Erst nach erfolgreicher Installation ersetzt der Starter das alte Abbild am selben Pfad. Für die Kopie und die Eingabedatei wird zusätzlicher freier Speicher auf dem Host benötigt. Fehlt im Gast Platz für die neuen Blöcke, wird der Import abgewiesen.
+
+Das neue Format trägt die Gastkennung `LVAULT07`. Frühere LumaOS-Versionen können es nicht öffnen. Nach Entfernen der App bleibt das erweiterte Laufwerk bestehen. **Der normale Dateiexport schreibt Klartext**, bei `Programme/codex.lx` einschließlich des Paketkopfes. Die App selbst sieht nur ihr [flüchtiges privates Verzeichnis](linux/README.md).
 
 ## Start und erste Datei
 
@@ -32,8 +40,8 @@ Der [Starter](launch.py) überträgt beim Import nur die gewählte Datei in eine
 | Eigene Dateien und Ordner zusammen | 255 |
 | Direkte Einträge je Ordner | 42 |
 | Text im Notizfenster | 0 bis 4096 Bytes |
-| Datei im verschlüsselten Laufwerk | 0 bis 125.829.120 Bytes |
-| Datenbereich für Dateien über 4096 Bytes | 4000 Blöcke zu je 64 KiB, insgesamt 250 MiB |
+| Dateigrenze | 120 MiB bei 256 MiB Laufwerksgröße, 384 MiB plus 32 Bytes bei 512 MiB |
+| Datenbereich für Dateien über 4096 Bytes | 4.000 oder 8.096 Blöcke zu je 64 KiB, insgesamt 250 oder 506 MiB |
 | Datei- und Ordnernamen | 1 bis 15 druckbare ASCII-Zeichen |
 | Pfad für Import und Export | bis 128 ASCII-Zeichen einschließlich der Trennzeichen |
 
@@ -57,12 +65,12 @@ Dateinamen, Verzeichnisse, Zuordnungen, Dateilängen, Notiz und Nutzdaten werden
 
 ### Schreiben und Wiederöffnen
 
-Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät mit MMIO-Version 2 und Queue 0. CPU 0 sendet einen Auftrag nach dem anderen mit höchstens 128 KiB und prüft Antwortlänge, Status und Zeitlimit. Das 256-MiB-Laufwerk umfasst 524.288 Sektoren zu je 512 Bytes. Die Offsets in der Tabelle gelten aus Sicht des Gastes, also ab dem Ende des 4096-Byte-Kopfes des Starters.
+Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät mit MMIO-Version 2 und Queue 0. CPU 0 sendet einen Auftrag nach dem anderen mit höchstens 128 KiB und prüft Antwortlänge, Status und Zeitlimit. Bei 256 MiB gibt es 524.288 Sektoren zu je 512 Bytes, bei 512 MiB sind es 1.048.576. Die Offsets in der Tabelle gelten aus Sicht des Gastes, also ab dem Ende des 4096-Byte-Kopfes des Starters.
 
 | Gast-Offset | Inhalt |
 |---|---|
-| `0` | 512-Byte-Sektor mit `LVAULT06`, Auswahl A/B, Nonce und 16-Byte-Tag für die Metadaten |
-| `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` Bytes |
+| `0` | 512-Byte-Sektor mit `LVAULT06` oder `LVAULT07`, Auswahl A/B, Nonce und 16-Byte-Tag für die Metadaten |
+| `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` bzw. `0x190000` Bytes |
 | `0x600000` bis zum Ende | Verschlüsselte Blöcke für große Dateien |
 
 Beim Öffnen prüft der [Kernel](vault.rs) zuerst die Authentifizierung des aktiven Metadatenbereichs einschließlich des ersten Sektors. Erst danach wertet er die enthaltenen Längen und Verweise aus. Der Bereich enthält den Verzeichnisindex, die Notiz, kleine Dateien und die Zuordnung aller großen Dateien. Jeder [Datenblock](vault/blocks.rs) hat einen eigenen Authentifizierungstag. Die Datei-ID, die logische Position und die physische Blocknummer werden mitgeprüft. Ein Datenblock wird beim Lesen geprüft. Mit `python3 launch.py --monitor` und der Taste `k` lässt sich zusätzlich eine Leseprüfung sämtlicher großer Dateien auslösen.

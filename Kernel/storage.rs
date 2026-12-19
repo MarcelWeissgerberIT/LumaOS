@@ -29,7 +29,7 @@ pub const PROBE: u64 = 0xc300_8000;
 
 fn capacity() -> u64 {
     if vault::mode() {
-        vault::SIZE
+        vault::size()
     } else {
         SIZE
     }

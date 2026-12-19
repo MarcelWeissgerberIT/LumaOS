@@ -1,0 +1,530 @@
+//! Linux/AArch64. Alle Gastzeiger werden vor dem Zugriff seitenweise geprüft.
+//! Ein Prozess auf CPU 0 teilt seinen Speicher zwischen bis zu acht Threads.
+use super::{error, events, get, runtime, set, vault};
+use crate::memory::{read, write};
+
+const RANDOM: u64 = 0xcf020000;
+const LEFT: u64 = RANDOM - 8;
+const SEED: u64 = 0xcf00a000;
+const STATE: u64 = 0xcf040000;
+const BRK: u64 = STATE + 8;
+const NEXT: u64 = STATE + 16;
+const SIGACT: u64 = STATE + 4096;
+const THREADS: u64 = STATE + 8192;
+const HEAP: u64 = 0x20000000;
+const MMAP: u64 = 0x22000000;
+const END: u64 = 0x30000000;
+
+// Kontext [0,1040) enthält GPR, PC, SP, TLS und den privaten SIMD-Zustand.
+// Das Kernelregisterabbild ab Offset 1536 bleibt beim Umschalten unangetastet.
+const STATUS: u64 = 1040;
+const WAIT_ADDR: u64 = STATUS + 8;
+const CLEAR_TID: u64 = STATUS + 16;
+const MASK: u64 = STATUS + 24;
+const ALT: u64 = STATUS + 32;
+const NAME: u64 = ALT + 24;
+const READY: u64 = 1;
+const FUTEX: u64 = 2;
+const EPOLL: u64 = 3;
+const MAX_THREADS: u64 = 8;
+
+fn val(p: u64) -> u64 {
+    unsafe { read(p) }
+}
+fn put(p: u64, x: u64) {
+    unsafe { write(p, x) }
+}
+fn thread(i: u64) -> u64 {
+    THREADS + (i << 12)
+}
+pub(super) fn valid(table: u64, p: u64, n: u64, writable: bool) -> bool {
+    if n == 0 {
+        return true;
+    }
+    if p >= 0x40000000 || n > 0x40000000 - p {
+        return false;
+    }
+    let mut at = p;
+    while at < p + n {
+        if runtime::resolve(table, at, writable) == 0 {
+            return false;
+        }
+        at = (at | 4095) + 1;
+    }
+    true
+}
+pub(super) fn load(table: u64, p: u64, n: u64) -> u64 {
+    if n > 8 || !valid(table, p, n, false) {
+        return 0;
+    }
+    let mut i = 0u64;
+    let mut x = 0u64;
+    while i < n {
+        x = x | (get(runtime::resolve(table, p + i, false)) << (8 * i));
+        i = i + 1;
+    }
+    x
+}
+pub(super) fn store(table: u64, p: u64, n: u64, x: u64) -> bool {
+    if n > 8 || !valid(table, p, n, true) {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        set(runtime::resolve(table, p + i, true), (x >> (8 * i)) & 255);
+        i = i + 1;
+    }
+    true
+}
+pub(super) fn transfer(table: u64, p: u64, local: u64, n: u64, output: bool) -> bool {
+    if !valid(table, p, n, output) {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let pa = runtime::resolve(table, p + i, output);
+        let chunk = 4096 - ((p + i) & 4095);
+        let len = if n - i < chunk { n - i } else { chunk };
+        if output {
+            vault::copy(pa, local + i, len);
+        } else {
+            vault::copy(local + i, pa, len);
+        }
+        i = i + len;
+    }
+    true
+}
+
+pub(super) fn reset() {
+    vault::clear(STATE, 0x10000);
+    vault::clear(0xcf120000, 0x41000);
+    vault::clear(0xcf100000, 0x10000);
+    vault::clear(SEED, 16);
+}
+pub(super) fn begin(name: u64, n: u64) {
+    reset();
+    vault::copy(0xcf120000, b"/bin/" as *const _ as u64, 5);
+    vault::copy(0xcf120005, name, n);
+    put(BRK, HEAP);
+    put(NEXT, MMAP);
+    put(THREADS + STATUS, READY);
+    put(THREADS + ALT + 8, 2);
+    // Einmalige, vom Laufwerksschlüssel unabhängige Bytes pro VM.
+    let left = val(LEFT);
+    if left >= 16 && left <= 65536 {
+        vault::copy(SEED, RANDOM + left - 16, 16);
+        vault::clear(RANDOM + left - 16, 16);
+        put(LEFT, left - 16);
+    }
+}
+fn random(t: u64, p: u64, n: u64, flags: u64) -> u64 {
+    if flags > 7 {
+        return error(22);
+    }
+    let left = val(LEFT);
+    if n == 0 {
+        return 0;
+    }
+    if left == 0 || left > 65536 {
+        return error(11);
+    }
+    let amount = if n < left { n } else { left };
+    let src = RANDOM + left - amount;
+    if !transfer(t, p, src, amount, true) {
+        return error(14);
+    }
+    vault::clear(src, amount);
+    put(LEFT, left - amount);
+    amount
+}
+
+fn round(n: u64) -> u64 {
+    (n + 4095) & 0xfffffffffffff000
+}
+fn memory(nr: u64, t: u64, addr: u64, len: u64, prot: u64, flags: u64) -> u64 {
+    if nr == 214 {
+        let old = val(BRK);
+        if addr < HEAP || addr > MMAP {
+            return old;
+        }
+        let a = round(old);
+        let b = round(addr);
+        if (b > a && !runtime::map(t, a, b - a, 3)) || (a > b && !runtime::unmap(t, b, a - b)) {
+            return old;
+        }
+        put(BRK, addr);
+        return addr;
+    }
+    if len == 0 || len > END - HEAP {
+        return error(22);
+    }
+    let size = round(len);
+    if nr == 215 {
+        return if runtime::unmap(t, addr, size) {
+            0
+        } else {
+            error(22)
+        };
+    }
+    if prot != 0 && prot != 1 && prot != 3 {
+        return error(13);
+    }
+    if nr == 226 {
+        return if runtime::protect(t, addr, size, prot) {
+            0
+        } else {
+            error(12)
+        };
+    }
+    // Anonyme private Seiten. Keine Dateimappings oder ausführbaren Heaps.
+    if flags & 0x22 != 0x22 || flags & 0x24032 != flags {
+        return error(22);
+    }
+    let fixed = flags & 16 != 0;
+    let base = if fixed { addr } else { val(NEXT) };
+    if base < HEAP || base >= END || size > END - base || base & 4095 != 0 {
+        return error(12);
+    }
+    if fixed && !runtime::unmap(t, base, size) {
+        return error(22);
+    }
+    if !runtime::map(t, base, size, prot) {
+        return error(12);
+    }
+    if base + size > val(NEXT) {
+        put(NEXT, base + size);
+    }
+    base
+}
+
+fn clone_thread(ctx: u64, t: u64, flags: u64, sp: u64, parent: u64, tls: u64, child: u64) -> u64 {
+    // Gleicher Prozess, Signale, Dateideskriptoren und Adressraum.
+    if flags & 0x10f00 != 0x10f00 || flags & 0x17d0f00 != flags || sp < 16 || sp & 15 != 0 {
+        return error(22);
+    }
+    if !valid(t, sp - 16, 16, true)
+        || (flags & 0x100000 != 0 && !valid(t, parent, 4, true))
+        || (flags & 0x1200000 != 0 && !valid(t, child, 4, true))
+    {
+        return error(14);
+    }
+    let mut i = 1u64;
+    while i < MAX_THREADS && val(thread(i) + STATUS) != 0 {
+        i = i + 1;
+    }
+    if i == MAX_THREADS {
+        return error(11);
+    }
+    let slot = thread(i);
+    let tid = i + 1;
+    vault::clear(slot, 4096);
+    vault::copy(slot, ctx, STATUS);
+    put(slot, 0);
+    put(slot + 248, sp);
+    if flags & 0x80000 != 0 {
+        put(slot + 272, tls);
+    }
+    put(slot + MASK, val(thread(val(STATE)) + MASK));
+    put(slot + ALT + 8, 2);
+    if flags & 0x100000 != 0 {
+        store(t, parent, 4, tid);
+    }
+    if flags & 0x1000000 != 0 {
+        store(t, child, 4, tid);
+    }
+    if flags & 0x200000 != 0 {
+        put(slot + CLEAR_TID, child);
+    }
+    put(slot + STATUS, READY);
+    tid
+}
+
+fn wake(addr: u64, n: u64) -> u64 {
+    let mut i = 0u64;
+    let mut woken = 0u64;
+    while i < MAX_THREADS && woken < n {
+        let b = thread(i);
+        if val(b + STATUS) == FUTEX && val(b + WAIT_ADDR) == addr {
+            put(b + STATUS, READY);
+            put(b, 0);
+            woken = woken + 1;
+        }
+        i = i + 1;
+    }
+    woken
+}
+
+// Kooperativer Wechsel nach clone, yield oder blockierendem Aufruf. Alle
+// Threads teilen dasselbe vom virtuellen Timer erzwungene Prozessbudget.
+fn schedule(ctx: u64, t: u64) -> u64 {
+    let id = val(STATE);
+    let cur = thread(id);
+    if val(cur + STATUS) != 0 {
+        vault::copy(cur, ctx, STATUS);
+    }
+    let mut j = 1u64;
+    while j <= MAX_THREADS {
+        let i = (id + j) & (MAX_THREADS - 1);
+        let b = thread(i);
+        if val(b + STATUS) == EPOLL {
+            let r = events::call(22, b, t);
+            if r != events::WAIT {
+                put(b, r);
+                put(b + STATUS, READY);
+            }
+        }
+        if val(b + STATUS) == READY {
+            put(STATE, i);
+            vault::copy(ctx, b, STATUS);
+            return 0;
+        }
+        j = j + 1;
+    }
+    2
+}
+
+fn signals(nr: u64, t: u64, cur: u64, a: u64, b: u64, c: u64, d: u64) -> u64 {
+    if nr == 132 {
+        if b != 0 && !transfer(t, b, cur + ALT, 24, true) {
+            return error(14);
+        }
+        if a != 0 && !transfer(t, a, cur + ALT, 24, false) {
+            return error(14);
+        }
+        return 0;
+    }
+    if d != 8 {
+        return error(22);
+    }
+    if nr == 134 {
+        if a == 0 || a > 64 || a == 9 || a == 19 {
+            return error(22);
+        }
+        let slot = SIGACT + 32 * a;
+        if c != 0 && !transfer(t, c, slot, 32, true) {
+            return error(14);
+        }
+        if b != 0 && !transfer(t, b, slot, 32, false) {
+            return error(14);
+        }
+        return 0;
+    }
+    let old = val(cur + MASK);
+    if b != 0 && !valid(t, b, 8, false) {
+        return error(14);
+    }
+    let mask = load(t, b, 8);
+    if c != 0 && !store(t, c, 8, old) {
+        return error(14);
+    }
+    if b != 0 {
+        let m = match a {
+            0 => old | mask,
+            1 => old & (0xffffffffffffffff - mask),
+            2 => mask,
+            _ => return error(22),
+        };
+        put(cur + MASK, m & 0xfffffffffffbfeff);
+    }
+    0
+}
+
+fn clock(t: u64, id: u64, p: u64) -> u64 {
+    if id != 1 && id != 4 && id != 6 && id != 7 {
+        return error(22);
+    }
+    let ticks: u64;
+    let hz: u64;
+    unsafe {
+        asm!("isb","mrs {},cntpct_el0","mrs {},cntfrq_el0",out(reg) ticks,out(reg) hz,options(nostack));
+    }
+    let s = crate::paint::div(ticks, hz);
+    let ns = crate::paint::div((ticks - s * hz) * 1000000000, hz);
+    if !valid(t, p, 16, true) || !store(t, p, 8, s) || !store(t, p + 8, 8, ns) {
+        return error(14);
+    }
+    0
+}
+
+fn poll(t: u64, p: u64, n: u64, timeout: u64) -> u64 {
+    if n > 64
+        || timeout == 0
+        || !valid(t, timeout, 16, false)
+        || load(t, timeout, 8) != 0
+        || load(t, timeout + 8, 8) != 0
+    {
+        return error(38);
+    }
+    if !valid(t, p, n * 8, true) {
+        return error(14);
+    }
+    let mut count = 0u64;
+    let mut i = 0u64;
+    while i < n {
+        let at = p + i * 8;
+        let fd = load(t, at, 4);
+        let requested = load(t, at + 4, 2);
+        let result = if fd == 0 {
+            requested & 1
+        } else if fd <= 2 {
+            requested & 4
+        } else if fd >= 0x80000000 {
+            0
+        } else {
+            32
+        };
+        store(t, at + 6, 2, result);
+        if result != 0 {
+            count = count + 1;
+        }
+        i = i + 1;
+    }
+    count
+}
+
+pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
+    let a = val(ctx);
+    let b = val(ctx + 8);
+    let c = val(ctx + 16);
+    let d = val(ctx + 24);
+    let e = val(ctx + 32);
+    let id = val(STATE);
+    let cur = thread(id);
+    let mut switch = false;
+    let result = match nr {
+        93 => {
+            let p = val(cur + CLEAR_TID);
+            if p != 0 && store(t, p, 4, 0) {
+                wake(p, 1);
+            }
+            put(cur + STATUS, 0);
+            let mut i = 0u64;
+            while i < MAX_THREADS && val(thread(i) + STATUS) == 0 {
+                i = i + 1;
+            }
+            if i == MAX_THREADS {
+                return 1;
+            }
+            return schedule(ctx, t);
+        }
+        94 => return 1,
+        96 => {
+            put(cur + CLEAR_TID, a);
+            id + 1
+        }
+        98 => {
+            if a & 3 != 0 {
+                error(22)
+            } else if !valid(t, a, 4, false) {
+                error(14)
+            } else if b == 1 || b == 129 {
+                wake(a, c & 0xffffffff)
+            } else if (b == 0 || b == 128) && d == 0 {
+                if load(t, a, 4) != c & 0xffffffff {
+                    error(11)
+                } else {
+                    put(cur + WAIT_ADDR, a);
+                    put(cur + STATUS, FUTEX);
+                    switch = true;
+                    0
+                }
+            } else {
+                error(38)
+            }
+        }
+        113 => clock(t, a, b),
+        123 => {
+            if a != 0 && a != id + 1 {
+                error(3)
+            } else if b < 8 || b & 7 != 0 {
+                error(22)
+            } else if store(t, c, 8, 1) {
+                8
+            } else {
+                error(14)
+            }
+        }
+        124 => {
+            switch = true;
+            0
+        }
+        132 | 134 | 135 => signals(nr, t, cur, a, b, c, d),
+        167 => {
+            if a == 15 {
+                if transfer(t, b, cur + NAME, 16, false) {
+                    set(cur + NAME + 15, 0);
+                    0
+                } else {
+                    error(14)
+                }
+            } else if a == 16 {
+                if transfer(t, b, cur + NAME, 16, true) {
+                    0
+                } else {
+                    error(14)
+                }
+            } else {
+                error(22)
+            }
+        }
+        172 => 1,
+        173 => 0,
+        174 | 175 | 176 | 177 => 1000,
+        178 => id + 1,
+        214 | 215 | 222 | 226 => memory(nr, t, a, b, c, d),
+        220 => {
+            let r = clone_thread(ctx, t, a, b, c, d, e);
+            switch = r <= MAX_THREADS;
+            r
+        }
+        278 => random(t, a, b, c),
+        73 => poll(t, a, b, c),
+        34 | 36 | 53 | 56 | 61 | 78 | 79 | 80 => super::home::call(nr, ctx, t),
+        25 | 32 | 57 | 62 | 63 | 64 if a & 0xffffffff >= 3 && a & 0xffffffff <= 15 => {
+            super::home::call(nr, ctx, t)
+        }
+        19 | 20 | 21 | 22 | 23 | 25 | 57 | 63 | 64 | 199 => {
+            let r = events::call(nr, ctx, t);
+            if nr == 22 && r == events::WAIT {
+                put(cur + STATUS, EPOLL);
+                return schedule(ctx, t);
+            }
+            r
+        }
+        29 => error(25),
+        _ => error(38),
+    };
+    put(ctx, result);
+    if switch {
+        schedule(ctx, t)
+    } else {
+        0
+    }
+}
+
+// Synchrone ISA-Proben dürfen über einen selbst registrierten SIGILL-Handler
+// mit siglongjmp zurückkehren. Es gibt keinen allgemeinen Signaltrampolin.
+// Nur ein einfacher Handler auf einer ausführbaren EL0-Seite ist zulässig.
+pub(super) fn illegal(ctx: u64, table: u64) -> bool {
+    let action = SIGACT + 4 * 32;
+    let handler = val(action);
+    let flags = val(action + 8);
+    let cur = thread(val(STATE));
+    let mask = val(cur + MASK);
+    if flags & 4 != 0 || mask & 8 != 0 || !runtime::executable(table, handler) {
+        return false;
+    }
+    let sp = val(ctx + 248);
+    if sp < 16 || sp & 15 != 0 || !valid(table, sp - 16, 16, true) {
+        return false;
+    }
+    let blocked = if flags & 0x40000000 == 0 { 8u64 } else { 0u64 };
+    put(cur + MASK, mask | blocked | val(action + 24));
+    if flags & 0x80000000 != 0 {
+        put(action, 0);
+    }
+    put(ctx, 4);
+    put(ctx + 240, 0);
+    put(ctx + 256, handler);
+    true
+}

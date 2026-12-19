@@ -63,27 +63,25 @@ def report(title, data, size):
     reasons = []
     if h[2] != 183 or h[1] != 2:
         reasons.append('kein ARM64 ET_EXEC')
-    if size > 16 << 20 or memory > 16 << 20:
-        reasons.append('16-MiB-Grenze')
-    if size + 32 > 120 << 20:
-        reasons.append('LumaFS-Dateigrenze')
+    if size > 384 << 20 or memory > 384 << 20:
+        reasons.append('384-MiB-Grenze')
     if len(headers) > 16:
         reasons.append('mehr als 16 Programmköpfe')
-    if not loads or limit > 0x08000000 or min(p[3] for p in loads) < 0x10000:
+    if not loads or limit > 0x20000000 or min(p[3] for p in loads) < 0x10000:
         reasons.append('Adressfenster')
     for kind, flags, offset, _, _, length, mem, _ in headers:
         if kind == 3:
             path = data[offset:offset+min(length, 256)].rstrip(b'\0')
             reasons.append('PT_INTERP ' + ascii(path.decode('ascii', 'replace')))
-        elif kind == 7:
+        elif kind == 7 and (mem == 0 or mem > 1 << 20):
             reasons.append(f'PT_TLS ({mem} Byte)')
         elif kind == 2:
             reasons.append('PT_DYNAMIC')
         elif kind == 0x6474e551:
             if flags != 6 or mem:
                 reasons.append('GNU_STACK mit Zusatzanforderungen')
-        elif kind not in (1, 4, 6):
-            reasons.append({0x6474e550: 'GNU_EH_FRAME', 0x6474e552: 'GNU_RELRO'}.get(kind, hex(kind)))
+        elif kind not in (1, 4, 6, 7, 0x6474e550, 0x6474e552):
+            reasons.append(hex(kind))
     if reasons:
         print('  Erkannte Hindernisse | ' + ', '.join(reasons))
     else:

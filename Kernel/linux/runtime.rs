@@ -7,9 +7,13 @@ use crate::memory::{byte, put, read, write, Frames, PAGE};
 use crate::mmu::{self, USER_RW, USER_RX};
 
 const FIRST: u64 = 0x10000;
-const END: u64 = 0x08000000; // Anschließend beginnt das GIC-MMIO.
+const END: u64 = 0x20000000;
+const ANON: u64 = 0x30000000;
+const BASE: u64 = 0x50000000;
+const SEED: u64 = 0xcf00a000;
+const DEBUG: u64 = 0xcf009000;
 const TOP: u64 = 0x40000000;
-const STACK: u64 = TOP - 16 * PAGE;
+const STACK: u64 = TOP - 512 * PAGE;
 const MASK: u64 = 0xfffff000; // Physische Frames liegen unterhalb 4 GiB.
 const RO: u64 = USER_RX | (1u64 << 54);
 const TABLE: u64 = 3;
@@ -30,7 +34,7 @@ extern "C" {
 // 'table' ist ausschließlich die private L2-Tabelle für das erste GiB.
 // Die Rückgabe ist nur bis zur nächsten Seitengrenze gültig.
 pub(super) fn resolve(table: u64, va: u64, writable: bool) -> u64 {
-    if !((va >= FIRST && va < END) || (va >= STACK && va < TOP)) {
+    if !((va >= FIRST && va < ANON) || (va >= STACK && va < TOP)) {
         return 0;
     }
     unsafe {
@@ -48,6 +52,14 @@ pub(super) fn resolve(table: u64, va: u64, writable: bool) -> u64 {
     0
 }
 
+pub(super) fn executable(table: u64, va: u64) -> bool {
+    if va & 3 != 0 || va >= END || resolve(table, va, false) == 0 {
+        return false;
+    }
+    let pte = unsafe { read(slot(table, va)) };
+    pte - (pte & MASK) == USER_RX
+}
+
 fn now() -> u64 {
     let n: u64;
     unsafe {
@@ -61,28 +73,120 @@ pub(super) fn expired(deadline: u64) -> bool {
 }
 
 fn copy(dst: u64, src: u64, n: u64) {
-    let mut i = 0u64;
+    let chunks = n >> 6;
+    if chunks != 0 {
+        unsafe {
+            asm!("2:", "ldp x9,x10,[{s}]", "ldp x11,x12,[{s},#16]",
+                 "ldp x13,x14,[{s},#32]", "ldp x15,x16,[{s},#48]",
+                 "stp x9,x10,[{d}]", "stp x11,x12,[{d},#16]",
+                 "stp x13,x14,[{d},#32]", "stp x15,x16,[{d},#48]",
+                 "add {s},{s},#64","add {d},{d},#64","subs {n},{n},#1","b.ne 2b",
+                 s=inout(reg)src=>_,d=inout(reg)dst=>_,n=inout(reg)chunks=>_,
+                 out("x9") _,out("x10") _,out("x11") _,out("x12") _,out("x13") _,
+                 out("x14") _,out("x15") _,out("x16") _,options(nostack));
+        }
+    }
+    crate::vault::copy(dst + (chunks << 6), src + (chunks << 6), n & 63);
+}
+
+fn clear(pa: u64) {
     unsafe {
-        while i + 8 <= n {
-            write(dst + i, read(src + i));
-            i = i + 8;
-        }
-        while i < n {
-            put(dst + i, byte(src + i));
-            i = i + 1;
-        }
+        asm!("2:", "stp xzr,xzr,[{p}]", "stp xzr,xzr,[{p},#16]",
+            "stp xzr,xzr,[{p},#32]", "stp xzr,xzr,[{p},#48]",
+            "add {p},{p},#64","subs {n},{n},#1","b.ne 2b",
+            p=inout(reg)pa=>_, n=inout(reg)64u64=>_, options(nostack));
     }
 }
 
-// Vor dem ersten Mapping die Zahl der L3-Tabellen und Nutzseiten ermitteln.
-// Die 64 Bits von 'used' entsprechen den 64 zulässigen 2-MiB-Regionen.
+fn flush() {
+    unsafe {
+        asm!("dsb ishst","tlbi aside1is, {}","dsb ish","isb",in(reg)(ASID << 48),options(nostack));
+    }
+}
+
+fn slot(table: u64, va: u64) -> u64 {
+    (unsafe { read(table + (va >> 21) * 8) } & MASK) + ((va >> 12) & 511) * 8
+}
+
+// Nur anonyme Seiten. Kein Zugriff auf ELF, RELRO, Schutzlücke oder Stack.
+// PROT_NONE hinterlegt eine ungültige PTE mit erhaltener physischer Adresse.
+fn change(table: u64, va: u64, len: u64, prot: u64, action: u64) -> bool {
+    if va < END
+        || va >= ANON
+        || len == 0
+        || len > ANON - va
+        || (va | len) & 4095 != 0
+        || (prot != 0 && prot != 1 && prot != 3)
+    {
+        return false;
+    }
+    let end = va + len;
+    let flags = if prot == 3 {
+        USER_RW
+    } else if prot == 1 {
+        RO
+    } else {
+        0
+    };
+    unsafe {
+        let mut a = va;
+        while a < end {
+            let p = read(slot(table, a));
+            if (action == 0 && p != 0) || (action == 1 && p == 0) {
+                return false;
+            }
+            a = a + PAGE;
+        }
+        if action != 0 {
+            a = va;
+            while a < end {
+                let p = slot(table, a);
+                write(p, read(p) & MASK);
+                a = a + PAGE;
+            }
+            flush();
+        }
+        a = va;
+        while a < end {
+            let p = slot(table, a);
+            if action == 2 {
+                if read(p) != 0 {
+                    clear(BASE + a);
+                    write(p, 0);
+                }
+            } else {
+                if action == 0 {
+                    clear(BASE + a);
+                }
+                write(p, (BASE + a) | flags);
+            }
+            a = a + PAGE;
+        }
+        flush();
+    }
+    true
+}
+
+#[allow(dead_code)]
+pub(super) fn map(table: u64, va: u64, len: u64, prot: u64) -> bool {
+    change(table, va, len, prot, 0)
+}
+#[allow(dead_code)]
+pub(super) fn protect(table: u64, va: u64, len: u64, prot: u64) -> bool {
+    change(table, va, len, prot, 1)
+}
+#[allow(dead_code)]
+pub(super) fn unmap(table: u64, va: u64, len: u64) -> bool {
+    change(table, va, len, 0, 2)
+}
+
 fn budget(src: u64, count: u64, entry: u64) -> u64 {
     if count == 0 || count > 16 || entry & 3 != 0 {
         return 0;
     }
-    let mut used = 0u64;
     let mut pages = 0u64;
     let mut tables = 0u64;
+    let mut last = 0xffffu64;
     let mut executable = false;
     let mut ph = src + 64;
     while ph < src + 64 + count * 56 {
@@ -108,9 +212,8 @@ fn budget(src: u64, count: u64, entry: u64) -> u64 {
                     let limit = start + size - 1;
                     pages = pages + (limit >> 12) + 1 - (start >> 12);
                     while region <= limit >> 21 {
-                        let bit = 1u64 << region;
-                        if used & bit == 0 {
-                            used = used | bit;
+                        if last != region {
+                            last = region;
                             tables = tables + 1;
                         }
                         region = region + 1;
@@ -123,9 +226,9 @@ fn budget(src: u64, count: u64, entry: u64) -> u64 {
         }
         ph = ph + 56;
     }
-    // Root, L2, Kontext, L3 für den Stack und seine 16 Seiten.
-    if executable && pages <= 4096 {
-        20 + tables + pages
+    // Root, L2, Kontext, Stack-L3, 512 Stackseiten, 128 anonyme L3.
+    if executable && pages <= 384 * 256 {
+        516 + 128 + tables
     } else {
         0
     }
@@ -143,7 +246,12 @@ fn page(frames: &mut Frames, table: u64, va: u64, flags: u64) -> u64 {
         if read(pte) != 0 {
             return 0; // Zwei Segmente dürfen sich keine Seite teilen.
         }
-        let pa = frames.need(ASID);
+        let pa = if va >= STACK {
+            frames.need(ASID)
+        } else {
+            clear(BASE + va);
+            BASE + va
+        };
         write(pte, pa | flags);
         pa
     }
@@ -191,6 +299,28 @@ fn load(frames: &mut Frames, table: u64, src: u64, count: u64) -> bool {
                             p = p + line;
                         }
                     }
+                    va = va + PAGE;
+                }
+            }
+        }
+        ph = ph + 56;
+    }
+    // GNU_RELRO nach dem Befüllen und vor der ersten Aktivierung von TTBR0.
+    ph = src + 64;
+    while ph < src + 64 + count * 56 {
+        unsafe {
+            if read(ph) & 0xffffffff == 0x6474e552 {
+                let start = read(ph + 16);
+                let mut va = start & MASK;
+                let end = start + read(ph + 40);
+                if start < FIRST || end > END || end <= start || end & 4095 != 0 {
+                    return false;
+                }
+                while va < end {
+                    if resolve(table, va, true) == 0 {
+                        return false;
+                    }
+                    write(slot(table, va), (BASE + va) | RO);
                     va = va + PAGE;
                 }
             }
@@ -260,8 +390,21 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
             phdr = TOP - 1024;
             copy(top_page + PAGE - 1024, src + 64, 56 * count);
         }
-        // Nullseiten erzeugen argv[argc], envp[0] und das abschließende AT_NULL.
-        p = sp + (argc + 3) * 8;
+        // Zwei Gastvariablen, keine geerbte Umgebung des Entwicklungsrechners.
+        // Die nullinitialisierte Seite liefert die abschließenden Nullzeiger.
+        copy(
+            top_page + PAGE - 1088,
+            b"HOME=/home/luma\0" as *const _ as u64,
+            16,
+        );
+        copy(
+            top_page + PAGE - 1072,
+            b"PATH=/bin\0" as *const _ as u64,
+            10,
+        );
+        write(sp + (argc + 2) * 8, TOP - 1088);
+        write(sp + (argc + 3) * 8, TOP - 1072);
+        p = sp + (argc + 5) * 8;
         p = aux(p, 3, phdr);
         p = aux(p, 4, 56);
         p = aux(p, 5, count);
@@ -269,6 +412,16 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
         p = aux(p, 7, 0);
         p = aux(p, 9, read(src + 24));
         p = aux(p, 16, 3); // AArch64 FP und ASIMD
+        p = aux(p, 17, 100);
+        p = aux(p, 11, 1000);
+        p = aux(p, 12, 1000);
+        p = aux(p, 13, 1000);
+        p = aux(p, 14, 1000);
+        p = aux(p, 23, 0);
+        if read(SEED) != 0 || read(SEED + 8) != 0 {
+            copy(top_page + PAGE - 1040, SEED, 16);
+            p = aux(p, 25, TOP - 1040);
+        }
         aux(p, 31, TOP - 128);
     }
     true
@@ -316,7 +469,7 @@ fn enter(ctx: u64, deadline: u64) -> u64 {
     }
 }
 
-fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64) -> u64 {
+fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) -> u64 {
     let hz: u64;
     unsafe {
         write(ctx + 248, TOP - 2048);
@@ -325,7 +478,8 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64) -> u64 {
         timer_init();
         asm!("mrs {},cntfrq_el0",out(reg)hz,options(nostack));
     }
-    let deadline = now() + hz;
+    let deadline = now() + if big { 10 * hz } else { hz };
+    let limit = if big { 65536u64 } else { 4096u64 };
     let mut calls = 0u64;
     loop {
         if expired(deadline) {
@@ -334,8 +488,9 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64) -> u64 {
         mmu::switch(root | (ASID << 48));
         let trap = enter(ctx, deadline);
         let esr: u64;
+        let far: u64;
         unsafe {
-            asm!("mrs {},esr_el1",out(reg)esr,options(nostack));
+            asm!("mrs {},esr_el1","mrs {},far_el1",out(reg)esr,out(reg)far,options(nostack));
             mmu::switch(kernel);
             timer_stop();
         }
@@ -345,10 +500,28 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64) -> u64 {
         if trap == 3 {
             continue;
         }
-        if trap != 0 || esr >> 26 != 0x15 {
+        let ec = esr >> 26;
+        if trap == 0
+            && (ec == 0 || ec == 0x18 || ec == 0x19)
+            && calls < limit
+            && super::abi::illegal(ctx, table)
+        {
+            calls = calls + 1;
+            continue;
+        }
+        if trap != 0 || ec != 0x15 {
+            if unsafe { read(DEBUG) } == 1 {
+                say!(b"APP TRAP ESR=\0");
+                crate::hex(esr);
+                say!(b" ELR=\0");
+                crate::hex(unsafe { read(ctx + 256) });
+                say!(b" FAR=\0");
+                crate::hex(far);
+                crate::newline();
+            }
             return TRAP;
         }
-        if esr & 65535 != 0 || calls >= 4096 {
+        if esr & 65535 != 0 || calls >= limit {
             return DENIED;
         }
         calls = calls + 1;
@@ -369,17 +542,21 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64) -> u64 {
 
 fn release(frames: &mut Frames, table: u64) {
     unsafe {
-        asm!("dsb ishst","tlbi aside1is, {}","dsb ish","isb",in(reg)(ASID << 48),options(nostack));
+        flush();
         let mut i = 0u64;
         while i < 512 {
             let item = read(table + i * 8);
-            if (i < 64 || i == 511) && item & 3 == TABLE {
+            if (i < 384 || i == 511) && item & 3 == TABLE {
                 let l3 = item & MASK;
                 let mut p = l3;
                 while p < l3 + PAGE {
                     let pa = read(p) & MASK;
                     if pa != 0 {
-                        frames.put(ASID, pa);
+                        if i == 511 {
+                            frames.put(ASID, pa);
+                        } else {
+                            clear(pa);
+                        }
                     }
                     p = p + 8;
                 }
@@ -412,13 +589,10 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
     let table = frames.need(ASID);
     let ctx = frames.need(ASID);
     unsafe {
-        // Ausschließlich die unveränderlichen EL1-Blöcke für GIC, UART und
-        // VirtIO übernehmen. Die zugehörigen L2-Einträge bleiben privilegiert.
-        let devices = read(kernel) & MASK;
-        let mut i = 64u64;
-        while i <= 80 {
-            write(table + i * 8, read(devices + i * 8));
-            i = i + 8;
+        let mut i = 256u64;
+        while i < 384 {
+            write(table + i * 8, frames.need(ASID) | TABLE);
+            i = i + 1;
         }
         copy(root + 8, kernel + 8, 56);
         write(root, table | TABLE);
@@ -430,7 +604,18 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
         va = va + PAGE;
     }
     let result = if stack(top, src, count, argv, n) && load(frames, table, src, count) {
-        execute(kernel, root, table, ctx, entry)
+        let mut ph = src + 64;
+        let mut big = false;
+        while ph < src + 64 + count * 56 {
+            unsafe {
+                let kind = read(ph) & 0xffffffff;
+                if kind == 7 || (kind == 1 && read(ph + 40) > 16 << 20) {
+                    big = true;
+                }
+            }
+            ph = ph + 56;
+        }
+        execute(kernel, root, table, ctx, entry, big)
     } else {
         BAD
     };

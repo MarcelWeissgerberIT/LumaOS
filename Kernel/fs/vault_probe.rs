@@ -2,7 +2,7 @@
 //! prüft sämtliche großen Dateien lesend, ohne deren Namen auszugeben.
 use super::*;
 const SIGNAL: u64 = 0xc300_c040;
-const SAMPLE: u64 = 0xd880_0000;
+const SAMPLE: u64 = 0xda00_0000;
 const BYTES: u64 = (3 << 20) + 123;
 
 fn pattern(p: u64, save: bool, len: u64) -> bool {

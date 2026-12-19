@@ -7,6 +7,8 @@ _start:
     b.ne failed
     ldr x10, [sp, #16]
     ldrb w9, [x10]
+    cmp w9, #'h'
+    b.eq home
     cmp w9, #'t'
     b.eq timeout
     cmp w9, #'f'
@@ -15,16 +17,16 @@ _start:
     b.eq quota
     cmp w9, #'n'
     b.eq nonzero
-    // argv[argc], leeres envp, AT_PHDR und AT_PAGESZ
+    // argv[argc], Ende der Gastumgebung, AT_PHDR und AT_PAGESZ
     ldr x9, [sp, #24]
-    ldr x10, [sp, #32]
+    ldr x10, [sp, #48]
     orr x9, x9, x10
     cbnz x9, failed
-    ldr x10, [sp, #48]
+    ldr x10, [sp, #64]
     ldr w9, [x10]
     cmp w9, #6
     b.ne failed
-    ldr x10, [sp, #96]
+    ldr x10, [sp, #112]
     cmp x10, #4096
     b.ne failed
     // Unbekannter Aufruf, EOF und nicht geöffneter Kanal.
@@ -100,7 +102,74 @@ quota:
     b 1b
 nonzero:
     svc #1
+
+// Bei jedem Aufruf muss der private Ordner leer sein. Den installierten
+// Paketpfad darf selbst das laufende Programm nicht per openat erreichen.
+home:
+    mov x0, #-100
+    adr x1, package_name
+    mov x2, #0
+    mov x8, #56
+    svc #0
+    cmn x0, #2
+    b.ne failed
+    mov x0, #-100
+    adr x1, private_file
+    mov x2, #194                   // O_CREAT | O_EXCL | O_RDWR
+    mov x3, #384                   // 0600
+    svc #0
+    cmp x0, #3
+    b.ne failed
+    mov x19, x0
+    adr x1, message
+    mov x2, #4
+    mov x8, #64
+    svc #0
+    cmp x0, #4
+    b.ne failed
+    mov x0, x19
+    mov x1, #0
+    mov x2, #0
+    mov x8, #62
+    svc #0
+    cbnz x0, failed
+    sub sp, sp, #64
+    mov x0, x19
+    mov x1, sp
+    mov x2, #4
+    mov x8, #63
+    svc #0
+    cmp x0, #4
+    b.ne failed
+    ldr w9, [sp]
+    adr x10, message
+    ldr w11, [x10]
+    cmp w9, w11
+    b.ne failed
+    // Ein eigener synchroner SIGILL-Handler beendet diese Probe.
+    adr x9, sigill
+    stp x9, xzr, [sp]
+    stp xzr, xzr, [sp, #16]
+    mov x0, #4
+    mov x1, sp
+    mov x2, #0
+    mov x3, #8
+    mov x8, #134
+    svc #0
+    cbnz x0, failed
+    .word 0
+    b failed
+sigill:
+    cmp x0, #4
+    b.ne failed
+    mov x0, #0
+    mov x8, #94
+    svc #0
 .section .rodata
+private_file:
+    .asciz "/home/luma/probe"
+package_name:
+    .asciz "/Programme/probe.lx"
 .balign 4096
 .space 4094
 message:

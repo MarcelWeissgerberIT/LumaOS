@@ -1,12 +1,12 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.1
+# LumaOS 0.9.2
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9 im ARM64-Gast. Die untere Glasleiste öffnet sechs Apps.](Desktop/LumaOS-0.9.png)
 
-[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
+[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
 **Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
 
@@ -28,9 +28,19 @@ python3 desktop.py
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-### Neu in 0.9.1 · Eigene Programme installieren
+### Neu in 0.9.2 · Codex CLI im Gast
 
-Der Rust-Kernel lädt kleine, statische Linux-Programme für ARM64 direkt aus dem verschlüsselten LumaFS. Die [App-Konsole](Kernel/linux/README.md) startet jedes Programm in einem eigenen Adressraum. Die Schnittstelle deckt fünf Systemaufrufe teilweise ab. **Codex CLI und Claude Code lassen sich damit noch nicht installieren oder starten.** Der [Vergleich der Originalpakete](Kernel/linux/README.md#codex-cli-und-claude-code) zeigt die nächsten Schritte.
+Der Rust-Kernel startet die unveränderte ARM64-Datei der [Codex CLI](https://github.com/openai/codex) 0.179.0 aus dem verschlüsselten LumaFS. Geprüft sind `codex --version` und `codex --help` im virtuellen ARM64-Gast. Die Versionsabfrage liefert `codex-cli 0.179.0` mit Exitcode 0. Die interaktive Agentensitzung, die Anmeldung und der Zugriff auf Projekte stehen aus.
+
+Im Ordner `Kernel` nach dem Build lässt sich der Ablauf auf einem temporären Laufwerk ausprobieren. `--fetch` erlaubt dem Starter den einmaligen Download von `registry.npmjs.org`. Er prüft Archiv und Programmdatei. Die Anwendung läuft offline in einem privaten Adressraum. Strg+C beendet die Demo.
+
+```sh
+python3 -B demo_codex.py --fetch --console
+```
+
+Die [dauerhafte Installation](Kernel/linux/README.md#dauerhaft-installieren) kann das Laufwerk von 256 auf 512 MiB vergrößern. Vorher das vorhandene Abbild sichern. Die [Testausgabe](Kernel/linux/Pruefprotokoll-0.9.2.txt) dokumentiert den Neustart und den Bytevergleich nach dem Export. Codex wird separat bezogen. Die von LumaOS entwickelte Schnittstelle enthält keine externen Bibliotheken. Claude Code benötigt weiterhin einen dynamischen Lader.
+
+### Beispielprogramme aus 0.9.1
 
 Für eine Sitzung mit einem temporären Laufwerk im Ordner `Kernel` starten. Die Demo installiert zwei separate Programme, berechnet `17 + 25` und öffnet die App-Konsole. Dort `start echo Hallo LumaOS` oder `start summe 100 23` eingeben. Strg+C beendet die Demo.
 
@@ -47,7 +57,7 @@ python3 -B demo_apps.py
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9-Projekt.png)
 
-**Bestehende Daten** bleiben beim Umstieg erhalten. Das verschlüsselte Laufwerk aus 0.6 wird unverändert weiterverwendet. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
+**Bestehende Daten** bleiben beim Umstieg erhalten. Der normale Start verwendet das verschlüsselte Laufwerk aus 0.6 weiter. Die Installation eines großen Programms kann es auf das [erweiterte Format](Kernel/LumaFS.md) umstellen. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
 ## Eigene Gewichte laden
 
@@ -66,7 +76,7 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 
 | Bereich | Geprüft in der Reihe 0.9 |
 |---|---|
-| Konsolenprogramme | Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
+| Konsolenprogramme | Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
 | Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
@@ -85,6 +95,8 @@ Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.
 ```sh
 python3 -B verify.py --boot
 python3 -B linux/test_elf.py
+python3 -B linux/test_memory.py
+python3 -B linux/test_threads.py
 python3 -B test_apps.py
 python3 -B test_scheduler.py
 python3 -B desktop.py --check
@@ -114,7 +126,7 @@ python3 -B apple/wlan/check.py
 
 Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 bis 15 GiB Gast-RAM je nach Modellgröße. Der GGUF-Lader akzeptiert bis zu 8 GiB. Für den Kontext bleiben maximal 192 Positionen und für die Antwort bis zu 64 neue Tokens. Der Decoder setzt ASCII-Text fort. Chat-Vorlagen und ein Modellwechsel im laufenden Betrieb stehen aus. Die Oberfläche wartet während der Inferenz. Unter QEMU können schon kurze Fortsetzungen einige Zeit benötigen.
 
-LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
+LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Über den App-Starter lassen sich in 0.9.2 auch statische ARM64-Programme bis 384 MiB installieren. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
 
 Die sechs Desktop-Apps werden beim Build eingebettet. Nachinstallierbar sind bisher nur [Konsolenprogramme mit einem eingeschränkten Linux-ABI](Kernel/linux/README.md) im virtuellen ARM64-Gast. Die Installation grafischer Apps, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus. Für die eigene Kryptografie sind die [Tests und Grenzen](Kernel/crypto/README.md) dokumentiert. Vor dem Einsatz mit sensiblen Daten ist eine unabhängige Prüfung nötig.
 

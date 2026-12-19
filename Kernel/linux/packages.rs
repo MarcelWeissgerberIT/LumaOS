@@ -183,7 +183,10 @@ pub(super) fn start(frames: &mut Frames, kernel: u64, args: u64, len: u64) -> u6
     } else if elf::check(src, size) != 0 {
         INVALID
     } else {
-        runtime::run(frames, kernel, src, args, len)
+        abi::begin(args, n);
+        let code = runtime::run(frames, kernel, src, args, len);
+        abi::reset();
+        code
     };
     vault::clear(IMAGE, HEADER + size);
     status

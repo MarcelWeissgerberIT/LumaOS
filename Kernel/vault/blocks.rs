@@ -14,19 +14,19 @@ fn entry(phys: u64) -> u64 {
     MAP + phys * 64
 }
 fn lookup(id: u64, logical: u64) -> u64 {
-    LOOKUP + ((id << 11) + logical) * 8
+    LOOKUP + ((id << 13) + logical) * 8
 }
 
 pub fn available(n: u64) -> bool {
     if n == 0 {
         return true;
     }
-    if !mode() || n > BLOCKS {
+    if !mode() || n > blocks_count() {
         return false;
     }
     let mut free = 0u64;
     let mut i = 0u64;
-    while i < BLOCKS {
+    while i < blocks_count() {
         if get(entry(i)) == 0 {
             free = free + 1;
         }
@@ -38,10 +38,10 @@ pub fn available(n: u64) -> bool {
 // Erst die Grenzen und Eindeutigkeit aller Verweise prüfen. Die Anzahl
 // muss genau den Dateilängen entsprechen. Es gibt keine dünnen Dateien.
 pub(super) fn index() -> bool {
-    clear(LOOKUP, 4 << 20);
+    clear(LOOKUP, 16 << 20);
     let mut count = 0u64;
     let mut i = 0u64;
-    while i < BLOCKS {
+    while i < blocks_count() {
         let r = entry(i);
         let id = get(r);
         let logical = get(r + 8);
@@ -85,15 +85,15 @@ fn release(id: u64, mut logical: u64, end: u64) {
 }
 
 pub fn erase(id: u64) {
-    release(id, 0, MAX_FILE >> 16);
+    release(id, 0, blocks_for(max_file()));
 }
 
 fn put_block(id: u64, logical: u64, next: &mut u64, src: u64, n: u64) -> bool {
     let dev = storage::device();
-    while *next < BLOCKS && get(entry(*next)) != 0 {
+    while *next < blocks_count() && get(entry(*next)) != 0 {
         *next = *next + 1;
     }
-    if *next == BLOCKS {
+    if *next == blocks_count() {
         return false;
     }
     let r = entry(*next);
@@ -113,7 +113,7 @@ fn put_block(id: u64, logical: u64, next: &mut u64, src: u64, n: u64) -> bool {
 
 // Neue Datei. Der Aufrufer prüft vorab, ob alle Blöcke frei sind.
 pub fn store(id: u64, src: u64, len: u64) -> bool {
-    if !mode() || id == 0 || id >= 256 || len <= 4096 || len > MAX_FILE {
+    if !mode() || id == 0 || id >= 256 || len <= 4096 || len > max_file() {
         return false;
     }
     let mut next = 0u64;
@@ -132,7 +132,7 @@ pub fn store(id: u64, src: u64, len: u64) -> bool {
 // Rest eines Teilblocks kommt aus der authentisierten alten Generation.
 pub fn patch(id: u64, src: u64, n: u64, offset: u64) -> bool {
     let old = lumafs::bulk_len(id);
-    if !mode() || old == 0 || offset > old || n == 0 || n > MAX_FILE - offset {
+    if !mode() || old == 0 || offset > old || n == 0 || n > max_file() - offset {
         return false;
     }
     let mut next = 0u64;
@@ -170,7 +170,7 @@ pub fn patch(id: u64, src: u64, n: u64, offset: u64) -> bool {
 }
 
 pub fn load(id: u64, dst: u64, n: u64, offset: u64) -> bool {
-    if !mode() || id == 0 || id >= 256 || offset > MAX_FILE || n > MAX_FILE - offset {
+    if !mode() || id == 0 || id >= 256 || offset > max_file() || n > max_file() - offset {
         return false;
     }
     let dev = storage::device();
@@ -187,7 +187,7 @@ pub fn load(id: u64, dst: u64, n: u64, offset: u64) -> bool {
         if r == 0
             || get(r) != id
             || get(r + 8) != logical
-            || get(r + 16) >= BLOCKS
+            || get(r + 16) >= blocks_count()
             || !storage::io(dev, IN, DATA + get(r + 16) * BLOCK, BLOCK, BUF)
             || !crypto::open(KEY, r + 24, r, 24, BUF, BLOCK, r + 48)
         {

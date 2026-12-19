@@ -77,10 +77,18 @@ secondary_entry:
     b park
 .size secondary_entry, .-secondary_entry
 
-.equ UART, 0x09000000
+// Vor der MMU physische Adresse, danach immer der privilegierte Alias.
+.macro uart_addr
+    mrs x1, sctlr_el1
+    tbnz x1, #0, 8f
+    mov x1, #0x09000000
+    b 9f
+8:  mov x1, #0x4fc00000
+9:
+.endm
 .global uart_puts
 uart_puts:
-    mov x1, #UART
+    uart_addr
 1:  ldrb w2, [x0], #1
     cbz w2, 3f
 2:  ldr w3, [x1, #24]
@@ -90,7 +98,7 @@ uart_puts:
 3:  ret
 .global uart_get
 uart_get:
-    mov x1, #UART
+    uart_addr
 1:  ldr w2, [x1, #24]
     tbnz w2, #4, 1b
     ldr w0, [x1]
@@ -99,7 +107,7 @@ uart_get:
 
 .global uart_byte
 uart_byte:
-    mov x1, #UART
+    uart_addr
 1:  ldr w2, [x1,#24]
     tbnz w2,#5,1b
     str w0,[x1]
@@ -128,7 +136,7 @@ check_zero:
 // Nicht blockierender Zugriff für den laufenden Scheduler. 256 = keine Eingabe.
 .global uart_try
 uart_try:
-    mov x1, #UART
+    uart_addr
     ldr w2, [x1, #24]
     tbnz w2, #4, 1f
     ldr w0, [x1]

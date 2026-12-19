@@ -2,9 +2,13 @@
 
 Von Kernel aus mit python3 -B linux/test_elf.py starten. Alle ELF-Dateien
 sind reine Eingabedaten. Die temporäre Hostbibliothek enthält nur den
-Parser und die Leseprüfung aus test_elf.rs.
+Parser und die Leseprüfung aus test_elf.rs. Optional prüft --codex PFAD
+das lokale Original aus @openai/codex 0.179.0-linux-arm64.
 """
+import argparse
 import ctypes
+import hashlib
+import mmap
 import os
 from pathlib import Path
 import shutil
@@ -14,11 +18,13 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 BASE = 0x10000
-LIMIT = 16 * 1024 * 1024
+LIMIT = 384 * 1024 * 1024
+END = 0x20000000
 MAX = 2**64 - 1
 ENTRY = BASE + 1020
 PH = struct.Struct('<IIQQQQQQ')
 STACK = PH.pack(0x6474e551, 6, 0, 0, 0, 0, 0, 0)
+CODEX_SHA256 = 'ee3d5dc0b4aa3dd3ad758d580b91dac0e88a464d24e49c4e506d965969bbf6ac'
 
 
 def build(tmp):
@@ -87,11 +93,12 @@ def cases():
     yield 'Datei größer als Segment', image(load(mem=1023)), 6
     yield 'Leeres Segment', image(load(files=0, mem=0)), 6
     yield 'Untergrenze', image(load(va=0xf000)), 5
-    yield 'Letzte Seite', image(load(va=0x7fff000, mem=4096), entry=0x7fff000), 0
-    yield 'Obergrenze', image(load(va=0x8000000)), 5
-    yield 'Ende zu hoch', image(load(va=0x7fff000, mem=4097), entry=0x7fff000), 5
-    yield 'Exakt 16 MiB', image(load(mem=LIMIT)), 0
-    yield 'Über 16 MiB', image(load(mem=LIMIT+1)), 5
+    last = END - 4096
+    yield 'Letzte Seite', image(load(va=last, mem=4096), entry=last), 0
+    yield 'Obergrenze', image(load(va=END)), 5
+    yield 'Ende zu hoch', image(load(va=last, mem=4097), entry=last), 5
+    yield 'Exakt 384 MiB', image(load(mem=LIMIT)), 0
+    yield 'Über 384 MiB', image(load(mem=LIMIT+1)), 5
     for extra, code in ((0, 0), (1, 5)):
         part = load(va=BASE+1, off=1, files=1023, mem=LIMIT-1+extra)
         yield f'Seitenanfang +{extra}', image(part), code
@@ -109,7 +116,7 @@ def cases():
         yield f'Einsprung ohne X, Flags {flags}', image(load(flags=flags)), 9
     for flags in (0, 1, 2, 3, 7, 8, 2**32-1):
         yield f'Rechte {flags}', image(load(flags=flags)), 7
-    for kind, code in ((2, 4), (3, 4), (7, 4), (0x6474e552, 10), (0x1234, 10)):
+    for kind, code in ((2, 4), (3, 4), (0x6474e553, 10), (0x1234, 10)):
         yield f'Segmenttyp {kind:#x}', image(load(), patch(STACK, 0, 'I', kind)), code
     yield 'Stack RW', image(load(), STACK), 0
     yield 'Stack RWX', image(load(), patch(STACK, 4, 'I', 7)), 7
@@ -123,8 +130,32 @@ def cases():
     yield 'NOTE ausführbar', image(load(), patch(note, 4, 'I', 5)), 7
     yield 'NOTE Adresse', image(load(), patch(note, 16, 'Q', BASE+260)), 6
 
+    # RX-Text mit Unwind-Header, TLS-Vorlage im ersten RW-Teil und
+    # ein erst im Speicher auf eine ganze Seite aufgefüllter RELRO-Bereich.
+    start = BASE + 4096 + 512
+    rw = load(va=start, off=512, files=512, mem=8192, flags=6)
+    tls = PH.pack(7, 4, 512, start, 0, 128, 256, 8)
+    eh = PH.pack(0x6474e550, 4, 480, BASE+480, 0, 16, 16, 4)
+    relro = PH.pack(0x6474e552, 4, 512, start, 0, 512, 3584, 1)
+    yield 'Statisch mit TLS', image(load(), rw, tls, eh, STACK, relro), 0
+    for name, ph in [('TLS', tls), ('EH_FRAME', eh), ('RELRO', relro)]:
+        yield name + ' doppelt', image(load(), rw, ph, ph), 6
+        yield name + ' ausführbar', image(load(), rw, patch(ph, 4, 'I', 5)), 7
+        yield name + ' versetzt', image(load(), rw, patch(ph, 16, 'Q', 0x30000)), 6
+    yield 'TLS im Text', image(load(), patch(tls, 16, 'Q', BASE+512)), 6
+    yield 'TLS-Ausrichtung', image(load(), rw, patch(tls, 48, 'Q', 0)), 6
+    yield 'TLS über LOAD', image(load(), rw, patch(tls, 40, 'Q', 8193)), 6
+    yield 'TLS zu groß', image(load(), rw, patch(tls, 40, 'Q', (1 << 20)+1)), 5
+    writable_eh = PH.pack(0x6474e550, 4, 512, start, 0, 128, 128, 4)
+    yield 'EH_FRAME im RW', image(load(), rw, writable_eh), 6
+    yield 'EH_FRAME leer', image(load(), rw, patch(eh, 32, 'Q', 0)), 6
+    yield 'RELRO über VA', image(load(), rw, patch(relro, 40, 'Q', MAX)), 5
+    yield 'RELRO offenes Ende', image(load(), rw, patch(relro, 40, 'Q', 3583)), 6
+    partial = PH.pack(0x6474e552, 4, 520, start+8, 0, 504, 3576, 1)
+    yield 'RELRO sperrt fremde Daten', image(load(), rw, partial), 6
 
-def verify(check):
+
+def verify(check, codex):
     count = 0
 
     def expect(name, actual, expected):
@@ -138,6 +169,7 @@ def verify(check):
     expect('Leseprüfung', check(data, len(data), 63), 255)
     expect('Nullzeiger', check(0, 128, 0), 5)
     expect('Adressüberlauf', check(MAX-31, 256, 0), 5)
+    expect('Exaktes Dateilimit', check(data, LIMIT, len(data)), 0)
     expect('Dateilimit', check(1, LIMIT+1, 0), 5)
     for name, data, code in cases():
         expect(name, check(data, len(data), len(data)), code)
@@ -158,8 +190,21 @@ def verify(check):
                 raise RuntimeError(f'{name}, {size} Bytes, unerwarteter Prüfcode {code}')
             prefixes += 1
     print(f'ELF PASS | {count} cases, {prefixes} bounded prefixes, echo, summe')
+    if codex is not None:
+        if not codex.is_file() or codex.stat().st_size != 309405088:
+            raise RuntimeError('Codex 0.179.0-linux-arm64 als lokale ELF-Datei angeben')
+        # Privates Mapping ohne Schreibzugriff auf die Originaldatei.
+        with codex.open('rb') as f, mmap.mmap(f.fileno(), 0, access=mmap.ACCESS_COPY) as data:
+            if hashlib.sha256(data).hexdigest() != CODEX_SHA256:
+                raise RuntimeError('Unerwartete SHA-256-Prüfsumme der Codex-Datei')
+            address = ctypes.addressof(ctypes.c_ubyte.from_buffer(data))
+            expect('Codex CLI', check(address, len(data), len(data)), 0)
+            print(f'CODEX ELF PASS | 0.179.0-linux-arm64, {len(data)} bytes, SHA-256 OK')
 
 
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--codex', type=Path, help='Lokales Codex-ELF zusätzlich prüfen')
+    args = parser.parse_args()
     with tempfile.TemporaryDirectory(prefix='luma-elf-') as name:
-        verify(build(Path(name)))
+        verify(build(Path(name)), args.codex)

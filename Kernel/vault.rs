@@ -1,4 +1,4 @@
-//! LumaFS 0.6. Verschlüsseltes Gastlaufwerk mit zwei Metadatensätzen.
+//! LumaFS 0.6 und 0.7. Verschlüsseltes Gastlaufwerk mit zwei Metadatensätzen.
 //! Ein einziger Sektor wählt nach FLUSH die neue Generation aus. Der
 //! Authentifizierungstag schützt die Auswahl und die gesamten Metadaten.
 use crate::lumafs::NOTE;
@@ -21,13 +21,38 @@ const BUF: u64 = HEADER + 0x20000;
 const BUFFER_SIZE: u64 = 0x20000;
 const CIPHER: u64 = 0xd020_0000;
 const PLAIN: u64 = 0xd040_0000;
-const META_LEN: u64 = 0x150000;
+// Beide Formate nutzen dieselben Sektoren für Nutzdaten. Der größere
+// Blockindex passt noch vollständig zwischen die beiden Metadatensätze.
+const LARGE_MAGIC: u64 = 0x3730544c5541564c; // LVAULT07
+pub fn size() -> u64 {
+    if get(CONTROL + 80) == 1 {
+        512 << 20
+    } else {
+        SIZE
+    }
+}
+pub fn max_file() -> u64 {
+    if size() == SIZE {
+        MAX_FILE
+    } else {
+        (384 << 20) + 32
+    }
+}
+fn meta_len() -> u64 {
+    if get(HEADER) == LARGE_MAGIC {
+        0x190000
+    } else {
+        0x150000
+    }
+}
 const MAP: u64 = PLAIN + PREFIX - NOTE;
 const DATA: u64 = 6 << 20;
 const BLOCK: u64 = 65536;
-const BLOCKS: u64 = (SIZE - DATA) >> 16;
+fn blocks_count() -> u64 {
+    (size() - DATA) >> 16
+}
 const LOOKUP: u64 = 0xd080_0000;
-pub const STAGE: u64 = 0xd100_0000;
+pub const STAGE: u64 = 0xd180_0000;
 const MAX: u64 = 0xffff_ffff_ffff_ffff;
 const FIRST: u64 = 0x200000;
 const SECOND: u64 = 0x400000;
@@ -105,7 +130,7 @@ pub fn wipe() {
     clear(KEY, 56);
     if mode() {
         clear(BUF, BUFFER_SIZE);
-        clear(PLAIN, META_LEN);
+        clear(PLAIN, 0x190000);
         clear(CACHE + NOTE, PREFIX - NOTE);
     }
 }
@@ -152,15 +177,15 @@ fn check(dev: u64, offset: u64, src: u64, len: u64) -> bool {
     true
 }
 pub fn unchanged(dev: u64) -> bool {
-    check(dev, 0, HEADER, SECTOR) && check(dev, slot(), CIPHER, META_LEN)
+    check(dev, 0, HEADER, SECTOR) && check(dev, slot(), CIPHER, meta_len())
 }
 fn transfer(dev: u64, op: u64) -> bool {
     let mut i = 0u64;
-    while i < META_LEN {
-        let n = if META_LEN - i > BUFFER_SIZE {
+    while i < meta_len() {
+        let n = if meta_len() - i > BUFFER_SIZE {
             BUFFER_SIZE
         } else {
-            META_LEN - i
+            meta_len() - i
         };
         if !storage::io(dev, op, slot() + i, n, CIPHER + i) {
             return false;
@@ -175,14 +200,14 @@ pub fn commit(dev: u64) -> bool {
         return false;
     }
     copy(PLAIN, CACHE + NOTE, PREFIX - NOTE);
-    copy(CIPHER, PLAIN, META_LEN);
-    let next = if get(HEADER) == MAGIC {
+    let next = if get(HEADER) == MAGIC || get(HEADER) == LARGE_MAGIC {
         1 - get(HEADER + 8)
     } else {
         0u64
     };
     clear(HEADER, SECTOR);
-    set(HEADER, MAGIC);
+    set(HEADER, if size() == SIZE { MAGIC } else { LARGE_MAGIC });
+    copy(CIPHER, PLAIN, meta_len());
     set(HEADER + 8, next);
     // Fester Selektor. Alle Bytes vor dem Tag gehören zu den Zusatzdaten.
     // Bis zur Veröffentlichung bleibt die alte Generation vollständig lesbar.
@@ -193,12 +218,12 @@ pub fn commit(dev: u64) -> bool {
             HEADER,
             496,
             CIPHER,
-            META_LEN,
+            meta_len(),
             HEADER + 496,
         )
         && transfer(dev, OUT)
         && storage::flush(dev)
-        && check(dev, slot(), CIPHER, META_LEN)
+        && check(dev, slot(), CIPHER, meta_len())
         && storage::io(dev, OUT, 0, SECTOR, HEADER)
         && storage::flush(dev)
         && check(dev, 0, HEADER, SECTOR)
@@ -213,10 +238,10 @@ fn legacy(template: u64) -> bool {
         && zeros(LEGACY + PREFIX, crate::exfat::SIZE - PREFIX)
 }
 fn initialize(dev: u64, template: u64) -> bool {
-    if !check(dev, 0, 0, SIZE) {
+    if !check(dev, 0, 0, size()) {
         return false;
     }
-    clear(PLAIN, META_LEN);
+    clear(PLAIN, 0x190000);
     clear(CACHE + INDEX, PREFIX - INDEX);
     let import = importing();
     if import {
@@ -234,7 +259,11 @@ fn initialize(dev: u64, template: u64) -> bool {
     if import {
         say!(b"VAULT IMPORT PASS\r\n\0");
     }
-    say!(b"STORAGE NEW LumaFS06 encrypted=on disk=256MiB\r\n\0");
+    if size() == SIZE {
+        say!(b"STORAGE NEW LumaFS06 encrypted=on disk=256MiB\r\n\0");
+    } else {
+        say!(b"STORAGE NEW LumaFS07 encrypted=on disk=512MiB\r\n\0");
+    }
     true
 }
 pub fn mount(dev: u64, template: u64) -> bool {
@@ -251,12 +280,32 @@ pub fn mount(dev: u64, template: u64) -> bool {
     if zeros(HEADER, SECTOR) {
         return initialize(dev, template);
     }
-    if importing() || get(HEADER) != MAGIC || get(HEADER + 8) > 1 || !transfer(dev, IN) {
+    // Nur ein explizit vergrößertes Arbeitsabbild darf mit altem Kopf
+    // auf einem großen Gerät öffnen. Das Original bleibt bis zum Erfolg erhalten.
+    let growing = get(CONTROL + 88) == 1 && size() != SIZE;
+    let expected = if size() == SIZE || growing {
+        MAGIC
+    } else {
+        LARGE_MAGIC
+    };
+    if importing() || get(HEADER) != expected || get(HEADER + 8) > 1 || !transfer(dev, IN) {
         return false;
     }
-    copy(PLAIN, CIPHER, META_LEN);
-    if !crypto::open(KEY, HEADER + 16, HEADER, 496, PLAIN, META_LEN, HEADER + 496) {
+    copy(PLAIN, CIPHER, meta_len());
+    if !crypto::open(
+        KEY,
+        HEADER + 16,
+        HEADER,
+        496,
+        PLAIN,
+        meta_len(),
+        HEADER + 496,
+    ) {
         return false;
+    }
+    if growing {
+        let keep = PREFIX - NOTE + ((SIZE - DATA) >> 16) * 64;
+        clear(PLAIN + keep, 0x190000 - keep);
     }
     // Ein versehentlich wiederverwendeter Sitzungswert darf keine neue
     // Verschlüsselung mit dem Zählerstand des letzten Starts auslösen.
@@ -272,7 +321,11 @@ pub fn mount(dev: u64, template: u64) -> bool {
     {
         return false;
     }
-    say!(b"STORAGE OPEN LumaFS06 encrypted=on disk=256MiB\r\n\0");
+    if size() == SIZE {
+        say!(b"STORAGE OPEN LumaFS06 encrypted=on disk=256MiB\r\n\0");
+    } else {
+        say!(b"STORAGE OPEN LumaFS07 encrypted=on disk=512MiB\r\n\0");
+    }
     true
 }
 

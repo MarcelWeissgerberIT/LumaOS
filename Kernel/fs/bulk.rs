@@ -46,7 +46,7 @@ pub fn read_at(id: u64, dst: u64, cap: u64, offset: u64) -> u64 {
 // Der vollständige Inhalt und der neue Name werden gemeinsam veröffentlicht.
 pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
     if !encrypted()
-        || len > vault::MAX_FILE
+        || len > vault::max_file()
         || (len != 0 && src == 0)
         || src > MAX - len
         || !available(p, src_name, n, 0)
@@ -86,7 +86,7 @@ pub fn write_at(id: u64, src: u64, n: u64, offset: u64) -> bool {
     if !encrypted()
         || (kind(id) != FILE && kind(id) != LARGE)
         || offset > length(id)
-        || n > vault::MAX_FILE - offset
+        || n > vault::max_file() - offset
         || (n != 0 && src == 0)
         || src > MAX - n
     {

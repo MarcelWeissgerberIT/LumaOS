@@ -1,4 +1,4 @@
-# LumaOS 0.9.1 · ARM64-Kernel
+# LumaOS 0.9.2 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -16,7 +16,7 @@ python3 verify.py --boot
 sh Start.command
 ```
 
-Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und dem [verschlüsselten 256-MiB-Laufwerk](LumaFS.md). Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) und die serielle Konsole nutzen dieselben Schnittstellen für [Texterzeugung](language.rs) und [App-Vorschläge](tasks/intent.rs).
+Mit `python3 desktop.py` oder `sh Desktop.command` startet die VM mit [interaktivem Desktop](../Desktop/README.md), einer virtuellen Tastatur, einem absoluten Zeigegerät und dem [verschlüsselten LumaFS-Laufwerk mit 256 oder 512 MiB](LumaFS.md). Die Eingaben gehen ins Grafikfenster. Der [Framebuffer-Treiber](display.rs) richtet die Anzeige ein. [VirtIO-MMIO](virtio.rs) verbindet [Eingabe](input.rs) und [Massenspeicher](storage.rs) mit eigenen Datenpuffern im EL1-RAM. Der [Fenstermanager](desktop.rs) und die serielle Konsole nutzen dieselben Schnittstellen für [Texterzeugung](language.rs) und [App-Vorschläge](tasks/intent.rs).
 
 Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch64-unknown-none-softfloat`. Der Decoder verwendet `aarch64-unknown-none` mit FP32. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
 
@@ -24,7 +24,9 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Externe ARM64-Programme
 
-`python3 -B demo_apps.py` installiert `echo` und `summe` auf einem temporären verschlüsselten Laufwerk und öffnet die App-Konsole. Für dauerhafte Installationen und eigene ELF-Dateien siehe [Programme für das Linux-ABI](linux/README.md). Der [Lader](linux/runtime.rs) richtet auf CPU 0 die ASID 138 ein. Der [Dispatcher](linux.rs) erkennt für diese Prozesse ausschließlich `svc #0` mit den dokumentierten Linux-Aufrufnummern. Die eingebetteten Desktop-Apps verwenden weiterhin ihre eigene Schnittstelle.
+Mit `python3 -B demo_codex.py --fetch --console` lässt sich die separat bezogene [Codex CLI](linux/README.md) in einem temporären LumaFS installieren und direkt im Gast starten. Der Starter prüft das Paket. `codex --version` und `codex --help` laufen nach einem Neustart ohne Netzwerk und ohne Hostzugriff aus der App. Die [Prüfergebnisse](linux/Pruefprotokoll-0.9.2.txt) enthalten auch die Tests der neuen Speicher- und Threadfunktionen.
+
+`python3 -B demo_apps.py` installiert `echo` und `summe` auf einem temporären verschlüsselten Laufwerk und öffnet die App-Konsole. Für dauerhafte Installationen und eigene ELF-Dateien siehe [Programme für das Linux-ABI](linux/README.md). Der [Lader](linux/runtime.rs) richtet auf CPU 0 die ASID 138 ein. Für externe Programme liegt ein eigenes Speicherfenster bei den physischen Adressen `0x50000000` bis exklusiv `0x80000000`. Im unteren virtuellen Bereich liegen nur Prozessseiten. Der IRQ-Pfad erreicht den Interruptcontroller über einen privilegierten Alias. Der [Dispatcher](linux.rs) erkennt für diese Prozesse ausschließlich `svc #0` mit den dokumentierten Linux-Aufrufnummern. Die eingebetteten Desktop-Apps verwenden weiterhin ihre eigene Schnittstelle.
 
 ## Die Konsole
 
@@ -122,6 +124,8 @@ Im [Mehrkerntest](tasks/parallel.rs) umfasst eine Runde 16 Zuteilungen je CPU. D
 python3 verify.py
 python3 verify.py --trace --stress 32
 python3 -B linux/test_elf.py
+python3 -B linux/test_memory.py
+python3 -B linux/test_threads.py
 python3 -B test_apps.py
 python3 -B test_scheduler.py
 python3 test_volume.py

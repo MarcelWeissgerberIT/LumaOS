@@ -2,8 +2,8 @@
 // Der Kontext und der Kernelstack bleiben zu jeder Zeit nur für EL1 zugänglich.
 // Die Geräteadressen müssen in EL1 als Device-Speicher erreichbar sein.
 .text
-.equ GICD, 0x08000000
-.equ GICC, 0x08010000
+.equ GICD, 0x4fe00000 // EL1-Alias unter allen TTBR0-Bäumen
+.equ GICC, 0x4fe10000
 .equ TIMER_ID, 30
 .equ TIMER_BIT, (1 << TIMER_ID)
 

@@ -14,7 +14,7 @@ const UXN: u64 = 1u64 << 54;
 const K_RW: u64 = AF_SH | PXN | UXN;
 const K_RX: u64 = AF_SH | UXN | 0x80;
 const K_RO: u64 = K_RW | 0x80;
-const MMIO: u64 = 0x604 | PXN | UXN | 1;
+const MMIO: u64 = NG | 0x604 | PXN | UXN | 1;
 // Alle EL0-Übersetzungen sind nicht global, auch beim gemeinsamen Code.
 const NG: u64 = 1u64 << 11;
 pub(super) const USER_RW: u64 = AF_SH | PXN | UXN | NG | 0x40 | 3;
@@ -93,6 +93,17 @@ pub fn init(frames: &mut Frames) -> u64 {
         // den Frame-Pool. Das direkte EL1-Mapping bleibt RO + PXN + UXN.
         while pa < (&raw const __programs_end) as u64 {
             write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RO | 1);
+            pa = pa + 0x200000;
+        }
+        // Die kleine Identitätsabbildung der Geräte ist pro ASID lokal.
+        // Bei Linux-ELFs enthält der niedrige Adressbereich nur Nutzerseiten.
+        // Der IRQ-Pfad benötigt den GIC dennoch unter jedem TTBR0.
+        ensure(pa <= 0x4fc00000, 0x20f);
+        write(ram + 126 * 8, 0x09000000 | MMIO);
+        write(ram + 127 * 8, 0x08000000 | MMIO);
+        pa = 0x50000000;
+        while pa < 0x80000000 {
+            write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RW | 1);
             pa = pa + 0x200000;
         }
         // Separate 4 GiB für Gewichte als vier privilegierte 1-GiB-Blöcke.

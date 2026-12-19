@@ -5,8 +5,14 @@ use crate::{
     memory::{byte, put, read, write, Frames, SYSTEM},
     vault,
 };
+#[path = "linux/abi.rs"]
+mod abi;
 #[path = "linux/elf.rs"]
 mod elf;
+#[path = "linux/events.rs"]
+mod events;
+#[path = "linux/home.rs"]
+mod home;
 #[path = "linux/packages.rs"]
 mod packages;
 #[path = "linux/runtime.rs"]
@@ -19,7 +25,7 @@ const OUT: u64 = USED + 4096;
 const MAX_OUT: u64 = 16384;
 const FD: u64 = OUT + MAX_OUT;
 const REQUEST: u64 = 0xc300_f000;
-const LIMIT: u64 = 16 << 20;
+const LIMIT: u64 = 384 << 20;
 const HEADER: u64 = 32;
 const IMAGE: u64 = 0xe000_0000; // Transfer-/Migrationspuffer nach Abschluss des Imports
 const BAD_ARGS: u64 = 256;
@@ -125,24 +131,11 @@ fn syscall(ctx: u64, table: u64, deadline: u64) -> u64 {
     let p = unsafe { read(ctx + 8) };
     let n = unsafe { read(ctx + 16) };
     let result = match nr {
-        93 | 94 => return 1, // exit, exit_group
-        63 => {
-            if fd == 0 {
-                0
-            } else {
-                error(9)
-            }
-        } // stdin meldet EOF
-        64 | 66 => {
-            if fd != 1 && fd != 2 {
-                error(9)
-            } else if nr == 64 {
-                send(table, fd, p, n, deadline)
-            } else {
-                vectors(table, fd, p, n, deadline)
-            }
-        }
-        _ => error(38), // ENOSYS
+        63 if fd == 0 => 0,
+        64 if fd == 1 || fd == 2 => send(table, fd, p, n, deadline),
+        66 if fd == 1 || fd == 2 => vectors(table, fd, p, n, deadline),
+        66 => error(9),
+        _ => return abi::call(nr, ctx, table),
     };
     unsafe { write(ctx, result) }
     0
@@ -229,7 +222,7 @@ fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
     if n > 6 && equal(p, b"start " as *const _ as u64, 6) {
         return packages::start(frames, kernel, p + 6, n - 6);
     }
-    BAD_ARGS
+    packages::start(frames, kernel, p, n)
 }
 
 fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
@@ -246,7 +239,7 @@ fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
     }
     match result {
         0 => say!(b"OK\r\n\0"),
-        BAD_ARGS => say!(b"Erwartet: liste, start NAME [ARG ...], entfernen NAME oder ende\r\n\0"),
+        BAD_ARGS => say!(b"Erwartet: liste, NAME [ARG ...], entfernen NAME oder ende\r\n\0"),
         257 => say!(b"Zu wenig Speicher.\r\n\0"),
         258 => say!(b"Zeitlimit erreicht.\r\n\0"),
         259 => say!(b"Ausnahme im Programm. Schutzraum geschlossen.\r\n\0"),
@@ -281,7 +274,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         return;
     }
     let buf = frames.need(SYSTEM);
-    say!(b"Apps | liste | start NAME [ARG ...] | entfernen NAME | ende\r\n\0");
+    say!(b"Apps | liste | NAME [ARG ...] | entfernen NAME | ende\r\n\0");
     loop {
         say!(b"Apps > \0");
         let mut n = 0u64;

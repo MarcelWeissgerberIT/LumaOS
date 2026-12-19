@@ -106,11 +106,14 @@ def run(tmp):
                     uart.send(b'start probe ' + arg.encode() + b'\r')
                     response = uart.until(b'Apps > ', 15)
                     require(expected in response and b'\x1b' not in response, f'{arg} {response!r}')
+                for _ in range(2):
+                    uart.send(b'probe home\r')
+                    require(b'\r\nOK\r\n' in uart.until(b'Apps > '), 'Privater Ordner oder SIGILL')
                 uart.send(b'start summe  1  2 3\r')
                 require(b'| 6\r\nOK' in uart.until(b'Apps > '), 'Neustart im selben Adressraumplatz')
                 uart.send(b'ende\ri')
                 uart.until(b'FREE FRAMES=0x7dfc')
-            print(f'APP ABI PASS | {cpu} | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames')
+            print(f'APP ABI PASS | {cpu} | auxv, NEON, writev, ENOSYS, timeout, trap, limits, frames, private home, SIGILL')
 
     cli('--remove-app', 'summe')
     rejected(app_launch.REASONS[261], '--run-app', 'summe')

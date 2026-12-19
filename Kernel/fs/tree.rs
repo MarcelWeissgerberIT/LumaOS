@@ -257,7 +257,7 @@ pub fn restore() -> bool {
                     && (!vault::mode()
                         || vault::importing()
                         || len <= CLUSTER
-                        || len > vault::MAX_FILE
+                        || len > vault::max_file()
                         || !zeros(block(id), CLUSTER)))
                 || (t == DIR && len != 0)
                 || kind(up(id)) != DIR

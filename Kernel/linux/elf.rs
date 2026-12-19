@@ -2,12 +2,15 @@
 //! Programmköpfe werden geprüft, bevor der Lader Nutzerseiten anfordert.
 use crate::memory::byte;
 
-const LIMIT: u64 = 16 * 1024 * 1024;
-const END: u64 = 0x0800_0000;
+const LIMIT: u64 = 384 * 1024 * 1024;
+const END: u64 = 0x2000_0000;
 const LOAD: u64 = 1;
 const NOTE: u64 = 4;
 const PHDR: u64 = 6;
+const TLS: u64 = 7;
+const EH_FRAME: u64 = 0x6474_e550;
 const STACK: u64 = 0x6474_e551;
+const RELRO: u64 = 0x6474_e552;
 
 const MAGIC: u64 = 1;
 const ABI: u64 = 2;
@@ -32,22 +35,38 @@ fn le(addr: u64, bytes: u64) -> u64 {
     value
 }
 
-// PT_PHDR und PT_NOTE dürfen nur bereits vorhandene Dateibytes bezeichnen.
-// Alle LOAD-Grenzen wurden im ersten Durchlauf geprüft.
+// Der Kopf muss in genau einer Abbildung liegen. Dateidaten und Speicher
+// beginnen darin am gleichen Versatz. Auch TLS und RELRO erzeugen hier
+// keine eigenen Seiten. Alle LOAD-Grenzen sind bereits geprüft.
 fn covered(table: u64, end: u64, header: u64) -> bool {
+    let ty = le(header, 4);
     let off = le(header + 8, 8);
     let va = le(header + 16, 8);
     let len = le(header + 32, 8);
+    let mem = le(header + 40, 8);
     let mut p = table;
     while p < end {
         if le(p, 4) == LOAD {
             let start = le(p + 8, 8);
+            let base = le(p + 16, 8);
             let files = le(p + 32, 8);
+            let span = le(p + 40, 8);
             if off >= start
                 && len <= files
                 && off - start <= files - len
-                && va == le(p + 16, 8) + (off - start)
+                && mem <= span
+                && off - start <= span - mem
+                && va == base + (off - start)
             {
+                let flags = le(p + 4, 4);
+                if ty == TLS || ty == RELRO {
+                    // Abrunden der ersten RELRO-Seite darf keine anderen
+                    // beschreibbaren Daten des Segments sperren.
+                    return flags == 6 && (ty != RELRO || va == base || va & 4095 == 0);
+                }
+                if ty == EH_FRAME {
+                    return flags == 4 || flags == 5;
+                }
                 return true;
             }
         }
@@ -129,6 +148,9 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
     let mut has_entry = false;
     let mut phdr = false;
     let mut stack = false;
+    let mut tls = false;
+    let mut relro = false;
+    let mut eh_frame = false;
     while p < end {
         let ty = le(p, 4);
         let flags = le(p + 4, 4);
@@ -138,17 +160,23 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
         let files = le(p + 32, 8);
         let mem = le(p + 40, 8);
         let align = le(p + 48, 8);
-        // PT_DYNAMIC, PT_INTERP und PT_TLS benötigen weitere Laufzeitdienste.
-        if ty == 2 || ty == 3 || ty == 7 {
+        // Dynamischer Linker und Interpreter sind nicht verfügbar.
+        if ty == 2 || ty == 3 {
             return DYNAMIC;
         }
-        // Insbesondere kein stilles Ignorieren von GNU_RELRO oder GNU_PROPERTY.
-        if ty != LOAD && ty != PHDR && ty != NOTE && ty != STACK {
+        if ty != LOAD
+            && ty != PHDR
+            && ty != NOTE
+            && ty != STACK
+            && ty != TLS
+            && ty != RELRO
+            && ty != EH_FRAME
+        {
             return UNSUPPORTED;
         }
         if (ty == LOAD && flags != 4 && flags != 5 && flags != 6)
             || (ty == STACK && flags != 6)
-            || ((ty == PHDR || ty == NOTE) && flags != 4)
+            || (ty != LOAD && ty != STACK && flags != 4)
         {
             return RIGHTS;
         }
@@ -189,6 +217,31 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
                 return FORMAT;
             }
             phdr = true;
+        } else if ty == TLS {
+            // Statische TLS-Vorlage für die Laufzeit im Prozess. Der
+            // Nullanteil gehört zur späteren Kopie des jeweiligen Threads.
+            if tls || mem == 0 || align == 0 || align > 4096 || va & (align - 1) != 0 {
+                return FORMAT;
+            }
+            if mem > 1024 * 1024 {
+                return SIZE;
+            }
+            tls = true;
+        } else if ty == RELRO {
+            if va >= END || mem > END - va {
+                return SIZE;
+            }
+            if relro || mem == 0 || align > 4096 || (va + mem) & 4095 != 0 {
+                return FORMAT;
+            }
+            relro = true;
+        } else if ty == EH_FRAME {
+            // Nur die Lage des Unwind-Headers wird geprüft. Dessen Inhalt
+            // interpretiert allein das Nutzerprogramm.
+            if eh_frame || (align != 4 && align != 8) || off & 3 != 0 || files < 4 || files != mem {
+                return FORMAT;
+            }
+            eh_frame = true;
         } else if ty == NOTE {
             if (align != 4 && align != 8)
                 || off & 3 != 0
@@ -212,7 +265,7 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
     p = table;
     while p < end {
         let ty = le(p, 4);
-        if (ty == PHDR || ty == NOTE) && !covered(table, end, p) {
+        if ty != LOAD && ty != STACK && !covered(table, end, p) {
             return FORMAT;
         }
         p = p + 56;
