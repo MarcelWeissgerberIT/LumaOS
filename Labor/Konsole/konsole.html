@@ -1,0 +1,347 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>LumaOS · Agentenkonsole · Projekt Nord</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:light dark;--bg:light-dark(#edf0f2,#101416);--paper:light-dark(#fff,#181d20);--soft:light-dark(#f6f8f9,#1e2529);--ink:light-dark(#18262e,#eef5f8);--mute:light-dark(#526470,#acbbc5);--rule:light-dark(#dce3e6,#333e44);--green:light-dark(#006857,#79e2be);--tint:light-dark(#e2f5ee,#123d33);--red:light-dark(#a63830,#ffada7);--rose:light-dark(#fff1ee,#41282a);--mono:ui-monospace,SFMono-Regular,Consolas,monospace}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}
+button,input{font:inherit;color:inherit}
+button{padding:9px 14px;cursor:pointer;border:1px solid var(--rule);border-radius:8px;font-size:14px;font-weight:550;background:var(--paper)}
+button:hover{border-color:var(--green)}button:focus-visible,input:focus-visible{outline:3px solid var(--green);outline-offset:3px}
+button:disabled{opacity:.55;cursor:default}
+[hidden]{display:none!important}
+main{width:min(1110px,96%);margin:clamp(12px,4.7vh,54px) auto}
+header,nav,.row,.actions,.meta,.unit,footer{display:flex;align-items:center;gap:12px}
+header{margin-bottom:23px;flex-wrap:wrap}
+
+h1,h2,h3,p,pre{margin:0}
+h1{font-size:21px;letter-spacing:-.6px;line-height:1.28}
+h2{font-size:clamp(21px,3.8vw,28px);line-height:1.18;letter-spacing:-.8px;font-weight:650}
+h3{font-size:15px;font-weight:600}
+.dim,footer{color:var(--mute);font-size:13px}
+nav{margin-left:auto;background:var(--soft);border:1px solid var(--rule);border-radius:10px;padding:4px;gap:4px}
+nav button{background:transparent;border:0;padding:7px 15px;color:var(--mute)}
+nav button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#reset{background:transparent;border:1px solid var(--rule)}
+.shell{background:var(--paper);border:1px solid var(--rule);border-radius:16px;overflow:hidden;box-shadow:0 12px 30px #15253108}
+.workspace{display:grid;grid-template-columns:30% 1fr}
+aside{background:var(--soft);border-right:1px solid var(--rule);padding:24px 18px;min-width:0}
+.cap{font:600 11px/1.5 var(--mono);letter-spacing:1.3px;color:var(--mute);text-transform:uppercase}
+.unit{padding:17px 0;gap:10px;border-bottom:1px solid var(--rule)}
+.unit:last-child{border:0}
+.unit button{margin-left:auto;font-size:12px;padding:6px 9px;background:transparent;color:var(--mute)}
+.unit button:not(:disabled):hover{color:var(--red);border-color:var(--red)}
+
+.unit strong{display:block;font-size:14px;font-weight:600}
+.unit small{display:block;font-size:12px;color:var(--mute)}
+
+.content{padding:clamp(19px,3.8vw,42px);min-width:0}
+.row{justify-content:space-between;margin-bottom:16px;flex-wrap:wrap}
+.badge{display:inline-flex;align-items:center;gap:7px;padding:5px 10px;border-radius:7px;font:550 12px var(--mono);color:var(--green);background:var(--tint)}
+#detail{font-size:15px;color:var(--mute);margin:13px 0 21px;max-width:62ch}
+.code{border:1px solid var(--rule);border-radius:10px;overflow:hidden;font:13px/1.65 var(--mono)}
+.meta{background:var(--soft);color:var(--mute);justify-content:space-between;flex-wrap:wrap;padding:9px 14px;gap:5px}
+.code div:not(.meta){padding:6px 14px;overflow-wrap:anywhere}
+.minus{background:var(--rose);color:var(--red)}
+.plus{background:var(--tint);color:var(--green)}
+.actions{margin-top:24px;flex-wrap:wrap;gap:9px}
+.actions .yes{border-color:transparent;background:var(--green);color:var(--paper);padding:11px 18px}
+#reason{margin-top:15px;color:var(--mute);font-size:13px}
+#auditbox{padding:19px 24px 22px;border-top:1px solid var(--rule)}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.8 var(--mono)}
+#log{color:var(--mute);margin-top:9px;max-height:230px;overflow:auto}
+#term{background:#101b22;color:#e3eef1;padding:clamp(15px,3.3vw,34px);color-scheme:dark}
+#history{min-height:320px;max-height:52vh;overflow:auto;white-space:pre-wrap;color:#dfecef;line-height:1.65}
+#history b,#term label{color:#8ce4c5}
+#term form{border-top:1px solid #3a474d;display:flex;align-items:center;padding-top:18px;gap:12px;font:14px var(--mono)}
+#entry{flex:1;background:transparent;border:0;padding:8px 0;min-width:0;caret-color:#89f1c5}
+#entry::placeholder{color:#a7b3bd}
+#term button{border:1px solid #58666b;background:#223239;color:#e6f4f4;font:13px var(--mono)}
+#quick{margin-top:18px;display:flex;gap:7px;flex-wrap:wrap}
+footer{justify-content:space-between;padding:15px 3px;flex-wrap:wrap;gap:6px}
+#live{color:var(--green);font-weight:550}
+@media(max-width:850px){.workspace{grid-template-columns:260px 1fr}.content{padding:22px}nav button{padding:8px 10px}}
+@media(max-width:700px){main{width:94%}header{gap:9px;margin-bottom:13px}nav{margin-left:0;order:3;flex:1 0 100%}nav button{flex:1}#reset{font-size:12px;margin-left:auto;padding:8px}.workspace{display:flex;flex-direction:column-reverse}aside{border-right:none;border-top:1px solid var(--rule)}.unit{padding:9px 0}.content{padding:20px 16px}.actions button{flex-grow:1}.code{font-size:12px}#auditbox{padding:18px}h1{font-size:17px}.meta{font-size:11px}.row .cap{font-size:10px}#term form{gap:6px}#term button{padding:9px}.dim{font-size:12px}}
+#sysText{display:grid;gap:12px}
+#sysText article{border-left:3px solid var(--rule);padding:8px 14px;background:var(--soft);border-radius:0 7px 7px 0}
+#sysText article:last-child{border-color:var(--green)}
+#sysText h3{color:var(--mute);font:500 12px/1.6 var(--mono);margin-bottom:3px}
+#sysText p{overflow-wrap:anywhere}
+#explain{margin:12px 0 20px;color:var(--mute)}
+@media(max-width:700px){nav button{padding:10px 4px;font-size:13px}#systemSpace aside{padding:18px}}
+#filesSpace h2{margin-bottom:10px}
+#filesSpace aside button{display:block;width:100%;margin-top:9px;text-align:left;background:transparent}
+#filesSpace aside button[aria-pressed=true]{background:var(--ink);color:var(--paper)}
+#filesSpace aside button:disabled{opacity:.7}
+#filesSpace input{width:min(230px,100%);background:var(--soft);border:1px solid var(--rule);padding:10px;border-radius:8px}
+#appDesc{color:var(--mute);margin:10px 0}
+#counter{font:500 42px/1.35 var(--mono);color:var(--green)}
+#spaceBody{padding:18px 0;margin-top:18px;border-top:1px solid var(--rule)}
+#spaceBody pre,#appReply{background:var(--soft);padding:12px;border-radius:8px;font-size:13px;margin:12px 0}
+#appReply:empty{display:none}
+@media(max-width:700px){#filesSpace{flex-direction:column}#filesSpace aside{border-top:none;border-bottom:1px solid var(--rule)}#filesSpace aside button{display:inline-block;width:auto;text-align:center;padding:8px;font-size:13px;margin:4px 3px 4px 0}#filesSpace .dim{margin-top:6px!important}}
+@media(max-width:470px){nav{display:grid;grid-template-columns:1fr 1fr}}
+</style>
+<main>
+<header>
+<div><h1>LumaOS · Agentenkonsole</h1><p class="dim">Lokale Simulation · Projekt Nord</p></div>
+<nav aria-label="Ansicht"><button id="systemBtn" aria-pressed="true">Systemagent</button><button id="guiBtn" aria-pressed="false">Projekt</button><button id="filesBtn" aria-pressed="false">Browser</button><button id="termBtn" aria-pressed="false">Terminal</button></nav>
+<button id="reset">Neu starten</button>
+</header>
+<section class="shell">
+<div id="gui">
+<div class="workspace" id="filesSpace" hidden>
+<aside>
+<h3 class="cap" style="margin-bottom:12px">Geöffnete Orte</h3>
+<button id="filesTab" aria-pressed="true">Dateien · Nord</button>
+<button id="webTab" aria-pressed="false">Web · Handbuch</button>
+<button id="studioTab" aria-pressed="false">Apps · Werkstatt</button>
+<button id="launchTab" hidden>App starten</button>
+<p class="dim" style="margin-top:22px">Beispieldaten im Speicher. Die Webansicht enthält einen lokalen Mustertext.</p>
+</aside>
+<div class="content">
+<div class="row"><span id="origin" class="badge"></span><span class="cap">Browser · Simulation</span></div>
+<div id="filePane">
+<h2>Projekt Nord</h2><p class="dim">Lokale Beispieldatei · Nur lesen</p>
+<div id="spaceBody"><h3>src/cache.rs</h3><pre id="fileContent"></pre><p>Die Projektansicht zeigt die Rechte für diesen Änderungsvorschlag.</p>
+<div class="actions"><button id="showProject">Änderung prüfen</button><button id="goStudio">Eigene App bauen</button></div></div>
+</div>
+<div id="webPane" hidden>
+<h2>Handbuch für lokale Apps</h2><p class="dim">Beispiel einer Webansicht · Kein echter Seitenaufruf</p>
+<p style="margin-top:20px">Eine App beginnt als Entwurf. Die Vorschau arbeitet mit Testdaten. Nach der Installation findest du die App bei den lokalen Anwendungen.</p>
+<p style="margin-top:20px">Diese Seite erhält im Entwurf weder Zugriff auf den benachbarten Ordner noch die Rechte des Systemagenten.</p>
+</div>
+<div id="studioPane" hidden>
+<h2 id="appHeading">Eigene App bauen</h2><p id="appDesc"></p>
+<div id="appBuild"><label for="appName">Name der Zähler-App</label><br><input id="appName" value="Builds" maxlength="24" autocomplete="off" spellcheck="false">
+<p class="dim" style="margin:9px 0">1 bis 24 Zeichen · A–Z, a–z, 0–9, Bindestrich und Unterstrich</p></div>
+<div id="counter" aria-live="polite"></div>
+<p class="dim">Rechte · Nur eigener Sitzungsstand. Keine Dateien oder Netzwerkverbindungen.</p>
+<div id="appActions" class="actions"></div>
+<pre id="appReply" role="status"></pre>
+<p class="dim" style="margin-top:14px">Die Demo nutzt eine feste Vorlage. Die spätere lokale KI soll die App aus deiner Beschreibung entwerfen. Ein Neustart löscht alle Demodaten.</p>
+</div>
+</div>
+</div>
+<div id="systemSpace" class="workspace">
+<aside>
+<h3 class="cap">Lokale Befugnisse</h3>
+<div class="unit"><div><strong>Systemagent</strong><small id="running">Bereit</small></div><button id="stopSys">Stoppen</button></div>
+<div class="unit"><div><strong>Lokales Modell</strong><small>Eigener Schutzraum</small></div></div>
+<div class="unit"><div><strong>Systemverwaltung</strong><small>Ohne Einzelfreigaben</small></div></div>
+<div class="unit"><div><strong>Internet</strong><small>Kein direkter Zugang</small></div></div>
+<p class="dim" style="margin-top:20px">Nur du kannst die Regeln für ausgehende Daten ändern.</p>
+</aside>
+<div class="content">
+<div class="row"><span id="sysBadge" class="badge">Lokal</span><span class="cap">Beispieldaten · Build</span></div>
+<h2 id="sysTitle">Warum bricht der Build ab?</h2>
+<p id="explain"></p>
+<div id="sysText"></div>
+<div class="actions">
+<button class="yes" id="diagnose" disabled>Lokal untersuchen</button>
+<button class="yes" id="preview" hidden>Ausgang prüfen</button>
+<button class="yes" id="send" hidden>Übertragung einmal simulieren</button>
+<button id="decline" hidden>Lokal behalten</button>
+<button id="sysTerm">Im Terminal ansehen</button>
+</div>
+<p class="dim" style="margin-top:18px">Die Demo nutzt feste Testfelder. Es findet keine echte Übertragung statt.</p>
+</div>
+</div>
+<div class="workspace" id="projectSpace" hidden>
+<aside><h3 class="cap">Schutzräume · 05</h3><div id="rooms"></div></aside>
+<div class="content">
+<div class="row"><span id="number" class="badge">Lädt …</span><span class="cap" id="route"></span></div>
+<h2 id="heading">Freigabe prüfen</h2>
+<p id="detail"></p>
+<div class="code" aria-label="Vorgeschlagene Änderung">
+<div class="meta"><strong>src/cache.rs</strong><span>D7 · Basis v12</span></div>
+<div class="minus">− const CACHE_MIB: usize = 512;</div>
+<div class="plus">+ const CACHE_MIB: usize = 256;</div>
+</div>
+<div class="actions"><button id="allow" class="yes" disabled>Einmal erlauben</button><button id="deny" disabled>Ablehnen</button><button id="inspect" disabled>Im Terminal prüfen</button></div>
+<p id="reason"></p>
+</div>
+</div>
+<div id="auditbox"><h3>Protokoll</h3><pre id="log"></pre></div>
+</div>
+<div id="term" hidden>
+<pre id="history" role="log" aria-label="Terminalausgaben"></pre>
+<form id="cli" autocomplete="off"><label for="entry">nord ›</label><input id="entry" spellcheck="false" maxlength="96" placeholder="help" autocapitalize="off"><button type="submit">Senden</button></form>
+<div id="quick" aria-label="Befehl einsetzen"></div>
+</div>
+</section>
+<footer><span>Lokale Demo · Keine echten Datei-, Netzwerk- oder Modellzugriffe</span><span role="status" id="live"></span></footer>
+<noscript>Diese Simulation benötigt JavaScript und WebAssembly.</noscript>
+</main>
+<script>
+"use strict";
+const $=id=>document.getElementById(id);
+const bytes=Uint8Array.from(atob("%%MODULE%%"),x=>x.charCodeAt(0));
+const rooms=[["atlas","Atlas","Agent · Entwurf"],["coder","Coder","Modell für Atlas"],["iris","Iris","Agent · Prüfung"],["reviewer","Reviewer","Modell für Iris"],["patch.apply","patch.apply","Werkzeug · Änderung"]];
+const phases=[
+["Freigabe 17","Atlas → Iris","Änderung zur Prüfung teilen?","Iris und ihr Modell Reviewer erhalten einmalig den gezeigten Vorschlag. Der übrige Quelltext und der Verlauf von Atlas bleiben privat.","Nur D7 übergeben","Im Projekt bleibt die Datei unverändert. Der Schreibzugriff wird separat geprüft."],
+["Freigabe 18","Atlas → patch.apply","Geprüfte Änderung anwenden?","Iris hat D7 in der Simulation geprüft. Das Werkzeug darf genau diese Änderung einmal auf die Basisversion v12 anwenden.","D7 einmal anwenden","Die Freigabe gilt ausschließlich für src/cache.rs und den gezeigten Inhalt."],
+["Abgeschlossen","patch.apply → v13","Änderung angewendet","Der simulierte Stand v13 enthält das neue Limit von 256 MiB. Beide Freigaben sind verbraucht.","","Die echte Datei auf deinem Gerät wurde nicht verändert."],
+["Abgelehnt","Freigabe 17","Übergabe abgelehnt","Iris und Reviewer haben den Vorschlag nicht erhalten. Es gibt keinen Schreibauftrag.","","Der simulierte Stand bleibt bei v12."],
+["Abgelehnt","Freigabe 18","Schreiben abgelehnt","Iris hat D7 bereits gesehen. Das Werkzeug hat keine Änderung vorgenommen.","","Der simulierte Stand bleibt bei v12."],
+["Gestoppt","Auftrag D7","Offene Freigaben entzogen","Ein beteiligter Schutzraum wurde gestoppt. Dieser Auftrag kann keine weiteren Aktionen auslösen.","","Bereits übergebene Daten lassen sich durch den Stopp nicht zurückholen."]
+];
+const decoder=new TextDecoder();
+let mod, api;
+function exec(line){
+ for(const ch of line)api.key(ch.codePointAt(0));
+ const len=api.run();
+ return decoder.decode(new Uint8Array(api.memory.buffer,api.ptr(),len));
+}
+function historyLine(input,text){
+ const node=$("history");
+ if(input){const cmd=document.createElement("b");cmd.textContent="nord › "+input+"\n";node.append(cmd)}
+ node.append(document.createTextNode(text+"\n\n"));
+ while(node.childNodes.length>100)node.firstChild.remove();
+ node.scrollTop=node.scrollHeight;
+}
+const sysStages=[
+ ["Lokal bereit","Warum bricht der Build ab?","Der Systemagent kann lokale Protokolle und den Speicherverbrauch direkt untersuchen. Für diese Diagnose braucht er keinen Online-Dienst."],
+ ["Lokal gelöst","Das Speicherlimit wurde erreicht.","Die lokale Empfehlung ist verfügbar. Für eine zweite Einschätzung kannst du prüfen, welche Daten an den Beispieldienst gehen würden."],
+ ["Anfrage 23","Welche Daten würden das Gerät verlassen?","Ziel ist der simulierte Diagnosedienst. Die Zuordnung von Person und Projekt bleibt lokal. Auch der verbleibende Kontext kann vertraulich sein."],
+ ["Nur simuliert","Die Antwort wurde lokal ergänzt.","Der Dienst sieht Platzhalter. Die lokale Anzeige setzt anschließend die ursprünglichen Bezeichnungen ein."],
+ ["Lokal behalten","Keine Übertragung","Der Systemagent kann mit der lokalen Empfehlung weiterarbeiten."],
+ ["Gestoppt","Systemagent angehalten","Die beiden Projektagenten bleiben unabhängig verfügbar."]
+];
+let activeView="system";
+function drawSystem(){
+ const stage=api.stage(), [tag,head,body]=sysStages[stage];
+ $("sysTitle").textContent=head;$("sysBadge").textContent=tag;$("explain").textContent=body;
+ $("running").textContent=stage===5?"Gestoppt":"Bereit";
+ $("stopSys").disabled=stage===5;$("stopSys").textContent=stage===5?"Gestoppt":"Stoppen";
+ $("diagnose").hidden=stage!==0;$("diagnose").disabled=false;
+ $("preview").hidden=stage!==1;$("decline").hidden=$("send").hidden=stage!==2;
+ $("sysText").replaceChildren();
+ const blocks=stage===0?["Arbeitsauftrag\nPrüfe den letzten fehlgeschlagenen Build von Lea Winter im Projekt Nord."]:exec("system").split("\n\n");
+ for(const block of blocks){
+  const [name,value]=block.split("\n");
+  const part=document.createElement("article"), label=document.createElement("h3"), desc=document.createElement("p");
+  label.textContent=value?name:"Status"; desc.textContent=value||name;part.append(label,desc);$("sysText").append(part);
+ }
+}
+let locationTab="files";
+function choosePlace(place){
+ locationTab=place;
+ for(const id of ["files","web","studio"])$(id+"Tab").setAttribute("aria-pressed",String(place===id));
+ $("filePane").hidden=place!=="files";$("studioPane").hidden=place!=="studio";$("webPane").hidden=place!=="web";
+ $("origin").textContent=({files:"Lokal · Projekt Nord",web:"Web · handbuch.example",studio:"Lokal · Apps"})[place];
+}
+function drawFiles(){
+ const state=api.app_state(), [name,count]=exec("app status").split("\n");
+ $("fileContent").textContent=api.phase()===2?"v13   const CACHE_MIB: usize = 256;":"v12   const CACHE_MIB: usize = 512;";
+ $("launchTab").hidden=state!==3&&state!==4;$("launchTab").textContent="App · "+name;
+ $("appHeading").textContent=state===0?"Eigene App bauen":name;
+ $("appDesc").textContent=[
+  "Erstelle eine kleine App zum Zählen abgeschlossener Builds.",
+  "Entwurf · Prüfe die App zunächst mit einem eigenen Testzähler.",
+  "Vorschau · Beim Installieren startet der Zähler wieder bei null.",
+  "Installiert · Du kannst die App jetzt direkt aus der Liste starten.",
+  "Geöffnet · Der Zähler bleibt in dieser Sitzung beim Schließen erhalten."
+ ][state];
+ $("appBuild").hidden=state!==0;
+ $("counter").textContent=state===2||state===4?count:"";
+ const commands=[
+  [["Entwurf erstellen","new"]],
+  [["Vorschau starten","preview"],["Verwerfen","remove"]],
+  [["Testweise zählen","add"],["In der Demo installieren","install"],["Verwerfen","remove"]],
+  [["App starten","open"],["Entfernen","remove"]],
+  [["Build zählen","add"],["Schließen","close"]]
+ ];
+ $("appActions").replaceChildren();
+ for(const [label,action] of commands[state]){
+   const btn=document.createElement("button");btn.textContent=label;
+   if(action===commands[state][0][1])btn.className="yes";
+   btn.onclick=e=>{
+    if(e.detail>1&&action!=="add")return;
+    if(action==="new"&&!/^[A-Za-z0-9_-]{1,24}$/.test($("appName").value)){
+     $("appReply").textContent="Bitte wähle einen gültigen Namen.";return;
+    }
+    command("app "+action+(action==="new"?" "+$("appName").value:""));
+   };
+   $("appActions").append(btn);
+ }
+ choosePlace(locationTab);
+}
+function draw(){
+ drawFiles();
+ drawSystem();
+ const phase=api.phase(), active=phase<2, p=phases[phase], id=17+phase;
+ ["number","route","heading","detail","allow","reason"].forEach((el,i)=>$(el).textContent=p[i]);
+ for(const a of ["allow","deny","inspect"]){ $(a).hidden=!active;$(a).disabled=!active }
+ $("allow").onclick=e=>{if(e.detail<=1)command("allow "+id)};
+ $("deny").onclick=()=>command("deny "+id);
+ $("inspect").onclick=()=>{terminal(true);command("inspect "+id)};
+ $("rooms").replaceChildren();
+ rooms.forEach(([key,name,label],i)=>{
+  const stopped=Boolean(api.stopped()&(1<<i));
+  const row=document.createElement("div");row.className="unit"+(stopped?" off":"");
+  const desc=document.createElement("div"),title=document.createElement("strong"),sub=document.createElement("small");
+  title.textContent=name;sub.textContent=label;desc.append(title,sub);
+  const btn=document.createElement("button");btn.disabled=stopped;btn.textContent=stopped?"Gestoppt":"Stoppen";
+  btn.setAttribute("aria-label",name+" "+btn.textContent);btn.onclick=()=>command("stop "+key);
+  row.append(desc,btn);$("rooms").append(row);
+ });
+ $("log").textContent=exec("audit");$("log").scrollTop=$("log").scrollHeight;
+ $("quick").replaceChildren();
+ const sysExamples=[["diagnose"],["preview"],["send 23","deny 23"],[],[],[]][api.stage()];
+ const examples=[...sysExamples,...(active?["inspect "+id,"allow "+id,"deny "+id]:[]),"status","audit","help"];
+ for(const sample of examples){
+  const button=document.createElement("button");button.textContent=sample;
+  button.onclick=()=>{$("entry").value=sample;$("entry").focus()};
+  $("quick").append(button);
+ }
+}
+function command(input){
+ const answer=exec(input);historyLine(input,answer);if(input.startsWith("app "))$("appReply").textContent=answer;draw();
+ refreshFooter();
+}
+function refreshFooter(){
+ $("live").textContent=(activeView==="project"?phases[api.phase()][0]:activeView==="system"?sysStages[api.stage()][0]:activeView==="files"?"Nur Demodaten":"Gemeinsame Sitzung");
+}
+function terminal(active,show="project"){
+ activeView=active?"terminal":show;
+ $("gui").hidden=active;$("term").hidden=!active;
+ $("filesSpace").hidden=show!=="files";$("filesBtn").setAttribute("aria-pressed",String(!active&&show==="files"));
+ $("systemSpace").hidden=show!=="system";$("projectSpace").hidden=show!=="project";
+ $("guiBtn").setAttribute("aria-pressed",String(!active&&show==="project"));$("termBtn").setAttribute("aria-pressed",String(active));
+ $("systemBtn").setAttribute("aria-pressed",String(!active&&show==="system"));refreshFooter();
+ if(active){$("history").scrollTop=$("history").scrollHeight;$("entry").focus()}
+ else {$("log").scrollTop=$("log").scrollHeight}
+}
+function start(){
+ api=new WebAssembly.Instance(mod,{}).exports;
+ $("appName").value="Builds";$("appReply").textContent="";locationTab="files";
+ $("history").replaceChildren();$("entry").value="";
+ historyLine("", "LumaOS · Lokale Simulation · Projekt Nord · help zeigt die Befehle");
+ historyLine("status",exec("status"));
+ terminal(false,"system");draw();
+}
+$("filesBtn").onclick=()=>terminal(false,"files");
+$("filesTab").onclick=()=>choosePlace("files");
+$("webTab").onclick=()=>choosePlace("web");
+$("studioTab").onclick=$("goStudio").onclick=()=>choosePlace("studio");
+$("launchTab").onclick=()=>{choosePlace("studio");if(api.app_state()===3)command("app open")};
+$("showProject").onclick=()=>terminal(false);
+$("systemBtn").onclick=()=>terminal(false,"system");
+$("diagnose").onclick=()=>command("diagnose");
+$("preview").onclick=e=>{if(e.detail<=1)command("preview")};
+$("send").onclick=e=>{if(e.detail<=1)command("send 23")};
+$("decline").onclick=()=>command("deny 23");
+$("stopSys").onclick=()=>command("stop system");
+$("sysTerm").onclick=()=>{terminal(true);command("system")};
+$("guiBtn").onclick=()=>terminal(false);$("termBtn").onclick=()=>terminal(true);
+$("cli").onsubmit=e=>{e.preventDefault();const x=$("entry").value;$("entry").value="";if(x)command(x);$("entry").focus()};
+WebAssembly.compile(bytes).then(m=>{mod=m;start();$("reset").onclick=start}).catch(()=>{
+ $("sysTitle").textContent="WebAssembly ist in dieser Ansicht gesperrt";
+ $("sysBadge").textContent="Nicht verfügbar";$("explain").textContent="Öffne diese Datei in einem aktuellen Browser oder verwende die native Terminaldemo.";
+});
+</script>
+</html>

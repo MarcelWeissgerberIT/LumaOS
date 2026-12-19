@@ -1,0 +1,10 @@
+.DS_Store
+__pycache__/
+*.pyc
+/Kernel/build/
+/Labor/Konsole/Agentenkonsole-macOS-arm64
+*.img
+*.o
+*.elf
+*.dmg
+*.zip

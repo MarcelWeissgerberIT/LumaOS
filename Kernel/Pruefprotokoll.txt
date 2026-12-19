@@ -1,0 +1,135 @@
+LumaOS 0.3 | QEMU virt | GICv2 | 4 vCPUs | TCG multi | 8192 MiB
+rustc 1.87.0-nightly (287487624 2025-02-28)
+Apple clang version 21.0.0 (clang-2100.4.1.1)
+QEMU emulator version 11.2.0
+Python 3.9.6
+sh build.sh
+virt.o
+cpu.o
+user.o
+kernel.o
+376ead807e989ca25fcdab548a5b0d4e2549be2a186f225b2cc946c372f3bb64  build/kernel.elf
+python3 verify.py --trace --stress 32
+ELF PASS | 61512 bytes | AArch64 | entry 0x40080000 | virt.o + cpu.o + user.o + kernel.o
+ELF PASS | 3 LOAD segments RX/R/RW | no dynamic loader | 0 undefined symbols
+ELF PASS | user_entry 0x4008b000 | EL0 2432 bytes | 32256 frame records
+ELF PASS | 4 EL1 stacks of 64 KiB with 4 KiB guards | SMP state 0x4014f000
+LumaOS 0.3 | AArch64 EL1 | virt GICv2 | 4 CPUs
+MMU PASS 4K TTBR0 EL1-RX WXN EL0-NX-data
+ONLINE cpus=4
+LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB
+FRAMES PASS owner double-free bounds scrub exhausted pressure restored=0x7dfc
+EL0 private VA=0x80001000 frameA=0x40209000 frameB=0x4020f000
+FAULT pid=0x3 esr=0x9200000f far=0x40080000
+FAULT pid=0x4 esr=0x9200004f far=0x80000000
+FAULT pid=0x5 esr=0x8200000f far=0x80001000
+FAULT pid=0x6 esr=0x92000007 far=0x80010000
+FAULT pid=0x7 esr=0x92000047 far=0x801fefff
+FAULT pid=0x8 esr=0x92000007 far=0x80010000
+FAULT pid=0x9 esr=0x9200000e far=0x9000000
+FAULT pid=0xb esr=0x9200000e far=0x40209000
+FAULT pid=0xd esr=0x9200000f far=0x40080000
+GROUP PASS stopping both threads
+PROCESS pid=0x2 threads=0x2 timer=0x3 yield=0x1 waits=0x1 wakes=0x1 cycles_denied=0x1
+PROCESS pid=0x1 threads=0x2 timer=0x3 yield=0x1 waits=0x1 wakes=0x1 cycles_denied=0x1
+BUDGET PASS infinite loop stopped after 8 IRQs
+BUDGET PASS syscall loop stopped calls=0x200
+EL0 PASS processes=13 faults=9 workers=2 dispatches=0x29 restored=0x7dfc
+CORE id=0x0 mpidr=0x80000000 processes=4 threads=16 dispatches=0x40 irqs=0x40
+CORE id=0x1 mpidr=0x80000001 processes=4 threads=16 dispatches=0x40 irqs=0x40
+CORE id=0x2 mpidr=0x80000002 processes=4 threads=16 dispatches=0x40 irqs=0x40
+CORE id=0x3 mpidr=0x80000003 processes=4 threads=16 dispatches=0x40 irqs=0x40
+IPC PASS messages=1024 capacity=16 denied=1 revoked=1 fifo=1
+SMP PASS cores=4 queues=4 threads=64 restored=0x7dfc
+MODEL shared VA=0x1000000000 offsets=0,0x100200000,0x1ffe00000 resident=0x600000
+MODEL FAULT esr=0x92000006 far=0x1100200000
+MODEL FAULT esr=0x92000005 far=0x1000000000
+MODEL FAULT esr=0x9200004e far=0x1000000000
+MODEL FAULT esr=0x8200000e far=0x11ffe00000
+MODEL PASS virtual=8GiB pool=4GiB block=2MiB peak=6MiB readers=2 faults=4 restored=0x7dfc
+READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | j multicore | q park
+s status | a/b claim | w write A | x/y release A/B
+cortex-a53 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a53 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
+cortex-a53 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a53 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+> d
+LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB
+cortex-a53 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+> j
+MULTI live cores=4 threads=64 | s counts | x leave
+> s
+MULTI turns=0x10,0x10,0x10,0x10
+> s
+MULTI turns=0x21,0x21,0x21,0x21
+> x
+MULTI closed restored=0x7dfc
+> i
+FREE FRAMES=0x7dfc
+cortex-a53 | MULTI PASS | all four scheduler counters advanced twice
+> t
+CAPACITY PASS processes=16 threads=64 dispatches=0x100 frames=0x91 restored=0x7dfc
+> i
+FREE FRAMES=0x7dfc
+cortex-a53 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+> l
+LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave
+> s
+LIVE A running irqs=0x6 counters=0x49325e,0x46fad9,0x21fbf0,0x24ca25
+LIVE B running irqs=0x6 counters=0x47c50e,0x48cefa,0x1e5f1a,0x24a983
+> p
+LIVE A paused
+> s
+LIVE A paused irqs=0x7 counters=0x49325e,0x46fad9,0x4a0f92,0x24ca25
+LIVE B running irqs=0x7 counters=0x47c50e,0x48cefa,0x4331df,0x24a983
+> s
+LIVE A paused irqs=0x7 counters=0x49325e,0x46fad9,0x4a0f92,0x24ca25
+LIVE B running irqs=0x13 counters=0xb53412,0xb6fab4,0xb1a639,0x92d709
+> c
+LIVE A continued
+> s
+LIVE A running irqs=0xd counters=0x929fa8,0x6bbd2a,0x6d5a18,0x6e8abc
+LIVE B running irqs=0x1a counters=0xff14bd,0xfc4f0c,0xd62a57,0xdc3f51
+> f
+LIVE A fault requested
+LIVE stopped pid=0x1 threads=0x4 esr=0x9200000f far=0x40080000
+> s
+LIVE A off
+LIVE B running irqs=0x1b counters=0xff14bd,0xfc4f0c,0xfaf901,0xdc3f51
+> s
+LIVE A off
+LIVE B running irqs=0x28 counters=0x16d7828,0x1656369,0x1692285,0x1692e38
+> n
+LIVE A created
+> s
+LIVE A running irqs=0x6 counters=0x4bb071,0x49ab62,0x24b68b,0x248daf
+LIVE B running irqs=0x2e counters=0x1b6feeb,0x1af42d4,0x18ae196,0x18e1044
+> k
+LIVE A killed
+> s
+LIVE A off
+LIVE B running irqs=0x30 counters=0x1b6feeb,0x1af42d4,0x1afb709,0x1b2a6cc
+> s
+LIVE A off
+LIVE B running irqs=0x3c counters=0x223ac7a,0x218fd67,0x21b713d,0x21df506
+> x
+LIVE closed restored=0x7dfc
+> i
+FREE FRAMES=0x7dfc
+cortex-a53 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a53 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
+cortex-a72 | BOOT PASS | EL0 IRQs (3, 3) | 13 processes | 9 expected faults | 32252 free frames
+cortex-a72 | SMP PASS | EL0 timer IRQs per core (64, 64, 64, 64) | 4 queues | 64 threads
+cortex-a72 | IPC PASS | 1024 messages | capacity 16 | denial, revocation and FIFO
+cortex-a72 | MODEL PASS | 8 GiB virtual | 4 GiB pool | 6 MiB peak | 2 readers | 4 faults
+cortex-a72 | LUMAFS PASS | 32 MiB exFAT | checked model index and contents
+cortex-a72 | MULTI PASS | all four scheduler counters advanced twice
+cortex-a72 | CAPACITY PASS | 16 processes | 64 counters | 256 dispatches | 145 frames
+cortex-a72 | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | 32252 free frames
+cortex-a72 | MONITOR PASS | 2 pool tests | 33 EL0 replays | 32 SMP/IPC and model replays | frame balance OK
+
+python3 test_volume.py --mac
+LumaFS export and import | PASS | 32 MiB | 786432 words OK
+macOS fsck_exfat -n | PASS
+macOS read-only mount | PASS | 3 files | 786432 words OK
+LumaFS rejection | PASS | 6 altered images rejected by kernel

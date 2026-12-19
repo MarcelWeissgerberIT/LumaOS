@@ -1,0 +1,171 @@
+//! LumaOS 0.3. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+#![feature(no_core, lang_items, auto_traits, rustc_attrs)]
+#![allow(internal_features)]
+#![no_core]
+#![no_main]
+
+pub mod lang;
+
+// Dies ist die eingebaute Assembler-Syntax von rustc.
+#[rustc_builtin_macro]
+macro_rules! asm {
+    () => {};
+}
+
+extern "C" {
+    fn uart_puts(message: *const u8);
+    fn uart_byte(value: u64);
+    fn uart_get() -> u64;
+    fn park() -> !;
+}
+macro_rules! say {
+    ($message:literal) => {{
+        // Statische, nullterminierte Bytefolge. Keine Benutzerdaten als Zeiger.
+        unsafe { crate::uart_puts($message as *const _ as *const u8) }
+    }};
+}
+fn hex(value: u64) {
+    say!(b"0x\0");
+    let mut width = 60u64;
+    while width > 0 && (value >> width) == 0 {
+        width = width - 4;
+    }
+    loop {
+        let d = (value >> width) & 15;
+        unsafe {
+            uart_byte(if d < 10 { d + 48 } else { d + 87 });
+        }
+        if width == 0 {
+            break;
+        }
+        width = width - 4;
+    }
+}
+fn newline() {
+    say!(b"\r\n\0");
+}
+fn fail(code: u64) -> ! {
+    say!(b"FAIL code=\0");
+    hex(code);
+    newline();
+    unsafe { park() }
+}
+fn ensure(ok: bool, code: u64) {
+    if !ok {
+        fail(code);
+    }
+}
+
+#[no_mangle]
+pub extern "C" fn fatal_exception(esr: u64, far: u64, pc: u64, vector: u64) -> ! {
+    say!(b"FATAL EL1 vector=\0");
+    hex(vector);
+    say!(b" esr=\0");
+    hex(esr);
+    say!(b" far=\0");
+    hex(far);
+    say!(b" pc=\0");
+    hex(pc);
+    newline();
+    unsafe { park() }
+}
+
+mod exfat;
+mod ipc;
+mod lumafs;
+mod memory;
+mod mmu;
+mod model;
+mod smp;
+mod tasks;
+
+#[no_mangle]
+pub extern "C" fn kernel_main() -> ! {
+    say!(b"LumaOS 0.3 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    let mut frames = memory::Frames::init();
+    let kernel = mmu::init(&mut frames);
+    smp::init(kernel);
+    lumafs::init();
+    frames.test(kernel, tasks::pressure);
+    tasks::test(&mut frames, kernel);
+    smp::test(&mut frames, kernel);
+    tasks::weights(&mut frames, kernel);
+    monitor(&mut frames, kernel)
+}
+
+// Die manuelle Seitenprobe aus 0.1 verwendet nun einen echten Pool-Frame.
+fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
+    let mut pa = 0u64;
+    let mut owner = 0u64;
+    help();
+    loop {
+        let c = unsafe { uart_get() };
+        match c {
+            104 => help(),
+            108 => tasks::live(frames, kernel),
+            105 => {
+                say!(b"FREE FRAMES=\0");
+                hex(frames.free);
+                newline();
+            }
+            114 => tasks::test(frames, kernel),
+            106 => smp::live(frames, kernel),
+            100 => lumafs::test(),
+            118 => tasks::weights(frames, kernel),
+            117 => smp::test(frames, kernel),
+            116 => tasks::capacity(frames, kernel),
+            109 => frames.test(kernel, tasks::pressure),
+            115 => {
+                match owner {
+                    0 => say!(b"FREE \0"),
+                    97 => say!(b"A \0"),
+                    _ => say!(b"B \0"),
+                };
+                if pa == 0 || memory::zero(pa) {
+                    say!(b"ZERO\r\n\0");
+                } else {
+                    say!(b"DATA\r\n\0");
+                }
+            }
+            97 | 98 => {
+                let allowed = pa == 0;
+                if allowed {
+                    pa = frames.need(c);
+                    owner = c;
+                }
+                result(allowed);
+            }
+            119 => {
+                if owner == 97 {
+                    memory::paint(pa);
+                }
+                result(owner == 97);
+            }
+            120 | 121 => {
+                let ok = frames.release(c - 23, pa);
+                if ok {
+                    pa = 0;
+                    owner = 0;
+                }
+                result(ok);
+            }
+            113 => {
+                say!(b"PARKED\r\n\0");
+                unsafe { park() }
+            }
+            10 | 13 => {}
+            _ => say!(b"UNKNOWN\r\n\0"),
+        }
+    }
+}
+fn result(ok: bool) {
+    if ok {
+        say!(b"OK\r\n\0");
+    } else {
+        say!(b"DENIED\r\n\0");
+    }
+}
+fn help() {
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | j multicore | q park\r\n\0");
+    say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
+}

@@ -1,0 +1,72 @@
+# LumaOS 0.3 · ARM64-Kernel
+
+Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
+
+## Start
+
+Das Ziel ist `virt,gic-version=2` mit vier CPUs und 8 GiB Gast-RAM, ohne Gastlaufwerke und ohne Netzwerkkarte. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
+
+```sh
+sh build.sh
+python3 verify.py --boot
+./Start.command
+```
+
+Der [Build](build.sh) verwendet den Zieltyp `aarch64-unknown-none-softfloat`. Er setzt Rust Nightly vom 1. März 2025 voraus, Commit `287487624357c19b22d27aa3ed584b8ccd080b4d`. Die internen Sprachdefinitionen für [no_core](https://doc.rust-lang.org/unstable-book/language-features/no-core.html) sind compilerabhängig. Bei vorhandener rustup-Installation die Version mit `rustup toolchain install nightly-2025-03-01 --profile minimal` bereitstellen. Alternativ kann `RUSTC` auf die Compilerdatei zeigen. Auch `CLANG`, `LLD` und `QEMU` akzeptieren absolute Pfade.
+
+Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o` und `kernel.o`. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
+
+## Die Konsole
+
+Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Die Konsole versteht einzelne Tasten ohne Eingabetaste. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
+
+| Taste | Funktion |
+|---|---|
+| `j` | Dauerbetrieb aller vier lokalen Scheduler mit 64 Threads. `s` zeigt vier fortlaufende Zähler in CPU-Reihenfolge. `x` stoppt alle vier Warteschlangen und prüft die Freigabe. |
+| `u` | Vierkerntest mit individuellen Timerwerten und anschließender Kommunikation zwischen zwei Kernen. |
+| `l` | Interaktiver Isolationstest mit zwei Prozessen auf CPU 0. `s` zeigt vier Zähler je Prozess. `p` pausiert A, `c` setzt A fort. `f` löst einen echten Zugriff auf die geschützte Adresse `0x40080000` aus. A wird beendet, B rechnet weiter. `n` erzeugt A neu, `k` beendet A gezielt, `x` verlässt den Versuch. |
+| `v` | Gemeinsame Modellblöcke, Budget, Entzug, Schreibschutz und Ausführungsverbot prüfen. |
+| `d` | Index und Nutzdaten des [LumaFS-Laufwerks](LumaFS.md) prüfen. |
+| `m`, `r`, `t` | Vollständiger Seitentest, 13 EL0-Testprozesse oder 64 Threads auf einem einzelnen Kern als Vergleich. |
+| `i` | Zahl der freien Seiten im allgemeinen Pool. Bei freier Testseite sind es nach den Prüfungen `0x7dfc`, also 32.252 Seiten. |
+| `a`, `b`, `w`, `s`, `x`, `y` | Im Hauptmenü eine manuelle Seite für Testkennung A oder B belegen, als A beschreiben, inspizieren oder als A bzw. B freigeben. |
+| `h`, `q` | Hilfe oder Warten auf ein Ereignis. Strg+C beendet den Emulator. |
+
+## Speicher und Scheduling
+
+- **[Start und Ausnahmen](virt.S)**. CPU 0 ruft für die drei weiteren CPUs `PSCI CPU_ON` per HVC auf. Jede CPU hat einen eigenen 64-KiB-Kernelstack mit einer 4-KiB-Schutzseite und eigene [Timer- und Registerroutinen](cpu.S). Die verteilte Interruptsteuerung wird einmal initialisiert. Pro Kern werden die lokale CPU-Schnittstelle und der physische Timer eingerichtet.
+- **[Koordination](smp.rs)**. Die Boot-CPU trennt für einen Mehrkernauftrag vier disjunkte Freilisten mit je 128 Seiten ab. Jeder Kern besitzt seine Liste bis zur synchronisierten Rückgabe exklusiv. Freigabe und Übernahme der Aufträge verwenden ARM-Release-/Acquire-Operationen. Die übrigen CPUs warten zwischen diesen Aufträgen mit `WFE`. Der Monitor läuft auf CPU 0.
+- **[Scheduler](tasks.rs)**. Pro CPU wählt Round Robin zunächst einen Prozess, dann einen seiner lauffähigen Threads. Pro Prozess gibt es vier Threadplätze. Der Timer unterbricht einen Thread nach nominell 1,95 ms. Bei Systemaufrufen bleibt die absolute Deadline bestehen. Spätestens 64 Systemaufrufe beenden eine Zeitscheibe. Im Kernel bleibt die Präemption abgeschaltet. Prozesse bleiben an einen Kern gebunden.
+- **[Adressräume](mmu.rs)**. Dreistufige Seitentabellen, 39 virtuelle und 36 physische Adressbits. Der Kern hat die Kennung 0. Die 16 Prozessplätze jeder CPU haben eigene ASIDs, insgesamt 1 bis 64. Der Mehrkerntest belegt vier Prozessplätze pro CPU. Der Kernel invalidiert geänderte Nutzereinträge gezielt und vor einer Wiederverwendung alle Einträge der betreffenden ASID. Hintergrund bietet die [ARM-Dokumentation zur Speicherverwaltung](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/LearnTheArchitecture-MemoryManagement-101811_0100_00_en.pdf#page=16).
+- **[Seitenverwaltung](memory.rs)**. Die ersten 2 MiB des RAMs sind reserviert. Der allgemeine Pool liegt bei `0x40200000` bis vor `0x48000000`. Vier seiner 32.256 Seiten dienen den gemeinsamen Kernelabbildungen. Private Seiten werden vor der ersten Nutzung und danach bei jeder Freigabe genullt. Das feste RAM-Layout lässt große Teile der 8 GiB Gast-RAM bewusst ungenutzt.
+- **[Modelle](model.rs)**. CPU 0 steuert die Modellverwaltung zwischen den Mehrkernaufträgen. Der physische Bereich von 4 bis vor 8 GiB ist ein separater Pool für 2-MiB-Blöcke. Der Test reserviert 8 GiB virtuell mit 36 KiB Verwaltungsdaten für das Modell, zuzüglich der Seitentabellen seiner Leser. Der Kernel lädt die drei ausgewählten Blöcke einmal aus dem RAM-Laufwerk. Erst nach dem Versiegeln können beide Prozesse dieselben Seiten nur lesend und ohne Ausführungsrecht einblenden. Solange eine Referenz besteht, scheitert die Freigabe.
+
+Die Prozesse teilen sich eine unveränderliche Programmseite bei `0x80000000`. Die private Datenseite liegt bei `0x80001000`, der Heap umfasst bis zu 16 Seiten ab `0x80010000`. Unterhalb von `0x80200000` liegt je Thread ein eigener Stack mit einer Schutzseite. **Die Isolationsgrenze ist der Prozess.** Threads eines Prozesses teilen sich den Adressraum. Die Register aller vier Threads liegen zusammen mit der Prozessverwaltung in einer privilegierten Seite.
+
+## Systemaufrufe und Nachrichten
+
+Die [Testprogramme](user.S) verwenden `svc #0`. In `x8` steht die Nummer, in `x0` und `x1` stehen die Argumente. Das Ergebnis kommt in `x0` zurück. Unbekannte Aufrufe liefern null.
+
+| Nr. | Operation | Verhalten |
+|---|---|---|
+| 0 | Ende | Status null beendet den Thread. Ein Fehlerstatus beendet im Test den Prozess. |
+| 1 | Start | Ausgerichtete Programmadresse und Startargument. Liefert eine Thread-ID 1 bis 4 oder null. |
+| 2, 3 | Speicher | Eine genullte Heap-Seite anfordern oder über ihre virtuelle Anfangsadresse freigeben. |
+| 4 | Abgeben | Aktuelle Zeitscheibe beenden. |
+| 5 | Warten | Bis zum Ende eines lebenden Threads im eigenen Prozess blockieren. Selbstbezug, freie Plätze und Zyklen werden abgelehnt. |
+| 6 | Senden | Endpunktnummer und 64-Bit-Wert. Eins bedeutet Erfolg, null bedeutet voll oder nicht berechtigt. |
+| 7 | Empfangen | Endpunktnummer. Bei Erfolg steht eins in `x0` und die Nachricht in `x1`. Bei leerem Kanal oder fehlendem Recht werden beide Register genullt. |
+
+Ein [IPC-Kanal](ipc.rs) enthält bis zu 16 Nachrichten. Nur der Kernel legt einen Endpunkt im Prozessdatensatz ab. Eine erratene Nummer genügt nicht. Der Kernel prüft Endpunkt, Generation, Rolle und Besitzer. Eine kurze Sperre serialisiert Prüfung und Änderung. Der Widerruf leert die wartenden Werte. Der Kernel gibt die Seite erst nach Rückkehr aller Teilnehmer frei. Der [Mehrkerntest](tasks/parallel.rs) überträgt 1.024 Werte in Reihenfolge zwischen CPU 0 und CPU 1. Zwei weitere Prozesse und Nachfolger mit wiederverwendeter PID besitzen keine Berechtigung.
+
+## Prüfungen und Grenzen
+
+```sh
+python3 verify.py
+python3 verify.py --trace --stress 32
+python3 test_volume.py
+```
+
+Ohne Optionen prüft [verify.py](verify.py) die ELF-Struktur, die Linkereingaben, Speichersegmente, Symbole, Registerroutinen und Stackgrenzen. Mit `--boot` folgen beide CPU-Modelle. `--trace` zeigt einen Start und die Monitordialoge. `--stress N` wiederholt Prozess-, Mehrkern-, Kanal- und Modelltests N-mal pro CPU-Modell. Das [Protokoll](Pruefprotokoll.txt) enthält den getesteten Stand und die freien Seiten nach den Läufen.
+
+Der Kernel lädt noch keine externen Programme. FP und SIMD sind für EL0 gesperrt. Es gibt keine automatische Lastmigration, keine produktive LLM-Laufzeit und keinen Treiber für reale Massenspeicher. Die Tests zeigen die beschriebenen Schutzmechanismen im Emulator. Sie ersetzen keine unabhängige Sicherheitsprüfung.

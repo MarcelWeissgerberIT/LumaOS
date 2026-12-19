@@ -1,0 +1,19 @@
+# Zu LumaOS beitragen
+
+## Code und Weitergabe
+
+Der selbst entwickelte Programmcode in diesem Repository einschließlich Kernel, Systemprogrammen, Labor und Prüfwerkzeugen steht unter der **GNU General Public License, Version 3** (`GPL-3.0-only`). Der vollständige Lizenztext liegt in [LICENSE](LICENSE). Beiträge zu diesen Komponenten sollen unter derselben Lizenz stehen. Der Code kommt ohne Gewährleistung im Umfang der Lizenzbedingungen.
+
+Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Version 0.3 enthält noch keinen solchen Netzwerkdienst.
+
+## Offizieller App-Katalog
+
+Der geplante Katalog nimmt ausschließlich quelloffene Anwendungen auf. Für jede angebotene Version sind eine ausgewiesene Open-Source-Lizenz, der vollständige zugehörige Quelltext und eine überprüfbare Bauanleitung erforderlich. Der Eintrag muss das ausgelieferte Paket dem exakten Quellstand zuordnen. Diese Vorgabe betrifft die Aufnahme in den Katalog. Eine unabhängig geschriebene Anwendung fällt allein durch ihre Ausführung auf LumaOS nicht automatisch unter die Kernel-Lizenz.
+
+## Änderungen prüfen
+
+1. Beschreibe das beobachtbare Problem und den Testfall.
+2. Halte den Zielkernel frei von fremden Bibliotheken. Dokumentiere Werkzeuge, die ausschließlich auf dem Entwicklungsrechner laufen.
+3. Baue den Kernel neu und führe in `Kernel/` mindestens `python3 verify.py --boot` aus. Bei Änderungen an LumaFS kommt `python3 test_volume.py` hinzu.
+4. Prüfe bei neuen Rechten, wie der Kernel einen unzulässigen Zugriff, den Widerruf und eine Wiederverwendung desselben Prozessplatzes behandelt.
+5. Teile nur synthetische Testdaten und bereinigte Protokolle. Private Modellgewichte, Zugangsdaten und lokale Laufwerksabbilder gehören nicht ins Repository.
