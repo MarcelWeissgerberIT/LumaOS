@@ -4,7 +4,7 @@
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-![LumaOS 0.9 im ARM64-Gast. Die untere Glasleiste öffnet sechs Apps.](Desktop/LumaOS-0.9.png)
+![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
 [Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
@@ -27,6 +27,12 @@ python3 desktop.py
 2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+
+### Desktop in 0.9.5
+
+Drücke **Strg+Leertaste** und tippe `da`, um **Dateien** zu finden. **Enter** öffnet die App und **G** wechselt zwischen Liste und [Raster](Desktop/LumaOS-0.9.5-Raster.png). Ziehe ein Fenster an den linken oder rechten Bildschirmrand, um Platz für ein zweites zu machen. **F3** öffnet die Systemeinstellungen. Unter [Darstellung](Desktop/LumaOS-0.9.5-System.png) kannst du für die laufende Sitzung den Hintergrund und den Glaseffekt ändern.
+
+Die [Desktop-Anleitung](Desktop/README.md) erklärt alle sechs Apps. Öffne [Desktop/Vergleich.html](Desktop/Vergleich.html) nach dem Herunterladen lokal im Browser, um die Bildschirmaufnahmen vor und nach der Überarbeitung zu vergleichen.
 
 ### Neu in 0.9.5 · Mit Codex im Projekt arbeiten
 
@@ -90,7 +96,7 @@ python3 -B demo_apps.py
 - **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
 - **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
-![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9-Projekt.png)
+![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)
 
 **Bestehende Daten** bleiben beim Umstieg erhalten. Der normale Start verwendet das verschlüsselte Laufwerk aus 0.6 weiter. Die Installation eines großen Programms kann es auf das [erweiterte Format](Kernel/LumaFS.md) umstellen. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 

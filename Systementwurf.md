@@ -25,7 +25,7 @@ Das [Prüfprotokoll](Kernel/Pruefprotokoll.txt) dokumentiert die Ergebnisse für
 
 - **[Agentenkonsole im Browser](Agentenkonsole.html).** Die Datei lokal öffnen. An erfundenen Daten lassen sich eine Diagnose, zwei Projektfreigaben und die Vorschau einer Zähler-App durchspielen. Grafik und eingebettetes Terminal teilen sich eine Sitzung. Die [Bauanleitung](Labor/Konsole/README.md) erklärt auch die separate Terminalfassung.
 - **[Speicher und Threading](Labor/Messung/README.md).** 3.888 Messungen eines Matrix-Vektor-Produkts unter macOS zeigen, wie sich die Threadzahl auf unterschiedliche Aufgaben auswirkt. Sie liefern einen Vergleichspunkt für die spätere Optimierung.
-- Der [Desktop-Entwurf](Desktop/LumaOS-Desktop.png) aus 0.3 liefert die sechs App-Symbole zum neuen [Higgsfield-Hintergrund](Desktop/Morgenlicht.png) für die [aktuelle Oberfläche](Desktop/LumaOS-0.9.png).
+- Die [aktuelle Oberfläche](Desktop/LumaOS-0.9.5.png) verwendet [farbige App-Symbole](Desktop/App-Symbole.png), die [Luma-Illustration](Desktop/Luma-Licht.png) und zwei Hintergründe aus Higgsfield. Die [Anleitung](Desktop/README.md) zeigt den Desktop im laufenden Gast.
 
 ## Ziele der weiteren Entwicklung
 

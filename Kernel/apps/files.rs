@@ -54,7 +54,6 @@ fn shortcut(k: u64) -> u64 {
 }
 fn message(status: u64) -> u64 {
     match status {
-        1 => ptr!(b"Fertig\0"),
         2 => ptr!(b"Name oder Ziel pr\xfcfen.\0"),
         3 => ptr!(b"Zuerst Text speichern.\0"),
         4 => ptr!(b"Kopie bereit.\0"),
@@ -62,64 +61,285 @@ fn message(status: u64) -> u64 {
         6 => ptr!(b"Ordner ist nicht leer.\0"),
         7 => ptr!(b"Reservierter Eintrag.\0"),
         8 => ptr!(b"Kein Treffer.\0"),
-        9 => ptr!(b"Treffer. F sucht weiter.\0"),
-        _ => ptr!(b"Zum Ausw\xe4hlen anklicken\0"),
+        9 => ptr!(b"F sucht den n\xe4chsten Treffer.\0"),
+        _ => ptr!(b"\0"),
     }
 }
 fn entry(ui: &App, i: u64) -> u64 {
     ui.d + 12288 + ITEM_BYTES * i
 }
-// Befehle für die aktuelle Auswahl. Zeichnen und Klicks verwenden dieselben
-// Felder. Für die geschützte Notiz und den Rückweg entfällt diese Zeile.
+// Element 0 ist im Stamm die feste Notiz, sonst der übergeordnete
+// Ordner. Der Rückweg hat ein eigenes Ziel in der Titelleiste.
+const TOOL: u64 = 126;
+const TOP: u64 = 180;
+const LIST_Y: u64 = TOP + 36;
+const TILE_Y: u64 = TOP + 8;
+const ROW: u64 = 42;
+// Ab 520 Pixel Höhe passen drei Reihen mit jeweils mindestens 68 Pixeln.
+// Die untere Aktionszeile bleibt auch beim Wechsel der Auswahl frei.
+fn tile_height(h: u64) -> u64 {
+    let room = h - 64 - 60 - 4 - TILE_Y;
+    if room >= 204 {
+        min(div(room, 3), 92)
+    } else {
+        min(div(room, 2), 92)
+    }
+}
+const DANGER: u64 = 0xad3341;
+
 fn actions(ui: &App, y: u64) -> u64 {
-    let extra = min((ui.w - 600) >> 2, 32);
-    let mut left = 26u64;
+    let width = div(ui.w - 64, 4);
     let mut i = 0u64;
     while i < 4 {
+        let x = 32 + i * width;
         let op = if i < 3 { RENAME + i } else { REMOVE };
-        let w = match op {
-            RENAME => 144,
-            CUT => 158,
-            COPY => 120,
-            _ => 126,
-        } + extra;
-        if ui.hit(left, y, w, 42) {
+        if ui.hit(x, y, width, 42) {
             return op;
         }
         if ui.ev == DRAW {
+            ui.control(x + 2, y + 3, width - 4, 36, 9, INK);
+            if i != 0 {
+                ui.panel(x, y + 13, 1, 16, 0, LINE);
+            }
             ui.center(
-                left,
-                y + 13,
-                w,
-                if op == REMOVE { 0x9b442f } else { MINT },
+                x,
+                y + 14,
+                width,
+                if op == REMOVE { DANGER } else { WHITE },
                 title(op),
             );
         }
-        left = left + w;
         i = i + 1;
     }
     0
 }
-fn amount(ui: &App, right: u64, y: u64, number: u64) {
-    let mut x = right - 12;
-    let mut n = number;
-    while n >= 10 {
-        n = div(n, 10);
-        x = x - 12;
-    }
-    ui.num(x, y, SOFT, number);
-}
-const LIST: u64 = 194;
-const ROW: u64 = 36;
 
+// Kleine numerische Angaben haben dieselbe proportionale Schrift wie
+// die Eintragsnamen. Jeder Text wird beim Zeichnen sofort kopiert.
+fn quantity(ui: &App, mut n: u64, suffix: u64) -> u64 {
+    let end = ui.s + 144;
+    let mut p = end;
+    loop {
+        let next = div(n, 10);
+        p = p - 1;
+        put(p, 48 + n - next * 10);
+        n = next;
+        if n == 0 {
+            break;
+        }
+    }
+    let mut i = 0u64;
+    while byte(suffix + i) != 0 {
+        put(end + i, byte(suffix + i));
+        i = i + 1;
+    }
+    put(end + i, 0);
+    p
+}
+fn size(ui: &App, n: u64) -> u64 {
+    if n >= 1048576 {
+        quantity(ui, n >> 20, ptr!(b" MiB\0"))
+    } else if n >= 10000 {
+        quantity(ui, n >> 10, ptr!(b" KiB\0"))
+    } else {
+        quantity(
+            ui,
+            n,
+            if n == 1 {
+                ptr!(b" Byte\0")
+            } else {
+                ptr!(b" Bytes\0")
+            },
+        )
+    }
+}
+fn kind(item: u64) -> u64 {
+    if get(item + 16) != 0 {
+        return FILES;
+    }
+    let n = min(string(item), 15);
+    if n >= 5
+        && (contains(item + n - 5, ptr!(b".html"), 5) || contains(item + n - 4, ptr!(b".htm"), 4))
+    {
+        return WEB;
+    }
+    NOTES
+}
+fn describe(item: u64, id: u64) -> u64 {
+    match id {
+        FILES => ptr!(b"Ordner\0"),
+        WEB => ptr!(b"Webseite\0"),
+        _ if get(item + 24) > 4096 => ptr!(b"Vorschau\0"),
+        _ if string(item) >= 4 && contains(item + string(item) - 4, ptr!(b".txt"), 4) => {
+            ptr!(b"Textdatei\0")
+        }
+        _ => ptr!(b"Datei\0"),
+    }
+}
+
+fn input(ui: &App, x: u64, y: u64, width: u64, len: u64) {
+    ui.panel(x, y, width, 38, 11, PEACH);
+    ui.panel(x + 1, y + 1, width - 2, 36, 10, INK);
+    if get(ui.s + 40) != 0 && len != 0 {
+        ui.panel(x + 10, y + 8, len * 12 + 4, 22, 2, 0xcbece9);
+    }
+    ui.text(x + 12, y + 12, WHITE, ui.d + NEWNAME, len);
+    ui.panel(x + 12 + 12 * len, y + 10, 2, 18, 1, PEACH);
+}
+
+fn tool(ui: &App, x: u64, y: u64, w: u64, p: u64, enabled: bool) {
+    if enabled {
+        ui.button(x, y, w, p, false);
+    } else {
+        ui.panel(x, y, w, 40, 12, LIT);
+        ui.center(x, y + 13, w, SOFT, p);
+    }
+}
+fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
+    let search = ui.w - 250;
+    let enabled = mode == 0;
+    let name = ui.d + NAME;
+    if nested {
+        tool(ui, 24, 70, 40, ptr!(b"<\0"), enabled);
+        if string(name) * 28 + 98 <= search {
+            ui.title(78, 78, WHITE, name);
+        } else {
+            ui.strong(78, 84, WHITE, name);
+        }
+    } else {
+        ui.title(24, 78, WHITE, name);
+    }
+    if mode == FIND {
+        input(ui, search, 71, 226, len);
+    } else {
+        ui.panel(search, 71, 226, 38, 11, LINE);
+        if enabled {
+            ui.control(search + 1, 72, 224, 36, 10, INK);
+        } else {
+            ui.panel(search + 1, 72, 224, 36, 10, INK);
+        }
+        label!(ui, search + 13, 84, SOFT, b"Ordner durchsuchen\0");
+        ui.panel(ui.w - 55, 79, 22, 22, 5, LIT);
+        ui.small(ui.w - 48, 85, SOFT, ptr!(b"F\0"));
+    }
+    tool(ui, 24, TOOL, 118, title(MKDIR), enabled);
+    tool(ui, 150, TOOL, 104, title(MKFILE), enabled);
+    if clip != 0 {
+        tool(ui, 262, TOOL, 116, title(PASTE), enabled);
+    }
+    let x = ui.w - 192;
+    ui.panel(x, TOOL, 168, 40, 12, LINE);
+    if enabled {
+        ui.control(if grid { x + 3 } else { x + 84 }, TOOL + 3, 81, 34, 9, LINE);
+    }
+    ui.panel(if grid { x + 84 } else { x + 3 }, TOOL + 3, 81, 34, 9, INK);
+    ui.center(
+        x + 3,
+        TOOL + 13,
+        81,
+        if grid { SOFT } else { PEACH },
+        ptr!(b"Liste\0"),
+    );
+    ui.center(
+        x + 84,
+        TOOL + 13,
+        81,
+        if grid { PEACH } else { SOFT },
+        ptr!(b"Raster\0"),
+    );
+}
+
+// Im Raster bleiben Anfang und Dateiendung sichtbar. Für den gewählten
+// Eintrag erscheint bei Bedarf der vollständige Name in der Statuszeile.
+fn tile_name(ui: &App, item: u64, w: u64) -> u64 {
+    let n = min(string(item), 15);
+    let mut i = 0u64;
+    let mut used = 0u64;
+    while i < n {
+        used = used + widths::advance(byte(item + i));
+        i = i + 1;
+    }
+    if used + 16 <= w || n <= 6 {
+        return item;
+    }
+    let out = ui.s + 192;
+    used = 16 + 3 * widths::advance(46);
+    i = n - 5;
+    while i < n {
+        used = used + widths::advance(byte(item + i));
+        i = i + 1;
+    }
+    i = 0;
+    while i < n - 5 && used + widths::advance(byte(item + i)) <= w {
+        put(out + i, byte(item + i));
+        used = used + widths::advance(byte(item + i));
+        i = i + 1;
+    }
+    let mut j = 0u64;
+    while j < 8 {
+        put(out + i + j, if j < 3 { 46 } else { byte(item + n + j - 8) });
+        j = j + 1;
+    }
+    put(out + i + 8, 0);
+    out
+}
+fn row(ui: &App, item: u64, x: u64, y: u64, w: u64, grid: bool, selected: bool) {
+    let id = kind(item);
+    let h = if grid { tile_height(ui.h) - 4 } else { ROW - 2 };
+    let tint = if !selected {
+        INK
+    } else if get(ui.d + ACTIVE) != 0 {
+        0xdaf0ed
+    } else {
+        LIT
+    };
+    if get(ui.d + MODAL) == 0 {
+        ui.control(x, y, w, h, 10, tint);
+    } else if selected {
+        ui.panel(x, y, w, h, 10, tint);
+    }
+    if grid {
+        let size = if h < 74 { 34 } else { 40 };
+        let top = y + ((h - size - 21) >> 1);
+        ui.icon(x + ((w - size) >> 1), top, size, id);
+        ui.center(x, top + size + 5, w, WHITE, tile_name(ui, item, w));
+        return;
+    }
+    ui.icon(x + 11, y + 6, 28, id);
+    if selected {
+        ui.strong(x + 50, y + 14, WHITE, item);
+    } else {
+        ui.label(x + 50, y + 14, WHITE, item);
+    }
+    ui.label(ui.w - 254, y + 14, SOFT, describe(item, id));
+    if id != FILES {
+        ui.label(ui.w - 123, y + 14, SOFT, size(ui, get(item + 24)));
+    } else {
+        label!(ui, ui.w - 60, y + 14, SOFT, b">\0");
+    }
+}
 pub fn update(ui: &App) {
-    let count = get(ui.d + COUNT);
+    // Die erste Antwort kann noch vor der ersten Dateiliste eintreffen.
+    let count = min(get(ui.d + COUNT), 127);
+    let nested = count > 0 && get(entry(ui, 0) + 16) != 0;
+    let first = if nested { 1u64 } else { 0u64 };
+    let total = count - first;
     let s = ui.s;
     let foot = ui.h - 64;
     let name = ui.d + NEWNAME;
-    let edit_y = foot - 58;
-    let rows = div(edit_y - LIST - 4, ROW);
+    let edit_y = foot - 60;
+    let grid = get(s + 56) == 1;
+    // Maximal fünf Spalten und drei Zeilen zu je drei Zeichenaufträgen.
+    // Damit bleibt auch für Dialog, Zwischenablage und Navigation Platz.
+    let cols = if grid { min(div(ui.w - 60, 174), 5) } else { 1 };
+    let cell = div(ui.w - 60, cols);
+    let top = if grid { TILE_Y } else { LIST_Y };
+    let pitch = if grid { tile_height(ui.h) } else { ROW };
+    let rows = div(edit_y - 4 - top, pitch);
     let mut index = min(get(s), if count == 0 { 0u64 } else { count - 1 });
+    if total > 0 && index < first {
+        index = first;
+    }
     let mut mode = get(s + 8);
     let mut len = get(s + 16);
     let mut status = get(s + 24);
@@ -178,27 +398,41 @@ pub fn update(ui: &App) {
             }
         }
     } else {
+        let previous = index;
         let mut op = 0u64;
         if ui.ev == KEY {
-            if ui.a == 141 && index > 0 {
+            if ui.a == 103 {
+                // G wechselt zwischen Liste und Raster.
+                set(s + 56, if grid { 0 } else { 1 });
+            } else if ui.a == 141 && index >= first + cols {
+                index = index - cols;
+            } else if ui.a == 143 && index + cols < count {
+                index = index + cols;
+            } else if grid && ui.a == 140 && index > first {
                 index = index - 1;
-            }
-            if ui.a == 143 && index + 1 < count {
+            } else if grid && ui.a == 142 && index + 1 < count {
                 index = index + 1;
             }
             op = shortcut(ui.a);
-        } else if ui.hit(ui.w - 252, 72, 230, 40) {
+        } else if ui.hit(ui.w - 250, 71, 226, 38) {
             op = FIND;
-        } else if ui.hit(22, 132, 130, 40) {
+        } else if nested && ui.hit(24, 70, 40, 40) {
+            op = UP;
+        } else if ui.hit(24, TOOL, 118, 40) {
             op = MKDIR;
-        } else if ui.hit(162, 132, 112, 40) {
+        } else if ui.hit(150, TOOL, 104, 40) {
             op = MKFILE;
-        } else if clip != 0 && ui.hit(284, 132, 120, 40) {
+        } else if clip != 0 && ui.hit(262, TOOL, 116, 40) {
             op = PASTE;
+        } else if ui.hit(ui.w - 192, TOOL, 168, 40) {
+            set(s + 56, if ui.a >= ui.w - 108 { 1 } else { 0 });
         } else if ui.hit(ui.w - 151, foot, 128, 40) {
             op = OPEN;
-        } else if ui.hit(28, LIST, ui.w - 56, rows * ROW) {
-            let n = start + div(ui.b - LIST, ROW);
+        } else if total > rows * cols && ui.hit(ui.w - 30, top, 8, rows * pitch) {
+            let at = div((ui.b - top) * total, rows * pitch);
+            index = first + min(at, total - 1);
+        } else if ui.hit(30, top, cell * cols, rows * pitch) {
+            let n = first + (start + div(ui.b - top, pitch)) * cols + div(ui.a - 30, cell);
             if n < count {
                 if index == n {
                     op = OPEN;
@@ -206,13 +440,16 @@ pub fn update(ui: &App) {
                 index = n;
             }
         } else if ui.hit(ui.w - 245, foot, 84, 40) {
-            if ui.a < ui.w - 203 && index > 0 {
+            if ui.a < ui.w - 203 && index > first {
                 index = index - 1;
             } else if ui.a >= ui.w - 203 && index + 1 < count {
                 index = index + 1;
             }
         } else if index != 0 {
             op = actions(ui, edit_y);
+        }
+        if previous != index {
+            status = 0;
         }
         if op != 0 {
             status = 0;
@@ -253,11 +490,17 @@ pub fn update(ui: &App) {
             }
         }
     }
-    if index < start {
-        start = index;
-    }
-    if index >= start + rows {
-        start = index + 1 - rows;
+    let lines = div(total + cols - 1, cols);
+    let selected = if index < first {
+        0
+    } else {
+        div(index - first, cols)
+    };
+    start = min(start, if lines > rows { lines - rows } else { 0 });
+    if selected < start {
+        start = selected;
+    } else if selected >= start + rows {
+        start = selected + 1 - rows;
     }
     set(ui.d + MODAL, mode);
     set(s, index);
@@ -268,124 +511,153 @@ pub fn update(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    let foldername = ui.d + NAME;
-    if string(foldername) * 34 + 286 > ui.w && get(entry(ui, 0) + 16) != 0 {
-        ui.label(24, 84, WHITE, foldername);
+    heading(ui, nested, mode, len, grid, clip);
+    ui.panel(22, TOP, ui.w - 44, foot - TOP - 14, 14, INK);
+    if total == 0 {
+        let mid = ui.w >> 1;
+        let y = (TOP + edit_y) >> 1;
+        ui.icon(mid - 20, y - 34, 40, FILES);
+        ui.center(
+            24,
+            y + 20,
+            ui.w - 48,
+            SOFT,
+            ptr!(b"Dieser Ordner ist leer\0"),
+        );
     } else {
-        ui.title(24, 76, WHITE, foldername);
+        if !grid {
+            ui.small(42, TOP + 12, SOFT, ptr!(b"Name\0"));
+            ui.small(ui.w - 254, TOP + 12, SOFT, ptr!(b"Art\0"));
+            ui.small(ui.w - 123, TOP + 12, SOFT, ptr!(b"Gr\xf6\xdfe\0"));
+        }
+        let mut i = 0u64;
+        while i < rows * cols && i + start * cols < total {
+            let n = first + i + start * cols;
+            let line = div(i, cols);
+            let col = i - line * cols;
+            row(
+                ui,
+                entry(ui, n),
+                30 + col * cell,
+                top + line * pitch,
+                if grid { cell - 4 } else { cell },
+                grid,
+                n == index,
+            );
+            i = i + 1;
+        }
+        if lines > rows {
+            let rail = rows * pitch;
+            let thumb = 18 + div((rail - 18) * rows, lines);
+            let offset = div((rail - thumb) * start, lines - rows);
+            ui.control(ui.w - 28, top + offset, 4, thumb, 2, SOFT);
+        }
     }
-    ui.panel(
-        ui.w - 252,
-        72,
-        230,
-        40,
-        12,
-        if mode == FIND { LINE } else { INK },
-    );
-    label!(ui, ui.w - 234, 85, SOFT, b"Ordner durchsuchen\0");
-    ui.button(22, 132, 130, title(MKDIR), true);
-    ui.button(162, 132, 112, title(MKFILE), false);
-    if clip != 0 {
-        ui.button(284, 132, 120, title(PASTE), false);
+    let dialog = mode != 0 && mode != FIND;
+    if dialog || (index != 0 && mode == 0) {
+        ui.panel(40, edit_y - 2, ui.w - 80, 1, 0, LINE);
     }
-    amount(ui, ui.w - 114, 145, index + 1);
-    label!(ui, ui.w - 102, 145, SOFT, b"von\0");
-    ui.num(ui.w - 54, 145, SOFT, count);
-
-    ui.panel(20, 186, ui.w - 40, foot - 200, 15, INK);
-    if index != 0 && mode == 0 {
-        ui.panel(38, edit_y - 1, ui.w - 76, 1, 0, LINE);
+    if dialog {
+        let hint = match mode {
+            RENAME => title(RENAME),
+            PASTE => ptr!(b"Kopie erstellen\0"),
+            MKDIR => ptr!(b"Neuer Ordner\0"),
+            MKFILE => ptr!(b"Neue Datei\0"),
+            _ => ptr!(b"L\xf6schen?\0"),
+        };
+        ui.strong(
+            42,
+            edit_y + 14,
+            if mode == REMOVE { DANGER } else { WHITE },
+            hint,
+        );
+        if mode == REMOVE {
+            ui.label(198, edit_y + 14, WHITE, entry(ui, index));
+        } else {
+            input(ui, 198, edit_y + 2, ui.w - 238, len);
+        }
+    } else if index != 0 && mode == 0 {
         actions(ui, edit_y);
     }
-    let mut i = 0u64;
-    while i < rows && i + start < count {
-        let n = i + start;
-        let y = LIST + i * ROW;
-        let item = entry(ui, n);
-        if n == index {
-            ui.panel(28, y, ui.w - 56, 34, 8, 0xdcefe9);
-            ui.panel(33, y + 7, 4, 20, 2, MINT);
-        }
-        let folder = get(item + 16) != 0;
-        if n == 0 && folder {
-            label!(ui, 50, y + 9, PEACH, b"<   Zur\xfcck\0");
-            i = i + 1;
-            continue;
-        } else {
-            ui.label(50, y + 9, if folder { PEACH } else { WHITE }, item);
-        }
-        if folder {
-            label!(ui, ui.w - 110, y + 9, MINT, b"Ordner\0");
-        } else {
-            let bytes = get(item + 24);
-            if bytes >= 1048576 {
-                amount(ui, ui.w - 107, y + 9, bytes >> 20);
-                label!(ui, ui.w - 98, y + 9, SOFT, b"MiB\0");
-            } else if bytes >= 10000 {
-                amount(ui, ui.w - 107, y + 9, bytes >> 10);
-                label!(ui, ui.w - 98, y + 9, SOFT, b"KiB\0");
-            } else {
-                amount(ui, ui.w - 107, y + 9, bytes);
-                ui.label(
-                    ui.w - 98,
-                    y + 9,
-                    SOFT,
-                    if bytes == 1 {
-                        ptr!(b"Byte\0")
-                    } else {
-                        ptr!(b"Bytes\0")
-                    },
-                );
-            }
-        }
-        i = i + 1;
-    }
     if mode != 0 {
-        ui.panel(20, foot - 6, ui.w - 40, 53, 10, INK);
-        if mode == REMOVE {
-            label!(ui, 32, foot + 14, PEACH, b"Wirklich l\xf6schen?\0");
-        } else {
-            if mode == FIND {
-                label!(ui, 32, foot + 14, MINT, b"Suche\0");
-            } else {
-                label!(ui, 32, foot + 14, SOFT, b"Name\0");
-            }
-            if get(s + 40) != 0 {
-                ui.panel(101, foot + 10, len * 12 + 4, 22, 0, LINE);
-            }
-            ui.text(103, foot + 14, WHITE, name, len);
-            ui.panel(103 + 12 * len, foot + 12, 2, 18, 0, PEACH);
-        }
+        ui.small(
+            25,
+            foot + 15,
+            SOFT,
+            match mode {
+                REMOVE => ptr!(b"Endg\xfcltig entfernen\0"),
+                FIND => ptr!(b"Nach einem Namen suchen\0"),
+                _ => ptr!(b"Name mit bis zu 15 Zeichen\0"),
+            },
+        );
         ui.button(ui.w - 272, foot, 112, ptr!(b"Abbrechen\0"), false);
-        ui.button(
-            ui.w - 150,
-            foot,
-            128,
-            if mode == REMOVE {
-                ptr!(b"L\xf6schen\0")
-            } else {
-                ptr!(b"OK\0")
-            },
-            true,
-        );
+        let x = ui.w - 150;
+        if mode == REMOVE {
+            ui.control(x, foot, 128, 40, 11, DANGER);
+            ui.center(x, foot + 13, 128, INK, title(REMOVE));
+        } else {
+            ui.button(
+                x,
+                foot,
+                128,
+                match mode {
+                    FIND => ptr!(b"Suchen\0"),
+                    MKFILE | MKDIR => ptr!(b"Erstellen\0"),
+                    RENAME => title(RENAME),
+                    _ => title(PASTE),
+                },
+                true,
+            );
+        }
     } else {
-        ui.label(
-            24,
-            foot + 13,
-            if status == 2 || status == 3 || status == 6 || status == 7 || status == 8 {
-                PEACH
+        if status > 1 {
+            let error = status == 2 || status == 3 || status == 6 || status == 7 || status == 8;
+            ui.label(
+                24,
+                foot + 13,
+                if error { DANGER } else { MINT },
+                message(status),
+            );
+        } else if grid && total > 0 && tile_name(ui, entry(ui, index), cell - 4) != entry(ui, index)
+        {
+            ui.label(24, foot + 13, SOFT, entry(ui, index));
+        } else {
+            let suffix = if total == 1 {
+                ptr!(b" Eintrag\0")
             } else {
-                SOFT
-            },
-            message(status),
-        );
-        ui.button(ui.w - 245, foot, 38, ptr!(b"^\0"), false);
-        ui.button(ui.w - 203, foot, 38, ptr!(b"v\0"), false);
+                ptr!(b" Eintr\xe4ge\0")
+            };
+            ui.label(24, foot + 13, SOFT, quantity(ui, total, suffix));
+        }
+        if total > 1 {
+            ui.panel(ui.w - 245, foot, 80, 40, 11, LIT);
+            if index > first {
+                ui.control(ui.w - 243, foot + 2, 36, 36, 9, LIT);
+            }
+            if index + 1 < count {
+                ui.control(ui.w - 203, foot + 2, 36, 36, 9, LIT);
+            }
+            ui.panel(ui.w - 206, foot + 10, 1, 20, 0, LINE);
+            ui.center(
+                ui.w - 245,
+                foot + 13,
+                39,
+                if index > first { WHITE } else { SOFT },
+                ptr!(b"<\0"),
+            );
+            ui.center(
+                ui.w - 204,
+                foot + 13,
+                39,
+                if index + 1 < count { WHITE } else { SOFT },
+                ptr!(b">\0"),
+            );
+        }
         ui.button(
             ui.w - 151,
             foot,
             128,
-            if index == 0 && get(entry(ui, 0) + 16) != 0 {
+            if total == 0 {
                 ptr!(b"Zur\xfcck\0")
             } else {
                 title(OPEN)

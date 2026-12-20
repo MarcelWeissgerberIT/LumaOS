@@ -1,6 +1,12 @@
-# Web · Der Browser in LumaOS 0.9
+# Web · Der Browser in LumaOS 0.9.5
 
-**F9** oder **Web** in der unteren App-Leiste öffnet das Browserfenster. Im Luma-Fenster funktioniert auch `oeffne Web`. Beim ersten Öffnen erscheint die interne Startseite. Sie und lokale HTML-Dateien sind ohne Netzwerk verfügbar.
+Drücke **F9** oder wähle **Web** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `we` und **Enter**. In Luma kannst du auch `oeffne Web` eingeben.
+
+![Web mit den drei Anleitungen der lokalen Startseite](../Desktop/LumaOS-0.9.5-Web.png)
+
+Beim ersten Öffnen erscheint die [Startseite](apps/browser/start.rs). Die Karten **Mit Luma starten**, **Lokale Modelle** und **Im Web lesen** öffnen kurze Anleitungen. In schmalen Fenstern heißt die erste Karte **Luma**. Alle drei Anleitungen und lokale HTML-Dateien kannst du offline lesen.
+
+Auch die Tastenkürzel unter den Karten lassen sich anklicken. Mit **Strg+L** markierst du die Adresse, mit **Strg+T** öffnest du einen Tab. Sind alle drei Tabs belegt, wechselt die mittlere Taste zu **Strg+W** und schließt beim Anklicken den aktiven Tab. **Strg+F** zeigt die Startseite für die Suche als Text an.
 
 ## Seiten öffnen
 
@@ -17,8 +23,8 @@ Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel we
 
 | Aufgabe | Bedienung |
 |---|---|
-| Neuer Tab | **+** neben den Tabs oder **Strg+T**. Die neue Seite bleibt leer, bis du ein Ziel wählst. |
-| Tab schließen | **x** am Tab oder **Strg+W** für die aktive Seite. Nach dem Schließen des letzten Tabs bleibt ein leerer Tab. |
+| Neuer Tab | **+** neben den Tabs oder **Strg+T**. Ein neuer Tab zeigt die drei Karten, ohne eine Seite abzurufen. |
+| Tab schließen | **x** am Tab oder **Strg+W** für die aktive Seite. Nach dem Schließen des letzten Tabs erscheint wieder ein neuer Tab. |
 | Neue Adresse | Direkt tippen oder **Strg+L** drücken, um die bisherige Adresse zu markieren. |
 | Adresse bearbeiten | In die Adresszeile klicken. Mit den Pfeiltasten nach links und rechts den Cursor bewegen. Rücktaste löscht links, Entf rechts vom Cursor. |
 | Öffnen oder neu laden | **Enter** oder **Los** bestätigt das Ziel. Bei einer bereits geöffneten Webadresse löst Enter einen erneuten Abruf aus. |
@@ -44,6 +50,8 @@ Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifika
 ## HTML und CSS
 
 Der [HTML-Parser](apps/browser.rs) unterstützt Überschriften, Absätze, einfache Listen, Zitate, vorformatierten Text, Trennlinien, ausgewählte HTML-Zeichenreferenzen und Links. Web zeigt auch die deutschen Umlaute und das ß aus UTF-8-Dokumenten an.
+
+Web setzt Fließtext in einer Proportionalschrift. Zeilenumbruch, anklickbare Links und markierte Suchtreffer verwenden dieselben [Zeichenbreiten](apps/widths.rs). In `<pre>` bleibt die Breite jedes Zeichens gleich, damit Spalten ausgerichtet bleiben.
 
 Die [CSS-Auswertung](apps/browser/css.rs) berücksichtigt bis zu 32 einfache Selektoren aus eingebetteten `<style>`-Blöcken. Regeln für Elemente, Klassen und IDs werden in dieser Reihenfolge angewendet. Angaben direkt am Element haben Vorrang. Unterstützt sind `color`, einfarbiges `background` oder `background-color`, `text-align` mit linksbündiger, zentrierter oder rechtsbündiger Ausrichtung, `text-decoration: underline` und `display: none`. Farben lassen sich etwa als `#164` oder `#116c5c` angeben.
 
@@ -81,6 +89,6 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 
 | Befehl | Gegenstand |
 |---|---|
-| [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
+| [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
 | [`python3 test_javascript.py`](test_javascript.py) | F7, Klicks, geänderte Bildschirmzeilen, Seitenwechsel, gesperrte Zugriffe und Ausführungsgrenzen |
 | [`python3 test_https.py`](test_https.py) | Zwei lokale TLS-Server, Tabwechsel, Zertifikatsprüfung und eine HTTPS-Seite mit JavaScript und Schaltfläche. Auf dem Host werden zusätzlich Node.js und OpenSSL benötigt. |

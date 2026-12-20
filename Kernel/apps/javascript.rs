@@ -112,7 +112,7 @@ pub(super) fn badge(ui: &App) -> bool {
             0xc8612e
         },
     );
-    ui.text(ui.w - 202, ui.h - 36, WHITE, label, string(label));
+    ui.label(ui.w - 202, ui.h - 36, WHITE, label);
     true
 }
 

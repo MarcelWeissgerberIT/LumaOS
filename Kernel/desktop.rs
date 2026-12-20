@@ -1,17 +1,16 @@
 //! Der Fenstermanager verwaltet Geometrie, Fokus und den Bildschirm in EL1.
 //! Jede Anwendung verarbeitet Ereignisse und erzeugt Zeichenaufträge in EL0.
 mod service;
+mod surface;
 use crate::app_abi::*;
 use crate::display::{HEIGHT, WIDTH};
 use crate::memory::Frames;
 use crate::paint::*;
 use crate::program::Program;
 use crate::{input, lumafs};
+use surface::*;
 const NONE: u64 = 0;
-const APPS_X: u64 = 284;
-const APPS_Y: u64 = 696;
-const PITCH: u64 = 132;
-const WORK_BOTTOM: u64 = 685;
+const WORK_BOTTOM: u64 = 675;
 
 fn minw(id: u64) -> u64 {
     if id == FILES {
@@ -77,10 +76,10 @@ impl Window {
             self.old_y = self.y;
             self.old_w = self.w;
             self.old_h = self.h;
-            self.x = 110;
-            self.y = 76;
+            self.x = 70;
+            self.y = 68;
             self.w = 1220;
-            self.h = WORK_BOTTOM - 76;
+            self.h = WORK_BOTTOM - 68;
         } else {
             self.x = self.old_x;
             self.y = self.old_y;
@@ -98,6 +97,10 @@ struct Desktop {
     agent: Window,
     web: Window,
     desk: u64,
+    appearance: u64,
+    search: bool,
+    query: u64,
+    selected: u64,
     serial: u64,
     drag: u64,
     dx: u64,
@@ -248,6 +251,18 @@ impl Desktop {
         crate::newline();
     }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
+        if k == 150 {
+            self.toggle_search();
+            return;
+        }
+        if self.search {
+            if (k >= 128 && k <= 133) || (k >= 136 && k <= 139) {
+                self.toggle_search();
+            } else {
+                self.search_key(k);
+                return;
+            }
+        }
         let f = self.front();
         match k {
             128 => self.raise(HELP),
@@ -280,27 +295,26 @@ impl Desktop {
     fn click(&mut self, frames: &mut Frames, kernel: u64) {
         let x = self.mx;
         let y = self.my;
-        if inside(x, y, 470, 16, 420, 46) {
-            self.switch(1 + div(x - 470, 140));
+        if self.search {
+            self.search_click();
             return;
         }
-        if inside(
-            x,
-            y,
-            if local_minute() < 1440 { 1090 } else { 1184 },
-            18,
-            if local_minute() < 1440 { 248 } else { 154 },
-            46,
-        ) {
+        if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
+            self.switch(1 + div(x - TABS_X, TAB_W));
+            return;
+        }
+        if self.hover() == 15 {
             self.raise(SYSTEM_APP);
+            self.system.send(SHOW_INFO, 0, 0, true, frames.free);
             return;
         }
-        if inside(x, y, 22, 18, 142, 46) {
-            self.raise(LUMA);
+        if inside(x, y, 16, 10, 148, 42) {
+            self.toggle_search();
             return;
         }
-        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 50) {
-            self.raise(dock(div(x - APPS_X, PITCH)));
+        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 70) {
+            let id = dock(div(x - APPS_X, PITCH));
+            self.raise(id);
             return;
         }
         let mut z = 0u64;
@@ -321,28 +335,21 @@ impl Desktop {
         let b = y - self.window(id).y;
         let w = self.window(id).w;
         let h = self.window(id).h;
-        if b < 54 && a >= w - 56 {
+        let control = button_at(a, b, w);
+        if control == 4 {
             self.close(id);
             return;
         }
         if self.front() != id {
             self.raise(id);
         }
-        if b < 54 && a >= w - 95 {
+        if control == 3 {
             self.edit_window(id).maximize();
             say!(b"WM MAX\r\n\0");
             return;
         }
-        if b < 54 && a >= w - 175 {
-            let win = self.edit_window(id);
-            win.old_w = 0;
-            win.w = 600;
-            win.h = bound(488, minh(id), 630);
-            win.x = if a < w - 135 { 110 } else { WIDTH - 22 - win.w };
-            win.y = 153;
-            say!(b"WM SNAP x=\0");
-            crate::hex(win.x);
-            crate::newline();
+        if control == 1 || control == 2 {
+            self.snap(id, control == 1);
             return;
         }
         self.resizing = a + 28 >= w && b + 28 >= h;
@@ -354,7 +361,19 @@ impl Desktop {
         }
         self.dispatch(id, CLICK, a, b, frames, kernel);
     }
+    fn snap(&mut self, id: u64, left: bool) {
+        let win = self.edit_window(id);
+        win.old_w = 0;
+        win.w = 648;
+        win.h = WORK_BOTTOM - 68;
+        win.x = if left { 22 } else { 690 };
+        win.y = 68;
+        say!(b"WM SNAP x=\0");
+        crate::hex(win.x);
+        crate::newline();
+    }
     fn pointer_event(&mut self, e: u64, frames: &mut Frames, kernel: u64) -> bool {
+        let old_hover = self.hover();
         self.mx = ((e & 65535) * WIDTH) >> 15;
         self.my = (((e >> 16) & 65535) * HEIGHT) >> 15;
         let down = (e >> 32) & 1 != 0;
@@ -370,7 +389,10 @@ impl Desktop {
             let dy = self.dy;
             let resize = self.resizing;
             let win = self.edit_window(id);
-            win.old_w = 0;
+            let old_x = win.x;
+            let old_y = win.y;
+            let old_w = win.w;
+            let old_h = win.h;
             if resize {
                 let w = if mx < win.x { 0u64 } else { mx - win.x + dx };
                 let h = if my < win.y { 0u64 } else { my - win.y + dy };
@@ -378,7 +400,11 @@ impl Desktop {
                 win.h = bound(h, minh(id), bound(WORK_BOTTOM - win.y, minh(id), 630));
             } else {
                 win.x = clamp(mx, dx, 18, WIDTH - win.w - 18);
-                win.y = clamp(my, dy, 76, WORK_BOTTOM - win.h);
+                win.y = clamp(my, dy, 68, WORK_BOTTOM - win.h);
+            }
+            // Ein Klick ohne Bewegung behält die Geometrie vor dem Maximieren.
+            if win.x != old_x || win.y != old_y || win.w != old_w || win.h != old_h {
+                win.old_w = 0;
             }
             changed = true;
             if !down {
@@ -395,97 +421,28 @@ impl Desktop {
                 }
                 crate::newline();
                 self.drag = NONE;
+                if !resize && (mx < 9 || mx + 9 >= WIDTH) {
+                    self.snap(id, mx < 9);
+                }
             }
         }
         self.down = down;
-        changed
+        changed || old_hover != self.hover()
     }
     fn draw(&mut self, free: u64) {
         begin();
-        glass(22, 18, 142, 46, 22, 0x0b3034, 170);
-        emblem(40, 29, 0, INK);
-        label!(76, 34, INK, b"LumaOS\0");
-        glass(470, 16, 420, 48, 24, 0xf6faf7, 115);
-        panel(476 + (self.desk - 1) * 140, 22, 128, 36, 18, INK);
-        let mut i = 0u64;
-        while i < 3 {
-            centered(
-                470 + i * 140,
-                33,
-                140,
-                match i {
-                    0 => b"Studio\0" as *const _ as u64,
-                    1 => b"Code\0" as *const _ as u64,
-                    _ => b"Modelle\0" as *const _ as u64,
-                },
-                if i + 1 == self.desk { PEACH } else { WHITE },
-            );
-            i = i + 1;
-        }
-        let minute = local_minute();
-        let has_clock = minute < 1440;
-        let left = if has_clock { 1090 } else { 1184 };
-        glass(left, 18, 1338 - left, 46, 23, 0xf6faf7, 142);
-        let net = crate::browser::network();
-        panel(left + 19, 37, 8, 8, 4, if net != 0 { MINT } else { SOFT });
-        let status = if net == 2 {
-            b"WLAN\0" as *const _ as u64
-        } else if net == 3 {
-            b"Mac-WLAN\0" as *const _ as u64
-        } else if net == 1 {
-            b"Netzwerk\0" as *const _ as u64
-        } else {
-            b"Offline\0" as *const _ as u64
-        };
-        centered(left + 30, 34, 116, status, WHITE);
-        if has_clock {
-            rect(1241, 31, 1, 20, 0xaabdbc);
-            let hh = div(minute, 60);
-            let mm = minute - hh * 60;
-            digit_pair(1258, 34, hh);
-            label!(1284, 34, WHITE, b":\0");
-            digit_pair(1292, 34, mm);
-        }
+        self.draw_bar();
         let front = self.front();
-        // Feste Startleiste außerhalb des für Fenster nutzbaren Bereichs.
-        // Die Beschriftungen stehen neben den Symbolen, auch bei inaktiven Apps.
-        glass(
-            APPS_X - 7,
-            APPS_Y - 6,
-            PITCH * WEB + 14,
-            62,
-            31,
-            0xf4faf7,
-            184,
-        );
-        i = 0;
-        while i < WEB {
-            let id = dock(i);
-            let win = self.window(id);
-            let left = APPS_X + i * PITCH;
-            let name = name(id);
-            let n = width(name, 24, false);
-            let x = left + ((PITCH - n - 32) >> 1);
-            let active = id == front;
-            if active {
-                panel(left, APPS_Y, PITCH, 50, 25, 0x125e51);
-            }
-            let color = if active { INK } else { WHITE };
-            emblem(x, APPS_Y + 13, id, color);
-            text(x + 32, APPS_Y + 18, name, color, 2);
-            if !active && win.order != 0 && win.desk == self.desk {
-                panel(left + (PITCH >> 1) - 9, APPS_Y + 41, 18, 3, 1, MINT);
-            }
-            i = i + 1;
-        }
         let mut id = self.after(0);
         while id != NONE {
             self.prepare(id);
-            self.edit_window(id).send(DRAW, 0, 0, id == front, free);
+            let focused = id == front && !self.search;
+            self.edit_window(id).send(DRAW, 0, 0, focused, free);
             let win = self.window(id);
             self.draw_window(id, win.x, win.y, id == front);
             id = self.after(win.order);
         }
+        self.draw_dock();
         if !lumafs::persistent() {
             glass(22, 692, 232, 58, 18, 0xffefe3, 222);
             centered(
@@ -503,40 +460,128 @@ impl Desktop {
                 0x893210,
             );
         }
+        self.draw_search();
         present();
     }
     fn draw_window(&self, id: u64, x: u64, y: u64, active: bool) {
         let win = self.window(id);
         let w = win.w;
         let h = win.h;
-        shadow(x, y, w, h, 26);
-        glass(x, y, w, h, 26, CARD, if active { 178 } else { 165 });
-        emblem(x + 20, y + 15, id, PEACH);
-        text(x + 52, y + 21, name(id), WHITE, 2);
-        // Links und rechts anordnen, maximieren, ausblenden.
+        let hover = if active { self.hover() } else { 0 };
+        shadow(x, y, w, h, 22);
+        if self.appearance & 2 != 0 {
+            panel(x, y, w, h, 22, if active { CARD } else { 0xe7eff1 });
+        } else {
+            glass(x, y, w, h, 22, CARD, if active { 200 } else { 181 });
+        }
+        if id == LUMA
+            && self.appearance & 2 == 0
+            && !win.failed
+            && unsafe { crate::memory::read(win.proc.page(0) + WELCOME) } == 1
+        {
+            highlight(x, y, w);
+        }
+        tile(x + 20, y + 14, 26, id);
+        styled(
+            x + 57,
+            y + 21,
+            name(id),
+            32,
+            if active { WHITE } else { SOFT },
+            BOLD,
+        );
         let mut i = 0u64;
         while i < 4 {
             let bx = x + w - 167 + 40 * i;
             let by = y + 11;
-            let c = if i == 3 { 0x944632 } else { SOFT };
-            panel(bx, by, 32, 32, 16, if i == 3 { 0xffe6dc } else { LIT });
-            if i < 2 {
-                letter(bx + 10, by + 9, if i == 0 { 60 } else { 62 }, c, 2);
-            } else if i == 2 {
-                letter(bx + 10, by + 9, if win.old_w == 0 { 43 } else { 45 }, c, 2);
+            let over = hover == 21 + i;
+            let c = if i == 3 && over {
+                INK
+            } else if over {
+                WHITE
             } else {
-                letter(bx + 10, by + 7, 120, c, 2);
+                SOFT
+            };
+            if over {
+                panel(bx, by, 32, 32, 10, if i == 3 { 0xc4434c } else { 0xd5e2e8 });
+            }
+            if i < 2 {
+                panel(bx + 8, by + 10, 17, 13, 3, c);
+                panel(
+                    bx + 9,
+                    by + 11,
+                    15,
+                    11,
+                    2,
+                    if over { INK } else { 0xeaf0f3 },
+                );
+                panel(bx + 10 + i * 7, by + 12, 6, 9, 1, c);
+            } else if i == 2 {
+                if win.old_w == 0 {
+                    panel(bx + 9, by + 9, 14, 14, 3, c);
+                    panel(
+                        bx + 11,
+                        by + 11,
+                        10,
+                        10,
+                        1,
+                        if over { INK } else { 0xeaf0f3 },
+                    );
+                } else {
+                    panel(bx + 12, by + 8, 12, 12, 2, c);
+                    panel(bx + 13, by + 9, 10, 10, 1, INK);
+                    panel(bx + 9, by + 11, 12, 12, 2, c);
+                    panel(bx + 10, by + 12, 10, 10, 1, INK);
+                }
+            } else {
+                let mut j = 0u64;
+                while j < 11 {
+                    panel(bx + 10 + j, by + 10 + j, 2, 2, 1, c);
+                    panel(bx + 20 - j, by + 10 + j, 2, 2, 1, c);
+                    j = j + 1;
+                }
             }
             i = i + 1;
         }
         if id != LUMA {
             rect(x + 20, y + 54, w - 40, 1, LINE);
         }
-        win.content();
+        win.content(if hover > 100 { hover - 100 } else { 0 });
         let mut j = 0u64;
         while j < 3 {
-            panel(x + w - 16 - j * 4, y + h - 24 + j * 4, 3, 3, 1, 0x839d98);
+            panel(
+                x + w - 14 - j * 4,
+                y + h - 22 + j * 4,
+                3,
+                3,
+                1,
+                if hover == 25 { PEACH } else { 0x91a7af },
+            );
             j = j + 1;
+        }
+        if hover >= 21 && hover <= 24 && !self.down {
+            let p = match hover {
+                21 => b"Links anordnen\0" as *const _ as u64,
+                22 => b"Rechts anordnen\0" as *const _ as u64,
+                23 => {
+                    if win.old_w == 0 {
+                        b"Maximieren\0" as *const _ as u64
+                    } else {
+                        b"Wiederherstellen\0" as *const _ as u64
+                    }
+                }
+                _ => b"Ausblenden\0" as *const _ as u64,
+            };
+            let left = x + w - 218 + (hover - 21) * 26;
+            glass(left, y + 47, 142, 30, 11, 0x112d35, 226);
+            styled(
+                left + ((142 - measure(p, 24, DETAIL)) >> 1),
+                y + 57,
+                p,
+                24,
+                INK,
+                DETAIL,
+            );
         }
     }
 }
@@ -553,11 +598,6 @@ fn local_minute() -> u64 {
     }
     let m = div(start - 1 + div(now, hz), 60);
     m - div(m, 1440) * 1440
-}
-fn digit_pair(x: u64, y: u64, n: u64) {
-    let hi = div(n, 10);
-    letter(x, y, 48 + hi, WHITE, 2);
-    letter(x + 12, y, 48 + n - hi * 10, WHITE, 2);
 }
 // Mit maskierten IRQs aus WFI zurückkehren. Die lokale Timerleitung vor
 // jedem EL0-Wechsel wieder deaktivieren und den Pending-Zustand löschen.
@@ -577,9 +617,13 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         system: Window::new(frames, kernel, SYSTEM_APP, 575, 133, 584, 403),
         help: Window::new(frames, kernel, HELP, 450, 172, 624, 418),
         files: Window::new(frames, kernel, FILES, 446, 113, 776, 520),
-        web: Window::new(frames, kernel, WEB, 364, 101, 862, 576),
+        web: Window::new(frames, kernel, WEB, 364, 99, 862, 576),
         agent: Window::new(frames, kernel, LUMA, 133, 129, 620, 526),
         desk: 1,
+        appearance: if has_evening() { 1 } else { 0 },
+        search: false,
+        query: 0,
+        selected: 0,
         serial: 0,
         drag: 0,
         dx: 0,
@@ -596,7 +640,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     };
     ui.home(frames.free);
     ui.load(0);
-    wallpaper();
+    wallpaper(ui.appearance & 1 != 0);
     ui.raise(LUMA);
     ui.draw(frames.free);
     pointer(ui.mx, ui.my, true);

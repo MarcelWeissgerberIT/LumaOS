@@ -7,13 +7,13 @@ use crate::memory::{byte, write};
 const BACK: u64 = 0xc6800000;
 const WALL: u64 = 0xc7000000;
 pub const INK: u64 = 0xffffff;
-pub const CARD: u64 = 0xf9faf8;
-pub const LIT: u64 = 0xe6efeb;
-pub const LINE: u64 = 0xd4e1dc;
-pub const WHITE: u64 = 0x172f32;
-pub const SOFT: u64 = 0x516968;
-pub const PEACH: u64 = 0x136b59;
-pub const MINT: u64 = 0x116c5c;
+pub const CARD: u64 = 0xf7fbfc;
+pub const LIT: u64 = 0xe5edf0;
+pub const LINE: u64 = 0xd3e0e5;
+pub const WHITE: u64 = 0x182f3c;
+pub const SOFT: u64 = 0x506573;
+pub const PEACH: u64 = 0x006e65;
+pub const MINT: u64 = 0x00776d;
 
 #[inline(always)]
 pub fn div(a: u64, b: u64) -> u64 {
@@ -54,7 +54,7 @@ fn copy(dst: u64, src: u64) {
 // als Textur gelesen. Fenster am gleichen Ort sehen dieselbe Landschaft.
 const FROST: u64 = 0xc7400000;
 const GRID: u64 = 0xc7800000;
-fn mix(a: u64, b: u64, t: u64) -> u64 {
+pub fn mix(a: u64, b: u64, t: u64) -> u64 {
     let v = 256 - t;
     ((((a & 0xff00ff) * v + (b & 0xff00ff) * t) >> 8) & 0xff00ff)
         | ((((a & 0xff00) * v + (b & 0xff00) * t) >> 8) & 0xff00)
@@ -64,16 +64,30 @@ fn sample(x: u64, y: u64) -> u64 {
     let row = if y >= 96 { 95 } else { y };
     GRID + (row * 170 + col) * 4
 }
-pub fn wallpaper() {
+pub fn has_evening() -> bool {
+    unsafe { crate::memory::read(0xc300d040) == 1 }
+}
+pub fn wallpaper(evening: bool) {
+    let source = if evening && has_evening() {
+        0xc5000000
+    } else {
+        ATLAS
+    };
     let mut y = 0u64;
     while y < HEIGHT {
-        let row = ATLAS + div(y * 1530, HEIGHT) * 2720 * 4;
+        let row = source + div(y * 1530, HEIGHT) * 2720 * 4;
         let mut x = 0u64;
         while x < WIDTH {
             let at = row + x * 8;
             let a = mix(rgb(at), rgb(at + 4), 128);
             let b = mix(rgb(at + 10880), rgb(at + 10884), 128);
-            set(WALL + pix(x, y), mix(a, b, 128));
+            let c = mix(a, b, 128);
+            let tint = if y < 172 {
+                div((172 - y) * (172 - y) * 136, 172 * 172)
+            } else {
+                0
+            };
+            set(WALL + pix(x, y), mix(c, 0x042037, tint));
             x = x + 1;
         }
         y = y + 1;
@@ -217,7 +231,7 @@ pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
 }
 pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {
     // Ein weicher, versetzter Rand. Nur die schmalen Außenstreifen mischen.
-    let mut spread = 12u64;
+    let mut spread = 20u64;
     while spread > 0 {
         let mut j = 0u64;
         let ww = w + 2 * spread;
@@ -231,16 +245,121 @@ pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {
                     continue;
                 }
                 let xx = x + i - spread;
-                let yy = y + j + 6 - spread;
+                let yy = y + j + 7 - spread;
                 if xx < WIDTH && yy < HEIGHT {
                     let p = BACK + pix(xx, yy);
-                    set(p, mix(rgb(p), 0x071e24, if spread <= 4 { 16 } else { 6 }));
+                    set(
+                        p,
+                        mix(
+                            rgb(p),
+                            0x071e24,
+                            if spread <= 4 {
+                                11
+                            } else {
+                                2 + ((20 - spread) >> 1)
+                            },
+                        ),
+                    );
                 }
                 i = i + 1;
             }
             j = j + 1;
         }
         spread = spread - 2;
+    }
+}
+pub fn shade(x: u64, y: u64, w: u64, h: u64, c: u64, alpha: u64) {
+    if x + w > WIDTH || y + h > HEIGHT {
+        return;
+    }
+    let mut row = 0u64;
+    while row < h {
+        let mut p = BACK + pix(x, y + row);
+        let end = p + w * 4;
+        while p < end {
+            set(p, mix(rgb(p), c, alpha));
+            p = p + 4;
+        }
+        row = row + 1;
+    }
+}
+// Das Higgsfield-Motiv geht am Rand in den gefilterten Fenstergrund über.
+// Die Textur ist unabhängig von den App-Daten und bleibt in EL1.
+pub fn highlight(x: u64, y: u64, w: u64) {
+    if unsafe { crate::memory::read(0xc300d038) } != 1 {
+        return;
+    }
+    let mut j = 1u64;
+    while j < 226 {
+        let v = if j < 24 {
+            j * 10
+        } else if j < 161 {
+            240
+        } else {
+            div(240 * (226 - j), 65)
+        };
+        let mut i = 1u64;
+        while i < w - 1 {
+            let at = BACK + pix(x + i, y + j);
+            let edge = if i < 22 { i } else { w - 1 - i };
+            let t = coverage(edge, j, 22);
+            if t == 255 {
+                let sx = if i + 336 >= w { 4 * (i + 336 - w) } else { 0 };
+                let sy = if j <= 15 {
+                    0
+                } else if j > 203 {
+                    752
+                } else {
+                    4 * (j - 15)
+                };
+                let p = 0xc7900000 + (sy * 1344 + sx) * 3;
+                let a = mix(rgb(p), rgb(p + 6), 128);
+                let b = mix(rgb(p + 6 * 1344), rgb(p + 6 * 1344 + 6), 128);
+                let c = mix(a, b, 128);
+                let art = ((c & 255) << 16) | (c & 0xff00) | (c >> 16);
+                let fade = if i + 336 <= w {
+                    0
+                } else if i + 260 < w {
+                    div((i + 336 - w) * 256, 76)
+                } else {
+                    256
+                };
+                let left = mix(0xdff5f5, 0xf5fbfe, div(i * 255, w));
+                set(at, mix(rgb(at), mix(left, art, fade), v));
+            }
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+pub fn preview(x: u64, y: u64, w: u64, h: u64, blue: bool) {
+    let src = if blue && has_evening() {
+        0xc5000000
+    } else {
+        ATLAS
+    };
+    // Querformat beibehalten, auch wenn das Fenster breiter gezogen wird.
+    let wide = w * 9 >= h * 16;
+    let span_x = if wide { 2720 } else { div(1530 * w, h) };
+    let span_y = if wide { div(2720 * h, w) } else { 1530 };
+    let mut j = 0u64;
+    while j < h {
+        let sy = ((1530 - span_y) >> 1) + div((j * 2 + 1) * span_y, h * 2);
+        let mut i = 0u64;
+        while i < w {
+            let sx = ((2720 - span_x) >> 1) + div((i * 2 + 1) * span_x, w * 2);
+            let at = src + (sy * 2720 + sx) * 4;
+            let col = if i < 12 { i } else { w - 1 - i };
+            let row = if j < 12 { j } else { h - 1 - j };
+            blend(
+                x + i,
+                y + j,
+                mix(rgb(at), rgb(at + 10884), 128),
+                coverage(col, row, 12),
+            );
+            i = i + 1;
+        }
+        j = j + 1;
     }
 }
 pub fn begin() {
@@ -258,17 +377,38 @@ pub fn pointer(x: u64, y: u64, show: bool) {
         let mut i = 0u64;
         while i < 16 && x + i < WIDTH {
             let at = pix(x + i, y + j);
-            let arrow = i * 4 <= j * 3 && j <= 15 && i + j <= 23;
-            let stem = j >= 10 && i * 2 + 4 >= j && i * 2 <= j + 4;
             if !show {
                 set(SCREEN + at, rgb(BACK + at));
-            } else if arrow || stem {
-                let edge = if arrow {
-                    i == 0 || i * 4 + 4 > j * 3 || j == 15 || i + j == 23
-                } else {
-                    i * 2 + 3 < j || i * 2 > j + 3 || j == 20
-                };
-                set(SCREEN + at, if edge { WHITE } else { INK });
+            } else {
+                // Supersampling der Pfeilkontur, damit Diagonalen nicht ausfransen.
+                let mut n = 0u64;
+                let mut outer = 0u64;
+                let mut inner = 0u64;
+                while n < 16 {
+                    let u = i * 4 + (n & 3);
+                    let v = j * 4 + (n >> 2);
+                    if (u <= v && v + u <= 110 && (u + v <= 77 || v <= 53 || v + 3 * u <= 108))
+                        || (u * 2 + 15 >= v && u * 2 <= v + 20 && v >= 46 && v + div(u, 2) < 99)
+                    {
+                        outer = outer + 1;
+                        if (u >= 4 && u + 8 <= v && (v <= 49 || v + 3 * u <= 92))
+                            || (u * 2 + 6 >= v && u * 2 <= v + 11 && v >= 44 && v + div(u, 2) < 93)
+                        {
+                            inner = inner + 1;
+                        }
+                    }
+                    n = n + 1;
+                }
+                if outer != 0 {
+                    set(
+                        SCREEN + at,
+                        mix(
+                            rgb(BACK + at),
+                            mix(0xffffff, 0x142534, div(inner * 256, outer)),
+                            outer * 16,
+                        ),
+                    );
+                }
             }
             i = i + 1;
         }
@@ -347,20 +487,67 @@ pub fn emblem(x: u64, y: u64, id: u64, color: u64) {
         j = j + 1;
     }
 }
-fn face(c: u64, big: bool) -> u64 {
-    let p = typeface::face(if big { c + 256 } else { c });
+#[path = "tiles.rs"]
+mod tiles;
+fn tile_sample(src: u64, x: u64, y: u64) -> u64 {
+    let p = src + (y * 56 + x) * 3;
+    unsafe { (byte(p) << 16) | (byte(p + 1) << 8) | byte(p + 2) }
+}
+pub fn tile(x: u64, y: u64, size: u64, id: u64) {
+    let source = tiles::tile(id);
+    if source == 0 || size < 16 || size > 56 {
+        return;
+    }
+    let mut j = 0u64;
+    let r = (size + 2) >> 2;
+    while j < size {
+        let v = div((2 * j + 1) * 56 * 128, size) - 128;
+        let y0 = v >> 8;
+        let y1 = if y0 < 55 { y0 + 1 } else { 55 };
+        let row = if j < r { j } else { size - 1 - j };
+        let mut i = 0u64;
+        while i < size {
+            let col = if i < r { i } else { size - 1 - i };
+            let t = coverage(col, row, r);
+            if t != 0 {
+                let u = div((2 * i + 1) * 56 * 128, size) - 128;
+                let x0 = u >> 8;
+                let x1 = if x0 < 55 { x0 + 1 } else { 55 };
+                let a = mix(
+                    tile_sample(source, x0, y0),
+                    tile_sample(source, x1, y0),
+                    u & 255,
+                );
+                let b = mix(
+                    tile_sample(source, x0, y1),
+                    tile_sample(source, x1, y1),
+                    u & 255,
+                );
+                blend(x + i, y + j, mix(a, b, v & 255), t);
+            }
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
+pub const REGULAR: u64 = 0;
+pub const LARGE: u64 = 256;
+pub const DETAIL: u64 = 512;
+pub const BOLD: u64 = 768;
+fn face(c: u64, style: u64) -> u64 {
+    let p = typeface::face(c + style);
     if p == 0 && c != 32 {
-        typeface::face(if big { 319 } else { 63 })
+        typeface::face(63 + style)
     } else {
         p
     }
 }
-fn advance(p: u64, big: bool) -> u64 {
+fn advance(p: u64, style: u64) -> u64 {
     if p == 0 {
-        if big {
-            9
-        } else {
-            5
+        match style {
+            LARGE => 7,
+            DETAIL => 3,
+            _ => 4,
         }
     } else {
         unsafe { byte(p) }
@@ -387,12 +574,15 @@ fn ink(x: u64, y: u64, p: u64, color: u64, span: u64) {
 }
 // Editor und Textbrowser behalten die Zellenbreite für den Cursor.
 pub fn letter(x: u64, y: u64, c: u64, color: u64, _scale: u64) {
-    let p = face(c, false);
-    let w = advance(p, false);
+    let p = face(c, REGULAR);
+    let w = advance(p, REGULAR);
     let size = if w > 12 { 12 } else { w };
     ink(x + ((12 - size) >> 1), y - 3, p, color, size);
 }
 pub fn width(p: u64, n: u64, big: bool) -> u64 {
+    measure(p, n, if big { LARGE } else { REGULAR })
+}
+pub fn measure(p: u64, n: u64, style: u64) -> u64 {
     let mut i = 0u64;
     let mut w = 0u64;
     while i < n {
@@ -400,21 +590,30 @@ pub fn width(p: u64, n: u64, big: bool) -> u64 {
         if c == 0 {
             break;
         }
-        w = w + advance(face(c, big), big);
+        w = w + advance(face(c, style), style);
         i = i + 1;
     }
     w
 }
-pub fn words(mut x: u64, y: u64, p: u64, n: u64, color: u64, big: bool) {
+pub fn words(x: u64, y: u64, p: u64, n: u64, color: u64, big: bool) {
+    styled(x, y, p, n, color, if big { LARGE } else { REGULAR });
+}
+pub fn styled(mut x: u64, y: u64, p: u64, n: u64, color: u64, style: u64) {
     let mut i = 0u64;
     while i < n {
         let c = unsafe { byte(p + i) };
         if c == 0 {
             break;
         }
-        let glyph = face(c, big);
-        let step = advance(glyph, big);
-        ink(x, y - if big { 5 } else { 3 }, glyph, color, step);
+        let glyph = face(c, style);
+        let step = advance(glyph, style);
+        ink(
+            x,
+            y - if style == LARGE { 5 } else { 3 },
+            glyph,
+            color,
+            step,
+        );
         x = x + step;
         i = i + 1;
     }

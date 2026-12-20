@@ -95,7 +95,7 @@ class Page(BaseHTTPRequestHandler):
 
 
 def glyphs(frame, row):
-    x, y = (1024, 641) if row < 0 else (394, 255 + 24 * row)
+    x, y = (1024, 639) if row < 0 else (394, 253 + 24 * row)
     data = desktop.crop(frame, x, y, 170, 14)
     # Text und Status verwenden dieselbe Schrift und dieselbe dunkle Farbe.
     # Der Schwellwert lässt geringe Unterschiede am geglätteten Rand zu.

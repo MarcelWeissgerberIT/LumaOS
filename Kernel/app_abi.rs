@@ -11,6 +11,7 @@ pub const KEY: u64 = 2;
 pub const CLICK: u64 = 3;
 pub const REPLY: u64 = 4;
 pub const LOAD: u64 = 5;
+pub const SHOW_INFO: u64 = 6;
 // Kopf der Nachricht in Seite 0.
 pub const EVENT: u64 = 0;
 pub const WIDTH_IN: u64 = 8;
@@ -56,6 +57,10 @@ pub const CAPTION: u64 = 4;
 pub const CENTER: u64 = 5;
 pub const HEADING: u64 = 6;
 pub const EMBLEM: u64 = 7;
+pub const SMALL: u64 = 8;
+pub const STRONG: u64 = 9;
+pub const TILE: u64 = 10;
+pub const CONTROL: u64 = 11;
 
 // Eigener, kurzlebiger Prozess pro Agentenanfrage. Die Ausführung erfolgt
 // getrennt vom Parser und vom Decoder. Offsets beziehen sich auf Seite 0.
@@ -101,3 +106,9 @@ pub const TLS_OK: u64 = 200;
 pub const GOAL: u64 = 37;
 pub const SEARCH: u64 = 38;
 pub const PROJ_DIALOG: u64 = 39;
+
+// Nur feste, lokale Oberflächenelemente, keine Adressen aus dem Gast.
+pub const WELCOME: u64 = 208;
+pub const APPEARANCE: u64 = 216;
+pub const CHANGE_STYLE: u64 = 40;
+pub const LANDSCAPE: u64 = 12;

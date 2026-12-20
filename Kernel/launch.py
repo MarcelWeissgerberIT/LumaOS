@@ -160,8 +160,12 @@ def import_previous(folder):
 def graphics(tmp):
     import pixels
     (tmp / 'screen.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop' / 'Morgenlicht.png'))
+    (tmp / 'luma.raw').write_bytes(pixels.ppm_rgb(ROOT.parent / 'Desktop/Luma-Licht.png', 1344, 756))
+    (tmp / 'evening.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop/Abendblau.png'))
     now = time.localtime()
     return (['-device', 'ramfb', '-device', 'virtio-keyboard-device', '-device', 'virtio-tablet-device']
+            + boot.blob(0xc5000000, tmp / 'evening.raw') + boot.flag(0xc300d040, 1)
+            + boot.blob(0xc7900000, tmp / 'luma.raw') + boot.flag(0xc300d038, 1)
             + boot.blob(0xc4000000, tmp / 'screen.raw') + boot.flag(0xc2000010, 0x4c554d41)
             + boot.flag(0xc300d028, 1 + now.tm_hour*3600 + now.tm_min*60 + now.tm_sec))
 

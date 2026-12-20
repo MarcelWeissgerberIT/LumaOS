@@ -3,6 +3,7 @@ import argparse
 from pathlib import Path
 import secrets
 import tempfile
+import time
 
 import boot
 import launch
@@ -72,6 +73,41 @@ def first(uart):
     ask(uart, 'Was ist ein Kernel?', 'Der Kernel verwaltet')
 
 
+def appearance(vm, event):
+    import desktop
+
+    def region(x, y):
+        return desktop.crop(desktop.capture(vm), x, y, 170, 28)
+
+    def toggle(x, y, marker, left, top):
+        before = region(left, top)
+        event(lambda: vm.click(x, y), marker)
+        # Die Ereignismeldung kommt vor dem nächsten Bildwechsel.
+        limit = time.monotonic() + 4
+        while time.monotonic() < limit:
+            if region(left, top) != before:
+                return before
+            time.sleep(.04)
+        raise RuntimeError(f'Kein sichtbarer Wechsel bei {marker}')
+
+    event(lambda: vm.key('f3'), 'WM OPEN id=0x2')
+    time.sleep(.25)
+    evening = toggle(710, 337, 'WM STYLE id=0x0', 10, 78)
+    event(lambda: vm.click(986, 337), 'WM STYLE id=0x1')
+    require(desktop.wait_crop(vm, 10, 78, evening), 'Abendblau wurde nicht wiederhergestellt')
+    glass = toggle(1070, 456, 'WM STYLE id=0x3', 250, 566)
+    event(lambda: vm.click(1070, 456), 'WM STYLE id=0x1')
+    require(desktop.wait_crop(vm, 250, 566, glass), 'Glaseffekt wurde nicht wiederhergestellt')
+    toggle(1230, 31, 'WM OPEN id=0x2', 606, 269)
+    event(lambda: vm.drag(720, 155, 1, 200), 'WM SNAP x=0x16')
+    event(lambda: vm.key('esc'), 'WM CLOSE id=0x2')
+    event(lambda: vm.key('spc', 'ctrl'), 'WM SEARCH')
+    vm.type('xyz')
+    vm.key('ret')  # Kein Treffer. Die Suche muss bis Esc offen bleiben.
+    vm.key('esc')
+    print('APPEARANCE PASS | wallpaper, transparency, device info, edge snap, empty search')
+
+
 def graphical(tmp, disk, password):
     from guest import Guest
     import desktop
@@ -85,6 +121,7 @@ def graphical(tmp, disk, password):
             # Die drei Karten, die App-Leiste und das Projektfenster bedienen
             # wir über dieselben virtuellen Geräte wie beim normalen Start.
             event = lambda fn, marker: desktop.expect_event(vm, fn, marker)
+            appearance(vm, event)
             for x, app in [(230, 1), (604, 4)]:
                 event(lambda: vm.click(x, 476), f'WM OPEN id={app:#x}')
                 event(lambda: vm.key('esc'), f'WM CLOSE id={app:#x}')
@@ -94,9 +131,16 @@ def graphical(tmp, disk, password):
             # Die Dateiliste liegt rechts und die Luma-Eingabe links.
             event(lambda: vm.click(184, 255), 'WM OPEN id=0x5')
             event(lambda: vm.click(902, 160), 'WM OPEN id=0x4')
-            for x, app in [(616, 1), (746, 6), (878, 2), (1010, 3), (482, 4), (350, 5)]:
-                event(lambda: vm.click(x, 721), f'WM OPEN id={app:#x}')
-            print('WORKSPACE PASS | 3 shortcuts, side-by-side project, 6 app targets')
+            for x, app in [(645, 1), (715, 6), (785, 2), (855, 3), (575, 4), (505, 5)]:
+                event(lambda: vm.click(x, 720), f'WM OPEN id={app:#x}')
+            # Die Suche darf Tastendrücke nicht an die aktive App weiterreichen.
+            event(lambda: vm.key('spc', 'ctrl'), 'WM SEARCH')
+            vm.type('DaTe')
+            event(lambda: vm.key('ret'), 'WM OPEN id=0x4')
+            event(lambda: vm.click(75, 31), 'WM SEARCH')
+            vm.type('lu')
+            event(lambda: vm.click(650, 276), 'WM OPEN id=0x5')
+            print('WORKSPACE PASS | 3 shortcuts, side-by-side project, 6 app targets, app search')
             vm.click(110, 609)
             vm.key('f5')
             for query in ('arbeite mit Aurora', 'Was steht zu Kernel?', 'lies Treffer 2',

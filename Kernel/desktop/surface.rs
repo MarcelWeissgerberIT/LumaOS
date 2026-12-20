@@ -1,0 +1,391 @@
+//! Startleiste, Arbeitsflächen und App-Suche. Die Suche prüft nur lokale
+//! Anwendungsnamen, leitet keine Tastendrücke an ein Fenster weiter und
+//! speichert die Eingabe ausschließlich im aktuellen Desktop.
+use super::*;
+
+pub(super) const APPS_X: u64 = 470;
+pub(super) const APPS_Y: u64 = 684;
+pub(super) const PITCH: u64 = 70;
+pub(super) const TABS_X: u64 = 515;
+pub(super) const TAB_W: u64 = 110;
+const FIND_X: u64 = 398;
+const FIND_Y: u64 = 164;
+const ROW: u64 = 57;
+const FIRST: u64 = FIND_Y + 86;
+
+pub(super) fn button_at(x: u64, y: u64, w: u64) -> u64 {
+    if y < 9 || y >= 45 || x < w - 171 || x >= w - 11 {
+        return 0;
+    }
+    div(x + 171 - w, 40) + 1
+}
+fn shortcut(id: u64) -> u64 {
+    match id {
+        1 => b"F2\0" as *const _ as u64,
+        2 => b"F3\0" as *const _ as u64,
+        3 => b"F1\0" as *const _ as u64,
+        4 => b"F4\0" as *const _ as u64,
+        5 => b"F5\0" as *const _ as u64,
+        _ => b"F9\0" as *const _ as u64,
+    }
+}
+fn space(id: u64) -> u64 {
+    match id {
+        1 => b"Studio\0" as *const _ as u64,
+        2 => b"Code\0" as *const _ as u64,
+        _ => b"Modelle\0" as *const _ as u64,
+    }
+}
+fn lower(c: u64) -> u64 {
+    if c >= 65 && c <= 90 {
+        c + 32
+    } else {
+        c
+    }
+}
+fn key_matches(id: u64, query: u64) -> bool {
+    let mut p = name(id);
+    let mut i = 0u64;
+    let mut q = query;
+    while i < 8 && q != 0 {
+        let c = unsafe { crate::memory::byte(p) };
+        if c == 0 || lower(c) != (q & 255) {
+            return false;
+        }
+        q = q >> 8;
+        i = i + 1;
+        p = p + 1;
+    }
+    true
+}
+fn match_at(query: u64, mut index: u64) -> u64 {
+    let mut i = 0u64;
+    while i < WEB {
+        let id = dock(i);
+        if key_matches(id, query) {
+            if index == 0 {
+                return id;
+            }
+            index = index - 1;
+        }
+        i = i + 1;
+    }
+    0
+}
+fn match_count(query: u64) -> u64 {
+    let mut i = 0u64;
+    while i < WEB && match_at(query, i) != 0 {
+        i = i + 1;
+    }
+    i
+}
+fn centered_style(x: u64, y: u64, w: u64, title: u64, color: u64, style: u64) {
+    let n = measure(title, 32, style);
+    if n <= w {
+        styled(x + ((w - n) >> 1), y, title, 32, color, style);
+    }
+}
+fn network_label(net: u64) -> u64 {
+    match net {
+        2 => b"WLAN\0" as *const _ as u64,
+        3 => b"Mac-WLAN\0" as *const _ as u64,
+        1 => b"Netzwerk\0" as *const _ as u64,
+        _ => b"Offline\0" as *const _ as u64,
+    }
+}
+fn status_left(status: u64, minute: u64) -> u64 {
+    let end = if minute < 1440 { 1242 } else { 1330 };
+    end - measure(status, 16, REGULAR)
+}
+impl Desktop {
+    pub(super) fn toggle_search(&mut self) {
+        self.search = !self.search;
+        self.query = 0;
+        self.selected = 0;
+        self.drag = NONE;
+        if self.search {
+            say!(b"WM SEARCH\r\n\0");
+        }
+    }
+    fn choose(&mut self, index: u64) {
+        let id = match_at(self.query, index);
+        if id != 0 {
+            self.toggle_search();
+            self.raise(id);
+        }
+    }
+    pub(super) fn search_key(&mut self, k: u64) {
+        let count = match_count(self.query);
+        if k == 27 {
+            self.toggle_search();
+        } else if k == 13 {
+            self.choose(self.selected);
+        } else if k == 141 && count != 0 {
+            self.selected = if self.selected > 0 {
+                self.selected - 1
+            } else {
+                count - 1
+            };
+        } else if (k == 143 || k == 9) && count != 0 {
+            self.selected = if self.selected + 1 < count {
+                self.selected + 1
+            } else {
+                0
+            };
+        } else if k == 8 || (k >= 32 && k <= 126) {
+            let mut n = 0u64;
+            while n < 8 && self.query >> (n * 8) != 0 {
+                n = n + 1;
+            }
+            if k == 8 {
+                if n > 0 {
+                    self.query = self.query & ((1 << ((n - 1) * 8)) - 1);
+                }
+            } else if n < 8 {
+                self.query = self.query | (lower(k) << (n * 8));
+            }
+            self.selected = 0;
+        }
+    }
+    fn search_index(&self) -> u64 {
+        if inside(
+            self.mx,
+            self.my,
+            FIND_X + 12,
+            FIRST,
+            540,
+            ROW * match_count(self.query),
+        ) {
+            return 1 + div(self.my - FIRST, ROW);
+        }
+        0
+    }
+    pub(super) fn search_click(&mut self) {
+        let target = self.search_index();
+        if target != 0 {
+            self.choose(target - 1);
+        } else if !inside(self.mx, self.my, FIND_X, FIND_Y, 564, self.search_height())
+            || inside(self.mx, self.my, FIND_X + 494, FIND_Y + 19, 50, 40)
+        {
+            self.toggle_search();
+        }
+    }
+    fn search_height(&self) -> u64 {
+        let n = match_count(self.query);
+        102 + ROW * (if n == 0 { 1 } else { n })
+    }
+    pub(super) fn draw_search(&self) {
+        if !self.search {
+            return;
+        }
+        let x = FIND_X;
+        let y = FIND_Y;
+        let h = self.search_height();
+        shade(0, 0, WIDTH, HEIGHT, 0x081f2e, 96);
+        shadow(x, y, 564, h, 24);
+        glass(x, y, 564, h, 24, CARD, 232);
+        tile(x + 22, y + 20, 36, LUMA);
+        if self.query == 0 {
+            label!(x + 80, y + 32, SOFT, b"App suchen\0");
+        } else {
+            styled(
+                x + 80,
+                y + 32,
+                &self.query as *const _ as u64,
+                8,
+                WHITE,
+                BOLD,
+            );
+        }
+        let length = measure(&self.query as *const _ as u64, 8, BOLD);
+        panel(
+            x + 76 + length + if length == 0 { 0 } else { 8 },
+            y + 28,
+            2,
+            20,
+            1,
+            MINT,
+        );
+        panel(x + 494, y + 24, 46, 27, 8, LIT);
+        centered_style(
+            x + 494,
+            y + 32,
+            46,
+            b"Esc\0" as *const _ as u64,
+            SOFT,
+            DETAIL,
+        );
+        rect(x + 20, y + 74, 524, 1, LINE);
+        let mut i = 0u64;
+        let count = match_count(self.query);
+        if count == 0 {
+            label!(x + 30, FIRST + 21, SOFT, b"Keine passende App gefunden.\0");
+        }
+        while i < count {
+            let id = match_at(self.query, i);
+            let top = FIRST + ROW * i;
+            if i == self.selected || i + 1 == self.search_index() {
+                panel(
+                    x + 12,
+                    top,
+                    540,
+                    54,
+                    13,
+                    if i == self.selected { 0xd4eae9 } else { LIT },
+                );
+            }
+            tile(x + 24, top + 9, 36, id);
+            styled(x + 80, top + 21, name(id), 24, WHITE, BOLD);
+            let win = self.window(id);
+            if win.order != 0 {
+                styled(x + 392, top + 22, space(win.desk), 24, SOFT, DETAIL);
+            }
+            centered_style(x + 488, top + 22, 54, shortcut(id), SOFT, DETAIL);
+            i = i + 1;
+        }
+    }
+    pub(super) fn hover(&self) -> u64 {
+        let x = self.mx;
+        let y = self.my;
+        if self.search {
+            return 40 + self.search_index();
+        }
+        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 70) {
+            return 1 + div(x - APPS_X, PITCH);
+        }
+        if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
+            return 11 + div(x - TABS_X, TAB_W);
+        }
+        if inside(x, y, 16, 10, 148, 42) {
+            return 14;
+        }
+        if inside(x, y, 1068, 10, 276, 42)
+            && x + 38 >= status_left(network_label(crate::browser::network()), local_minute())
+        {
+            return 15;
+        }
+        let win = self.window(self.front());
+        if self.front() != 0 && inside(x, y, win.x, win.y, win.w, win.h) {
+            let a = x - win.x;
+            let b = y - win.y;
+            let handle = button_at(a, b, win.w);
+            if handle != 0 {
+                return 20 + handle;
+            }
+            if a + 28 >= win.w && b + 28 >= win.h {
+                return 25;
+            }
+            let hot = win.control_at(a, b);
+            if hot != 0 {
+                return 100 + hot;
+            }
+        }
+        0
+    }
+    pub(super) fn draw_bar(&self) {
+        let hot = self.hover();
+        if hot == 14 || self.search {
+            glass(16, 10, 148, 42, 18, 0x214052, 108);
+        }
+        emblem(27, 19, 0, INK);
+        styled(61, 25, b"LumaOS\0" as *const _ as u64, 12, INK, BOLD);
+        // Das kleine App-Raster öffnet dieselbe Ansicht wie Strg+Leertaste.
+        let mut i = 0u64;
+        while i < 4 {
+            panel(140 + (i & 1) * 6, 26 + (i >> 1) * 6, 4, 4, 1, INK);
+            i = i + 1;
+        }
+        glass(TABS_X - 3, 10, TAB_W * 3 + 6, 42, 21, 0x0b2534, 116);
+        i = 0;
+        while i < 3 {
+            let left = TABS_X + TAB_W * i;
+            let active = self.desk == i + 1;
+            if active || hot == 11 + i {
+                panel(
+                    left + 2,
+                    15,
+                    TAB_W - 4,
+                    32,
+                    16,
+                    if active { 0xf5fbfc } else { 0x4b6c76 },
+                );
+            }
+            centered_style(
+                left,
+                25,
+                TAB_W,
+                space(i + 1),
+                if active { 0x153543 } else { INK },
+                if active { BOLD } else { REGULAR },
+            );
+            i = i + 1;
+        }
+        let minute = local_minute();
+        let net = crate::browser::network();
+        let status = network_label(net);
+        let left = status_left(status, minute);
+        if hot == 15 {
+            glass(left - 38, 10, 1344 + 38 - left, 42, 18, 0x214052, 108);
+        }
+        emblem(left - 30, 19, WEB, if net != 0 { 0x98ffe8 } else { INK });
+        styled(left, 25, status, 16, INK, REGULAR);
+        if minute < 1440 {
+            rect(1257, 23, 1, 16, 0x8eacad);
+            clock(1272, 25, minute);
+        }
+    }
+    pub(super) fn draw_dock(&self) {
+        let hot = self.hover();
+        let front = self.front();
+        let y = APPS_Y;
+        let w = PITCH * WEB;
+        shadow(APPS_X - 10, y, w + 20, 72, 25);
+        glass(APPS_X - 10, y, w + 20, 72, 25, 0xe4f6fb, 100);
+        let mut i = 0u64;
+        while i < WEB {
+            let id = dock(i);
+            let win = self.window(id);
+            let left = APPS_X + i * PITCH;
+            let over = hot == i + 1;
+            let size = if over { 56 } else { 48 };
+            let tx = left + ((PITCH - size) >> 1);
+            let ty = if over { y - 2 } else { y + 9 };
+            if over {
+                shadow(left + 35 - 66, y - 48, 132, 34, 14);
+                glass(left + 35 - 66, y - 48, 132, 34, 14, 0x122933, 226);
+                centered_style(left + 35 - 66, y - 37, 94, name(id), INK, BOLD);
+                centered_style(left + 35 + 24, y - 36, 36, shortcut(id), 0xc7e4ea, DETAIL);
+            }
+            tile(tx, ty, size, id);
+            if win.order != 0 && win.desk == self.desk {
+                let w = if id == front { 18 } else { 5 };
+                panel(
+                    left + ((PITCH - w) >> 1),
+                    y + 62,
+                    w,
+                    4,
+                    2,
+                    if id == front { INK } else { 0x2a424c },
+                );
+            }
+            i = i + 1;
+        }
+    }
+}
+fn clock(mut x: u64, y: u64, minute: u64) {
+    let h = div(minute, 60);
+    let m = minute - h * 60;
+    let mut i = 0u64;
+    while i < 5 {
+        let digit = match i {
+            0 => 48 + div(h, 10),
+            1 => 48 + h - 10 * div(h, 10),
+            2 => 58,
+            3 => 48 + div(m, 10),
+            _ => 48 + m - 10 * div(m, 10),
+        };
+        styled(x, y, &digit as *const _ as u64, 1, INK, BOLD);
+        x = x + if i == 2 { 5 } else { 11 };
+        i = i + 1;
+    }
+}

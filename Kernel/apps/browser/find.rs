@@ -59,15 +59,26 @@ pub(super) fn row(ui: &App, idx: u64, n: u64) {
         i = i + 1;
     }
 }
-pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64) -> bool {
+pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64, fixed: bool) -> bool {
     let d = data(ui);
     if active(ui) && get(d + HITS) > 0 && idx == get(d + ROW) {
+        let offset = get(d + TARGET);
+        let len = get(d + LENGTH);
+        let p = ui.s + LINE_BUF;
         ui.panel(
-            x + get(d + TARGET) * 12,
+            x + if fixed {
+                offset * 12
+            } else {
+                measure(p, offset)
+            },
             y - 3,
-            get(d + LENGTH) * 12,
+            if fixed {
+                len * 12
+            } else {
+                measure(p + offset, len)
+            },
             20,
-            3,
+            2,
             0xffdf8d,
         );
         return true;
@@ -145,11 +156,18 @@ pub(super) fn handle(ui: &App, rows: u64) -> bool {
 pub(super) fn draw(ui: &App) {
     let d = data(ui);
     let n = get(d + LENGTH);
-    let cols = div(ui.w - 410, 12);
+    let first = from_end(d + QUERY, n, ui.w - 410);
     ui.panel(20, 116, ui.w - 40, 30, 9, LIT);
     label!(ui, 30, 124, MINT, b"Suche\0");
-    ui.text(116, 124, WHITE, d + QUERY + n - min(n, cols), min(n, cols));
-    ui.panel(117 + min(n, cols) * 12, 122, 2, 18, 0, MINT);
+    ui.words(CAPTION, 116, 124, WHITE, d + QUERY + first, n - first, 0);
+    ui.panel(
+        117 + measure(d + QUERY + first, n - first),
+        122,
+        2,
+        18,
+        0,
+        MINT,
+    );
     let hits = get(d + HITS);
     ui.num(
         ui.w - 290,
@@ -159,6 +177,9 @@ pub(super) fn draw(ui: &App) {
     );
     label!(ui, ui.w - 235, 124, SOFT, b"/\0");
     ui.num(ui.w - 214, 124, SOFT, hits);
+    ui.control(ui.w - 150, 116, 42, 30, 8, LIT);
+    ui.control(ui.w - 108, 116, 42, 30, 8, LIT);
+    ui.control(ui.w - 66, 116, 46, 30, 8, LIT);
     label!(ui, ui.w - 135, 124, MINT, b"<\0");
     label!(ui, ui.w - 94, 124, MINT, b">\0");
     label!(ui, ui.w - 49, 124, MINT, b"x\0");

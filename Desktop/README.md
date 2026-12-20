@@ -1,12 +1,30 @@
-# LumaOS 0.9 · Desktop
+# LumaOS 0.9.5 · Desktop
 
-![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.png)
+![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.5.png)
 
-Die Aufnahme zeigt den Bildspeicher des laufenden ARM64-Gasts. Unten öffnet ein Klick auf Symbol oder Namen die App. Petrol markiert das vorderste Fenster. Eine kurze Linie zeigt weitere offene Apps auf dieser Arbeitsfläche. Oben wechselt man zwischen **Studio**, **Code** und **Modelle**. Das LumaOS-Zeichen öffnet Luma, die Netz- und Zeitanzeige öffnet System. Die Uhr verwendet beim regulären Start die Ortszeit des Hosts und zählt danach die Gastzeit weiter.
+Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.html](Vergleich.html) im heruntergeladenen Desktop-Ordner auf dem Entwicklungsrechner. Dort kannst du für den Startbildschirm, ein Projekt und den Browser die Trennlinie zwischen dem vorigen und dem aktuellen Stand verschieben. Die weiteren Ansichten zeigen die App-Suche, das Dateiraster und die Darstellung.
 
-Der [Renderer](../Kernel/paint.rs) berechnet die Glasflächen aus dem [Higgsfield-Panorama Morgenlicht](Morgenlicht.png). Dazu filtert er beim Start die Landschaft auf einem Raster und interpoliert sie auf Bildschirmgröße. Beim Verschieben eines Fensters ändert sich der sichtbare Ausschnitt. Die Glasflächen greifen nur auf diese Landschaft zu. Text oder Bilder aus anderen Fenstern werden dafür nie abgetastet. Leseflächen für Dateien, Webseiten und Eingaben bleiben deckend.
+## Deinen Arbeitsplatz einrichten
 
-Die [sechs App-Symbole](symbole.py) stammen aus dem [Higgsfield-Entwurf aus 0.3](LumaOS-Desktop.png). Die [eigene Schrift](schrift.py) besteht aus Linien und Bézierkurven. Der Desktop nutzt zwei Größen und geglättete Zeichenränder. Im Editor bleiben die Zellen für die Positionierung des Cursors gleich breit. Aus dem Projektordner prüfen `python3 -B Desktop/schrift.py --check` und `python3 -B Desktop/symbole.py --check` die eingebetteten Masken. Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
+- Mit **Strg+Leertaste** oder einem Klick oben links auf **LumaOS** öffnest du die [App-Suche](LumaOS-0.9.5-Suche.png). Tippe den Anfang eines App-Namens. Mit **↑**, **↓** oder **Tab** wechselst du den Treffer. **Enter** öffnet die App, **Esc** schließt die Suche. Die App darunter bekommt die Suchanfrage nicht.
+- Zeige unten auf ein App-Symbol, um den Namen und das Tastenkürzel zu sehen. Der weiße Strich markiert die aktive App. Ein Punkt kennzeichnet weitere offene Fenster auf der aktuellen Arbeitsfläche. Oben wechselst du zwischen **Studio**, **Code** und **Modelle**.
+- **F3** öffnet **System**. Wähle **Darstellung** für den Hintergrund und den Glaseffekt der Fenster. Beides gilt bis zum Neustart. Ein Klick auf Netzwerk oder Uhr führt zu **Mein Gerät**. Beim regulären Start übernimmt die Uhr die Ortszeit des Hosts und zählt danach die Gastzeit weiter.
+
+![Darstellung mit zwei Hintergrundbildern und Glaseffekt](LumaOS-0.9.5-System.png)
+
+## Grafik und Schrift
+
+Der [Renderer](../Kernel/paint.rs) filtert beim Start und beim Wechsel die Landschaft auf einem Raster und interpoliert sie auf Bildschirmgröße. Die Fenster beziehen ihren Glaseffekt ausschließlich aus dem Hintergrund. So kann der Inhalt anderer Fenster nicht durch eine Glasfläche sichtbar werden. Leseflächen für Dateien, Webseiten und Eingaben bleiben deckend.
+
+Die beiden Hintergründe [Abendblau](Abendblau.png) und [Morgenlicht](Morgenlicht.png), die [Luma-Illustration](Luma-Licht.png) und die [sechs App-Symbole](App-Symbole.png) stammen aus Higgsfield. [appfarben.py](appfarben.py) erzeugt aus dem Symbolblatt die 56 × 56 Pixel großen Texturen. Für kleine einfarbige Zeichen gibt es weiterhin [Masken](symbole.py) aus dem [ursprünglichen Entwurf](LumaOS-Desktop.png). Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
+
+Die [eigene Schrift](schrift.py) hat 108 Zeichen in vier Varianten für Titel, Fließtext, Hervorhebungen und Details. Der Editor nutzt die tatsächlichen Zeichenbreiten auch für Umbrüche, Mausklicks und die Einfügemarke. Aus dem Projektordner kannst du die eingebetteten Daten prüfen.
+
+```sh
+python3 -B Desktop/schrift.py --check
+python3 -B Desktop/appfarben.py --check
+python3 -B Desktop/symbole.py --check
+```
 
 ## Das Zeichen von LumaOS
 
@@ -29,7 +47,7 @@ Der Desktop verwendet die deutsche QWERTZ-Belegung. Die Oberfläche zeigt deutsc
 
 **Neues Projekt** bereitet den Auftrag vor. Den Namen `Aurora` ergänzen und Enter drücken. In der Standardanordnung sind danach Lumas Antwort und der Projektordner nebeneinander zu sehen. Davor verschobene oder vergrößerte Fenster behalten ihre Anordnung.
 
-![Das neue Projekt neben Luma](LumaOS-0.9-Projekt.png)
+![Das neue Projekt neben Luma](LumaOS-0.9.5-Projekt.png)
 
 Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffnet die Fundstelle. Im Luma-Fenster zeigt **F8** die freien Seiten, das Modell und den Laufwerkszustand. Der [Systemagent](../Kernel/Agent.md) ist auch über `sh Start.command` im Terminal erreichbar. Beim Wechsel die bisherige VM schließen.
 
@@ -45,7 +63,7 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 
 **F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Vor, Start, Adresse und Los liegen in einer Zeile. **Strg+T** öffnet einen weiteren Tab und **Strg+F** die Seitensuche. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit bis zu acht vorgegebenen Zielen](../Kernel/HTTPS.md). Für den Mac gibt es die Option [`--mac-wifi`](../Kernel/Mac-WLAN.md).
 
-![Web mit drei geöffneten Tabs](LumaOS-0.9-Web.png)
+![Web mit drei geöffneten Tabs](LumaOS-0.9.5-Web.png)
 
 ## Fenster
 
@@ -53,8 +71,8 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 |---|---|
 | Titelleiste ziehen | Fenster bewegen |
 | Gepunkteten Griff unten rechts ziehen | Breite und Höhe ändern. Text und Dateiliste passen sich an. |
-| `<` und `>` in der Titelleiste | Fenster links oder rechts anordnen |
-| `+`, `-` oder F11 | Maximieren oder die vorherige Größe und Position wiederherstellen |
+| Fenster zum linken oder rechten Bildschirmrand ziehen oder ein Teilungssymbol wählen | Fenster auf der jeweiligen Hälfte anordnen |
+| Quadratsymbol oder F11 | Maximieren oder die vorherige Größe und Position wiederherstellen |
 | Klick auf ein Fenster oder Tab | Fokus wechseln und Fenster nach vorn holen |
 | `x` oder Esc | Fenster ausblenden. Bei aktivem Dateidialog bricht Esc zuerst den Dialog ab. |
 | F9 | Web öffnen |
@@ -67,9 +85,12 @@ Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es d
 
 ## Dateien
 
+![Dateien mit neun Einträgen in der Rasteransicht](LumaOS-0.9.5-Raster.png)
+
 | Taste | Aktion |
 |---|---|
-| Pfeil auf oder ab, Enter | Auswählen und öffnen |
+| G oder **Liste** und **Raster** | Ansicht wechseln und die Auswahl behalten |
+| Pfeiltasten, Enter | Auswählen und öffnen. Im Raster bewegen die seitlichen Pfeiltasten die Auswahl um ein Feld. |
 | Rücktaste oder **Zurück** | Zum übergeordneten Ordner wechseln |
 | F oder **Ordner durchsuchen** | Einen Teil des Namens eingeben und mit Enter suchen. F und Enter wählen den nächsten Treffer im aktuellen Ordner. |
 | N oder O | Datei oder Ordner anlegen |
@@ -86,11 +107,11 @@ Nach Auswahl einer eigenen Datei oder eines Ordners erscheinen die zugehörigen 
 
 - [VirtIO-MMIO](../Kernel/virtio.rs) sucht die Geräte auf dem [virtuellen ARM64-Board](https://www.qemu.org/docs/master/system/arm/virt.html). Der [Eingabetreiber](../Kernel/input.rs) nimmt Tastencodes und Zeigerdaten über getrennte Warteschlangen mit je 64 Puffern entgegen. Die Implementierung folgt den Abschnitten 2.7, 4.2 und 5.8 der [VirtIO-Spezifikation](https://docs.oasis-open.org/virtio/virtio/v1.2/virtio-v1.2.html).
 - Die Standardkonfiguration verwendet die absolute Mausposition eines virtuellen Tablets. Für relative Bewegungen unterstützt der Treiber auch eine VirtIO-Maus. CPU 0 bearbeitet in einer Runde bis zu 32 Eingaben. Im Leerlauf wartet sie über `WFI` auf den lokalen Timer.
-- Der [Fenstermanager](../Kernel/desktop.rs) verarbeitet die Ereignisse. Eine reine Mausbewegung aktualisiert nur den Bereich des Zeigers. Andere Veränderungen werden zunächst in einen zweiten Bildpuffer gezeichnet und danach in den sichtbaren Speicher kopiert.
-- Das [Startprogramm](../Kernel/desktop.py) dekodiert auf dem Entwicklungsrechner die PNG-Textur und legt sie bei `0xc4000000` ab. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`, das gefilterte Bild bei `0xc7400000` und das Farbraster bei `0xc7800000`. Diese Adressen sind für EL0 gesperrt.
+- Der [Fenstermanager](../Kernel/desktop.rs) verarbeitet die Ereignisse. Solange der Zeiger im selben Bedienbereich bleibt und kein Fenster gezogen wird, genügt es, den Bereich des Zeigers zu aktualisieren. Andere Veränderungen werden zunächst in einen zweiten Bildpuffer gezeichnet und danach in den sichtbaren Speicher kopiert.
+- Das [Startprogramm](../Kernel/launch.py) dekodiert auf dem Entwicklungsrechner die PNG-Bilder. Im Gast liegen Morgenlicht bei `0xc4000000`, Abendblau bei `0xc5000000` und die Luma-Illustration bei `0xc7900000`. Der [Treiber](../Kernel/display.rs) konfiguriert über [fw_cfg](https://www.qemu.org/docs/master/specs/fw_cfg.html) das Bild mit 1.360 × 768 Pixeln bei `0xc6000000`. Der Zeichenpuffer liegt bei `0xc6800000`, der Hintergrund bei `0xc7000000`, das gefilterte Bild bei `0xc7400000` und das Farbraster bei `0xc7800000`. Diese Adressen sind für EL0 gesperrt.
 
 Die sechs [Desktop-Apps](../Kernel/apps/main.rs) verarbeiten Eingaben und entwerfen ihren Fensterinhalt in eigenen EL0-Adressräumen. Der [Fenstermanager](../Kernel/desktop/service.rs) in EL1 prüft die Zeichenbefehle und die angeforderten Aktionen. Die [grafische HTML-Demo](../Agentenkonsole.html) ist ein separates Hostexperiment.
 
 ## Automatischer Test
 
-`python3 -B desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an virtuelle Geräte und vergleicht Bildausschnitte. Er prüft Textgenerierung, App-Auswahl, Fenstergrößen, Arbeitsflächen, Dateioperationen, das Wiederöffnen gespeicherter Texte nach einem Neustart und das Verhalten bei einem beschädigten Abbild. `python3 -B test_agent_dialog.py --desktop` prüft zusätzlich den Schnellstart, alle sechs Ziele in der unteren Leiste, das Öffnen des Projekts neben Luma und Folgefragen. Alle Testdaten liegen in einem temporären Verzeichnis.
+`python3 -B desktop.py --check` startet drei QEMU-Prozesse ohne sichtbares Fenster. Der [Prüfstand](../Kernel/guest.py) sendet über QMP Eingaben an virtuelle Geräte und vergleicht Bildausschnitte. Er prüft Textgenerierung, App-Auswahl, Fenstergrößen, Arbeitsflächen, Dateioperationen, das Wiederöffnen gespeicherter Texte nach einem Neustart und das Verhalten bei einem beschädigten Abbild. `python3 -B test_agent_dialog.py --desktop` prüft zusätzlich den Schnellstart, alle sechs App-Symbole, die App-Suche, den Bildwechsel, den Glaseffekt, das Teilen am Bildschirmrand, die Geräteansicht, das Projekt neben Luma und Folgefragen. Alle Testdaten liegen in einem temporären Verzeichnis.

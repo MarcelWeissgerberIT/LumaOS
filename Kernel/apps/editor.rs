@@ -1,23 +1,36 @@
 //! Begrenzter Editor. Je ein exklusiver 4-KiB-Frame für Frage und Notiz.
 //! Zeilen umbrechen, ohne die gespeicherten Bytes zu verändern.
 use super::*;
+// end schließt den sichtbaren Text ab, next beginnt die nächste Zeile.
+// Bei einem untrennbaren Wort liegt derselbe Byteindex auf beiden Seiten.
+struct Line {
+    end: u64,
+    next: u64,
+}
 pub struct Editor {
     pub data: u64,
     pub len: u64,
     pub pos: u64,
     limit: u64,
-    columns: u64,
+    width: u64,
+    goal: u64,
+    edge: bool,
+    scroll: u64,
     pub dirty: bool,
 }
 impl Editor {
     pub fn new(ui: &App, limit: u64) -> Self {
         let n = min(get(ui.s), limit);
+        let view = if ui.ev == LOAD { 0 } else { get(ui.s + 24) };
         Self {
             data: ui.d + 8192,
             len: n,
             pos: min(get(ui.s + 8), n),
             limit,
-            columns: div(ui.w - 72, 12),
+            width: ui.w - 72,
+            goal: view & 0xffff,
+            edge: view & 0x10000 != 0,
+            scroll: view >> 32,
             dirty: get(ui.s + 16) != 0,
         }
     }
@@ -27,6 +40,13 @@ impl Editor {
         let dirty = if self.dirty { 1u64 } else { 0u64 };
         set(ui.s + 16, dirty);
         set(ui.d + UNSAVED, dirty);
+        if ui.ev != DRAW {
+            self.save_view(ui, self.scroll);
+        }
+    }
+    fn save_view(&self, ui: &App, first: u64) {
+        let edge = if self.edge { 0x10000 } else { 0 };
+        set(ui.s + 24, (first << 32) | edge | self.goal);
     }
     pub fn clear(&mut self) {
         while self.len > 0 {
@@ -34,28 +54,38 @@ impl Editor {
             put(self.data + self.len, 0);
         }
         self.pos = 0;
+        self.goal = 0;
+        self.scroll = 0;
+        self.edge = false;
         self.dirty = false;
     }
     fn get(&self, at: u64) -> u64 {
         byte(self.data + at)
     }
     pub fn edit(&mut self, key: u64) -> bool {
+        if key == 141 || key == 143 {
+            let at = self.location();
+            let row = at >> 16;
+            // Die Zielposition bleibt über leere und kurze Zeilen erhalten.
+            if self.goal == 0 {
+                self.goal = (at & 65535) + 1;
+            }
+            if key == 141 && row > 0 {
+                self.seek(row - 1, self.goal - 1);
+            }
+            if key == 143 {
+                self.seek(row + 1, self.goal - 1);
+            }
+            return false;
+        }
+        self.goal = 0;
+        self.edge = false;
         if key == 140 && self.pos > 0 {
             self.pos = self.pos - 1;
             return false;
         }
         if key == 142 && self.pos < self.len {
             self.pos = self.pos + 1;
-            return false;
-        }
-        if key == 141 || key == 143 {
-            let at = self.location(self.pos);
-            if key == 141 && at >= 256 {
-                self.seek(at - 256);
-            }
-            if key == 143 {
-                self.seek(at + 256);
-            }
             return false;
         }
         if (key == 8 && self.pos > 0) || (key == 127 && self.pos < self.len) {
@@ -84,71 +114,126 @@ impl Editor {
         self.dirty = true;
         true
     }
-    // Zeile in den oberen Bits, Spalte im niederwertigen Byte.
-    fn next(&self, at: u64, i: u64) -> u64 {
-        if self.get(i) == 10 || (at & 255) + 1 >= self.columns {
-            (at & 0xffffffffffffff00) + 256
-        } else {
-            at + 1
-        }
-    }
-    fn location(&self, end: u64) -> u64 {
-        let mut at = 0u64;
-        let mut i = 0u64;
+    fn span(&self, from: u64, end: u64) -> u64 {
+        let mut i = from;
+        let mut pixels = 0u64;
         while i < end {
-            at = self.next(at, i);
+            pixels = pixels + widths::advance(self.get(i));
             i = i + 1;
         }
-        at
+        pixels
     }
-    fn seek(&mut self, target: u64) {
-        let mut i = 0u64;
-        let mut at = 0u64;
+    // Ein gemeinsamer Umbruch für Anzeige, Klick und Pfeiltasten.
+    fn line(&self, from: u64) -> Line {
+        let mut i = from;
+        let mut pixels = 0u64;
+        let mut gap = from;
         while i < self.len {
-            let next = self.next(at, i);
-            if next > target {
+            let c = self.get(i);
+            if c == 10 {
                 break;
             }
-            at = next;
+            if c == 32 {
+                gap = i;
+            }
+            pixels = pixels + widths::advance(c);
+            if pixels > self.width && i > from {
+                if gap > from {
+                    return Line {
+                        end: gap,
+                        next: gap + 1,
+                    };
+                }
+                return Line { end: i, next: i };
+            }
             i = i + 1;
         }
-        self.pos = i;
+        Line {
+            end: i,
+            next: i + 1,
+        }
     }
-    fn start(&self, rows: u64) -> u64 {
-        let current = self.location(self.pos) >> 8;
-        if current < rows {
-            0
-        } else {
+    // Zeile und Pixelposition, je 16 Bit. Ein Klick hinter das letzte
+    // Zeichen einer umbrochenen Zeile hält die Marke auf dieser Zeile.
+    fn location(&self) -> u64 {
+        let mut row = 0u64;
+        let mut from = 0u64;
+        loop {
+            let line = self.line(from);
+            if self.pos < line.next || (self.edge && self.pos == line.end) {
+                return (row << 16) | self.span(from, self.pos);
+            }
+            row = row + 1;
+            from = line.next;
+        }
+    }
+    fn seek(&mut self, target: u64, x: u64) {
+        let mut from = 0u64;
+        let mut row = 0u64;
+        while from <= self.len {
+            let line = self.line(from);
+            if row == target {
+                let mut i = from;
+                let mut px = 0u64;
+                while i < line.end {
+                    let step = widths::advance(self.get(i));
+                    if 2 * x < 2 * px + step {
+                        break;
+                    }
+                    px = px + step;
+                    i = i + 1;
+                }
+                self.pos = i;
+                self.edge = i == line.next;
+                return;
+            }
+            from = line.next;
+            row = row + 1;
+        }
+        self.pos = self.len;
+        self.edge = false;
+    }
+    fn start(&self, current: u64, rows: u64) -> u64 {
+        if current < self.scroll {
+            current
+        } else if current >= self.scroll + rows {
             current + 1 - rows
+        } else {
+            self.scroll
         }
     }
     pub fn click(&mut self, x: u64, y: u64, rows: u64) {
-        self.seek(((self.start(rows) + div(y, 23)) << 8) + div(x + 5, 12));
+        let first = self.start(self.location() >> 16, rows);
+        self.goal = 0;
+        self.seek(first + div(y, 23), x);
     }
     pub fn paint(&self, ui: &App, x: u64, y: u64, rows: u64) {
-        let first = self.start(rows);
-        let mut line = 0u64;
-        let mut i = 0u64;
-        while line < first + rows && i <= self.len {
-            let from = i;
-            while i < self.len && i - from < self.columns && self.get(i) != 10 {
-                i = i + 1;
-            }
-            let edge = i - from == self.columns;
-            if line >= first {
-                let py = y + 23 * (line - first);
-                ui.text(x, py, WHITE, self.data + from, i - from);
-                if get(ui.d + ACTIVE) != 0
-                    && self.pos >= from
-                    && (self.pos < i || (self.pos == i && !edge))
-                {
-                    ui.panel(x + (self.pos - from) * 12 - 2, py - 2, 2, 18, 0, PEACH);
+        let at = self.location();
+        let current = at >> 16;
+        let first = self.start(current, rows);
+        self.save_view(ui, first);
+        let mut row = 0u64;
+        let mut from = 0u64;
+        while row < first + rows && from <= self.len {
+            let line = self.line(from);
+            if row >= first {
+                let py = y + 23 * (row - first);
+                let mut px = x;
+                // Eine breite Zeile kann mehrere Zeichenaufträge erfordern.
+                while from < line.end {
+                    let n = min(TEXT_BYTES, line.end - from);
+                    ui.words(CAPTION, px, py, WHITE, self.data + from, n, 0);
+                    if from + n < line.end {
+                        px = px + self.span(from, from + n);
+                    }
+                    from = from + n;
+                }
+                if row == current && get(ui.d + ACTIVE) != 0 {
+                    ui.panel(x + (at & 65535) - 1, py - 2, 2, 17, 0, PEACH);
                 }
             }
-            if !edge {
-                i = i + 1;
-            }
-            line = line + 1;
+            from = line.next;
+            row = row + 1;
         }
     }
 }

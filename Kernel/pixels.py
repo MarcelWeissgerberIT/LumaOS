@@ -12,16 +12,15 @@ import zlib
 
 WIDTH, HEIGHT = 2720, 1530
 _CHANNELS = 3
-_STRIDE = WIDTH * _CHANNELS
-_RAW_SIZE = HEIGHT * (1 + _STRIDE)  # Ein Filterbyte je Zeile.
 _MAX_FILE = 32 * 1024 * 1024
 _SIGNATURE = b'\x89PNG\r\n\x1a\n'
 
 
-def _scanlines(data: bytes) -> bytes:
+def _scanlines(data: bytes, width=WIDTH, height=HEIGHT) -> bytes:
     """Prüft die Chunks und begrenzt die Dekompression auf die Bildgröße."""
     if not data.startswith(_SIGNATURE):
         raise ValueError('Ungültige PNG-Signatur')
+    raw_size = height * (1 + width * _CHANNELS)
     source = memoryview(data)
     pos = len(_SIGNATURE)
     parts = []
@@ -43,8 +42,8 @@ def _scanlines(data: bytes) -> bytes:
             if kind != b'IHDR' or size != 13:
                 raise ValueError('PNG muss mit einem gültigen IHDR beginnen')
             header = struct.unpack('>IIBBBBB', payload)
-            if header != (WIDTH, HEIGHT, 8, 2, 0, 0, 0):
-                raise ValueError(f'Erwartet RGB8, {WIDTH} × {HEIGHT}, ohne Interlacing')
+            if header != (width, height, 8, 2, 0, 0, 0):
+                raise ValueError(f'Erwartet RGB8, {width} × {height}, ohne Interlacing')
         elif kind == b'IDAT':
             if idat_finished:
                 raise ValueError('PNG-Bilddaten müssen zusammenhängend sein')
@@ -61,10 +60,10 @@ def _scanlines(data: bytes) -> bytes:
 
     stream = zlib.decompressobj()
     try:
-        raw = stream.decompress(b''.join(parts), _RAW_SIZE + 1)
+        raw = stream.decompress(b''.join(parts), raw_size + 1)
     except zlib.error as exc:
         raise ValueError('Ungültige komprimierte PNG-Bilddaten') from exc
-    if (len(raw) != _RAW_SIZE or not stream.eof or stream.unused_data
+    if (len(raw) != raw_size or not stream.eof or stream.unused_data
             or stream.unconsumed_tail):
         raise ValueError('Unvollständige oder überzählige PNG-Bilddaten')
     return raw
@@ -105,28 +104,31 @@ def _unfilter(mode: int, row: bytearray, above: bytearray) -> None:
         raise ValueError(f'Unbekannter PNG-Filter {mode}')
 
 
-@lru_cache(maxsize=1)
-def _decode(data: bytes) -> bytes:
+@lru_cache(maxsize=3)
+def _decode(data: bytes, width=WIDTH, height=HEIGHT) -> bytes:
     # Beide Ausgaben nutzen dieselbe Dekodierung. Ein geändertes Bild am
     # gleichen Pfad wird anhand seines Inhalts erneut geprüft und dekodiert.
-    raw = _scanlines(data)
+    raw = _scanlines(data, width, height)
+    stride = width * _CHANNELS
     pixels = bytearray()
-    above = bytearray(_STRIDE)
-    for pos in range(0, len(raw), _STRIDE + 1):
-        row = bytearray(raw[pos + 1:pos + 1 + _STRIDE])
+    above = bytearray(stride)
+    for pos in range(0, len(raw), stride + 1):
+        row = bytearray(raw[pos + 1:pos + 1 + stride])
         _unfilter(raw[pos], row, above)
         pixels.extend(row)
         above = row
     return bytes(pixels)
 
 
-def ppm_rgb(png: Path) -> bytes:
+def ppm_rgb(png: Path, width=WIDTH, height=HEIGHT) -> bytes:
     """Liefert die RGB-Nutzdaten für den Vergleich mit einem P6-Screenshot."""
     with png.open('rb') as src:
         data = src.read(_MAX_FILE + 1)
     if len(data) > _MAX_FILE:
         raise ValueError('Desktop-PNG überschreitet das Limit von 32 MiB')
-    return _decode(data)
+    if (width, height) not in ((WIDTH, HEIGHT), (1344, 756), (1248, 832)):
+        raise ValueError('Unbekannte Texturgröße')
+    return _decode(data, width, height)
 
 
 def raster(png: Path) -> bytes:

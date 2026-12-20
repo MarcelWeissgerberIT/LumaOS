@@ -228,7 +228,13 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         51 => symbol(shift, b',', b';'),
         52 => symbol(shift, b'.', b':'),
         53 => symbol(shift, b'-', b'_'),
-        57 => b' ' as u64,
+        57 => {
+            if bits & 12 != 0 {
+                150
+            } else {
+                b' ' as u64
+            }
+        }
         59..=68 => code + 69,
         86 => symbol(shift, b'<', b'>'),
         87 | 88 => code + 51,

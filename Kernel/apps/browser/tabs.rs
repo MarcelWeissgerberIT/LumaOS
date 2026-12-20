@@ -50,6 +50,16 @@ pub(super) fn init(ui: &App) {
         set(ui.d + COUNT_TABS, 1);
     }
 }
+pub(super) fn room(ui: &App) -> bool {
+    get(ui.d + COUNT_TABS) < MAX_TABS
+}
+pub(super) fn shortcut(ui: &App, new_tab: bool) {
+    if new_tab {
+        create(ui);
+    } else {
+        close(ui, get(ui.d + INDEX));
+    }
+}
 fn create(ui: &App) {
     let count = get(ui.d + COUNT_TABS);
     if count >= MAX_TABS {
@@ -92,15 +102,11 @@ fn width(ui: &App) -> u64 {
     min(244, div(ui.w - 145, get(ui.d + COUNT_TABS)))
 }
 pub(super) fn handle(ui: &App) -> bool {
-    if ui.key(20) {
-        create(ui);
+    if ui.key(20) || ui.key(23) {
+        shortcut(ui, ui.key(20));
         return true;
     }
     let active = get(ui.d + INDEX);
-    if ui.key(23) {
-        close(ui, active);
-        return true;
-    }
     if !ui.hit(20, TAB_Y, ui.w - 40, 31) {
         return false;
     }
@@ -180,6 +186,13 @@ pub(super) fn draw(ui: &App) {
             }
             if n == 5 && eq(p, 5, ptr!(b"start\0")) {
                 p = ptr!(b"Start");
+            } else if n == 7 && eq(p, n, ptr!(b"modelle\0")) {
+                p = ptr!(b"Modelle");
+            } else if n == 5 && eq(p, n, ptr!(b"hilfe\0")) {
+                p = ptr!(b"Hilfe");
+            } else if n == 5 && eq(p, n, ptr!(b"agent\0")) {
+                p = ptr!(b"Luma");
+                n = 4;
             }
         } else if n == 0 {
             let url = d + FIELD + URL_LIMIT;
@@ -201,22 +214,33 @@ pub(super) fn draw(ui: &App) {
             p = ptr!(b"Neuer Tab");
             n = 9;
         }
-        if i == active {
-            ui.panel(x, y, w - 5, 30, 9, LIT);
-            ui.panel(x + 10, y + 28, w - 25, 2, 0, MINT);
+        let current = i == active;
+        if current {
+            ui.panel(x, y, w - 5, 36, 11, INK);
+            ui.panel(x, y + 20, w - 5, 24, 0, INK);
+        } else {
+            ui.control(x, y, w - 5, 30, 10, LIT);
         }
-        ui.text(
-            x + 10,
-            y + 8,
-            if i == active { MINT } else { SOFT },
+        ui.record(EMBLEM, x + 7, y + 4, if current { MINT } else { SOFT }, WEB);
+        ui.words(
+            CAPTION,
+            x + 36,
+            y + 9,
+            if current { WHITE } else { SOFT },
             p,
-            min(n, div(w - 46, 12)),
+            fit(p, n, w - 69),
+            0,
         );
+        if current {
+            ui.control(x + w - 32, y + 4, 22, 22, 11, INK);
+        }
         ui.label(x + w - 25, y + 8, SOFT, ptr!(b"x\0"));
         i = i + 1;
     }
     if count < MAX_TABS {
-        label!(ui, 33 + w * count, y + 8, MINT, b"+\0");
+        ui.control(23 + w * count, y + 2, 34, 26, 9, LIT);
+        ui.center(20 + w * count, y + 9, 40, WHITE, ptr!(b"+\0"));
     }
-    ui.label(ui.w - 80, y + 8, MINT, ptr!(b"Suche\0"));
+    ui.control(ui.w - 86, y + 2, 66, 26, 9, LIT);
+    ui.center(ui.w - 86, y + 9, 66, MINT, ptr!(b"Suche\0"));
 }

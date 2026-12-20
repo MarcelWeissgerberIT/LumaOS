@@ -226,11 +226,11 @@ fn hit(base: u64, k: u64, n: u64, meta: u64) -> bool {
     }
     false
 }
-pub(super) fn left(ui: &App, style: u64, len: u64) -> u64 {
+pub(super) fn left(ui: &App, style: u64, pixels: u64) -> u64 {
     let indent = if style & BAR != 0 { 16u64 } else { 0 };
     match style & ALIGN {
-        CENTER => (ui.w - len * 12) >> 1,
-        RIGHT => ui.w - 30 - len * 12,
+        CENTER => (ui.w - pixels) >> 1,
+        RIGHT => ui.w - 30 - pixels,
         _ => 30 + indent,
     }
 }

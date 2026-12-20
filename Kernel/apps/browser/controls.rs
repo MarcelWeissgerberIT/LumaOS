@@ -80,13 +80,14 @@ pub(super) fn receive(ui: &App) {
     set(s + EDIT, 0);
     css::prepare(ui);
 }
-fn cols(ui: &App) -> u64 {
-    div(ui.w - 332, 12)
+const FIELD_X: u64 = 194;
+const ADDRESS_X: u64 = FIELD_X + 15;
+fn area(ui: &App) -> u64 {
+    ui.w - 332
 }
 fn start(ui: &App) -> u64 {
-    let pos = get(ui.s + CARET);
-    if get(ui.s + EDIT) == 1 && pos > cols(ui) {
-        pos - cols(ui)
+    if get(ui.s + EDIT) == 1 {
+        from_end(ui.d + FIELD, get(ui.s + CARET), area(ui))
     } else {
         0
     }
@@ -138,12 +139,18 @@ pub(super) fn navigation(ui: &App, rows: u64) -> bool {
         if preview(ui) {
             restore_address(ui);
         } else {
-            let j = if ui.a > 207 {
-                div(ui.a - 207 + 6, 12)
-            } else {
-                0
-            };
-            set(s + CARET, min(n, start(ui) + j));
+            let mut j = start(ui);
+            let stop = j + fit(field + j, n - j, area(ui));
+            let mut x = ADDRESS_X;
+            while j < stop {
+                let step = widths::advance(byte(field + j));
+                if ui.a < x + (step >> 1) {
+                    break;
+                }
+                x = x + step;
+                j = j + 1;
+            }
+            set(s + CARET, j);
             set(s + EDIT, 1);
         }
     } else if ui.key(140) || ui.key(142) {
@@ -214,38 +221,59 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
     let n = get(s + EDIT_LEN);
     let edit = get(s + EDIT);
     let offset = start(ui);
-    ui.button(20, 70, 38, ptr!(b"<\0"), false);
-    ui.button(65, 70, 38, ptr!(b">\0"), false);
-    ui.button(110, 70, 78, ptr!(b"Start\0"), false);
+    let p = ui.d + FIELD;
+    let shown = fit(p + offset, n - offset, area(ui));
+    let back = get(s + DEPTH) > 0;
+    let forward = get(s + AHEAD) > 0;
+    if back {
+        ui.control(20, 70, 38, 40, 11, INK);
+    }
+    if forward {
+        ui.control(65, 70, 38, 40, 11, INK);
+    }
+    ui.center(
+        20,
+        83,
+        38,
+        if back { WHITE } else { 0x879aab },
+        ptr!(b"<\0"),
+    );
+    ui.center(
+        65,
+        83,
+        38,
+        if forward { WHITE } else { 0x879aab },
+        ptr!(b">\0"),
+    );
+    ui.control(110, 70, 78, 40, 11, INK);
+    ui.center(110, 83, 78, WHITE, ptr!(b"Start\0"));
     ui.panel(
-        194,
+        FIELD_X,
         70,
         ui.w - 302,
         40,
-        11,
+        13,
         if edit != 0 { MINT } else { LINE },
     );
-    ui.panel(
-        195,
-        71,
-        ui.w - 304,
-        38,
-        10,
-        if edit == 5 { LIT } else { INK },
-    );
+    ui.panel(FIELD_X + 1, 71, ui.w - 304, 38, 12, INK);
     if n == 0 && edit == 0 {
-        label!(ui, 207, 83, SOFT, b"Adresse eingeben\0");
+        label!(ui, ADDRESS_X, 83, SOFT, b"Adresse eingeben\0");
     } else {
-        ui.text(
-            207,
-            83,
-            WHITE,
-            ui.d + FIELD + offset,
-            min(n - offset, cols(ui)),
-        );
+        if edit == 5 && shown > 0 {
+            ui.panel(
+                ADDRESS_X - 3,
+                78,
+                measure(p + offset, shown) + 6,
+                24,
+                5,
+                0xcbede8,
+            );
+        }
+        ui.words(CAPTION, ADDRESS_X, 83, WHITE, p + offset, shown, 0);
     }
     if edit == 1 {
-        ui.panel(206 + (get(s + CARET) - offset) * 12, 80, 2, 20, 0, MINT);
+        let x = ADDRESS_X + measure(p + offset, get(s + CARET) - offset);
+        ui.panel(x, 80, 2, 20, 1, MINT);
     }
     ui.button(ui.w - 100, 70, 80, ptr!(b"Los\0"), true);
     if find::active(ui) {
@@ -253,7 +281,7 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
     } else {
         tabs::draw(ui);
     }
-    if preview(ui) && n > cols(ui) {
+    if preview(ui) && n > shown {
         ui.panel(20, 149, ui.w - 40, ui.h - 219, 10, INK);
         ui.wrap(30, 162, ui.d + FIELD, n, rows);
         let mut i = 0u64;
@@ -270,7 +298,6 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
     let edit = get(s + EDIT);
     let code = get(s + STATUS_CODE);
     let y = ui.h - 36;
-    ui.panel(24, ui.h - 60, ui.w - 48, 1, 0, LINE);
     if edit != 0 {
         let n = get(s + EDIT_LEN);
         if preview(ui) && n > div(ui.w - 60, 12) * rows {
@@ -285,7 +312,8 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
         return;
     }
     if code == LOCAL_PAGE {
-        label!(ui, 30, y, SOFT, b"LumaOS\0");
+        ui.panel(30, y + 3, 8, 8, 4, MINT);
+        ui.small(47, y + 1, SOFT, ptr!(b"Auf diesem Ger\xe4t\0"));
     } else if code == LOCAL_FILE {
         label!(ui, 30, y, SOFT, b"Lokale Datei\0");
     } else if code >= 100 {
@@ -309,9 +337,9 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
         label!(ui, 30, y, SOFT, b"Seite nicht geladen\0");
     }
     if !javascript::badge(ui) {
-        ui.label(
-            ui.w - 202,
-            y,
+        ui.small(
+            ui.w - 119,
+            y + 1,
             SOFT,
             match get(ui.d + NETWORK) {
                 1 => ptr!(b"Verbunden\0"),
@@ -322,7 +350,7 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
         );
     }
     if last > 0 && ui.w > 750 {
-        label!(ui, ui.w - 410, y, SOFT, b"Zeile\0");
-        ui.num(ui.w - 342, y, SOFT, min(get(s + SCROLL), last) + 1);
+        ui.small(ui.w - 367, y + 1, SOFT, ptr!(b"Zeile\0"));
+        ui.num(ui.w - 324, y, SOFT, min(get(s + SCROLL), last) + 1);
     }
 }

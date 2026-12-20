@@ -60,7 +60,35 @@ impl Window {
         }
         val(d + OP)
     }
-    pub(super) fn content(&self) {
+    pub(super) fn control_at(&self, x: u64, y: u64) -> u64 {
+        if self.failed {
+            return 0;
+        }
+        let mut i = val(self.proc.page(0) + NPAINT);
+        if i > MAX_CMDS {
+            return 0;
+        }
+        while i > 0 {
+            i = i - 1;
+            let at = self.proc.page(5 + (i >> 5)) + (i & 31) * CMD_BYTES;
+            let header = val(at);
+            if header & 65535 == CONTROL {
+                let arg = val(at + 16);
+                if inside(
+                    x,
+                    y,
+                    (header >> 16) & 65535,
+                    (header >> 32) & 65535,
+                    arg & 65535,
+                    (arg >> 16) & 65535,
+                ) {
+                    return i + 1;
+                }
+            }
+        }
+        0
+    }
+    pub(super) fn content(&self, hover: u64) {
         let d = self.proc.page(0);
         if self.failed {
             label!(
@@ -119,18 +147,63 @@ impl Window {
                             }
                         }
                     }
+                    SMALL | STRONG => {
+                        let n = arg & 65535;
+                        let style = if header & 65535 == SMALL {
+                            DETAIL
+                        } else {
+                            BOLD
+                        };
+                        if n <= TEXT_BYTES && measure(at + 24, n, style) <= avail {
+                            styled(left, top, at + 24, n, c, style);
+                        }
+                    }
+                    LANDSCAPE => {
+                        let w = arg & 65535;
+                        let h = (arg >> 16) & 65535;
+                        if w >= 100
+                            && w <= avail
+                            && h >= 60
+                            && h <= 200
+                            && y + h <= self.h - 6
+                            && arg >> 32 <= 1
+                        {
+                            preview(left, top, w, h, arg >> 32 == 1);
+                        }
+                    }
+                    TILE => {
+                        let size = arg & 65535;
+                        let icon = arg >> 16;
+                        if size >= 16
+                            && size <= 56
+                            && size <= avail
+                            && y + size <= self.h - 6
+                            && icon >= 1
+                            && icon <= WEB
+                        {
+                            tile(left, top, size, icon);
+                        }
+                    }
                     EMBLEM => {
                         if avail >= 24 && y + 24 <= self.h - 6 && arg <= WEB {
                             emblem(left, top, arg, c);
                         }
                     }
-                    PANEL => {
+                    PANEL | CONTROL => {
                         let w = arg & 65535;
                         let h = (arg >> 16) & 65535;
                         let r = arg >> 32;
                         if w <= avail && y + h <= self.h - 6 && r <= 20 && r * 2 <= w && r * 2 <= h
                         {
-                            panel(left, top, w, h, r, c);
+                            let hilite = header & 65535 == CONTROL && hover == i + 1;
+                            panel(
+                                left,
+                                top,
+                                w,
+                                h,
+                                r,
+                                if hilite { mix(c, 0x135e68, 38) } else { c },
+                            );
                         }
                     }
                     NUMBER => {
@@ -214,6 +287,12 @@ impl Desktop {
         true
     }
     pub(super) fn prepare(&self, id: u64) {
+        if id == SYSTEM_APP {
+            set(
+                self.system.proc.page(0) + APPEARANCE,
+                self.appearance | if has_evening() { 4 } else { 0 },
+            );
+        }
         if id == LUMA {
             set(self.agent.proc.page(0) + JOB, agent::job());
             set(self.agent.proc.page(0) + PROGRESS, agent::progress());
@@ -400,6 +479,18 @@ impl Desktop {
         let arg = val(d + ARG);
         let n = val(d + LEN);
         let src = self.window(id).proc.page(2);
+        if id == SYSTEM_APP && op == CHANGE_STYLE && ev == CLICK && arg < 4 {
+            if arg & 1 == 0 || has_evening() {
+                if arg & 1 != self.appearance & 1 {
+                    wallpaper(arg & 1 != 0);
+                }
+                self.appearance = arg;
+                say!(b"WM STYLE id=\0");
+                crate::hex(arg);
+                crate::newline();
+            }
+            return;
+        }
         if op == LAUNCH
             && ((id == LUMA && ((arg >= 1 && arg <= 4) || arg == WEB))
                 || (id == HELP && arg == LUMA))

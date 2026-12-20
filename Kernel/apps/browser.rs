@@ -10,6 +10,8 @@ mod css;
 mod find;
 #[path = "javascript.rs"]
 mod javascript;
+#[path = "browser/start.rs"]
+mod start;
 #[path = "browser/tabs.rs"]
 mod tabs;
 use controls::*;
@@ -105,9 +107,47 @@ fn attr(body: u64, mut p: u64, end: u64, name: u64) -> u64 {
     0
 }
 
+// Gleiche Zeichenbreiten für Umbruch, Links, Auswahl und Eingabemarke.
+// Der Text eines Zeichenauftrags muss weiterhin in eine IPC-Seite passen.
+fn measure(p: u64, n: u64) -> u64 {
+    let mut i = 0u64;
+    let mut width = 0u64;
+    while i < n {
+        width = width + widths::advance(byte(p + i));
+        i = i + 1;
+    }
+    width
+}
+fn fit(p: u64, n: u64, area: u64) -> u64 {
+    let mut i = 0u64;
+    let mut width = 0u64;
+    while i < n && i < TEXT_BYTES {
+        width = width + widths::advance(byte(p + i));
+        if width > area {
+            break;
+        }
+        i = i + 1;
+    }
+    i
+}
+fn from_end(p: u64, end: u64, area: u64) -> u64 {
+    let mut i = end;
+    let mut width = 0u64;
+    while i > 0 && end - i < TEXT_BYTES {
+        width = width + widths::advance(byte(p + i - 1));
+        if width > area {
+            break;
+        }
+        i = i - 1;
+    }
+    i
+}
+
 struct Layout {
     row: u64,
-    cols: u64,
+    margin: u64,
+    width: u64,
+    used: u64,
     rows: u64,
     skip: u64,
     n: u64,
@@ -132,7 +172,17 @@ impl Layout {
         if n > 0 && self.row >= self.skip && self.row - self.skip < self.rows {
             let line = self.row - self.skip;
             let y = TOP + line * STEP;
-            let x = css::left(ui, self.style, n);
+            let fixed = self.style & css::PRE != 0;
+            let pixels = if fixed {
+                n * 12
+            } else {
+                measure(ui.s + LINE_BUF, n)
+            };
+            let x = if self.margin > 30 {
+                self.margin
+            } else {
+                css::left(ui, self.style, pixels)
+            };
             let big = large && line + 1 < self.rows;
             let block_height = if big { 48u64 } else { 24 };
             if self.style & css::BG != 0 {
@@ -147,13 +197,15 @@ impl Layout {
             } else if self.style & css::BAR != 0 {
                 ui.panel(30, y - 4, 3, 22, 0, MINT);
             }
-            let found = find::mark(ui, self.row, x, y);
+            let found = find::mark(ui, self.row, x, y, fixed);
             let ink = if found {
                 0x1e332e
             } else if self.style & css::FG != 0 {
                 self.style & css::RGB
             } else if self.link != 0 {
                 MINT
+            } else if self.margin > 30 {
+                WHITE
             } else if self.heading == 1 {
                 PEACH
             } else if self.heading == 2 {
@@ -163,18 +215,22 @@ impl Layout {
             };
             if big && !found {
                 ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
-            } else {
+            } else if self.margin > 30 && self.heading != 0 && !found {
+                ui.words(STRONG, x, y, ink, ui.s + LINE_BUF, n, 0);
+            } else if fixed {
                 ui.text(x, y, ink, ui.s + LINE_BUF, n);
+            } else {
+                ui.words(CAPTION, x, y, ink, ui.s + LINE_BUF, n, 0);
             }
             if self.link != 0 {
-                set(ui.s + ROWS + line * 8, self.link | (n << 32));
+                set(ui.s + ROWS + line * 8, self.link | (pixels << 32));
                 set(ui.s + ROW_X + line * 8, x);
             }
             if self.link != 0 || self.style & css::UNDER != 0 {
                 ui.panel(
                     x,
                     y + if big && !found { 35 } else { 17 },
-                    n * 12 - 2,
+                    pixels,
                     1,
                     0,
                     ink,
@@ -188,6 +244,7 @@ impl Layout {
             self.emit(ui, self.n);
         }
         self.n = 0;
+        self.used = 0;
         self.word = 0;
         self.gap = false;
     }
@@ -205,7 +262,7 @@ impl Layout {
             if c == 13 {
                 return;
             }
-            if self.n >= self.cols {
+            if self.n >= div(self.width, 12) {
                 self.flush(ui);
             }
             put(ui.s + LINE_BUF + self.n, if c < 32 { 32 } else { c });
@@ -216,26 +273,33 @@ impl Layout {
             self.gap = self.n > 0;
             return;
         }
-        if self.gap && self.n + 1 >= self.cols {
+        let visible = if c != 127 { c } else { 63 };
+        let advance = widths::advance(visible);
+        if self.gap
+            && (self.n + 1 >= TEXT_BYTES || self.used + widths::advance(32) + advance > self.width)
+        {
             self.flush(ui);
         }
         if self.gap {
             put(ui.s + LINE_BUF + self.n, 32);
             self.n = self.n + 1;
             self.word = self.n;
+            self.used = self.used + widths::advance(32);
             self.gap = false;
         }
-        if self.n >= self.cols {
+        if self.n >= TEXT_BYTES || self.used + advance > self.width {
             if self.word > 0 {
                 self.emit(ui, self.word - 1);
                 self.n = self.n - self.word;
                 copy(ui.s + LINE_BUF, ui.s + LINE_BUF + self.word, self.n);
+                self.used = measure(ui.s + LINE_BUF, self.n);
                 self.word = 0;
             } else {
                 self.flush(ui);
             }
         }
-        put(ui.s + LINE_BUF + self.n, if c != 127 { c } else { 63 });
+        put(ui.s + LINE_BUF + self.n, visible);
+        self.used = self.used + advance;
         self.n = self.n + 1;
     }
 }
@@ -302,9 +366,21 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     let end = body + min(get(ui.s + SIZE), BODY_LIMIT);
     let mut p = body;
     let mut hide = 0u64;
+    let local = get(ui.s + STATUS_CODE) == LOCAL_PAGE;
+    let margin = if local {
+        if ui.w >= 700 {
+            56u64
+        } else {
+            38u64
+        }
+    } else {
+        30u64
+    };
     let mut line = Layout {
         row: 0,
-        cols: div(ui.w - 60, 12),
+        margin,
+        width: ui.w - margin * 2,
+        used: 0,
         rows,
         skip,
         n: 0,
@@ -480,7 +556,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     line.flush(ui);
                 }
                 line.style = next;
-                line.cols = div(ui.w - if next & css::BAR != 0 { 78 } else { 60 }, 12);
+                line.width = ui.w - margin * 2 - if next & css::BAR != 0 { 18 } else { 0 };
                 if link {
                     line.link = if close {
                         0
@@ -489,7 +565,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     };
                 }
                 if heading {
-                    if !close && line.row > 0 && next & css::HIDDEN == 0 {
+                    if !close && (line.row > 0 || local) && next & css::HIDDEN == 0 {
                         line.row = line.row + 1;
                     }
                     line.heading = if close {
@@ -665,47 +741,44 @@ fn draw(ui: &App, rows: u64) {
     // Ein einheitlicher Lesehintergrund hält die Schrift unabhängig
     // vom Bild unter dem durchscheinenden Fenster gut lesbar.
     ui.panel(18, 149, ui.w - 36, ui.h - 215, 8, INK);
+    if start::visible(ui) {
+        start::page(ui);
+        footer(ui, 0, rows);
+        return;
+    }
     let total = layout(ui, off, rows, 0);
     if total == 0 {
         let code = get(s + STATUS_CODE);
-        if code == 0 {
-            ui.panel(20, 166, ui.w - 40, 134, 14, LIT);
-            ui.title(42, 192, MINT, ptr!(b"Wohin soll es gehen?\0"));
-            label!(
-                ui,
-                42,
-                228,
-                WHITE,
-                b"Adresse eingeben und Enter dr\xfccken\0"
-            );
-            label!(
-                ui,
-                42,
-                258,
-                SOFT,
-                b"Oder mit F4 eine HTML-Datei \xf6ffnen\0"
-            );
-        } else {
-            ui.label(
-                30,
-                TOP,
-                WHITE,
-                match code {
-                    1 => ptr!(b"Offline. Mit Netzwerk neu starten.\0"),
-                    2 => ptr!(b"Bitte die Adresse pr\xfcfen.\0"),
-                    3 => ptr!(b"Servername nicht gefunden.\0"),
-                    4 => ptr!(b"Der Server antwortet nicht.\0"),
-                    5 => ptr!(b"Antwort unvollst\xe4ndig oder ung\xfcltig.\0"),
-                    6 => ptr!(b"Seite gr\xf6\xdfer als 8192 Byte.\0"),
-                    7 => ptr!(b"Format nicht unterst\xfctzt.\0"),
-                    10 => ptr!(b"HTTPS-Ziel oder Zertifikat pr\xfcfen.\0"),
-                    11 => ptr!(b"Sichere Verbindung fehlgeschlagen.\0"),
-                    12 => ptr!(b"HTTPS erfordert Ethernet.\0"),
-                    404 => ptr!(b"Die Seite wurde nicht gefunden.\0"),
-                    _ => ptr!(b"Kein lesbarer Inhalt.\0"),
-                },
-            );
-        }
+        ui.title(
+            43,
+            188,
+            WHITE,
+            if code == 0 {
+                ptr!(b"Neuer Tab\0")
+            } else {
+                ptr!(b"Seite nicht verf\xfcgbar\0")
+            },
+        );
+        ui.label(
+            43,
+            234,
+            SOFT,
+            match code {
+                0 => ptr!(b"\xd6ffne eine Seite, um darin zu suchen.\0"),
+                1 => ptr!(b"Offline. Mit Netzwerk neu starten.\0"),
+                2 => ptr!(b"Bitte die Adresse pr\xfcfen.\0"),
+                3 => ptr!(b"Servername nicht gefunden.\0"),
+                4 => ptr!(b"Der Server antwortet nicht.\0"),
+                5 => ptr!(b"Antwort unvollst\xe4ndig oder ung\xfcltig.\0"),
+                6 => ptr!(b"Seite gr\xf6\xdfer als 8192 Byte.\0"),
+                7 => ptr!(b"Format nicht unterst\xfctzt.\0"),
+                10 => ptr!(b"HTTPS-Ziel oder Zertifikat pr\xfcfen.\0"),
+                11 => ptr!(b"Sichere Verbindung fehlgeschlagen.\0"),
+                12 => ptr!(b"HTTPS erfordert Ethernet.\0"),
+                404 => ptr!(b"Die Seite wurde nicht gefunden.\0"),
+                _ => ptr!(b"Kein lesbarer Inhalt.\0"),
+            },
+        );
     }
     let last = if total > rows { total - rows } else { 0u64 };
     set(s + LAST, last);
@@ -732,6 +805,7 @@ pub fn update(ui: &App) {
     let s = ui.s;
     let rows = div(ui.h - 60 - TOP, STEP);
     let off = get(s + SCROLL);
+    let home_click = ui.ev == CLICK && start::visible(ui);
     if ui.ev == REPLY || ui.ev == LOAD {
         receive(ui);
     } else if ui.ev == DRAW {
@@ -745,6 +819,8 @@ pub fn update(ui: &App) {
         set(s + SCROLL, off - 1);
     } else if ui.key(143) {
         set(s + SCROLL, min(off + 1, get(s + LAST)));
+    } else if home_click {
+        start::page(ui);
     } else if ui.ev == CLICK && ui.b >= TOP && ui.b < TOP + STEP * rows {
         if ui.a >= ui.w - 19 {
             set(
@@ -756,7 +832,7 @@ pub fn update(ui: &App) {
         let line = div(ui.b - TOP, STEP);
         let meta = get(s + ROWS + line * 8);
         let x = get(s + ROW_X + line * 8);
-        if meta != 0 && ui.a >= x && ui.a < x + (meta >> 32) * 12 {
+        if meta != 0 && ui.a >= x && ui.a < x + (meta >> 32) {
             if (meta & 0xffffffff) < 65536 {
                 javascript::run(ui, meta & 65535);
             } else {

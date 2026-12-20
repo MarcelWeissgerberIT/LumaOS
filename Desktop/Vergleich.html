@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="de">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:">
+<title>LumaOS 0.9.5 · Desktop im Vergleich</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 75% 0,#173949,transparent 60%),#091821;color:#f3faff;font:15px/1.5 system-ui,sans-serif}
+main{width:min(94%,1360px,max(940px,calc((100vh - 190px) * 1.77)));margin:0 auto;padding:24px 0 34px}
+header,nav,footer,.switch{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+header,footer{justify-content:space-between;gap:12px}
+h1{font-size:21px;letter-spacing:-.6px;line-height:1.2;margin:0}
+small,p{color:#b5cdd7;margin:5px 0 0}
+nav,.switch{padding:4px;background:#ffffff0b;border:1px solid #ffffff12;border-radius:16px}
+button{color:#d8e6ee;border:none;cursor:pointer;background:none;font:inherit;font-weight:520;font-size:14px;padding:8px 14px;border-radius:11px}
+button:hover{background:#ffffff16}
+button[aria-pressed=true]{color:#102d38;background:#e4faf9}
+button:focus-visible,figure:focus-within{outline:3px solid #87e1dc;outline-offset:4px}
+figure{position:relative;margin:20px auto 16px;aspect-ratio:1360/768;isolation:isolate;border-radius:16px;overflow:hidden;background:#182e39;box-shadow:0 12px 42px #020e1580}
+img{position:absolute;inset:0;width:100%;height:100%;display:block;user-select:none;pointer-events:none}
+#past{clip-path:inset(0 calc(100% - var(--cut)) 0 0)}
+input{position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0;cursor:ew-resize}
+#rule{position:absolute;left:var(--cut);width:2px;inset-block:0;transform:translateX(-1px);background:white;box-shadow:0 0 6px #0007;pointer-events:none}
+#rule:after{content:"‹  ›";position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);border-radius:50%;font-size:23px;font-weight:600;line-height:42px;width:42px;background:#fff;color:#0a3540;text-align:center;box-shadow:0 2px 10px #0003}
+footer p{font-size:14px;max-width:76ch;margin:0}
+[hidden]{display:none}
+@media(max-width:890px){header{display:grid}nav{width:fit-content}footer{flex-direction:column-reverse;align-items:start}figure{border-radius:10px}button{padding:7px 10px}#rule:after{width:30px;line-height:30px;font-size:18px}}
+</style>
+<main>
+<header>
+<div><h1>LumaOS 0.9.5</h1><small>Bildschirmaufnahmen aus dem ARM64-Gast · 1.360 × 768</small></div>
+<nav aria-label="Ansicht">
+<button aria-pressed="true">Desktop</button><button>Projekt</button><button>Web</button>
+<button>App-Suche</button><button>Dateiraster</button><button>Darstellung</button>
+</nav>
+</header>
+<figure style="--cut:40%">
+<img id="now" src="LumaOS-0.9.5.png" alt="Neuer Startbildschirm mit Luma und sechs Apps">
+<img id="past" src="LumaOS-0.9.png" alt="Bisheriger Startbildschirm">
+<div id="rule"></div>
+<input aria-label="Bildanteil der bisherigen Oberfläche links" type="range" min="0" max="100" value="40">
+</figure>
+<footer>
+<p id="note" aria-live="polite">Zieh die Trennlinie, um die bisherige Oberfläche links mit der neuen rechts zu vergleichen.</p>
+<div class="switch" role="group" aria-label="Vergleich">
+<button data-cut="100">Vorher</button><button data-cut="50" aria-pressed="true">Vergleichen</button><button data-cut="0">Jetzt</button>
+</div>
+</footer>
+</main>
+<script>
+const views = [
+  ["LumaOS-0.9.5.png","LumaOS-0.9.png","Zieh die Trennlinie, um die bisherige Oberfläche links mit der neuen rechts zu vergleichen."],
+  ["LumaOS-0.9.5-Projekt.png","LumaOS-0.9-Projekt.png","Im Projekt Aurora stehen Lumas Antwort und der geöffnete Ordner nebeneinander."],
+  ["LumaOS-0.9.5-Web.png","LumaOS-0.9-Web.png","Im Web führen die Karten zu drei lokalen Anleitungen. Oben bleiben alle drei Tabs erreichbar."],
+  ["LumaOS-0.9.5-Suche.png",null,"Strg + Leertaste öffnet die App-Suche. Gib die ersten Buchstaben ein und drücke Enter."],
+  ["LumaOS-0.9.5-Raster.png",null,"Mit G wechselst du zwischen Liste und Raster. Die ausgewählte Datei bleibt markiert."],
+  ["LumaOS-0.9.5-System.png",null,"Unter System → Darstellung wählst du Hintergrund und Glaseffekt für die laufende Sitzung."]
+]
+const el = selector => document.querySelector(selector)
+const slider = el('input')
+const buttons = document.querySelectorAll('nav button')
+const presets = document.querySelectorAll('[data-cut]')
+function compare(value) {
+  slider.value = value
+  el('figure').style.setProperty('--cut',value+'%')
+  el('#rule').hidden = !value || value===100 || slider.hidden
+  slider.setAttribute('aria-valuetext',value+' % vorher, '+(100-value)+' % jetzt')
+  for (const button of presets) {
+    button.setAttribute('aria-pressed', Number(button.dataset.cut)===(value>0 && value<100 ? 50 : value))
+  }
+}
+slider.oninput = () => compare(Number(slider.value))
+for (const button of presets) button.onclick = () => compare(Number(button.dataset.cut))
+buttons.forEach((button,index) => {
+  button.onclick = () => {
+    const [current,previous,description] = views[index]
+    for (const item of buttons) item.setAttribute('aria-pressed',item===button)
+    el('#now').src = current
+    el('#now').alt = button.textContent+' in LumaOS 0.9.5'
+    el('#past').hidden = slider.hidden = el('.switch').hidden = !previous
+    if (previous) {
+      el('#past').src = previous
+      el('#past').alt = button.textContent+' vor der Überarbeitung'
+    }
+    el('#note').textContent = description
+    compare(Number(slider.value))
+  }
+})
+compare(40)
+</script>
+</html>

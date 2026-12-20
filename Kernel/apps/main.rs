@@ -45,12 +45,12 @@ fn div(a: u64, b: u64) -> u64 {
     v
 }
 const INK: u64 = 0xffffff;
-const LIT: u64 = 0xe6efeb;
-const LINE: u64 = 0xd4e1dc;
-const WHITE: u64 = 0x172f32;
-const SOFT: u64 = 0x516968;
-const PEACH: u64 = 0x136b59;
-const MINT: u64 = 0x116c5c;
+const LIT: u64 = 0xe5edf0;
+const LINE: u64 = 0xd3e0e5;
+const WHITE: u64 = 0x182f3c;
+const SOFT: u64 = 0x506573;
+const PEACH: u64 = 0x006e65;
+const MINT: u64 = 0x00776d;
 fn min(a: u64, b: u64) -> u64 {
     if a < b {
         a
@@ -141,24 +141,40 @@ impl App {
     fn panel(&self, x: u64, y: u64, w: u64, h: u64, r: u64, c: u64) {
         self.record(PANEL, x, y, c, w | (h << 16) | (r << 32));
     }
+    fn small(&self, x: u64, y: u64, c: u64, p: u64) {
+        self.words(SMALL, x, y, c, p, string(p), 0);
+    }
+    fn strong(&self, x: u64, y: u64, c: u64, p: u64) {
+        self.words(STRONG, x, y, c, p, string(p), 0);
+    }
+    fn icon(&self, x: u64, y: u64, size: u64, id: u64) {
+        self.record(TILE, x, y, 0, size | (id << 16));
+    }
+    fn control(&self, x: u64, y: u64, w: u64, h: u64, r: u64, c: u64) {
+        self.record(CONTROL, x, y, c, w | (h << 16) | (r << 32));
+    }
     fn button(&self, x: u64, y: u64, w: u64, p: u64, hot: bool) {
-        self.panel(x, y, w, 40, 11, if hot { PEACH } else { LIT });
+        self.control(x, y, w, 40, 12, if hot { PEACH } else { LIT });
         self.center(x, y + 13, w, if hot { INK } else { WHITE }, p);
     }
     fn wrap(&self, x: u64, y: u64, p: u64, n: u64, rows: u64) {
-        let cols = div(self.w - 2 * x, 12);
         let mut i = 0u64;
         let mut row = 0u64;
         while row < rows && i < n {
             let mut j = i;
             let mut gap = i;
-            while j < n && j < i + cols && byte(p + j) != 10 {
+            let mut used = 0u64;
+            while j < n && j - i < TEXT_BYTES && byte(p + j) != 10 {
+                used = used + widths::advance(byte(p + j));
+                if used > self.w - 2 * x {
+                    break;
+                }
                 if byte(p + j) == 32 {
                     gap = j;
                 }
                 j = j + 1;
             }
-            if j < n && byte(p + j) != 10 && gap > i {
+            if j < n && byte(p + j) != 10 && byte(p + j) != 32 && gap > i {
                 j = gap;
             }
             self.words(CAPTION, x, y + row * 22, WHITE, p + i, j - i, 0);
@@ -173,6 +189,7 @@ impl App {
 mod editor;
 mod files;
 mod planner;
+mod widths;
 use editor::Editor;
 mod browser;
 fn notes(ui: &App) {
@@ -208,7 +225,7 @@ fn notes(ui: &App) {
     } else if ui.hit(36, 111, ui.w - 72, rows * 23) {
         e.click(ui.a - 36, ui.b - 111, rows);
     } else if ui.ev == DRAW {
-        ui.label(26, 73, MINT, ui.d + NAME);
+        ui.strong(26, 73, WHITE, ui.d + NAME);
         if large {
             ui.num(ui.w - 240, 73, MINT, total);
             label!(ui, ui.w - 119, 73, SOFT, b"Bytes\0");
@@ -216,7 +233,8 @@ fn notes(ui: &App) {
             ui.num(ui.w - 172, 73, SOFT, e.len);
             label!(ui, ui.w - 116, 73, SOFT, b"/ 4096\0");
         }
-        ui.panel(24, 98, ui.w - 48, ui.h - 180, 12, INK);
+        ui.panel(23, 97, ui.w - 46, ui.h - 178, 15, LINE);
+        ui.panel(24, 98, ui.w - 48, ui.h - 180, 14, INK);
         if e.len == 0 {
             label!(ui, 42, 111, SOFT, b"Text eingeben ...\0");
         }
@@ -277,9 +295,20 @@ fn assistant(ui: &App) {
     let empty = e.len == 0 && get(result) == 0 && choice == 0;
     let cell = div(ui.w - 84, 3);
     let answering = get(result) > 0 || choice != 0 || get(ui.d + BUSY) != 0;
-    let line = if answering { 100u64 } else { 181u64 };
+    let line = if answering {
+        if active {
+            118u64
+        } else {
+            94u64
+        }
+    } else {
+        178u64
+    };
     let project = ptr!(b"Erstelle ein Projekt \0");
     let replace = s + 48;
+    let bubble = answering && get(replace) == 1;
+    let short = bubble && e.len <= 36;
+    let message_height = if short { 46 } else { 112 };
     if ui.ev == REPLY {
         set(result, ui.a);
         set(replace, 1);
@@ -295,7 +324,7 @@ fn assistant(ui: &App) {
         preset(&mut e, ptr!(b"status\0"));
         ui.request(GENERATE, 0, e.len);
         choice = 0;
-    } else if empty && ui.hit(30, 302, ui.w - 60, 99) {
+    } else if empty && ui.hit(30, 300, ui.w - 60, 122) {
         if ui.a < 30 + cell {
             ui.request(LAUNCH, NOTES, 0);
         } else if ui.a >= 42 + cell && ui.a < 42 + cell * 2 {
@@ -335,13 +364,17 @@ fn assistant(ui: &App) {
             choice = 0;
             set(result, 0);
         }
-    } else if ui.hit(36, line + 12, ui.w - 72, 92) {
+    } else if !empty && ui.hit(24, line, ui.w - 48, message_height) {
         set(replace, 0);
-        e.click(ui.a - 36, ui.b - line - 12, 4);
+        let x = if ui.a > 36 { ui.a - 36 } else { 0 };
+        let top = line + if bubble { 15 } else { 12 };
+        let y = if ui.b > top { ui.b - top } else { 0 };
+        e.click(x, if short { 0 } else { min(y, 91) }, 4);
     } else if ui.ev == DRAW {
         if active {
             ui.button(ui.w - 152, 65, 122, ptr!(b"Anhalten\0"), false);
         }
+        set(ui.d + WELCOME, if answering { 0 } else { 1 });
         if !answering {
             let mut j = 0u64;
             while j < e.len && byte(project + j) != 0 && byte(e.data + j) == byte(project + j) {
@@ -350,7 +383,7 @@ fn assistant(ui: &App) {
             let creating = byte(project + j) == 0;
             ui.title(
                 32,
-                88,
+                86,
                 WHITE,
                 if creating {
                     ptr!(b"Neues Projekt\0")
@@ -360,94 +393,98 @@ fn assistant(ui: &App) {
             );
             ui.label(
                 33,
-                133,
+                128,
                 SOFT,
                 if creating {
                     ptr!(b"Wie soll dein Projekt hei\xdfen?\0")
                 } else if empty {
-                    ptr!(b"Frag mich etwas oder starte direkt mit einer Aufgabe.\0")
+                    ptr!(b"Stell eine Frage oder starte direkt.\0")
                 } else {
-                    ptr!(b"Dr\xfccke Enter oder w\xe4hle Senden.\0")
+                    ptr!(b"Mit Enter senden oder eine App finden.\0")
                 },
             );
         }
         if empty {
-            ui.panel(30, 181, ui.w - 60, 74, 19, 0xb9cfc5);
-            ui.panel(31, 182, ui.w - 62, 72, 18, INK);
-            ui.panel(50, 206, 2, 22, 1, PEACH);
-            label!(ui, 62, 210, SOFT, b"Deine Frage an Luma ...\0");
-            label!(ui, 31, 275, WHITE, b"Schnellstart\0");
+            // Der Schreibbereich liegt gleich unter der Illustration. Die
+            // erste Taste öffnet denselben Editor mit Platz für mehrere Zeilen.
+            ui.panel(28, 174, ui.w - 56, 78, 20, 0xc1dbda);
+            ui.panel(30, 176, ui.w - 60, 74, 18, 0x68a6a4);
+            ui.panel(31, 177, ui.w - 62, 72, 17, INK);
+            if get(ui.d + ACTIVE) != 0 {
+                ui.panel(51, 202, 2, 22, 1, PEACH);
+            }
+            label!(ui, 61, 207, SOFT, b"Frag Luma ...\0");
+            ui.panel(ui.w - 108, 199, 60, 28, 8, 0xeff4f6);
+            ui.small(ui.w - 94, 208, SOFT, ptr!(b"Enter\0"));
+            ui.strong(31, 274, WHITE, ptr!(b"Schnellstart\0"));
             let mut i = 0u64;
             while i < 3 {
                 let x = 30 + (cell + 12) * i;
-                ui.panel(
-                    x,
-                    302,
-                    cell,
-                    99,
-                    18,
+                ui.panel(x, 302, cell, 122, 16, 0xd1dde0);
+                ui.control(x, 300, cell, 122, 16, 0xfdfefe);
+                ui.icon(
+                    x + 16,
+                    315,
+                    38,
                     match i {
-                        0 => 0xe3f4ea,
-                        1 => 0xffebdc,
-                        _ => 0xe5eff9,
+                        0 => NOTES,
+                        1 => LUMA,
+                        _ => FILES,
                     },
                 );
-                let accent = match i {
-                    0 => 0x17664d,
-                    1 => 0x994723,
-                    _ => 0x2a5b84,
-                };
-                ui.record(
-                    EMBLEM,
-                    x + 15,
-                    316,
-                    accent,
-                    match i {
-                        0 => 1,
-                        1 => 5,
-                        _ => 4,
-                    },
-                );
-                ui.label(
-                    x + 13,
-                    362,
+                ui.label(x + cell - 28, 328, SOFT, ptr!(b">\0"));
+                ui.strong(
+                    x + 16,
+                    367,
                     WHITE,
                     match i {
-                        0 => ptr!(b"Neue Notiz\0"),
+                        0 => ptr!(b"Notizen\0"),
                         1 => ptr!(b"Neues Projekt\0"),
                         _ => ptr!(b"Meine Dateien\0"),
                     },
                 );
-                i = i + 1;
-            }
-            if job == 0 {
-                ui.panel(32, foot + 16, 8, 8, 4, MINT);
-                label!(
-                    ui,
-                    50,
-                    foot + 13,
+                ui.small(
+                    x + 16,
+                    392,
                     SOFT,
-                    b"Luma arbeitet auf diesem Ger\xe4t.\0"
-                );
-                ui.button(ui.w - 186, foot, 156, ptr!(b"Erste Schritte\0"), false);
-            } else {
-                ui.label(
-                    32,
-                    foot + 13,
-                    PEACH,
-                    if active {
-                        ptr!(b"Luma arbeitet an deiner Aufgabe.\0")
-                    } else {
-                        ptr!(b"Letzte Aufgabe ansehen\0")
+                    match i {
+                        0 => ptr!(b"Idee festhalten\0"),
+                        1 => ptr!(b"Mit Luma planen\0"),
+                        _ => ptr!(b"Ordner ansehen\0"),
                     },
                 );
-                ui.button(ui.w - 186, foot, 156, ptr!(b"Meine Aufgaben\0"), false);
+                i = i + 1;
             }
+            ui.panel(32, foot + 17, 8, 8, 4, MINT);
+            ui.small(
+                50,
+                foot + 15,
+                SOFT,
+                if job == 0 {
+                    ptr!(b"Luma arbeitet lokal auf diesem Ger\xe4t.\0")
+                } else if active {
+                    ptr!(b"Luma arbeitet an deiner Aufgabe.\0")
+                } else {
+                    ptr!(b"Letzte Aufgabe ansehen\0")
+                },
+            );
+            ui.control(ui.w - 186, foot, 156, 40, 12, 0xf3f8f9);
+            ui.center(
+                ui.w - 186,
+                foot + 14,
+                156,
+                PEACH,
+                if job == 0 {
+                    ptr!(b"Erste Schritte\0")
+                } else {
+                    ptr!(b"Meine Aufgaben\0")
+                },
+            );
         } else {
             if answering {
-                ui.label(
-                    31,
-                    72,
+                ui.small(
+                    30,
+                    70,
                     SOFT,
                     if active {
                         ptr!(b"Aufgabe in Bearbeitung\0")
@@ -456,21 +493,30 @@ fn assistant(ui: &App) {
                     },
                 );
             }
-            if answering && get(replace) == 1 {
-                ui.panel(24, line, ui.w - 48, 104, 17, INK);
-                ui.wrap(36, line + 12, e.data, e.len, 4);
+            if bubble {
+                // Kurze Fragen benötigen eine kleinere Sprechfläche.
+                ui.control(24, line, ui.w - 48, message_height, 15, 0xd4eae9);
+                ui.wrap(36, line + 15, e.data, e.len, 4);
             } else {
-                ui.panel(24, line, ui.w - 48, 114, 17, INK);
+                ui.panel(23, line - 1, ui.w - 46, 114, 16, 0x7aaba9);
+                ui.panel(24, line, ui.w - 48, 112, 15, INK);
                 e.paint(ui, 36, line + 12, 4);
             }
             let n = get(result);
+            let area = if short { line + 62 } else { line + 126 };
             if get(ui.d + BUSY) != 0 {
-                label!(ui, 30, 250, PEACH, b"Ich denke nach ...\0");
+                label!(ui, 30, area + 22, PEACH, b"Ich denke nach ...\0");
             } else if choice != 0 {
-                label!(ui, 30, 244, SOFT, b"Mein Vorschlag\0");
+                ui.panel(24, area, ui.w - 48, 116, 16, INK);
+                let found = choice >= 1 && choice <= 4;
+                if found {
+                    ui.icon(46, area + 30, 56, choice);
+                }
+                let x = if found { 122 } else { 46 };
+                ui.small(x, area + 28, SOFT, ptr!(b"Mein Vorschlag\0"));
                 ui.title(
-                    30,
-                    278,
+                    x,
+                    area + 54,
                     WHITE,
                     match choice {
                         1 => ptr!(b"Notizen\0"),
@@ -481,11 +527,25 @@ fn assistant(ui: &App) {
                     },
                 );
             } else if n > 0 && n <= 256 {
-                ui.record(EMBLEM, 27, 218, PEACH, 5);
-                label!(ui, 58, 223, PEACH, b"Luma\0");
-                ui.wrap(30, 258, output, n, div(foot - 258, 22));
+                ui.panel(24, area, ui.w - 48, foot - area - 15, 17, 0xfcfefe);
+                ui.record(EMBLEM, 40, area + 13, PEACH, LUMA);
+                ui.strong(71, area + 19, PEACH, ptr!(b"Luma\0"));
+                ui.wrap(44, area + 52, output, n, div(foot - area - 65, 22));
             } else if n > 256 {
-                label!(ui, 30, 245, PEACH, b"Kannst du die Frage anders stellen?\0");
+                label!(
+                    ui,
+                    30,
+                    area + 22,
+                    PEACH,
+                    b"Kannst du die Frage anders stellen?\0"
+                );
+            } else {
+                ui.small(
+                    30,
+                    line + 136,
+                    SOFT,
+                    ptr!(b"Enter sendet deine Frage. F7 sucht eine passende App.\0"),
+                );
             }
             ui.button(24, foot, 128, ptr!(b"Neue Frage\0"), false);
             if e.len <= 64 {
@@ -508,54 +568,172 @@ fn assistant(ui: &App) {
     e.persist(ui);
 }
 fn info(ui: &App) {
+    if ui.ev == SHOW_INFO {
+        set(ui.s, 1);
+        return;
+    }
+    let view = get(ui.s);
+    let state = get(ui.d + APPEARANCE);
+    let style = state & 3;
+    let col = div(ui.w - 64, 2);
+    if ui.hit(24, 70, 148, 38) || ui.key(140) {
+        set(ui.s, 0);
+        return;
+    }
+    if ui.hit(172, 70, 148, 38) || ui.key(142) {
+        set(ui.s, 1);
+        return;
+    }
+    if view == 0 && ui.ev == CLICK {
+        let mut i = 0u64;
+        while i < 2 {
+            if ui.hit(24 + i * (col + 16), 147, col, 134) && (i == 0 || state & 4 != 0) {
+                ui.request(CHANGE_STYLE, (style & 2) | i, 0);
+                return;
+            }
+            i = i + 1;
+        }
+        if ui.hit(24, 297, ui.w - 48, 62) {
+            ui.request(
+                CHANGE_STYLE,
+                if style & 2 != 0 { style - 2 } else { style + 2 },
+                0,
+            );
+        }
+        return;
+    }
     if ui.ev != DRAW {
         return;
     }
-    ui.title(26, 87, WHITE, ptr!(b"LumaOS 0.9.5\0"));
-    label!(
-        ui,
-        26,
-        132,
-        SOFT,
-        b"Vier Rechenkerne   /   Sechs gesch\xfctzte Apps\0"
-    );
-    ui.panel(26, 166, ui.w - 52, 1, 0, LINE);
-    label!(ui, 26, 193, SOFT, b"Freier Seitenspeicher in MiB\0");
-    ui.num(ui.w - 166, 193, WHITE, get(ui.d + FREE) >> 8);
-    label!(ui, 26, 228, SOFT, b"Luma\0");
-    label!(ui, ui.w - 166, 228, WHITE, b"Auf dem Ger\xe4t\0");
-    label!(ui, 26, 263, SOFT, b"Netzwerk\0");
-    ui.label(
-        ui.w - 166,
-        263,
-        MINT,
-        match get(ui.d + NETWORK) {
-            3 => ptr!(b"Mac-WLAN\0"),
-            2 => ptr!(b"WLAN\0"),
-            1 => ptr!(b"VirtIO Net\0"),
-            _ => ptr!(b"Offline\0"),
-        },
-    );
-    label!(ui, 26, 298, SOFT, b"LumaFS\0");
-    ui.label(
-        ui.w - 166,
-        298,
-        WHITE,
-        if get(ui.d + IS_SEALED) != 0 {
-            ptr!(b"Verschl\xfcsselt\0")
-        } else if get(ui.d + ONLINE) != 0 {
-            ptr!(b"32 MiB\0")
-        } else {
-            ptr!(b"RAM\0")
-        },
-    );
-    label!(
-        ui,
-        26,
-        ui.h - 46,
-        WHITE,
-        b"Virtuelle Maschine   /   ARM64\0"
-    );
+    ui.panel(24, 70, 296, 38, 12, 0xcfdee2);
+    let mut i = 0u64;
+    while i < 2 {
+        let x = 24 + i * 148;
+        ui.control(
+            x + 3,
+            73,
+            142,
+            32,
+            10,
+            if view == i { INK } else { 0xcfdee2 },
+        );
+        ui.center(
+            x + 3,
+            83,
+            142,
+            if view == i { PEACH } else { SOFT },
+            if i == 0 {
+                ptr!(b"Darstellung\0")
+            } else {
+                ptr!(b"Mein Ger\xe4t\0")
+            },
+        );
+        i = i + 1;
+    }
+    if view == 0 {
+        ui.strong(25, 122, WHITE, ptr!(b"Hintergrund\0"));
+        i = 0;
+        while i < 2 {
+            let x = 24 + i * (col + 16);
+            let chosen = style & 1 == i;
+            if i == 0 || state & 4 != 0 {
+                ui.control(x, 147, col, 134, 16, if chosen { MINT } else { INK });
+                ui.record(LANDSCAPE, x + 4, 151, 0, (col - 8) | (92 << 16) | (i << 32));
+                ui.strong(
+                    x + 14,
+                    256,
+                    if chosen { INK } else { WHITE },
+                    if i == 0 {
+                        ptr!(b"Morgenlicht\0")
+                    } else {
+                        ptr!(b"Abendblau\0")
+                    },
+                );
+                if chosen {
+                    ui.small(x + col - 53, 257, INK, ptr!(b"Aktiv\0"));
+                }
+            }
+            i = i + 1;
+        }
+        ui.control(24, 297, ui.w - 48, 62, 14, INK);
+        ui.strong(40, 309, WHITE, ptr!(b"Glaseffekt\0"));
+        ui.small(
+            40,
+            334,
+            SOFT,
+            ptr!(b"Fenster zeigen den weichgezeichneten Hintergrund.\0"),
+        );
+        let enabled = style & 2 == 0;
+        ui.panel(
+            ui.w - 92,
+            315,
+            48,
+            26,
+            13,
+            if enabled { MINT } else { 0x778893 },
+        );
+        ui.panel(
+            ui.w - 89 + if enabled { 22 } else { 0 },
+            318,
+            20,
+            20,
+            10,
+            INK,
+        );
+        if ui.h >= 403 {
+            ui.small(
+                26,
+                ui.h - 29,
+                SOFT,
+                ptr!(b"Die Auswahl gilt bis zum Neustart.\0"),
+            );
+        }
+    } else {
+        ui.title(26, 130, WHITE, ptr!(b"LumaOS 0.9.5\0"));
+        ui.small(
+            27,
+            167,
+            SOFT,
+            ptr!(b"ARM64  \xb7  Vier Kerne  \xb7  Sechs gesch\xfctzte Apps\0"),
+        );
+        ui.panel(24, 199, ui.w - 48, 164, 16, INK);
+        let right = ui.w - 206;
+        ui.label(42, 214, SOFT, ptr!(b"Freier Speicher\0"));
+        ui.num(right, 214, WHITE, get(ui.d + FREE) >> 8);
+        ui.label(right + 64, 214, WHITE, ptr!(b"MiB\0"));
+        ui.label(42, 254, SOFT, ptr!(b"Luma\0"));
+        ui.strong(right, 254, WHITE, ptr!(b"Auf diesem Ger\xe4t\0"));
+        ui.label(42, 294, SOFT, ptr!(b"Netzwerk\0"));
+        ui.strong(
+            right,
+            294,
+            MINT,
+            match get(ui.d + NETWORK) {
+                3 => ptr!(b"Mac-WLAN\0"),
+                2 => ptr!(b"WLAN\0"),
+                1 => ptr!(b"VirtIO Net\0"),
+                _ => ptr!(b"Offline\0"),
+            },
+        );
+        ui.label(42, 334, SOFT, ptr!(b"LumaFS\0"));
+        ui.strong(
+            right,
+            334,
+            WHITE,
+            if get(ui.d + IS_SEALED) != 0 {
+                ptr!(b"Verschl\xfcsselt\0")
+            } else if get(ui.d + ONLINE) != 0 {
+                ptr!(b"32 MiB\0")
+            } else {
+                ptr!(b"Tempor\xe4r\0")
+            },
+        );
+        i = 0;
+        while i < 3 {
+            ui.panel(42, 240 + 40 * i, ui.w - 84, 1, 0, LINE);
+            i = i + 1;
+        }
+    }
 }
 fn help(ui: &App) {
     if ui.key(13) || ui.hit(ui.w - 194, ui.h - 64, 170, 40) {
@@ -564,31 +742,36 @@ fn help(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.title(26, 83, WHITE, ptr!(b"Erste Schritte\0"));
-    label!(
-        ui,
-        26,
-        131,
-        SOFT,
-        b"Unten findest du deine Apps. Oben wechselst du\0"
-    );
-    label!(ui, 26, 155, SOFT, b"zwischen Studio, Code und Modelle.\0");
-    label!(
-        ui,
-        26,
-        197,
-        WHITE,
-        b"Ziehe ein Fenster an der Titelleiste. Unten rechts\0"
-    );
-    label!(
-        ui,
-        26,
-        221,
-        WHITE,
-        b"kannst du die Gr\xf6\xdfe ver\xe4ndern.\0"
-    );
-    label!(ui, 26, 263, PEACH, b"Frag Luma zum Beispiel\0");
-    label!(ui, 26, 287, WHITE, b"Erstelle ein Projekt Aurora\0");
+    ui.title(26, 77, WHITE, ptr!(b"Erste Schritte\0"));
+    ui.panel(24, 128, ui.w - 48, 181, 16, INK);
+    let mut i = 0u64;
+    while i < 4 {
+        let y = 144 + 44 * i;
+        let key = match i {
+            0 => ptr!(b"Strg + Leertaste\0"),
+            1 => ptr!(b"F6\0"),
+            2 => ptr!(b"F11\0"),
+            _ => ptr!(b"Esc\0"),
+        };
+        let text = match i {
+            0 => ptr!(b"Apps suchen und \xf6ffnen\0"),
+            1 => ptr!(b"Arbeitsfl\xe4che wechseln\0"),
+            2 => ptr!(b"Fenster vergr\xf6\xdfern oder wiederherstellen\0"),
+            _ => ptr!(b"Dialog abbrechen oder Fenster ausblenden\0"),
+        };
+        ui.label(40, y, WHITE, text);
+        ui.panel(ui.w - 186, y - 7, 146, 28, 8, LIT);
+        ui.center(ui.w - 186, y + 1, 146, PEACH, key);
+        i = i + 1;
+    }
+    if ui.h >= 410 {
+        ui.small(
+            26,
+            ui.h - 52,
+            SOFT,
+            ptr!(b"Zum Teilen das Fenster an den Seitenrand ziehen.\0"),
+        );
+    }
     ui.button(ui.w - 194, ui.h - 64, 170, ptr!(b"Luma \xf6ffnen\0"), true);
 }
 #[no_mangle]

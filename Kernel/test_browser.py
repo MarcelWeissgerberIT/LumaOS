@@ -66,18 +66,48 @@ def terminal(origin):
     print('BROWSER TEXT PASS | entities, hidden content, malformed tag, page boundary, scheme, frames')
 
 
+def guide(vm):
+    # Die erste Verknüpfung auf der eingebauten Startseite an ihrer
+    # Hintergrundfarbe erkennen, trotz unterschiedlicher Fensterbreiten.
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        frame = desktop.capture(vm)
+        for y in range(285, 600, 4):
+            row = desktop.crop(frame, 0, y, 1360, 1)
+            spot = row.find(bytes.fromhex('e9f5f2') * 90)
+            if spot >= 0 and spot % 3 == 0:
+                vm.click(spot // 3 + 50, y + 12)
+                return
+        time.sleep(.025)
+    raise RuntimeError("Erste Anleitung fehlt im Gastbild")
+
+
+# Zeilenstart im anfänglichen Webfenster, 154 px unter der Titelleistenkante.
+PAGE_Y = 99 + 154
+
+
 def link(vm):
     # Die erste unterstrichene Zeile finden, auch bei einer größeren Überschrift.
     deadline = time.monotonic() + 2
     while time.monotonic() < deadline:
         frame = desktop.capture(vm)
-        for y in range(255 + 17, 600, 24):
-            row = desktop.crop(frame, 394, y, 48, 1)
-            if row == bytes.fromhex("116c5c") * 48:
-                vm.click(420, y - 9)
+        for y in range(PAGE_Y + 17, 600, 24):
+            row = desktop.crop(frame, 394, y, 24, 1)
+            if row == bytes.fromhex("00776d") * 24:
+                vm.click(410, y - 9)
                 return
         time.sleep(.025)
     raise RuntimeError("Erster Link fehlt im Gastbild")
+
+
+def restored(vm, expected):
+    # Die Rückkehr zum Tab kann mehrere Timerzyklen benötigen.
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        if desktop.crop(desktop.capture(vm), 394, PAGE_Y, 360, 40) == expected:
+            return True
+        time.sleep(.025)
+    return False
 
 
 def gui(tmp, origin, http):
@@ -96,7 +126,7 @@ def gui(tmp, origin, http):
             event = lambda fn, marker: desktop.expect_event(vm, fn, marker)
             event(lambda: vm.key('f9'), 'WM OPEN id=0x6')
             home = desktop.capture(vm)
-            event(lambda: link(vm), 'BROWSER HTTP status=0x8')
+            event(lambda: guide(vm), 'BROWSER HTTP status=0x8')
             require(desktop.capture(vm) != home, 'Interner Link')
             event(lambda: vm.key('left'), 'BROWSER HTTP status=0x8')
             vm.type(origin + '/dir/one#x/y')
@@ -107,9 +137,9 @@ def gui(tmp, origin, http):
             require(http.urls == ['/dir/one'], 'Automatischer Linkabruf')
             event(lambda: vm.click(1163, 191), 'BROWSER HTTP status=0xc8')
             require(http.urls == ['/dir/one', '/dir/two?x=3&y=8'], 'Linkaufloesung')
-            before = desktop.crop(desktop.capture(vm), 392, 253, 430, 25)
+            before = desktop.crop(desktop.capture(vm), 392, PAGE_Y - 2, 430, 25)
             vm.key('down')
-            after = desktop.crop(desktop.capture(vm), 392, 253, 430, 25)
+            after = desktop.crop(desktop.capture(vm), 392, PAGE_Y - 2, 430, 25)
             require(before != after, 'Scrollen')
             event(lambda: vm.click(508, 191), 'BROWSER HTTP status=0x8')
             vm.key('left')
@@ -122,7 +152,7 @@ def gui(tmp, origin, http):
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')
             require(http.urls[-1] == '/dir/one', 'Linkvorschau verworfen')
             # Neuer Tab, Adresse vor dem letzten Zeichen korrigieren.
-            first = desktop.crop(desktop.capture(vm), 394, 255, 360, 40)
+            first = desktop.crop(desktop.capture(vm), 394, PAGE_Y, 360, 40)
             vm.key('t', 'ctrl')
             vm.type(origin + '/csx')
             vm.key('left')
@@ -132,22 +162,22 @@ def gui(tmp, origin, http):
             require(http.urls[-1] == '/css', 'Adressbearbeitung')
             time.sleep(.15)
             frame = desktop.capture(vm)
-            require(desktop.crop(frame, 398, 256, 1, 1) == bytes.fromhex('aabbcc'), 'ID vor Klasse')
-            require(desktop.crop(frame, 398, 280, 1, 1) == bytes.fromhex('5522aa'), 'Inline vor Klasse')
-            center = desktop.crop(frame, 765, 255, 60, 14)
+            require(desktop.crop(frame, 398, PAGE_Y + 1, 1, 1) == bytes.fromhex('aabbcc'), 'ID vor Klasse')
+            require(desktop.crop(frame, 398, PAGE_Y + 25, 1, 1) == bytes.fromhex('5522aa'), 'Inline vor Klasse')
+            center = desktop.crop(frame, 765, PAGE_Y, 60, 14)
             require(center != bytes.fromhex('aabbcc')*60*14, 'Zentrierte Ausgabe')
             vm.key('f', 'ctrl')
             vm.type('nadel')
             time.sleep(.15)
-            one = desktop.crop(desktop.capture(vm), 394, 255, 700, 360)
+            one = desktop.crop(desktop.capture(vm), 394, PAGE_Y, 700, 360)
             require(bytes.fromhex('ffdf8d')*6 in one, 'Textsuche')
             vm.key('ret')
             time.sleep(.15)
-            two = desktop.crop(desktop.capture(vm), 394, 255, 700, 360)
+            two = desktop.crop(desktop.capture(vm), 394, PAGE_Y, 700, 360)
             require(two != one and bytes.fromhex('ffdf8d')*6 in two, 'Nächster Treffer')
             vm.key('f', 'ctrl')
-            vm.click(420, 233)
-            require(desktop.crop(desktop.capture(vm), 394, 255, 360, 40) == first, 'Tab-Wechsel')
+            vm.click(420, 225)  # Zeigerschatten außerhalb des Bildvergleichs
+            require(restored(vm, first), 'Tab-Wechsel')
             vm.click(900, 233)
             vm.key('l', 'ctrl')
             vm.type('luma://hilfe')
@@ -155,8 +185,7 @@ def gui(tmp, origin, http):
             vm.key('w', 'ctrl')
             vm.key('w', 'ctrl')
             time.sleep(.15)
-            require(len(http.urls) == 6 and
-                    desktop.crop(desktop.capture(vm), 394, 255, 360, 40) == first,
+            require(restored(vm, first) and len(http.urls) == 6,
                     'Tabs schließen ohne weiteren Netzabruf')
             vm.key('right')
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')

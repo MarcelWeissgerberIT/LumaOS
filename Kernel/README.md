@@ -22,6 +22,17 @@ Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch6
 
 Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o`, `kernel.o` und `programs.o`. Das [zweite Build-Skript](build_program.sh) erzeugt dafür aus dem eigenen Quellcode zwei eigenständig gelinkte Programme für EL0. Beide Programme und die trainierten Gewichte liegen in einem schreibgeschützten ELF-Segment. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
 
+## Desktop bedienen
+
+Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwerk öffnest. Klicke ins Grafikfenster, damit die Tastendrücke bei LumaOS ankommen.
+
+![Der LumaOS-Desktop mit Arbeitsflächen und App-Leiste](../Desktop/LumaOS-0.9.5.png)
+
+- **Apps finden.** Klicke oben links auf **LumaOS** oder drücke **Strg+Leertaste**. Tippe `we` und drücke **Enter**, um den [Browser](Browser.md) zu öffnen. In der unteren App-Leiste zeigt der Mauszeiger über einem Symbol den Namen und die Funktionstaste der App.
+- **Fenster anordnen.** Ziehe ein Fenster an der Titelleiste bis zum linken oder rechten Bildschirmrand und lass los. Es nimmt die jeweilige Hälfte ein. Mit **F11** wechselst du zwischen der bisherigen Größe und dem maximierten Fenster.
+- **Arbeitsfläche wechseln.** Wähle oben **Studio**, **Code** oder **Modelle**. **F6** wechselt zur nächsten Arbeitsfläche. In der App-Leiste markiert ein Strich das aktive Fenster. Punkte kennzeichnen weitere geöffnete Fenster der aktuellen Arbeitsfläche.
+- **Darstellung anpassen.** Öffne über die Uhr oder **F3** die App **System**. Unter **Darstellung** kannst du für die laufende Sitzung zwischen **Morgenlicht** und **Abendblau** wählen und den **Glaseffekt** ein- oder ausschalten. **Mein Gerät** zeigt unter anderem den freien Speicher und den Netzwerkstatus.
+
 ## Externe ARM64-Programme
 
 `python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, Modellanfragen, die eigene Rust-Shell `lsh` und die Übernahme freigegebener Textänderungen. Die Codex-Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.5](linux/Pruefprotokoll-0.9.5.txt) benennen Testumfang und Grenzen.
@@ -78,10 +89,12 @@ Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, H
 
 Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
 
+Für Bedienelemente mit dem Zeichenauftrag `CONTROL` prüft der Dienst, ob der Mauszeiger über ihrer Fläche liegt, und hebt sie hervor. Der [Renderer](paint.rs) berechnet den Glaseffekt aus dem Desktop-Hintergrund. Inhalte anderer Fenster fließen dabei nicht ein.
+
 | Absender | Vom Dienst vermittelte Aktionen |
 |---|---|
 | Notizen | Texte bis 4.096 Bytes speichern und in großen Dateien schreibgeschützt blättern |
-| System | Angaben wie die Zahl freier Seiten anzeigen |
+| System | Gerätestatus anzeigen und per Klick Hintergrund und Glaseffekt ändern |
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
 | Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
