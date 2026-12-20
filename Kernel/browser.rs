@@ -1,6 +1,7 @@
 //! EL1 vermittelt nur einzelne, vom Benutzer ausgelöste Abrufe.
 //! HTML und Linkziele verarbeitet der Browser in einem eigenen EL0-Adressraum.
 use crate::app_abi::*;
+use crate::text::web;
 use crate::{
     lumafs,
     memory::{byte, put, read, write, Frames},
@@ -69,7 +70,7 @@ fn local(proc: &Program, html: u64) -> u64 {
     i
 }
 pub fn home(proc: &Program) -> u64 {
-    local(proc,b"<title>Start</title><h1>Willkommen im Web</h1><p>Gib oben eine Adresse ein oder entdecke LumaOS.</p><h2>Hier auf deinem Ger\xc3\xa4t</h2><a href='luma://agent'>Mit Luma ein Projekt starten</a><a href='luma://modelle'>Wie lokale Modelle arbeiten</a><a href='luma://hilfe'>Tabs, Suche und Dateien</a><h2>Gut zu wissen</h2><p>Diese Seiten sind auch offline verf\xc3\xbcgbar.</p>\0" as *const _ as u64)
+    local(proc, web::HOME_HTML as *const _ as u64)
 }
 pub fn html_file(id: u64) -> bool {
     let n = lumafs::name(id, TMP, 15);
@@ -122,11 +123,11 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
         let size = if starts(url, n, b"luma://start\0" as *const _ as u64, true) {
             home(proc)
         } else if starts(url, n, b"luma://hilfe\0" as *const _ as u64, true) {
-            local(proc,b"<title>Webhilfe</title><h1>Surfen und lesen</h1><p>Strg+T \xc3\xb6ffnet einen Tab. Strg+L w\xc3\xa4hlt die Adresse aus. Best\xc3\xa4tige mit Enter. Externe Links \xc3\xb6ffnest du mit Los.</p><p>Strg+F sucht auf der Seite. Enter zeigt den n\xc3\xa4chsten Treffer. Die Pfeiltasten scrollen im Text.</p><p>\xc3\x96ffne lokale HTML-Dateien bis 8192 Byte in Dateien. F7 erlaubt JavaScript auf dieser Seite.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc, web::HELP_HTML as *const _ as u64)
         } else if starts(url, n, b"luma://agent\0" as *const _ as u64, true) {
-            local(proc,b"<title>Luma</title><h1>Dein erstes Projekt</h1><p>\xc3\x96ffne Luma mit F5. W\xc3\xa4hle Projekt anlegen und gib den Namen Atlas ein.</p><h2>Frag nach einer Stelle im Text</h2><p>Was steht zu Fragen?</p><p>Lies Treffer 1</p><p>Mit F10 beendest du einen laufenden Auftrag.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc, web::LUMA_HTML as *const _ as u64)
         } else if starts(url, n, b"luma://modelle\0" as *const _ as u64, true) {
-            local(proc,b"<title>Modelle</title><h1>Lokale Modelle</h1><p>LumaLM ist schon dabei. Deine Fragen bleiben auf dem Ger\xc3\xa4t.</p><h2>Ein eigenes Modell nutzen</h2><p>Mit --model w\xc3\xa4hlst du beim Start eine passende GGUF-Datei aus. Vier Kerne teilen sich die Arbeit.</p><a href='luma://start'>Zur Startseite</a>\0" as *const _ as u64)
+            local(proc, web::MODELS_HTML as *const _ as u64)
         } else {
             return invalid;
         };
@@ -227,7 +228,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     let url = proc.page(2);
     let mut n = 0u64;
     let mut bad = false;
-    say!(b"URL> \0");
+    say!(web::URL_PROMPT);
     loop {
         let c = crate::agent::wait_key(frames, kernel);
         if c == 13 || c == 10 {

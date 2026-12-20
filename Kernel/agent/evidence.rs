@@ -18,7 +18,7 @@ fn word(c: u64) -> bool {
 }
 fn ignored(p: u64, n: u64) -> bool {
     macro_rules! skip {
-        ($($token:literal),+) => {
+        ($($token:expr),+) => {
             $(
                 let t=$token as *const _ as u64;
                 let mut i=0u64;
@@ -28,9 +28,25 @@ fn ignored(p: u64, n: u64) -> bool {
         };
     }
     skip!(
-        b"der\0", b"den\0", b"dem\0", b"des\0", b"die\0", b"das\0", b"einen\0", b"eine\0",
-        b"ein\0", b"und\0", b"ist\0", b"im\0", b"in\0", b"mit\0", b"von\0", b"zu\0", b"zum\0",
-        b"fuer\0", b"wir\0"
+        lexicon::IGNORE_ARTICLE_NOMINATIVE,
+        lexicon::IGNORE_ARTICLE_ACCUSATIVE,
+        lexicon::IGNORE_ARTICLE_DATIVE,
+        lexicon::IGNORE_ARTICLE_GENITIVE,
+        lexicon::IGNORE_ARTICLE_FEMININE,
+        lexicon::IGNORE_ARTICLE_NEUTER,
+        lexicon::IGNORE_INDEFINITE_ACCUSATIVE,
+        lexicon::IGNORE_INDEFINITE_FEMININE,
+        lexicon::IGNORE_INDEFINITE_NEUTER,
+        lexicon::IGNORE_AND,
+        lexicon::IGNORE_IS,
+        lexicon::IGNORE_IN_THE,
+        lexicon::IGNORE_IN,
+        lexicon::IGNORE_WITH,
+        lexicon::IGNORE_OF,
+        lexicon::IGNORE_TO,
+        lexicon::IGNORE_TO_THE,
+        lexicon::IGNORE_FOR,
+        lexicon::IGNORE_WE
     );
     false
 }
@@ -196,7 +212,7 @@ fn snippet(out: &mut Text, index: u64, tmp: u64) -> bool {
     if !relative(out, id, 0) || stop > 4096 || hit < first || hit >= stop {
         return false;
     }
-    add!(out, b" Z\0");
+    add!(out, messages::LINE_MARKER);
     out.number(val(record + 16));
     out.push(10);
     let mut from = if hit > first + 12 { hit - 12 } else { first };
@@ -205,7 +221,7 @@ fn snippet(out: &mut Text, index: u64, tmp: u64) -> bool {
         from = stop - cap;
     }
     if from > first {
-        add!(out, b"...\0");
+        add!(out, messages::ELLIPSIS);
     }
     let mut len = stop - from;
     let cut = len > limit - out.n;
@@ -217,20 +233,20 @@ fn snippet(out: &mut Text, index: u64, tmp: u64) -> bool {
     }
     out.bytes(tmp, len);
     if cut {
-        add!(out, b"...\0");
+        add!(out, messages::ELLIPSIS);
     }
     true
 }
 pub(super) fn page(out: &mut Text, tmp: u64, direction: u64) {
     let total = val(TOTAL);
     if total == 0 {
-        add!(out, b"Keine Treffer.  Suche nach THEMA\0");
+        add!(out, messages::SEARCH_NO_RESULTS);
         return;
     }
     let mut index = val(PAGE);
     if direction == words::MORE {
         if index + 2 >= total || index >= 4 {
-            add!(out, b"Letzte Seite. Suchbegriffe eingrenzen.\0");
+            add!(out, messages::SEARCH_LAST_PAGE);
             return;
         }
         index = index + 2;
@@ -241,17 +257,17 @@ pub(super) fn page(out: &mut Text, tmp: u64, direction: u64) {
     }
     save(PAGE, index);
     out.bytes(FOLDER, val(LEN_ROOT));
-    add!(out, b"  /  \0");
+    add!(out, messages::FIELD_SEPARATOR);
     out.number(total);
-    add!(out, b" Treffer\0");
+    add!(out, messages::SEARCH_RESULT_COUNT);
     if val(LIMITED) != 0 {
-        add!(out, b" (Teil)\0");
+        add!(out, messages::SEARCH_PARTIAL);
     }
     let mut i = index;
     while i < index + 2 && i < total {
         if !snippet(out, i, tmp) {
             out.n = 0;
-            add!(out, b"Lesefehler. Bitte erneut suchen.\0");
+            add!(out, messages::SEARCH_RETRY);
             wipe(START);
             return;
         }
@@ -259,17 +275,14 @@ pub(super) fn page(out: &mut Text, tmp: u64, direction: u64) {
     }
     out.push(10);
     if i < total && i < 6 {
-        add!(out, b"mehr / \0");
+        add!(out, messages::SEARCH_MORE);
     }
-    add!(out, b"lies Treffer \0");
+    add!(out, messages::SEARCH_READ_HIT);
     out.number(index + 1);
 }
 pub(super) fn show(out: &mut Text, p: u64, n: u64, tmp: u64) {
     if n != 1 || get(p) < 49 || get(p) > 54 || get(p) - 48 > val(TOTAL) {
-        add!(
-            out,
-            b"Bitte eine angezeigte Treffernummer von 1 bis 6 angeben.\0"
-        );
+        add!(out, messages::SEARCH_HIT_NUMBER);
         return;
     }
     let rec = HITS + (get(p) - 49) * RECORD;
@@ -287,21 +300,21 @@ pub(super) fn search(out: &mut Text, tmp: u64) {
     save(FILE, 0);
     split();
     if val(TERMS) == 0 {
-        add!(out, b"Bitte einen Suchbegriff angeben.\0");
+        add!(out, messages::SEARCH_TERM_REQUIRED);
         return;
     }
     if !scan(val(ROOT), 0, tmp) || !fs::encrypted() {
         wipe(START);
-        add!(out, b"Lesefehler. Keine Ergebnisse uebernommen.\0");
+        add!(out, messages::SEARCH_FAILED);
         return;
     }
     if val(TOTAL) == 0 {
-        add!(out, b"Keine Fundstelle in \0");
+        add!(out, messages::SEARCH_NO_MATCH_IN);
         out.bytes(FOLDER, val(LEN_ROOT));
         if val(LIMITED) != 0 {
-            add!(out, b" (Teilsuche)\0");
+            add!(out, messages::SEARCH_PARTIAL_SCOPE);
         }
-        add!(out, b". Anderen Begriff versuchen.\0");
+        add!(out, messages::SEARCH_TRY_AGAIN);
         return;
     }
     page(out, tmp, 0);

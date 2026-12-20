@@ -90,12 +90,12 @@ pub(super) fn badge(ui: &App) -> bool {
     }
     let state = get(ui.d + STATE);
     let label = match state {
-        IDLE => ptr!(b"F7 JS aus\0"),
-        ON => ptr!(b"F7 JS an\0"),
-        BUDGET => ptr!(b"JS Zeitlimit\0"),
-        SPACE => ptr!(b"JS Grenze\0"),
-        EMPTY => ptr!(b"Kein Inline-JS\0"),
-        _ => ptr!(b"JS blockiert\0"),
+        IDLE => ptr!(web::JS_DISABLED),
+        ON => ptr!(web::JS_ENABLED),
+        BUDGET => ptr!(web::JS_TIME_LIMIT),
+        SPACE => ptr!(web::JS_MEMORY_LIMIT),
+        EMPTY => ptr!(web::NO_INLINE_JS),
+        _ => ptr!(web::JS_BLOCKED),
     };
     ui.panel(ui.w - 228, ui.h - 45, 205, 32, 12, INK);
     ui.panel(

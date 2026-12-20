@@ -60,7 +60,7 @@ def main():
         for mask in ('*.rs', '*.S', '*.inc', '*.ld', 'build.sh', 'build_program.sh', 'verify.py'):
             for source in root.glob(mask):
                 shutil.copyfile(source, target / source.name)
-        for folder in ('tasks', 'desktop', 'apps', 'llm', 'fs', 'crypto', 'vault', 'net', 'wifi', 'language', 'program', 'smp', 'agent'):
+        for folder in ('tasks', 'desktop', 'apps', 'llm', 'fs', 'crypto', 'vault', 'net', 'wifi', 'language', 'program', 'smp', 'agent', 'linux', 'locales'):
             if (root / folder).is_dir():
                 shutil.copytree(root / folder, target / folder, ignore=shutil.ignore_patterns(
                     'data', 'build', '.*', '__pycache__', '*.gguf', '*.raw', '*.img'))

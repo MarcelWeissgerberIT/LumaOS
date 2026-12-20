@@ -2,6 +2,7 @@
 //! Einzig write und append dürfen per SVC 1001 einen Vorschlag abgeben.
 //! Kein externes Programm, keine Interpretation von Skripten oder Git-Hooks.
 use super::{byte, equal, length, set, skip, split, sys, valid_text, MAX_FILE, MAX_LINE};
+use crate::text::shell;
 
 // Ausgerichtete Bereiche relativ zum .bss-Anfang. Die ersten 1025 Bytes
 // sind für stdin. Alle Größen und Offsets im Baum werden vor Zugriff geprüft.
@@ -79,7 +80,7 @@ fn text(m: u64, s: u64) {
     emit(m, s, length(s));
 }
 macro_rules! msg {
-    ($m:expr,$s:literal) => {
+    ($m:expr,$s:expr) => {
         text($m, ptr!($s))
     };
 }
@@ -101,19 +102,19 @@ fn number(m: u64, mut n: u64) {
     emit(m, p, end - p);
 }
 fn error(m: u64, s: u64) -> u64 {
-    msg!(m, b"Fehler: \0");
+    msg!(m, shell::ERROR_PREFIX);
     text(m, s);
     msg!(m, b"\n\0");
     2
 }
 fn missing(m: u64) -> u64 {
-    error(m, ptr!(b"Pfad nicht freigegeben.\0"))
+    error(m, ptr!(shell::PATH_DENIED))
 }
 fn invalid(m: u64) -> u64 {
-    error(m, ptr!(b"Befehl ungueltig. Hilfe mit help.\0"))
+    error(m, ptr!(shell::INVALID_COMMAND))
 }
 fn bad_data(m: u64) -> u64 {
-    error(m, ptr!(b"Abbild oder UTF-8-Daten ungueltig.\0"))
+    error(m, ptr!(shell::INVALID_SNAPSHOT))
 }
 
 // SVC 1000 liefert nur die angeforderte Teilansicht, keine Zeiger.
@@ -369,7 +370,7 @@ fn cat(m: u64, args: u64) -> u64 {
             return 0;
         }
         if end == n {
-            return error(m, ptr!(b"Seite fehlt.\0"));
+            return error(m, ptr!(shell::MISSING_PAGE));
         }
         left = left - 1;
         start = end;
@@ -382,7 +383,7 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
         return missing(m);
     }
     if word(d + 24) == 0 {
-        return error(m, ptr!(b"Keine Schreibfreigabe.\0"));
+        return error(m, ptr!(shell::PROPOSAL_WRITE_DENIED));
     }
     let n = length(value);
     if n == 0 {
@@ -390,7 +391,7 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
     }
     let base = if append { word(d + 16) } else { 0 };
     if base + n + 1 > MAX_FILE {
-        return error(m, ptr!(b"Mehr als 64 KiB.\0"));
+        return error(m, ptr!(shell::PROPOSAL_TOO_LARGE));
     }
     if append && !load(m + WORK, d) {
         return bad_data(m);
@@ -399,9 +400,9 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
     set(m + WORK + base + n, 10);
     let total = base + n + 1;
     if sys(1001, (d - m - FILES) >> 8, m + WORK, total) != total {
-        return error(m, ptr!(b"Vorschlag abgelehnt.\0"));
+        return error(m, ptr!(shell::PROPOSAL_REJECTED));
     }
-    msg!(m, b"OK\n\0");
+    msg!(m, shell::OK);
     0
 }
 fn line_end(p: u64, end: u64) -> u64 {
@@ -535,7 +536,7 @@ fn execute(m: u64, cmd: u64, args: u64) -> u64 {
         msg!(m, b"/project\n\0");
         0
     } else if equal(cmd, ptr!(b"help\0")) {
-        msg!(m,b"help  pwd  ls [DIR]  find [DIR]  cat PATH [1-9]  grep WORT [PATH]\nwrite PATH TEXT  append PATH TEXT  echo TEXT\ngit status [--short]  git diff [PATH]  git branch  git log [--oneline]\ngit rev-parse HEAD  git ls-files\n\0");
+        msg!(m, shell::RUN_HELP);
         0
     } else {
         invalid(m)

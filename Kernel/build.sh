@@ -13,6 +13,7 @@ linker=${LLD:-"$sysroot/lib/rustlib/$host/bin/rust-lld"}
 sh linux/shell/build.sh
 sh build_program.sh
 mkdir -p build
+python3 -B locales/compile.py kernel
 cd build
 for source in virt cpu user; do
     "$asm_bin" -target aarch64-none-elf -c -x assembler "../$source.S" -o "$source.o"

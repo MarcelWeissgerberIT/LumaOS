@@ -3,6 +3,8 @@
 //! wird ein zweites Mal als Befehl ausgewertet.
 use crate::app_abi::*;
 use crate::paint::div;
+use crate::text::storage as names;
+use crate::text::{agent as messages, phrases as lexicon};
 use crate::{
     language, lumafs as fs,
     memory::{byte, put, read, write, Frames, SYSTEM},
@@ -130,7 +132,7 @@ impl Text {
     }
 }
 macro_rules! add {
-    ($out:expr,$text:literal) => {{
+    ($out:expr,$text:expr) => {{
         $out.label($text as *const _ as u64);
     }};
 }
@@ -148,7 +150,7 @@ pub struct Answer {
 }
 fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
     if !fs::persistent() {
-        add!(out, b"LumaFS ist nicht entsperrt.\0");
+        add!(out, messages::FS_LOCKED);
         return;
     }
     let mut a = 0u64;
@@ -159,17 +161,17 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
     if action == LIST && (n == 0 || (path.id != 0 && fs::is_dir(path.id))) {
         let count = fs::count(path.id);
         out.number(count);
-        add!(out, b" Eintraege\n\0");
+        add!(out, messages::ENTRY_COUNT);
         let mut i = 0u64;
         while i < count {
             if out.n > 230 {
-                add!(out, b" ...\0");
+                add!(out, messages::LIST_TRUNCATED);
                 break;
             }
             let id = fs::item(path.id, i);
             let len = fs::name(id, tmp, 15);
             if i != 0 {
-                add!(out, b", \0");
+                add!(out, messages::ITEM_SEPARATOR);
             }
             out.bytes(tmp, len);
             if fs::is_dir(id) {
@@ -188,31 +190,31 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
             fs::read_file(path.id, tmp, 4096)
         };
         if (fs::encrypted() && got != len) || (!fs::encrypted() && got != size) {
-            add!(out, b"Lesefehler.\0");
+            add!(out, messages::READ_ERROR);
             return;
         }
         out.bytes(path.name, path.len);
-        add!(out, b"  /  \0");
+        add!(out, messages::FIELD_SEPARATOR);
         out.number(size);
-        add!(out, b" Bytes\n\0");
+        add!(out, messages::FILE_SIZE_BYTES);
         out.bytes(tmp, len);
         if len < size {
-            add!(out, b"...\0");
+            add!(out, messages::ELLIPSIS);
         }
         return;
     }
     if action == NEW_DIR || action == NEW_TEXT {
         if path.len == 0 {
-            add!(out, b"Name oder Zielordner fehlt.\0");
+            add!(out, messages::MISSING_NAME_OR_FOLDER);
             return;
         }
         if path.id != 0 {
-            add!(out, b"Name bereits belegt. Nichts geaendert.\0");
+            add!(out, messages::NAME_TAKEN);
             return;
         }
         if action == NEW_DIR {
             if fs::create(path.folder, path.name, path.len, true) != 0 {
-                add!(out, b"Ordner angelegt\n\0");
+                add!(out, messages::FOLDER_CREATED);
                 out.bytes(p, a);
                 return;
             }
@@ -222,46 +224,50 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
             if fs::encrypted()
                 && fs::import_file(path.folder, path.name, path.len, p + a + 1, n - a - 1) != 0
             {
-                add!(out, b"Notiz gespeichert\n\0");
+                add!(out, messages::NOTE_SAVED);
                 out.bytes(p, a);
                 return;
             }
         } else {
-            add!(out, b"notiz NAME TEXT\0");
+            add!(out, messages::NOTE_USAGE);
             return;
         }
-        add!(out, b"Anlegen fehlgeschlagen. Ziel pruefen.\0");
+        add!(out, messages::CREATE_FAILED);
         return;
     }
-    add!(out, b"Eintrag nicht gefunden.\0");
+    add!(out, messages::ENTRY_MISSING);
 }
 // Ein expliziter Projektauftrag verbindet die Verzeichnisanlage und
 // eine erste Arbeitsnotiz. Fremde Verzeichnisse werden nie übernommen.
 fn project(out: &mut Text, p: u64, n: u64, tmp: u64) -> u64 {
     let path = resolve(p, n, tmp);
     if !fs::encrypted() || path.len == 0 || path.id != 0 {
-        add!(out, b"Freien Projektnamen und Ziel pruefen.\0");
+        add!(out, messages::PROJECT_CHECK_NAME);
         return 0;
     }
     let id = fs::create(path.folder, path.name, path.len, true);
     if id == 0 {
-        add!(out, b"Projektordner konnte nicht angelegt werden.\0");
+        add!(out, messages::PROJECT_CREATE_FAILED);
         return 0;
     }
     let mut text = Text { p: tmp, n: 0 };
-    add!(text, b"Projekt   \0");
+    add!(text, messages::PLAN_HEADING);
     text.bytes(path.name, path.len);
-    add!(text, b"\n\nZiel\n\nNaechste Schritte\n\nOffene Fragen\n\0");
-    if fs::import_file(id, b"Plan.txt" as *const _ as u64, 8, tmp, text.n) == 0 {
-        add!(out, b"Plan fehlt. Ordner bitte pruefen.\0");
+    add!(text, messages::PLAN_TEMPLATE);
+    if fs::import_file(
+        id,
+        names::PROJECT_PLAN_RAW as *const _ as u64,
+        names::PROJECT_PLAN_LEN,
+        tmp,
+        text.n,
+    ) == 0
+    {
+        add!(out, messages::PLAN_MISSING);
         return 0;
     }
-    add!(out, b"Projekt angelegt\n\0");
+    add!(out, messages::PROJECT_CREATED);
     out.bytes(p, n);
-    add!(
-        out,
-        b"/Plan.txt\n\nZiel, Schritte und offene Fragen sind vorbereitet.\0"
-    );
+    add!(out, messages::PROJECT_READY);
     id
 }
 // Ein Ergebnis aus EL0 allein kann keinen neuen Zielauftrag autorisieren.
@@ -274,10 +280,17 @@ fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
     if i < n && get(input + i) == 47 {
         i = i + 1;
     }
-    if i + 4 > n || !same(input + i, b"ziel" as *const _ as u64, 4) {
+    let verb = lexicon::GOAL_COMMAND_LEN;
+    if i + verb > n
+        || !same(
+            input + i,
+            lexicon::GOAL_COMMAND_RAW as *const _ as u64,
+            verb,
+        )
+    {
         return false;
     }
-    i = i + 4;
+    i = i + verb;
     if i < n && get(input + i) != 32 {
         return false;
     }
@@ -337,29 +350,29 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
         }
         STATUS => {
-            add!(out, b"4 CPU  /  \0");
+            add!(out, messages::CPU_COUNT);
             out.number(before);
-            add!(out, b" freie Seiten\nLumaFS  /  \0");
+            add!(out, messages::FREE_PAGES_AND_STORAGE);
             if !fs::persistent() {
-                add!(out, b"gesperrt\0");
+                add!(out, messages::STORAGE_LOCKED);
             } else if fs::encrypted() {
-                add!(out, b"verschluesselt\0");
+                add!(out, messages::STORAGE_ENCRYPTED);
             } else {
-                add!(out, b"Klartext\0");
+                add!(out, messages::STORAGE_PLAIN);
             }
             let gg = program::gguf();
             if gg > 0 {
-                add!(out, b"\nGGUF  /  \0");
+                add!(out, messages::GGUF_MODEL);
                 out.number(gg >> 20);
-                add!(out, b" MiB\0");
+                add!(out, messages::MEMORY_UNIT);
             } else {
-                add!(out, b"\nLumaLM  /  lokal\0");
+                add!(out, messages::LOCAL_MODEL);
             }
             match crate::browser::network() {
-                3 => add!(out, b"\nNetzwerk  /  Mac-WLAN\0"),
-                2 => add!(out, b"\nNetzwerk  /  WLAN\0"),
-                1 => add!(out, b"\nNetzwerk  /  Ethernet\0"),
-                _ => add!(out, b"\nNetzwerk  /  aus\0"),
+                3 => add!(out, messages::NETWORK_MAC_WIFI),
+                2 => add!(out, messages::NETWORK_WIFI),
+                1 => add!(out, messages::NETWORK_ETHERNET),
+                _ => add!(out, messages::NETWORK_OFF),
             }
         }
         WATCH | JOBS | STOP | DRAFT | GOAL => {
@@ -370,7 +383,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             answer.target = project(&mut out, arg, len, tmp);
             if answer.target != 0 && fs::parent(answer.target) == 0 {
                 dialog::select(answer.target);
-                add!(out, b"\nProjekt ist aktiv.\0");
+                add!(out, messages::PROJECT_ACTIVATED);
             }
             frames.put(SYSTEM, tmp);
         }
@@ -381,27 +394,27 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
         }
         DESK | OPEN_APP => {
             if !gui {
-                add!(out, b"Diese Aktion braucht den Desktop.\0");
+                add!(out, messages::DESKTOP_REQUIRED);
             } else if target > 0
                 && ((action == DESK && target <= 3) || (action == OPEN_APP && target <= WEB))
             {
                 answer.target = target;
-                add!(out, b"Geoeffnet  /  \0");
+                add!(out, messages::OPENED);
                 out.bytes(arg, len);
             }
         }
         GUIDE => {
-            add!(out,b"arbeite mit PROJEKT  /  zeige das Projekt\nWas steht zu THEMA?  /  mehr  /  lies Treffer 1\nnotiere NAME TEXT  /  vergiss Projekt\nziel NAME FRAGE  /  aufgaben  /  stopp\nstatus  /  liste  /  lies PFAD  /  wache PFAD\nfrage TEXT  /  ende\0");
+            add!(out, messages::HELP);
         }
         END_CHAT => {
             dialog::clear();
-            add!(out, b"Sitzung beendet.\0");
+            add!(out, messages::SESSION_ENDED);
         }
         ASK => {
             out.n = language::generate(frames, kernel, arg, len, dst);
         }
         _ => {
-            add!(out, b"Unbekannter Auftrag. Hilfe mit hilfe.\0");
+            add!(out, messages::UNKNOWN_COMMAND);
         }
     }
     crate::ensure(before == frames.free, 0xc02);
@@ -410,9 +423,9 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
 }
 pub fn console(frames: &mut Frames, kernel: u64) {
     let buf = frames.need(SYSTEM);
-    say!(b"Luma Agent | hilfe | ende\r\n\0");
+    say!(messages::CONSOLE_WELCOME);
     loop {
-        say!(b"Luma > \0");
+        say!(messages::CONSOLE_PROMPT);
         let mut n = 0u64;
         let mut invalid = false;
         loop {
@@ -437,7 +450,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         }
         crate::newline();
         if invalid || n == 0 {
-            say!(b"Eingabe 1 bis 128 ASCII-Zeichen.\r\n\0");
+            say!(messages::CONSOLE_INVALID_INPUT);
             continue;
         }
         let reply = handle(frames, kernel, buf, n, buf + 256, false);
@@ -445,7 +458,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
             break;
         }
         if reply.n == 0 {
-            say!(b"Keine Antwort.\0");
+            say!(messages::CONSOLE_NO_ANSWER);
         }
         let mut i = 0u64;
         while i < reply.n {

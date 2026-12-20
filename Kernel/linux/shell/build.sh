@@ -10,6 +10,7 @@ host=$("$compiler" -vV | sed -n 's/^host: //p')
 root=$("$compiler" --print sysroot)
 linker=${LLD:-"$root/lib/rustlib/$host/bin/rust-lld"}
 mkdir -p build/linux
+python3 -B locales/compile.py shell
 tmp=$(mktemp -d build/linux/lsh.XXXXXXXX)
 trap 'rm -rf "$tmp"' EXIT
 "$compiler" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \

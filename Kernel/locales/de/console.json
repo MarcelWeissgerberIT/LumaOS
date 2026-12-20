@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA Notizen\r\n",
+  "INTENT_SYSTEM": "LUMA System\r\n",
+  "INTENT_HELP": "LUMA Hilfe\r\n",
+  "INTENT_FILES": "LUMA Dateien\r\n",
+  "INTENT_UNKNOWN": "LUMA Kein Vorschlag\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "Erwartet: liste, NAME [ARG ...], entfernen NAME oder ende\r\n",
+  "APPS_MEMORY": "Zu wenig Speicher.\r\n",
+  "APPS_TIMEOUT": "Zeitlimit erreicht.\r\n",
+  "APPS_EXCEPTION": "Ausnahme im Programm. Schutzraum geschlossen.\r\n",
+  "APPS_STOPPED": "Unzulaessiger Aufruf oder zu viele Aufrufe. Vom Kernel gestoppt.\r\n",
+  "APPS_MISSING": "App nicht installiert.\r\n",
+  "APPS_STORAGE": "Verschluesseltes LumaFS erforderlich.\r\n",
+  "APPS_INVALID": "Ungueltiges Programmpaket.\r\n",
+  "APPS_EXIT": "Exit ",
+  "APPS_HELP": "Apps | liste | NAME [ARG ...] | entfernen NAME | ende\r\n",
+  "APPS_PROMPT": "Apps > ",
+  "APPS_INVALID_INPUT": "Zu lang oder ungueltige Zeichen.\r\n"
+}

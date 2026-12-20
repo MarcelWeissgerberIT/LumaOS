@@ -1,4 +1,6 @@
 // Offline-Oberfläche. Ein Befehlsstrom, keine Systemaufrufe und keine Importe.
+include!("locales/de.inc");
+
 #[allow(dead_code)]
 mod console;
 mod policy;

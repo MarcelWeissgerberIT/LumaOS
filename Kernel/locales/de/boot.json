@@ -1,0 +1,15 @@
+{
+  "TITLE": "LumaOS 0.9   /   Apple Silicon ABI",
+  "EARLY_START": "Frueher Kernelstart",
+  "SIMULATED_CPU": "Test ohne Apple-CPU",
+  "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
+  "START_EL2": "Start EL2",
+  "START_EL1": "Start EL1",
+  "MEMORY_PROTECTION": "Kern EL1    MMU 16 KiB    Stackschutz",
+  "MEMORY": "RAM",
+  "MEMORY_UNIT": "MiB     ADT",
+  "NODE_COUNT": "Knoten",
+  "IPC": "IPC   1024 Nachrichten    FIFO OK",
+  "WIFI": "WLAN",
+  "SERVICES": "EL0   2 Dienste aktiv    Laufzeit"
+}

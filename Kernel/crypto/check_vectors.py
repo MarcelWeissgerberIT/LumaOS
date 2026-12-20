@@ -44,7 +44,9 @@ def build(tmp):
         rel = src.relative_to(ROOT)
         if 'build' in rel.parts or src.is_symlink() or not src.is_file():
             continue
-        if src.suffix not in ('.rs', '.inc', '.S', '.ld', '.sh') and rel.as_posix() != 'llm/model.bin':
+        if (src.suffix not in ('.rs', '.inc', '.S', '.ld', '.sh')
+                and rel.as_posix() not in ('llm/model.bin', 'locales/compile.py')
+                and not (rel.parts[0] == 'locales' and src.suffix == '.json')):
             continue
         dst = tmp / rel
         dst.parent.mkdir(parents=True, exist_ok=True)

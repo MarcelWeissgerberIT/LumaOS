@@ -10,6 +10,10 @@ Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3]
 
 Der geplante Katalog nimmt ausschließlich quelloffene Anwendungen auf. Für jede angebotene Version sind eine ausgewiesene Open-Source-Lizenz, der vollständige zugehörige Quelltext und eine überprüfbare Bauanleitung erforderlich. Der Eintrag muss das ausgelieferte Paket dem exakten Quellstand zuordnen. Diese Vorgabe betrifft die Aufnahme in den Katalog. Eine unabhängig geschriebene Anwendung fällt allein durch ihre Ausführung auf LumaOS nicht automatisch unter die Kernel-Lizenz.
 
+## Meldungen und Beschriftungen
+
+Lege neue Texte in den [Sprachdateien](Kernel/locales/README.md) ab und verwende im Rust-Code benannte Schlüssel. Die drei Meldungen zum Suchen, Lesen und Öffnen einer Datei findest du beispielsweise im [Shell-Katalog](Kernel/locales/de/shell.json). Prüfe die Änderung im Verzeichnis `Kernel` mit `python3 -B test_locales.py` und dem Bedienablauf, der die Meldung auslöst.
+
 ## Änderungen prüfen
 
 1. Beschreibe das beobachtbare Problem und den Testfall.

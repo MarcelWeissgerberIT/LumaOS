@@ -5,6 +5,8 @@
 #![no_main]
 #[path = "../lang.rs"]
 pub mod lang;
+#[path = "../build/text/apple.inc"]
+pub mod text;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};

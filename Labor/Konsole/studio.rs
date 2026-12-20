@@ -32,20 +32,15 @@ impl Studio {
 
     fn status(&self) -> String {
         match self.phase {
-            Phase::Empty => "Keine App. Mit app new <Name> beginnen.".into(),
-            Phase::Draft => format!("{} · Entwurf · app preview", self.name),
-            Phase::Preview => format!(
-                "{} · Vorschau · Zähler {} · app add oder app install",
-                self.name, self.count
-            ),
+            Phase::Empty => text!(studio_empty).into(),
+            Phase::Draft => format!(text!(studio_draft), name = self.name),
+            Phase::Preview => format!(text!(studio_preview), name = self.name, count = self.count),
             Phase::Installed => format!(
-                "{} · Installiert · Zähler {} · app open",
-                self.name, self.count
+                text!(studio_installed),
+                name = self.name,
+                count = self.count
             ),
-            Phase::Open => format!(
-                "{} · Geöffnet · Zähler {} · app add oder app close",
-                self.name, self.count
-            ),
+            Phase::Open => format!(text!(studio_open), name = self.name, count = self.count),
         }
     }
 
@@ -63,8 +58,7 @@ impl Studio {
                         .bytes()
                         .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
                 {
-                    return "Name ungültig. Erlaubt sind 1–24 Zeichen aus A–Z, a–z, 0–9, - und _."
-                        .into();
+                    return text!(studio_invalid_name).into();
                 }
                 self.name = (*name).to_owned();
                 self.phase = Draft;
@@ -72,7 +66,7 @@ impl Studio {
             (Draft, ["app", "preview"]) => self.phase = Preview,
             (Preview | Open, ["app", "add"]) => {
                 let Some(next) = self.count.checked_add(1) else {
-                    return "Höchster Zählerstand erreicht.".into();
+                    return text!(studio_counter_limit).into();
                 };
                 self.count = next;
             }
@@ -84,9 +78,9 @@ impl Studio {
             (Open, ["app", "close"]) => self.phase = Installed,
             (Draft | Preview | Installed | Open, ["app", "remove"]) => {
                 *self = Self::new();
-                return "App und Zählerstand entfernt.".into();
+                return text!(studio_removed).into();
             }
-            _ => return format!("Befehl nicht verfügbar. {}", self.status()),
+            _ => return format!(text!(studio_unavailable), status = self.status()),
         }
         self.status()
     }

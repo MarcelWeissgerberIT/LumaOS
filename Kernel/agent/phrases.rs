@@ -1,6 +1,7 @@
 //! Dieselbe kleine Grammatik läuft im EL0-Planer und bei der Prüfung in EL1.
 //! Das Ergebnis enthält nur Absicht und Beginn des Arguments im Original.
 use super::token_byte;
+use crate::text::phrases as lexicon;
 pub const PICK: u64 = 1;
 pub const SHOW: u64 = 2;
 pub const FORGET: u64 = 3;
@@ -50,25 +51,31 @@ pub fn parse(p: u64, n: u64) -> u64 {
     if i < n && token_byte(p + i) == 47 {
         i = skip(p, n, i + 1);
     }
-    let please = prefix(p, n, i, b"bitte\0" as *const _ as u64);
+    let please = prefix(p, n, i, lexicon::PLEASE as *const _ as u64);
     if please != 0 {
         i = please;
     }
-    let after = prefix(p, n, i, b"projekt\0" as *const _ as u64);
+    let after = prefix(p, n, i, lexicon::PROJECT as *const _ as u64);
     if after != 0 {
         let mut end = n;
         while end > after && (token_byte(p + end - 1) == 32 || token_byte(p + end - 1) == 63) {
             end = end - 1;
         }
-        if end >= after + 8
-            && token_byte(p + end - 8) == 32
-            && prefix(p, end, end - 7, b"oeffnen\0" as *const _ as u64) == end
+        let suffix = lexicon::OPEN_INFINITIVE_LEN;
+        if end >= after + 1 + suffix
+            && token_byte(p + end - suffix - 1) == 32
+            && prefix(
+                p,
+                end,
+                end - suffix,
+                lexicon::OPEN_INFINITIVE as *const _ as u64,
+            ) == end
         {
             return PICK_AFTER | (after << 8);
         }
     }
     macro_rules! phrase {
-        ($action:expr,$args:expr,$($word:literal),+) => {
+        ($action:expr,$args:expr,$($word:expr),+) => {
             $(
                 let at=prefix(p,n,i,$word as *const _ as u64);
                 if at!=0 && ($args || at==n || (at+1==n && token_byte(p+at)==63)) {
@@ -80,90 +87,95 @@ pub fn parse(p: u64, n: u64) -> u64 {
     phrase!(
         PICK,
         true,
-        b"oeffne projekt\0",
-        b"oeffne das projekt\0",
-        b"arbeite mit projekt\0",
-        b"arbeite im projekt\0",
-        b"arbeite mit\0",
-        b"nutze projekt\0",
-        b"wechsle zu projekt\0",
-        b"zeige projekt\0"
+        lexicon::OPEN_PROJECT,
+        lexicon::OPEN_THE_PROJECT,
+        lexicon::WORK_WITH_PROJECT,
+        lexicon::WORK_IN_PROJECT,
+        lexicon::WORK_WITH,
+        lexicon::USE_PROJECT,
+        lexicon::SWITCH_TO_PROJECT,
+        lexicon::SHOW_PROJECT
     );
     phrase!(
         SHOW,
         false,
-        b"zeige das projekt\0",
-        b"zeige mir das projekt\0",
-        b"welches projekt ist aktiv\0",
-        b"was ist im projekt\0",
-        b"zeige die dateien\0"
+        lexicon::SHOW_THE_PROJECT,
+        lexicon::SHOW_ME_THE_PROJECT,
+        lexicon::WHICH_PROJECT_IS_ACTIVE,
+        lexicon::WHAT_IS_IN_PROJECT,
+        lexicon::SHOW_THE_FILES
     );
     phrase!(
         FORGET,
         false,
-        b"vergiss das projekt\0",
-        b"vergiss projekt\0",
-        b"kontext loeschen\0"
+        lexicon::FORGET_THE_PROJECT,
+        lexicon::FORGET_PROJECT,
+        lexicon::CLEAR_CONTEXT
     );
     phrase!(
         AGAIN,
         false,
-        b"erneut suchen\0",
-        b"nochmal suchen\0",
-        b"suche erneut\0"
+        lexicon::REPEAT_SEARCH,
+        lexicon::SEARCH_ONCE_MORE,
+        lexicon::SEARCH_AGAIN
     );
     phrase!(
         FIND_IN,
         true,
-        b"was steht im projekt\0",
-        b"suche im projekt\0"
+        lexicon::WHAT_IS_WRITTEN_IN_PROJECT,
+        lexicon::SEARCH_IN_PROJECT
     );
     phrase!(
         FIND,
         true,
-        b"wo finde ich\0",
-        b"was sagt das projekt zu\0",
-        b"was steht zu\0",
-        b"was steht ueber\0",
-        b"was wissen wir ueber\0",
-        b"was findest du zu\0",
-        b"gibt es etwas zu\0",
-        b"suche nach\0",
-        b"suche\0",
-        b"finde\0",
-        b"wo steht\0",
-        b"und zu\0",
-        b"und\0"
+        lexicon::WHERE_CAN_I_FIND,
+        lexicon::WHAT_DOES_PROJECT_SAY,
+        lexicon::WHAT_IS_WRITTEN_ON,
+        lexicon::WHAT_IS_WRITTEN_ABOUT,
+        lexicon::WHAT_DO_WE_KNOW_ABOUT,
+        lexicon::WHAT_CAN_YOU_FIND,
+        lexicon::IS_THERE_ANYTHING_ABOUT,
+        lexicon::SEARCH_FOR,
+        lexicon::SEARCH,
+        lexicon::FIND,
+        lexicon::WHERE_IS_WRITTEN,
+        lexicon::AND_ON,
+        lexicon::AND
     );
     phrase!(
         MORE,
         false,
-        b"mehr\0",
-        b"mehr treffer\0",
-        b"weitere treffer\0"
+        lexicon::MORE,
+        lexicon::MORE_HITS,
+        lexicon::OTHER_HITS
     );
-    phrase!(PREVIOUS, false, b"vorige treffer\0", b"zurueck\0");
+    phrase!(PREVIOUS, false, lexicon::PREVIOUS_HITS, lexicon::BACK);
     phrase!(
         HIT,
         true,
-        b"lies treffer\0",
-        b"zeige treffer\0",
-        b"treffer\0"
+        lexicon::READ_HIT,
+        lexicon::SHOW_HIT,
+        lexicon::HIT
     );
-    phrase!(CONTINUE, false, b"lies weiter\0", b"weiterlesen\0");
+    phrase!(
+        CONTINUE,
+        false,
+        lexicon::READ_MORE,
+        lexicon::CONTINUE_READING
+    );
     phrase!(
         READ,
         true,
-        b"lies die datei\0",
-        b"lies datei\0",
-        b"zeige mir die datei\0"
+        lexicon::READ_THE_FILE,
+        lexicon::READ_FILE,
+        lexicon::SHOW_ME_THE_FILE
     );
-    phrase!(NOTE, true, b"erstelle eine notiz\0", b"notiere\0");
+    phrase!(NOTE, true, lexicon::CREATE_A_NOTE, lexicon::TAKE_NOTE);
     phrase!(
         BACKUP,
         false,
-        b"sichere dieses projekt\0",
-        b"sichere das projekt\0"
+        lexicon::BACK_UP_THIS_PROJECT,
+        lexicon::BACK_UP_THE_PROJECT
     );
     0
 }

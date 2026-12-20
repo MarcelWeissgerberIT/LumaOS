@@ -150,7 +150,11 @@ def build(tmp, port):
     files = [ROOT / f for f in (
         'build.sh', 'build_program.sh', 'virt.ld', 'program.ld', 'virt.S', 'cpu.S', 'user.S',
         'weights.inc', 'intent.inc', 'intent_weights.inc', 'ipc.inc', 'llm/model.bin',
-        'linux/shell/build.sh', 'linux/shell/start.S')]
+        'linux/shell/build.sh', 'linux/shell/start.S', 'locales/compile.py')]
+    for folder in ('locales', 'locales/de'):
+        source = ROOT / folder
+        require(source.resolve() == source, 'Verlinktes Quellverzeichnis.')
+        files.extend(source.glob('*.json'))
     for folder in ('', 'agent', 'apps', 'apps/browser', 'apps/javascript', 'crypto', 'desktop',
                    'fs', 'linux', 'linux/shell', 'llm', 'llm/gguf', 'net', 'net/tls', 'tasks',
                    'vault', 'wifi'):

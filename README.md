@@ -135,6 +135,7 @@ Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.
 
 ```sh
 python3 -B verify.py --boot
+python3 -B test_locales.py
 python3 -B linux/test_elf.py
 python3 -B linux/test_memory.py
 python3 -B linux/test_threads.py
@@ -179,5 +180,7 @@ Der [Systementwurf](Systementwurf.md) beschreibt den weiteren Ausbau. Die [Agent
 Weitere Entwürfe behandeln [Speicher und Threading](Speicher-und-Threading.md), [isolierte Modelle](LLM-Sandbox.md), [Agentenrechte](Schutzraeume-und-Agentenkonsole.md), [Datenschutz](Systemagent-und-Datenschutz.md), [Desktop und Geräte](Desktop-und-Modelle.md), [Systemanwendungen](Browser-und-Systemapps.md) und die [App-Werkstatt](App-Werkstatt.md).
 
 ## Mitwirken
+
+Die deutschen Texte für Shell, Desktop, Browser und Agent stehen in [Sprachdateien](Kernel/locales/README.md). Über die Namen wie `shell::SEARCH_FAILED` greift der Rust-Code auf die beim Bauen eingebetteten Meldungen zu.
 
 Der aktuelle eigene Programmcode steht unter [GNU GPL Version 3](LICENSE) (`GPL-3.0-only`). Für Beiträge, künftige Netzwerkdienste und den offiziellen App-Katalog gelten die [Projektrichtlinien](CONTRIBUTING.md). Die Herkunft der Desktopgrafik ist [separat dokumentiert](Desktop/README.md).

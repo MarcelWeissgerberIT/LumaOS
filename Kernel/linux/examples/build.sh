@@ -13,6 +13,7 @@ linker=${LLD:-"$sysroot/lib/rustlib/$host/bin/rust-lld"}
 src=linux/examples
 out=build/linux
 mkdir -p "$out"
+python3 -B locales/compile.py summe
 tmp=$(mktemp -d "$out/objects.XXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 

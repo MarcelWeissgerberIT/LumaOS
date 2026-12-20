@@ -236,17 +236,17 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
         83,
         38,
         if back { WHITE } else { 0x879aab },
-        ptr!(b"<\0"),
+        ptr!(web::BACK),
     );
     ui.center(
         65,
         83,
         38,
         if forward { WHITE } else { 0x879aab },
-        ptr!(b">\0"),
+        ptr!(web::FORWARD),
     );
     ui.control(110, 70, 78, 40, 11, INK);
-    ui.center(110, 83, 78, WHITE, ptr!(b"Start\0"));
+    ui.center(110, 83, 78, WHITE, ptr!(web::HOME));
     ui.panel(
         FIELD_X,
         70,
@@ -257,7 +257,7 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
     );
     ui.panel(FIELD_X + 1, 71, ui.w - 304, 38, 12, INK);
     if n == 0 && edit == 0 {
-        label!(ui, ADDRESS_X, 83, SOFT, b"Adresse eingeben\0");
+        label!(ui, ADDRESS_X, 83, SOFT, web::ADDRESS_PLACEHOLDER);
     } else {
         if edit == 5 && shown > 0 {
             ui.panel(
@@ -275,7 +275,7 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
         let x = ADDRESS_X + measure(p + offset, get(s + CARET) - offset);
         ui.panel(x, 80, 2, 20, 1, MINT);
     }
-    ui.button(ui.w - 100, 70, 80, ptr!(b"Los\0"), true);
+    ui.button(ui.w - 100, 70, 80, ptr!(web::GO), true);
     if find::active(ui) {
         find::draw(ui);
     } else {
@@ -301,21 +301,21 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
     if edit != 0 {
         let n = get(s + EDIT_LEN);
         if preview(ui) && n > div(ui.w - 60, 12) * rows {
-            label!(ui, 30, y, SOFT, b"Zum Pr\xfcfen Fenster vergr\xf6\xdfern\0");
+            label!(ui, 30, y, SOFT, web::ENLARGE_TO_VERIFY);
         } else if n >= 7 && eq(ui.d + FIELD, 7, ptr!(b"http://\0")) {
-            ui.label(30, y, 0xa54a21, ptr!(b"HTTP ist unverschl\xfcsselt\0"));
+            ui.label(30, y, 0xa54a21, ptr!(web::HTTP_WARNING));
         } else if preview(ui) {
-            label!(ui, 30, y, MINT, b"Ziel pr\xfcfen und mit Enter \xf6ffnen\0");
+            label!(ui, 30, y, MINT, web::CONFIRM_DESTINATION);
         } else {
-            label!(ui, 30, y, SOFT, b"Mit Enter \xf6ffnen\0");
+            label!(ui, 30, y, SOFT, web::OPEN_HINT);
         }
         return;
     }
     if code == LOCAL_PAGE {
         ui.panel(30, y + 3, 8, 8, 4, MINT);
-        ui.small(47, y + 1, SOFT, ptr!(b"Auf diesem Ger\xe4t\0"));
+        ui.small(47, y + 1, SOFT, ptr!(web::ON_THIS_DEVICE));
     } else if code == LOCAL_FILE {
-        label!(ui, 30, y, SOFT, b"Lokale Datei\0");
+        label!(ui, 30, y, SOFT, web::LOCAL_FILE);
     } else if code >= 100 {
         let checked = get(ui.d + TLS_OK) == 1;
         ui.label(
@@ -323,18 +323,18 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
             y,
             if checked { MINT } else { 0xa54a21 },
             if checked {
-                ptr!(b"HTTPS  /  Zertifikat gepr\xfcft\0")
+                ptr!(web::HTTPS_VERIFIED)
             } else {
-                ptr!(b"HTTP  /  Unverschl\xfcsselt\0")
+                ptr!(web::HTTP_UNENCRYPTED)
             },
         );
         if code != 200 {
             ui.num(310, y, SOFT, code);
         }
     } else if code == 0 {
-        label!(ui, 30, y, SOFT, b"Neuer Tab\0");
+        label!(ui, 30, y, SOFT, web::NEW_TAB);
     } else {
-        label!(ui, 30, y, SOFT, b"Seite nicht geladen\0");
+        label!(ui, 30, y, SOFT, web::PAGE_NOT_LOADED);
     }
     if !javascript::badge(ui) {
         ui.small(
@@ -342,15 +342,15 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
             y + 1,
             SOFT,
             match get(ui.d + NETWORK) {
-                1 => ptr!(b"Verbunden\0"),
-                3 => ptr!(b"Mac-WLAN\0"),
-                2 => ptr!(b"WLAN\0"),
-                _ => ptr!(b"Offline\0"),
+                1 => ptr!(web::CONNECTED),
+                3 => ptr!(web::MAC_WIFI),
+                2 => ptr!(web::WIFI),
+                _ => ptr!(web::OFFLINE),
             },
         );
     }
     if last > 0 && ui.w > 750 {
-        ui.small(ui.w - 367, y + 1, SOFT, ptr!(b"Zeile\0"));
+        ui.small(ui.w - 367, y + 1, SOFT, ptr!(web::LINE));
         ui.num(ui.w - 324, y, SOFT, min(get(s + SCROLL), last) + 1);
     }
 }

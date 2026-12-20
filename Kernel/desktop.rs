@@ -7,6 +7,7 @@ use crate::display::{HEIGHT, WIDTH};
 use crate::memory::Frames;
 use crate::paint::*;
 use crate::program::Program;
+use crate::text::desktop;
 use crate::{input, lumafs};
 use surface::*;
 const NONE: u64 = 0;
@@ -117,12 +118,12 @@ struct Desktop {
 }
 fn name(id: u64) -> u64 {
     match id {
-        NOTES => b"Notizen\0" as *const _ as u64,
-        SYSTEM_APP => b"System\0" as *const _ as u64,
-        HELP => b"Hilfe\0" as *const _ as u64,
-        FILES => b"Dateien\0" as *const _ as u64,
-        WEB => b"Web\0" as *const _ as u64,
-        _ => b"Luma\0" as *const _ as u64,
+        NOTES => desktop::APP_NOTES as *const _ as u64,
+        SYSTEM_APP => desktop::APP_SYSTEM as *const _ as u64,
+        HELP => desktop::APP_HELP as *const _ as u64,
+        FILES => desktop::APP_FILES as *const _ as u64,
+        WEB => desktop::APP_WEB as *const _ as u64,
+        _ => desktop::APP_LUMA as *const _ as u64,
     }
 }
 fn dock(i: u64) -> u64 {
@@ -449,14 +450,14 @@ impl Desktop {
                 22,
                 701,
                 232,
-                b"Tempor\xe4re Dateien\0" as *const _ as u64,
+                desktop::TEMPORARY_FILES as *const _ as u64,
                 0x893210,
             );
             centered(
                 22,
                 725,
                 232,
-                b"Bis zum Ausschalten\0" as *const _ as u64,
+                desktop::UNTIL_SHUTDOWN as *const _ as u64,
                 0x893210,
             );
         }
@@ -561,16 +562,16 @@ impl Desktop {
         }
         if hover >= 21 && hover <= 24 && !self.down {
             let p = match hover {
-                21 => b"Links anordnen\0" as *const _ as u64,
-                22 => b"Rechts anordnen\0" as *const _ as u64,
+                21 => desktop::SNAP_LEFT as *const _ as u64,
+                22 => desktop::SNAP_RIGHT as *const _ as u64,
                 23 => {
                     if win.old_w == 0 {
-                        b"Maximieren\0" as *const _ as u64
+                        desktop::MAXIMIZE as *const _ as u64
                     } else {
-                        b"Wiederherstellen\0" as *const _ as u64
+                        desktop::RESTORE as *const _ as u64
                     }
                 }
-                _ => b"Ausblenden\0" as *const _ as u64,
+                _ => desktop::HIDE as *const _ as u64,
             };
             let left = x + w - 218 + (hover - 21) * 26;
             glass(left, y + 47, 142, 30, 11, 0x112d35, 226);

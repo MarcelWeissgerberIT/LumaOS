@@ -1,6 +1,7 @@
 //! Dateiansicht im eigenen Prozess. Nur Eintragsnummer und Name verlassen
 //! die App, Zugriffsrechte und aktuelle Ordner verwaltet der Kernel.
 use super::*;
+use crate::text::files as labels;
 // Die Suche verwendet nur die bereits angezeigte Liste im eigenen Adressraum.
 const FIND: u64 = 14;
 fn fold(c: u64) -> u64 {
@@ -27,14 +28,14 @@ fn contains(text: u64, query: u64, len: u64) -> bool {
 }
 fn title(op: u64) -> u64 {
     match op {
-        MKFILE => ptr!(b"+ Datei\0"),
-        MKDIR => ptr!(b"+ Ordner\0"),
-        RENAME => ptr!(b"Umbenennen\0"),
-        COPY => ptr!(b"Kopieren\0"),
-        CUT => ptr!(b"Ausschneiden\0"),
-        PASTE => ptr!(b"Einf\xfcgen\0"),
-        REMOVE => ptr!(b"L\xf6schen\0"),
-        _ => ptr!(b"\xd6ffnen\0"),
+        MKFILE => ptr!(labels::ADD_FILE),
+        MKDIR => ptr!(labels::ADD_FOLDER),
+        RENAME => ptr!(labels::RENAME),
+        COPY => ptr!(labels::COPY),
+        CUT => ptr!(labels::CUT),
+        PASTE => ptr!(labels::PASTE),
+        REMOVE => ptr!(labels::DELETE),
+        _ => ptr!(labels::OPEN),
     }
 }
 fn shortcut(k: u64) -> u64 {
@@ -54,14 +55,14 @@ fn shortcut(k: u64) -> u64 {
 }
 fn message(status: u64) -> u64 {
     match status {
-        2 => ptr!(b"Name oder Ziel pr\xfcfen.\0"),
-        3 => ptr!(b"Zuerst Text speichern.\0"),
-        4 => ptr!(b"Kopie bereit.\0"),
-        5 => ptr!(b"Im Ziel einf\xfcgen.\0"),
-        6 => ptr!(b"Ordner ist nicht leer.\0"),
-        7 => ptr!(b"Reservierter Eintrag.\0"),
-        8 => ptr!(b"Kein Treffer.\0"),
-        9 => ptr!(b"F sucht den n\xe4chsten Treffer.\0"),
+        2 => ptr!(labels::CHECK_DESTINATION),
+        3 => ptr!(labels::SAVE_TEXT_FIRST),
+        4 => ptr!(labels::COPY_READY),
+        5 => ptr!(labels::PASTE_AT_DESTINATION),
+        6 => ptr!(labels::FOLDER_NOT_EMPTY),
+        7 => ptr!(labels::RESERVED_ENTRY),
+        8 => ptr!(labels::NO_MATCH),
+        9 => ptr!(labels::NEXT_MATCH_HINT),
         _ => ptr!(b"\0"),
     }
 }
@@ -138,17 +139,17 @@ fn quantity(ui: &App, mut n: u64, suffix: u64) -> u64 {
 }
 fn size(ui: &App, n: u64) -> u64 {
     if n >= 1048576 {
-        quantity(ui, n >> 20, ptr!(b" MiB\0"))
+        quantity(ui, n >> 20, ptr!(labels::MEBIBYTES_SUFFIX))
     } else if n >= 10000 {
-        quantity(ui, n >> 10, ptr!(b" KiB\0"))
+        quantity(ui, n >> 10, ptr!(labels::KIBIBYTES_SUFFIX))
     } else {
         quantity(
             ui,
             n,
             if n == 1 {
-                ptr!(b" Byte\0")
+                ptr!(labels::BYTE_SUFFIX)
             } else {
-                ptr!(b" Bytes\0")
+                ptr!(labels::BYTES_SUFFIX)
             },
         )
     }
@@ -167,13 +168,13 @@ fn kind(item: u64) -> u64 {
 }
 fn describe(item: u64, id: u64) -> u64 {
     match id {
-        FILES => ptr!(b"Ordner\0"),
-        WEB => ptr!(b"Webseite\0"),
-        _ if get(item + 24) > 4096 => ptr!(b"Vorschau\0"),
+        FILES => ptr!(labels::TYPE_FOLDER),
+        WEB => ptr!(labels::TYPE_WEB_PAGE),
+        _ if get(item + 24) > 4096 => ptr!(labels::TYPE_PREVIEW),
         _ if string(item) >= 4 && contains(item + string(item) - 4, ptr!(b".txt"), 4) => {
-            ptr!(b"Textdatei\0")
+            ptr!(labels::TYPE_TEXT_FILE)
         }
-        _ => ptr!(b"Datei\0"),
+        _ => ptr!(labels::TYPE_FILE),
     }
 }
 
@@ -200,7 +201,7 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
     let enabled = mode == 0;
     let name = ui.d + NAME;
     if nested {
-        tool(ui, 24, 70, 40, ptr!(b"<\0"), enabled);
+        tool(ui, 24, 70, 40, ptr!(labels::PREVIOUS_ARROW), enabled);
         if string(name) * 28 + 98 <= search {
             ui.title(78, 78, WHITE, name);
         } else {
@@ -218,9 +219,9 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
         } else {
             ui.panel(search + 1, 72, 224, 36, 10, INK);
         }
-        label!(ui, search + 13, 84, SOFT, b"Ordner durchsuchen\0");
+        label!(ui, search + 13, 84, SOFT, labels::SEARCH_FOLDER);
         ui.panel(ui.w - 55, 79, 22, 22, 5, LIT);
-        ui.small(ui.w - 48, 85, SOFT, ptr!(b"F\0"));
+        ui.small(ui.w - 48, 85, SOFT, ptr!(labels::SEARCH_SHORTCUT));
     }
     tool(ui, 24, TOOL, 118, title(MKDIR), enabled);
     tool(ui, 150, TOOL, 104, title(MKFILE), enabled);
@@ -238,14 +239,14 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
         TOOL + 13,
         81,
         if grid { SOFT } else { PEACH },
-        ptr!(b"Liste\0"),
+        ptr!(labels::LIST_VIEW),
     );
     ui.center(
         x + 84,
         TOOL + 13,
         81,
         if grid { PEACH } else { SOFT },
-        ptr!(b"Raster\0"),
+        ptr!(labels::GRID_VIEW),
     );
 }
 
@@ -315,7 +316,7 @@ fn row(ui: &App, item: u64, x: u64, y: u64, w: u64, grid: bool, selected: bool) 
     if id != FILES {
         ui.label(ui.w - 123, y + 14, SOFT, size(ui, get(item + 24)));
     } else {
-        label!(ui, ui.w - 60, y + 14, SOFT, b">\0");
+        label!(ui, ui.w - 60, y + 14, SOFT, labels::NEXT_ARROW);
     }
 }
 pub fn update(ui: &App) {
@@ -517,18 +518,12 @@ pub fn update(ui: &App) {
         let mid = ui.w >> 1;
         let y = (TOP + edit_y) >> 1;
         ui.icon(mid - 20, y - 34, 40, FILES);
-        ui.center(
-            24,
-            y + 20,
-            ui.w - 48,
-            SOFT,
-            ptr!(b"Dieser Ordner ist leer\0"),
-        );
+        ui.center(24, y + 20, ui.w - 48, SOFT, ptr!(labels::EMPTY_FOLDER));
     } else {
         if !grid {
-            ui.small(42, TOP + 12, SOFT, ptr!(b"Name\0"));
-            ui.small(ui.w - 254, TOP + 12, SOFT, ptr!(b"Art\0"));
-            ui.small(ui.w - 123, TOP + 12, SOFT, ptr!(b"Gr\xf6\xdfe\0"));
+            ui.small(42, TOP + 12, SOFT, ptr!(labels::NAME));
+            ui.small(ui.w - 254, TOP + 12, SOFT, ptr!(labels::TYPE));
+            ui.small(ui.w - 123, TOP + 12, SOFT, ptr!(labels::SIZE));
         }
         let mut i = 0u64;
         while i < rows * cols && i + start * cols < total {
@@ -560,10 +555,10 @@ pub fn update(ui: &App) {
     if dialog {
         let hint = match mode {
             RENAME => title(RENAME),
-            PASTE => ptr!(b"Kopie erstellen\0"),
-            MKDIR => ptr!(b"Neuer Ordner\0"),
-            MKFILE => ptr!(b"Neue Datei\0"),
-            _ => ptr!(b"L\xf6schen?\0"),
+            PASTE => ptr!(labels::CREATE_COPY),
+            MKDIR => ptr!(labels::NEW_FOLDER),
+            MKFILE => ptr!(labels::NEW_FILE),
+            _ => ptr!(labels::CONFIRM_DELETE),
         };
         ui.strong(
             42,
@@ -585,12 +580,12 @@ pub fn update(ui: &App) {
             foot + 15,
             SOFT,
             match mode {
-                REMOVE => ptr!(b"Endg\xfcltig entfernen\0"),
-                FIND => ptr!(b"Nach einem Namen suchen\0"),
-                _ => ptr!(b"Name mit bis zu 15 Zeichen\0"),
+                REMOVE => ptr!(labels::DELETE_PERMANENTLY),
+                FIND => ptr!(labels::SEARCH_BY_NAME),
+                _ => ptr!(labels::NAME_LIMIT),
             },
         );
-        ui.button(ui.w - 272, foot, 112, ptr!(b"Abbrechen\0"), false);
+        ui.button(ui.w - 272, foot, 112, ptr!(labels::CANCEL), false);
         let x = ui.w - 150;
         if mode == REMOVE {
             ui.control(x, foot, 128, 40, 11, DANGER);
@@ -601,8 +596,8 @@ pub fn update(ui: &App) {
                 foot,
                 128,
                 match mode {
-                    FIND => ptr!(b"Suchen\0"),
-                    MKFILE | MKDIR => ptr!(b"Erstellen\0"),
+                    FIND => ptr!(labels::SEARCH),
+                    MKFILE | MKDIR => ptr!(labels::CREATE),
                     RENAME => title(RENAME),
                     _ => title(PASTE),
                 },
@@ -623,9 +618,9 @@ pub fn update(ui: &App) {
             ui.label(24, foot + 13, SOFT, entry(ui, index));
         } else {
             let suffix = if total == 1 {
-                ptr!(b" Eintrag\0")
+                ptr!(labels::ENTRY_SUFFIX)
             } else {
-                ptr!(b" Eintr\xe4ge\0")
+                ptr!(labels::ENTRIES_SUFFIX)
             };
             ui.label(24, foot + 13, SOFT, quantity(ui, total, suffix));
         }
@@ -643,14 +638,14 @@ pub fn update(ui: &App) {
                 foot + 13,
                 39,
                 if index > first { WHITE } else { SOFT },
-                ptr!(b"<\0"),
+                ptr!(labels::PREVIOUS_ARROW),
             );
             ui.center(
                 ui.w - 204,
                 foot + 13,
                 39,
                 if index + 1 < count { WHITE } else { SOFT },
-                ptr!(b">\0"),
+                ptr!(labels::NEXT_ARROW),
             );
         }
         ui.button(
@@ -658,7 +653,7 @@ pub fn update(ui: &App) {
             foot,
             128,
             if total == 0 {
-                ptr!(b"Zur\xfcck\0")
+                ptr!(labels::BACK)
             } else {
                 title(OPEN)
             },

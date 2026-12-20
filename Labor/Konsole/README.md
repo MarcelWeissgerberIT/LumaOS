@@ -16,6 +16,12 @@ Die Datei [Agentenkonsole.html](../../Agentenkonsole.html) aus dem Projektverzei
 
 Es gibt keine echte Inferenz, keine Steuerung des Hosts, keine Webabrufe und keine automatische Erkennung personenbezogener Daten. Die Rollen, Platzhalter und Dialoge sind für fest vorgegebene erfundene Beispieldaten definiert. Das Protokoll hält höchstens 64 Ereignisse im Arbeitsspeicher. Es ist kein manipulationssicheres Auditprotokoll. Die Demo ist keine Sicherheitsgrenze.
 
+## Texte bearbeiten
+
+Die deutschen Ausgaben der Rust-Konsole stehen in [locales/de.inc](locales/de.inc). Terminal und WebAssembly binden den Katalog beim Kompilieren ein. Mit `text!(system_ready)` greift der Code auf eine Meldung zu. In Vorlagen wie `studio_open` prüft Rust die benannten Platzhalter `{name}` und `{count}`. Bei Änderungen die Platzhalter und die Schreibweise der Befehle in der Hilfe beibehalten.
+
+Die grafische Oberfläche hat eigene Beschriftungen in [konsole.html](konsole.html). Sie liest die Ausgaben von `system` und `app status` zeilenweise. Deshalb die einzelnen Überschriften und Meldungen des Systemagenten einzeilig lassen. Nach Textänderungen die betroffenen Fassungen neu bauen und für die Browserfassung den letzten Packschritt ausführen.
+
 ## Bauen
 
 Im Quellverzeichnis mit einem aktuellen Rust-Compiler ausführen. Getestet mit rustc 1.100.1 auf ARM64 unter macOS. Für den Neubau der Browserfassung werden zusätzlich das Ziel `wasm32-unknown-unknown` des Host-Compilers und Python 3 benötigt. Der letzte Schritt ersetzt die HTML-Datei im Projektverzeichnis. Die Browserfassung lässt sich ohne Server nutzen.

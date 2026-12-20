@@ -1,0 +1,17 @@
+{
+  "INTENT_NOTE": "Schreib eine Notiz",
+  "INTENT_MEMORY": "Wie viel Speicher ist frei",
+  "INTENT_HELP": "Was kann ich tun",
+  "INTENT_FILES": "Zeig mir meine Dateien",
+  "INTENT_UNKNOWN": "wie wird das wetter morgen",
+  "MODEL_PROMPT": "Was ist ein Kernel?",
+  "FS_CONTENT": "Hallo LumaFS!\n",
+  "FS_PROJECTS": "Projekte",
+  "FS_ARCHIVE": "Archiv",
+  "FS_CHAPTER": "Kapitel",
+  "FS_DOCUMENT": "Text 01.txt",
+  "FS_EMPTY": "Leer",
+  "FS_UPPERCASE": "PROJEKTE",
+  "VAULT_DIR": "Privat",
+  "VAULT_FILE": "GrosseDatei.bin"
+}

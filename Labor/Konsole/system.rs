@@ -21,7 +21,7 @@ impl Case {
         Self {
             user: "Lea Winter",
             project: "Nord",
-            issue: "Speicherlimit beim Build erreicht",
+            issue: text!(sample_issue),
         }
     }
 }
@@ -59,8 +59,9 @@ impl Binding {
             return None;
         }
         Some(format!(
-            "{}, reduziere für {} die Zahl paralleler Build-Aufträge.",
-            self.user, self.project
+            text!(build_advice),
+            person = self.user,
+            project = self.project
         ))
     }
 }
@@ -98,19 +99,29 @@ impl Assistant {
             self.case.user, self.case.project, self.case.issue
         );
         match self.stage {
-            Stage::Ready=>"Lokaler Systemagent bereit. Mit diagnose die Beispieldaten auswerten.".into(),
-            Stage::Local=>format!("Lokaler Befund\n{local}\n\nNächster Schritt\nParallele Build-Aufträge reduzieren. Die Diagnose bleibt auf diesem Gerät."),
-            Stage::Preview=>format!("Nur lokal\n{local}\n\nVorschau für den Diagnosedienst · 23\n{}",self.binding.as_ref().unwrap().packet(&self.case).render()),
-            Stage::Returned=>self.result.clone(),
-            Stage::Denied=>"Übertragung abgelehnt. Die Zuordnung wurde verworfen. Die lokale Diagnose bleibt verfügbar.".into(),
-            Stage::Stopped=>"Systemagent und eigenes Modell gestoppt. Offene Übertragungen sind gesperrt.".into(),
+            Stage::Ready => text!(system_ready).into(),
+            Stage::Local => format!(
+                "{}\n{local}\n\n{}\n{}",
+                text!(local_findings),
+                text!(next_step),
+                text!(build_recommendation)
+            ),
+            Stage::Preview => format!(
+                "{}\n{local}\n\n{}\n{}",
+                text!(local_only),
+                text!(service_preview),
+                self.binding.as_ref().unwrap().packet(&self.case).render()
+            ),
+            Stage::Returned => self.result.clone(),
+            Stage::Denied => text!(system_denied).into(),
+            Stage::Stopped => text!(system_stopped).into(),
         }
     }
     pub fn operate(&mut self, cmd: &str) -> &'static str {
         match (self.stage, cmd) {
             (Stage::Ready, "diagnose") => {
                 self.stage = Stage::Local;
-                "Lokale Diagnose abgeschlossen. Keine Daten übermittelt."
+                text!(diagnosis_complete)
             }
             (Stage::Local, "preview") => {
                 self.binding = Some(Binding {
@@ -119,7 +130,7 @@ impl Assistant {
                     project: self.case.project,
                 });
                 self.stage = Stage::Preview;
-                "Vorschau 23 bereit. Noch keine Übertragung."
+                text!(preview_ready)
             }
             (Stage::Preview, "send 23") => {
                 let binding = self.binding.take().unwrap();
@@ -127,38 +138,49 @@ impl Assistant {
                 let preview = packet.render();
                 let reply = simulated_service(packet);
                 if let Some(text) = binding.restore(&reply) {
-                    self.result=format!("Simulierter Ausgang\n{preview}\n\nSimulierte Antwort\n{}, reduziere für {} die Zahl paralleler Build-Aufträge.\n\nLokal aufgelöste Antwort\n{text}",reply.person,reply.project);
+                    self.result = format!(
+                        "{}\n{preview}\n\n{}\n{}\n\n{}\n{text}",
+                        text!(simulated_outbound),
+                        text!(simulated_response),
+                        format_args!(
+                            text!(build_advice),
+                            person = reply.person,
+                            project = reply.project
+                        ),
+                        text!(restored_response)
+                    );
                     self.stage = Stage::Returned;
-                    "Simulation 23 abgeschlossen. Nur lokal zugeordnet."
+                    text!(simulation_complete)
                 } else {
                     self.stage = Stage::Denied;
-                    "Antwort verworfen. Falsche Zuordnung."
+                    text!(reply_mismatch)
                 }
             }
             (Stage::Preview, "deny 23") => {
                 self.binding = None;
                 self.stage = Stage::Denied;
-                "Übertragung 23 abgelehnt."
+                text!(transfer_denied)
             }
-            (Stage::Stopped, _) => "Gesperrt. Systemagent gestoppt.",
+            (Stage::Stopped, _) => text!(system_locked),
             (_, "stop system") => {
                 self.binding = None;
                 self.stage = Stage::Stopped;
-                "Systemagent gestoppt."
+                text!(system_stop_confirmed)
             }
-            _ => "Gesperrt. Keine passende offene Aktion.",
+            _ => text!(action_unavailable),
         }
     }
 }
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::expected;
     #[test]
     fn no_export_without_preview() {
         let mut a = Assistant::new();
-        assert!(a.operate("send 23").starts_with("Gesperrt"));
+        assert!(a.operate("send 23").starts_with(expected::TRANSFER_BLOCKED));
         a.operate("diagnose");
-        assert!(a.operate("send 23").starts_with("Gesperrt"));
+        assert!(a.operate("send 23").starts_with(expected::TRANSFER_BLOCKED));
         assert!(a.binding.is_none());
     }
     #[test]
@@ -169,9 +191,9 @@ mod tests {
         let p = a.binding.as_ref().unwrap().packet(&a.case).render();
         assert!(!p.contains(a.case.user) && !p.contains(a.case.project));
         a.operate("send 23");
-        assert!(a.report().contains("Lea Winter, reduziere für Nord"));
+        assert!(a.report().contains(expected::RESTORED_REPLY));
         assert!(a.binding.is_none());
-        assert!(a.operate("send 23").starts_with("Gesperrt"));
+        assert!(a.operate("send 23").starts_with(expected::TRANSFER_BLOCKED));
     }
     #[test]
     fn no_transfer_after_stop_or_rejection() {
@@ -181,7 +203,7 @@ mod tests {
             a.operate("preview");
             a.operate(cmd);
             assert!(a.binding.is_none());
-            assert!(a.operate("send 23").starts_with("Gesperrt"));
+            assert!(a.operate("send 23").starts_with(expected::TRANSFER_BLOCKED));
         }
     }
     #[test]

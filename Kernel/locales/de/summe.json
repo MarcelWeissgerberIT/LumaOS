@@ -1,0 +1,4 @@
+{
+  "INVALID_ARGUMENT": "summe erwartet Dezimalzahlen ohne Vorzeichen\n",
+  "OVERFLOW": "Summe oder Zahl zu gross fuer u64\n"
+}

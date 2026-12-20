@@ -1,5 +1,7 @@
 //! Ein enges Linux/AArch64-Profil für manuell gestartete Konsolenprogramme.
 //! Kein Dateipfad, SVC oder Puffer wird an ein Hostsystem weitergereicht.
+use crate::text::commands;
+use crate::text::console;
 use crate::{
     agent, lumafs as fs,
     memory::{byte, put, read, write, Frames, SYSTEM},
@@ -239,14 +241,33 @@ fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
         }
         i = i + 1;
     }
-    if n == 5 && equal(p, b"liste" as *const _ as u64, 5) {
+    if n == commands::LIST_LEN
+        && equal(p, commands::LIST_RAW as *const _ as u64, commands::LIST_LEN)
+    {
         return packages::list();
     }
-    if n > 10 && equal(p, b"entfernen " as *const _ as u64, 10) {
-        return packages::remove(p + 10, n - 10);
+    if n > commands::REMOVE_LEN
+        && equal(
+            p,
+            commands::REMOVE_RAW as *const _ as u64,
+            commands::REMOVE_LEN,
+        )
+    {
+        return packages::remove(p + commands::REMOVE_LEN, n - commands::REMOVE_LEN);
     }
-    if n > 6 && equal(p, b"start " as *const _ as u64, 6) {
-        return packages::start(frames, kernel, p + 6, n - 6);
+    if n > commands::START_LEN
+        && equal(
+            p,
+            commands::START_RAW as *const _ as u64,
+            commands::START_LEN,
+        )
+    {
+        return packages::start(
+            frames,
+            kernel,
+            p + commands::START_LEN,
+            n - commands::START_LEN,
+        );
     }
     packages::start(frames, kernel, p, n)
 }
@@ -264,17 +285,17 @@ fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
         return;
     }
     match result {
-        0 => say!(b"OK\r\n\0"),
-        BAD_ARGS => say!(b"Erwartet: liste, NAME [ARG ...], entfernen NAME oder ende\r\n\0"),
-        257 => say!(b"Zu wenig Speicher.\r\n\0"),
-        258 => say!(b"Zeitlimit erreicht.\r\n\0"),
-        259 => say!(b"Ausnahme im Programm. Schutzraum geschlossen.\r\n\0"),
-        260 => say!(b"Unzulaessiger Aufruf oder zu viele Aufrufe. Vom Kernel gestoppt.\r\n\0"),
-        NOT_INSTALLED => say!(b"App nicht installiert.\r\n\0"),
-        STORAGE => say!(b"Verschluesseltes LumaFS erforderlich.\r\n\0"),
-        INVALID => say!(b"Ungueltiges Programmpaket.\r\n\0"),
+        0 => say!(console::APPS_OK),
+        BAD_ARGS => say!(console::APPS_USAGE),
+        257 => say!(console::APPS_MEMORY),
+        258 => say!(console::APPS_TIMEOUT),
+        259 => say!(console::APPS_EXCEPTION),
+        260 => say!(console::APPS_STOPPED),
+        NOT_INSTALLED => say!(console::APPS_MISSING),
+        STORAGE => say!(console::APPS_STORAGE),
+        INVALID => say!(console::APPS_INVALID),
         _ => {
-            say!(b"Exit \0");
+            say!(console::APPS_EXIT);
             crate::hex(result);
             crate::newline();
         }
@@ -296,13 +317,13 @@ pub fn batch(frames: &mut Frames, kernel: u64) {
 }
 pub fn console(frames: &mut Frames, kernel: u64) {
     if !fs::encrypted() {
-        say!(b"Verschluesseltes LumaFS erforderlich.\r\n\0");
+        say!(console::APPS_STORAGE);
         return;
     }
     let buf = frames.need(SYSTEM);
-    say!(b"Apps | liste | NAME [ARG ...] | entfernen NAME | ende\r\n\0");
+    say!(console::APPS_HELP);
     loop {
-        say!(b"Apps > \0");
+        say!(console::APPS_PROMPT);
         let mut n = 0u64;
         let mut bad = false;
         loop {
@@ -325,10 +346,16 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         }
         crate::newline();
         if bad {
-            say!(b"Zu lang oder ungueltige Zeichen.\r\n\0");
+            say!(console::APPS_INVALID_INPUT);
             continue;
         }
-        if n == 4 && equal(buf, b"ende" as *const _ as u64, 4) {
+        if n == commands::EXIT_LEN
+            && equal(
+                buf,
+                commands::EXIT_RAW as *const _ as u64,
+                commands::EXIT_LEN,
+            )
+        {
             break;
         }
         if n > 0 {

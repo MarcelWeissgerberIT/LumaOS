@@ -5,17 +5,20 @@
 #![no_main]
 #[path = "../../lang.rs"]
 pub mod lang;
+#[path = "../../build/text/shell.inc"]
+pub mod text;
+use crate::text::shell;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};
 }
 macro_rules! ptr {
-    ($s:literal) => {
+    ($s:expr) => {
         $s as *const _ as u64
     };
 }
 macro_rules! say {
-    ($s:literal) => {
+    ($s:expr) => {
         print(ptr!($s))
     };
 }
@@ -161,7 +164,7 @@ fn valid_text(p: u64, n: u64, multiline: bool) -> bool {
 }
 fn show(p: u64, n: u64) {
     if !valid_text(p, n, true) {
-        say!(b"Fehler: kein sicherer UTF-8-Text.\n\0");
+        say!(shell::UNSAFE_TEXT);
         return;
     }
     let mut used = 0u64;
@@ -181,7 +184,7 @@ fn show(p: u64, n: u64) {
 }
 fn list(dir: u64, buf: u64) {
     if sys(62, dir, 0, 0) != 0 {
-        say!(b"Fehler beim Suchen.\n\0");
+        say!(shell::SEARCH_FAILED);
         return;
     }
     loop {
@@ -190,7 +193,7 @@ fn list(dir: u64, buf: u64) {
             return;
         }
         if n > 4096 {
-            say!(b"Fehler beim Lesen von /project.\n\0");
+            say!(shell::PROJECT_READ_FAILED);
             return;
         }
         let mut i = 0u64;
@@ -217,7 +220,7 @@ fn list(dir: u64, buf: u64) {
 }
 fn open(dir: u64, path: u64, flags: u64) -> u64 {
     if !name(path, length(path)) {
-        say!(b"Fehler: ungueltiger Dateiname.\n\0");
+        say!(shell::INVALID_FILENAME);
         return 0;
     }
     let fd = sys(56, dir, path, flags | NOFOLLOW);
@@ -225,11 +228,11 @@ fn open(dir: u64, path: u64, flags: u64) -> u64 {
         return fd;
     }
     if fd == 0xffff_ffff_ffff_fffe {
-        say!(b"Fehler: Datei fehlt in /project.\n\0");
+        say!(shell::FILE_MISSING);
     } else if flags != 0 {
-        say!(b"Fehler: keine Schreibfreigabe.\n\0");
+        say!(shell::WRITE_DENIED);
     } else {
-        say!(b"Fehler beim Oeffnen.\n\0");
+        say!(shell::OPEN_FAILED);
     }
     0
 }
@@ -252,7 +255,7 @@ fn cat(dir: u64, path: u64, buf: u64) {
     }
     sys(57, fd, 0, 0);
     if used > MAX_FILE {
-        say!(b"Fehler: Text nicht lesbar oder zu gross.\n\0");
+        say!(shell::TEXT_UNREADABLE);
         return;
     }
     show(buf, used);
@@ -264,13 +267,13 @@ fn write(dir: u64, path: u64, text: u64, n: u64, append: bool) {
         return;
     }
     if append && sys(62, fd, 0, 2) > MAX_FILE - (n + 1) {
-        say!(b"Fehler: Datei waere groesser als 64 KiB.\n\0");
+        say!(shell::FILE_TOO_LARGE);
     } else {
         set(text + n, 10);
         if sys(64, fd, text, n + 1) == n + 1 {
-            say!(b"OK\n\0");
+            say!(shell::OK);
         } else {
-            say!(b"Fehler beim Schreiben.\n\0");
+            say!(shell::WRITE_FAILED);
         }
     }
     sys(57, fd, 0, 0);
@@ -292,7 +295,7 @@ fn split(mut p: u64) -> u64 {
     skip(p + 1)
 }
 fn syntax() {
-    say!(b"Fehler: Eingabe pruefen. Hilfe mit help.\n\0");
+    say!(shell::INVALID_INPUT);
 }
 
 // Ein optionales Paar Anführungszeichen um den gesamten Text. Nur echo
@@ -371,7 +374,7 @@ fn execute(dir: u64, line: u64, buf: u64) -> bool {
     } else if equal(cmd, ptr!(b"exit\0")) {
         return false;
     } else if equal(cmd, ptr!(b"help\0")) {
-        say!(b"pwd              Arbeitsordner\nls               Freigegebene Dateien\ncat NAME         Text lesen\necho TEXT        Text ausgeben\nwrite NAME TEXT  Datei ersetzen\nappend NAME TEXT Zeile anhaengen\necho TEXT > NAME oder >> NAME\nexit             Sitzung beenden\n\0");
+        say!(shell::HELP);
     } else if equal(cmd, ptr!(b"pwd\0")) {
         say!(b"/project\n\0");
     } else if equal(cmd, ptr!(b"ls\0")) {
@@ -382,14 +385,14 @@ fn execute(dir: u64, line: u64, buf: u64) -> bool {
     true
 }
 fn prompt() {
-    say!(b"lsh /project $ \0");
+    say!(shell::PROMPT);
 }
 fn interact(dir: u64, line: u64) -> u64 {
     let input = line + 1536;
     let mut n = 0u64;
     let mut shown = 0u64;
     let mut bad = false;
-    say!(b"LumaOS | lsh   Befehle mit help\n\0");
+    say!(shell::WELCOME);
     prompt();
     loop {
         let count = sys(63, 0, input, 512);
@@ -411,7 +414,7 @@ fn interact(dir: u64, line: u64) -> u64 {
                 say!(b"\n\0");
                 if c == 10 {
                     if bad || shown != n {
-                        say!(b"Fehler: ungueltige Zeile, maximal 1024 Bytes.\n\0");
+                        say!(shell::INVALID_LINE);
                     } else {
                         while n > 0 && byte(line + n - 1) == 32 {
                             n = n - 1;
@@ -471,7 +474,7 @@ pub extern "C" fn shell(mem: u64, argc: u64, arg: u64) -> u64 {
     let saved = mem + 2048;
     let raw = saved + 64;
     if sys(17, mem, 256, 0) != 9 || !equal(mem, ptr!(b"/project\0")) {
-        say!(b"lsh braucht eine Projektsitzung.\n\0");
+        say!(shell::PROJECT_REQUIRED);
         return 1;
     }
     let dir = sys(56, 0xffff_ffff_ffff_ff9c, ptr!(b".\0"), DIR | NOFOLLOW);

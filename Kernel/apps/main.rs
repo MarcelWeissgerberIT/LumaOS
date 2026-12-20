@@ -8,6 +8,9 @@
 pub mod abi;
 #[path = "../lang.rs"]
 pub mod lang;
+#[path = "../build/text/apps.inc"]
+pub mod text;
+use crate::text::desktop;
 use abi::*;
 #[rustc_builtin_macro]
 macro_rules! asm {
@@ -66,12 +69,12 @@ fn string(p: u64) -> u64 {
     n
 }
 macro_rules! ptr {
-    ($s:literal) => {
+    ($s:expr) => {
         $s as *const _ as u64
     };
 }
 macro_rules! label {
-    ($ui:expr,$x:expr,$y:expr,$c:expr,$s:literal) => {
+    ($ui:expr,$x:expr,$y:expr,$c:expr,$s:expr) => {
         $ui.label($x, $y, $c, ptr!($s))
     };
 }
@@ -228,38 +231,50 @@ fn notes(ui: &App) {
         ui.strong(26, 73, WHITE, ui.d + NAME);
         if large {
             ui.num(ui.w - 240, 73, MINT, total);
-            label!(ui, ui.w - 119, 73, SOFT, b"Bytes\0");
+            label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES);
         } else {
             ui.num(ui.w - 172, 73, SOFT, e.len);
-            label!(ui, ui.w - 116, 73, SOFT, b"/ 4096\0");
+            label!(ui, ui.w - 116, 73, SOFT, desktop::NOTES_CAPACITY);
         }
         ui.panel(23, 97, ui.w - 46, ui.h - 178, 15, LINE);
         ui.panel(24, 98, ui.w - 48, ui.h - 180, 14, INK);
         if e.len == 0 {
-            label!(ui, 42, 111, SOFT, b"Text eingeben ...\0");
+            label!(ui, 42, 111, SOFT, desktop::NOTES_PLACEHOLDER);
         }
         e.paint(ui, 36, 111, rows);
         if large {
             if get(s + 32) != 0 {
-                label!(ui, 26, foot + 13, PEACH, b"Lesefehler\0");
+                label!(ui, 26, foot + 13, PEACH, desktop::NOTES_READ_ERROR);
             } else {
-                label!(ui, 26, foot + 13, MINT, b"Vorschau\0");
+                label!(ui, 26, foot + 13, MINT, desktop::NOTES_PREVIEW);
                 ui.num(148, foot + 13, WHITE, 1 + (offset >> 12));
-                label!(ui, 222, foot + 13, SOFT, b"/\0");
+                label!(ui, 222, foot + 13, SOFT, desktop::NOTES_PAGE_SEPARATOR);
                 ui.num(248, foot + 13, WHITE, (total + 4095) >> 12);
             }
-            ui.button(ui.w - 220, foot, 90, ptr!(b"< P\0"), false);
-            ui.button(ui.w - 120, foot, 96, ptr!(b"N >\0"), offset + 4096 < total);
+            ui.button(
+                ui.w - 220,
+                foot,
+                90,
+                ptr!(desktop::NOTES_PREVIOUS_PAGE),
+                false,
+            );
+            ui.button(
+                ui.w - 120,
+                foot,
+                96,
+                ptr!(desktop::NOTES_NEXT_PAGE),
+                offset + 4096 < total,
+            );
             return;
         }
         let status = if get(s + 32) != 0 {
-            ptr!(b"Speichern fehlgeschlagen\0")
+            ptr!(desktop::NOTES_SAVE_FAILED)
         } else if get(ui.d + ONLINE) == 0 {
-            ptr!(b"Nur im Arbeitsspeicher\0")
+            ptr!(desktop::NOTES_MEMORY_ONLY)
         } else if e.dirty {
-            ptr!(b"Nicht gespeichert\0")
+            ptr!(desktop::NOTES_UNSAVED)
         } else {
-            ptr!(b"Gespeichert\0")
+            ptr!(desktop::NOTES_SAVED)
         };
         ui.label(
             26,
@@ -271,7 +286,7 @@ fn notes(ui: &App) {
             },
             status,
         );
-        ui.button(ui.w - 184, foot, 160, ptr!(b"Speichern\0"), true);
+        ui.button(ui.w - 184, foot, 160, ptr!(desktop::NOTES_SAVE), true);
     }
     e.persist(ui);
 }
@@ -304,7 +319,7 @@ fn assistant(ui: &App) {
     } else {
         178u64
     };
-    let project = ptr!(b"Erstelle ein Projekt \0");
+    let project = ptr!(desktop::PROJECT_PROMPT);
     let replace = s + 48;
     let bubble = answering && get(replace) == 1;
     let short = bubble && e.len <= 36;
@@ -318,10 +333,10 @@ fn assistant(ui: &App) {
         set(result, 0);
         choice = 0;
     } else if ui.hit(ui.w - 152, 65, 122, 40) && active {
-        preset(&mut e, ptr!(b"stopp\0"));
+        preset(&mut e, ptr!(desktop::STOP_PROMPT));
         ui.request(GENERATE, 0, e.len);
     } else if ui.key(135) {
-        preset(&mut e, ptr!(b"status\0"));
+        preset(&mut e, ptr!(desktop::STATUS_PROMPT));
         ui.request(GENERATE, 0, e.len);
         choice = 0;
     } else if empty && ui.hit(30, 300, ui.w - 60, 122) {
@@ -334,7 +349,7 @@ fn assistant(ui: &App) {
         }
     } else if empty && ui.hit(ui.w - 186, foot, 156, 40) {
         if active || job != 0 {
-            preset(&mut e, ptr!(b"aufgaben\0"));
+            preset(&mut e, ptr!(desktop::TASKS_PROMPT));
             ui.request(GENERATE, 0, e.len);
         } else {
             ui.request(LAUNCH, HELP, 0);
@@ -372,7 +387,7 @@ fn assistant(ui: &App) {
         e.click(x, if short { 0 } else { min(y, 91) }, 4);
     } else if ui.ev == DRAW {
         if active {
-            ui.button(ui.w - 152, 65, 122, ptr!(b"Anhalten\0"), false);
+            ui.button(ui.w - 152, 65, 122, ptr!(desktop::STOP_TASK), false);
         }
         set(ui.d + WELCOME, if answering { 0 } else { 1 });
         if !answering {
@@ -386,9 +401,9 @@ fn assistant(ui: &App) {
                 86,
                 WHITE,
                 if creating {
-                    ptr!(b"Neues Projekt\0")
+                    ptr!(desktop::NEW_PROJECT)
                 } else {
-                    ptr!(b"Wie kann ich helfen?\0")
+                    ptr!(desktop::WELCOME_TITLE)
                 },
             );
             ui.label(
@@ -396,11 +411,11 @@ fn assistant(ui: &App) {
                 128,
                 SOFT,
                 if creating {
-                    ptr!(b"Wie soll dein Projekt hei\xdfen?\0")
+                    ptr!(desktop::PROJECT_NAME_HINT)
                 } else if empty {
-                    ptr!(b"Stell eine Frage oder starte direkt.\0")
+                    ptr!(desktop::WELCOME_HINT)
                 } else {
-                    ptr!(b"Mit Enter senden oder eine App finden.\0")
+                    ptr!(desktop::PROMPT_HINT)
                 },
             );
         }
@@ -413,10 +428,10 @@ fn assistant(ui: &App) {
             if get(ui.d + ACTIVE) != 0 {
                 ui.panel(51, 202, 2, 22, 1, PEACH);
             }
-            label!(ui, 61, 207, SOFT, b"Frag Luma ...\0");
+            label!(ui, 61, 207, SOFT, desktop::ASK_LUMA);
             ui.panel(ui.w - 108, 199, 60, 28, 8, 0xeff4f6);
-            ui.small(ui.w - 94, 208, SOFT, ptr!(b"Enter\0"));
-            ui.strong(31, 274, WHITE, ptr!(b"Schnellstart\0"));
+            ui.small(ui.w - 94, 208, SOFT, ptr!(desktop::ENTER_KEY));
+            ui.strong(31, 274, WHITE, ptr!(desktop::QUICK_START));
             let mut i = 0u64;
             while i < 3 {
                 let x = 30 + (cell + 12) * i;
@@ -432,15 +447,15 @@ fn assistant(ui: &App) {
                         _ => FILES,
                     },
                 );
-                ui.label(x + cell - 28, 328, SOFT, ptr!(b">\0"));
+                ui.label(x + cell - 28, 328, SOFT, ptr!(desktop::QUICK_START_ARROW));
                 ui.strong(
                     x + 16,
                     367,
                     WHITE,
                     match i {
-                        0 => ptr!(b"Notizen\0"),
-                        1 => ptr!(b"Neues Projekt\0"),
-                        _ => ptr!(b"Meine Dateien\0"),
+                        0 => ptr!(desktop::APP_NOTES),
+                        1 => ptr!(desktop::NEW_PROJECT),
+                        _ => ptr!(desktop::MY_FILES),
                     },
                 );
                 ui.small(
@@ -448,9 +463,9 @@ fn assistant(ui: &App) {
                     392,
                     SOFT,
                     match i {
-                        0 => ptr!(b"Idee festhalten\0"),
-                        1 => ptr!(b"Mit Luma planen\0"),
-                        _ => ptr!(b"Ordner ansehen\0"),
+                        0 => ptr!(desktop::NOTES_HINT),
+                        1 => ptr!(desktop::PROJECT_HINT),
+                        _ => ptr!(desktop::FILES_HINT),
                     },
                 );
                 i = i + 1;
@@ -461,11 +476,11 @@ fn assistant(ui: &App) {
                 foot + 15,
                 SOFT,
                 if job == 0 {
-                    ptr!(b"Luma arbeitet lokal auf diesem Ger\xe4t.\0")
+                    ptr!(desktop::LUMA_LOCAL)
                 } else if active {
-                    ptr!(b"Luma arbeitet an deiner Aufgabe.\0")
+                    ptr!(desktop::TASK_RUNNING)
                 } else {
-                    ptr!(b"Letzte Aufgabe ansehen\0")
+                    ptr!(desktop::VIEW_LAST_TASK)
                 },
             );
             ui.control(ui.w - 186, foot, 156, 40, 12, 0xf3f8f9);
@@ -475,9 +490,9 @@ fn assistant(ui: &App) {
                 156,
                 PEACH,
                 if job == 0 {
-                    ptr!(b"Erste Schritte\0")
+                    ptr!(desktop::GETTING_STARTED)
                 } else {
-                    ptr!(b"Meine Aufgaben\0")
+                    ptr!(desktop::MY_TASKS)
                 },
             );
         } else {
@@ -487,9 +502,9 @@ fn assistant(ui: &App) {
                     70,
                     SOFT,
                     if active {
-                        ptr!(b"Aufgabe in Bearbeitung\0")
+                        ptr!(desktop::TASK_IN_PROGRESS)
                     } else {
-                        ptr!(b"Deine Nachricht\0")
+                        ptr!(desktop::YOUR_MESSAGE)
                     },
                 );
             }
@@ -505,7 +520,7 @@ fn assistant(ui: &App) {
             let n = get(result);
             let area = if short { line + 62 } else { line + 126 };
             if get(ui.d + BUSY) != 0 {
-                label!(ui, 30, area + 22, PEACH, b"Ich denke nach ...\0");
+                label!(ui, 30, area + 22, PEACH, desktop::THINKING);
             } else if choice != 0 {
                 ui.panel(24, area, ui.w - 48, 116, 16, INK);
                 let found = choice >= 1 && choice <= 4;
@@ -513,55 +528,44 @@ fn assistant(ui: &App) {
                     ui.icon(46, area + 30, 56, choice);
                 }
                 let x = if found { 122 } else { 46 };
-                ui.small(x, area + 28, SOFT, ptr!(b"Mein Vorschlag\0"));
+                ui.small(x, area + 28, SOFT, ptr!(desktop::APP_SUGGESTION));
                 ui.title(
                     x,
                     area + 54,
                     WHITE,
                     match choice {
-                        1 => ptr!(b"Notizen\0"),
-                        2 => ptr!(b"System\0"),
-                        3 => ptr!(b"Hilfe\0"),
-                        4 => ptr!(b"Dateien\0"),
-                        _ => ptr!(b"Keine passende App gefunden\0"),
+                        1 => ptr!(desktop::APP_NOTES),
+                        2 => ptr!(desktop::APP_SYSTEM),
+                        3 => ptr!(desktop::APP_HELP),
+                        4 => ptr!(desktop::APP_FILES),
+                        _ => ptr!(desktop::NO_APP_SUGGESTION),
                     },
                 );
             } else if n > 0 && n <= 256 {
                 ui.panel(24, area, ui.w - 48, foot - area - 15, 17, 0xfcfefe);
                 ui.record(EMBLEM, 40, area + 13, PEACH, LUMA);
-                ui.strong(71, area + 19, PEACH, ptr!(b"Luma\0"));
+                ui.strong(71, area + 19, PEACH, ptr!(desktop::APP_LUMA));
                 ui.wrap(44, area + 52, output, n, div(foot - area - 65, 22));
             } else if n > 256 {
-                label!(
-                    ui,
-                    30,
-                    area + 22,
-                    PEACH,
-                    b"Kannst du die Frage anders stellen?\0"
-                );
+                label!(ui, 30, area + 22, PEACH, desktop::REPHRASE_QUESTION);
             } else {
-                ui.small(
-                    30,
-                    line + 136,
-                    SOFT,
-                    ptr!(b"Enter sendet deine Frage. F7 sucht eine passende App.\0"),
-                );
+                ui.small(30, line + 136, SOFT, ptr!(desktop::SEND_HINT));
             }
-            ui.button(24, foot, 128, ptr!(b"Neue Frage\0"), false);
+            ui.button(24, foot, 128, ptr!(desktop::NEW_QUESTION), false);
             if e.len <= 64 {
                 ui.button(
                     ui.w - 362,
                     foot,
                     174,
                     if choice > 0 && choice <= 4 {
-                        ptr!(b"App \xf6ffnen\0")
+                        ptr!(desktop::OPEN_APP)
                     } else {
-                        ptr!(b"App finden\0")
+                        ptr!(desktop::FIND_APP)
                     },
                     false,
                 );
             }
-            ui.button(ui.w - 176, foot, 152, ptr!(b"Senden\0"), true);
+            ui.button(ui.w - 176, foot, 152, ptr!(desktop::SEND), true);
         }
     }
     set(s + 40, choice);
@@ -623,15 +627,15 @@ fn info(ui: &App) {
             142,
             if view == i { PEACH } else { SOFT },
             if i == 0 {
-                ptr!(b"Darstellung\0")
+                ptr!(desktop::APPEARANCE)
             } else {
-                ptr!(b"Mein Ger\xe4t\0")
+                ptr!(desktop::MY_DEVICE)
             },
         );
         i = i + 1;
     }
     if view == 0 {
-        ui.strong(25, 122, WHITE, ptr!(b"Hintergrund\0"));
+        ui.strong(25, 122, WHITE, ptr!(desktop::WALLPAPER));
         i = 0;
         while i < 2 {
             let x = 24 + i * (col + 16);
@@ -644,25 +648,20 @@ fn info(ui: &App) {
                     256,
                     if chosen { INK } else { WHITE },
                     if i == 0 {
-                        ptr!(b"Morgenlicht\0")
+                        ptr!(desktop::WALLPAPER_MORNING)
                     } else {
-                        ptr!(b"Abendblau\0")
+                        ptr!(desktop::WALLPAPER_EVENING)
                     },
                 );
                 if chosen {
-                    ui.small(x + col - 53, 257, INK, ptr!(b"Aktiv\0"));
+                    ui.small(x + col - 53, 257, INK, ptr!(desktop::ACTIVE));
                 }
             }
             i = i + 1;
         }
         ui.control(24, 297, ui.w - 48, 62, 14, INK);
-        ui.strong(40, 309, WHITE, ptr!(b"Glaseffekt\0"));
-        ui.small(
-            40,
-            334,
-            SOFT,
-            ptr!(b"Fenster zeigen den weichgezeichneten Hintergrund.\0"),
-        );
+        ui.strong(40, 309, WHITE, ptr!(desktop::GLASS_EFFECT));
+        ui.small(40, 334, SOFT, ptr!(desktop::GLASS_EFFECT_HINT));
         let enabled = style & 2 == 0;
         ui.panel(
             ui.w - 92,
@@ -681,51 +680,41 @@ fn info(ui: &App) {
             INK,
         );
         if ui.h >= 403 {
-            ui.small(
-                26,
-                ui.h - 29,
-                SOFT,
-                ptr!(b"Die Auswahl gilt bis zum Neustart.\0"),
-            );
+            ui.small(26, ui.h - 29, SOFT, ptr!(desktop::APPEARANCE_DURATION));
         }
     } else {
-        ui.title(26, 130, WHITE, ptr!(b"LumaOS 0.9.5\0"));
-        ui.small(
-            27,
-            167,
-            SOFT,
-            ptr!(b"ARM64  \xb7  Vier Kerne  \xb7  Sechs gesch\xfctzte Apps\0"),
-        );
+        ui.title(26, 130, WHITE, ptr!(desktop::OS_VERSION));
+        ui.small(27, 167, SOFT, ptr!(desktop::DEVICE_SUMMARY));
         ui.panel(24, 199, ui.w - 48, 164, 16, INK);
         let right = ui.w - 206;
-        ui.label(42, 214, SOFT, ptr!(b"Freier Speicher\0"));
+        ui.label(42, 214, SOFT, ptr!(desktop::FREE_MEMORY));
         ui.num(right, 214, WHITE, get(ui.d + FREE) >> 8);
-        ui.label(right + 64, 214, WHITE, ptr!(b"MiB\0"));
-        ui.label(42, 254, SOFT, ptr!(b"Luma\0"));
-        ui.strong(right, 254, WHITE, ptr!(b"Auf diesem Ger\xe4t\0"));
-        ui.label(42, 294, SOFT, ptr!(b"Netzwerk\0"));
+        ui.label(right + 64, 214, WHITE, ptr!(desktop::MEMORY_UNIT));
+        ui.label(42, 254, SOFT, ptr!(desktop::APP_LUMA));
+        ui.strong(right, 254, WHITE, ptr!(desktop::ON_THIS_DEVICE));
+        ui.label(42, 294, SOFT, ptr!(desktop::NETWORK));
         ui.strong(
             right,
             294,
             MINT,
             match get(ui.d + NETWORK) {
-                3 => ptr!(b"Mac-WLAN\0"),
-                2 => ptr!(b"WLAN\0"),
-                1 => ptr!(b"VirtIO Net\0"),
-                _ => ptr!(b"Offline\0"),
+                3 => ptr!(desktop::MAC_WIFI),
+                2 => ptr!(desktop::WIFI),
+                1 => ptr!(desktop::VIRTIO_NET),
+                _ => ptr!(desktop::OFFLINE),
             },
         );
-        ui.label(42, 334, SOFT, ptr!(b"LumaFS\0"));
+        ui.label(42, 334, SOFT, ptr!(desktop::FILE_SYSTEM));
         ui.strong(
             right,
             334,
             WHITE,
             if get(ui.d + IS_SEALED) != 0 {
-                ptr!(b"Verschl\xfcsselt\0")
+                ptr!(desktop::STORAGE_ENCRYPTED)
             } else if get(ui.d + ONLINE) != 0 {
-                ptr!(b"32 MiB\0")
+                ptr!(desktop::STORAGE_SIZE)
             } else {
-                ptr!(b"Tempor\xe4r\0")
+                ptr!(desktop::STORAGE_TEMPORARY)
             },
         );
         i = 0;
@@ -742,22 +731,22 @@ fn help(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.title(26, 77, WHITE, ptr!(b"Erste Schritte\0"));
+    ui.title(26, 77, WHITE, ptr!(desktop::GETTING_STARTED));
     ui.panel(24, 128, ui.w - 48, 181, 16, INK);
     let mut i = 0u64;
     while i < 4 {
         let y = 144 + 44 * i;
         let key = match i {
-            0 => ptr!(b"Strg + Leertaste\0"),
-            1 => ptr!(b"F6\0"),
-            2 => ptr!(b"F11\0"),
-            _ => ptr!(b"Esc\0"),
+            0 => ptr!(desktop::SEARCH_SHORTCUT),
+            1 => ptr!(desktop::WORKSPACE_SHORTCUT),
+            2 => ptr!(desktop::MAXIMIZE_SHORTCUT),
+            _ => ptr!(desktop::ESCAPE_KEY),
         };
         let text = match i {
-            0 => ptr!(b"Apps suchen und \xf6ffnen\0"),
-            1 => ptr!(b"Arbeitsfl\xe4che wechseln\0"),
-            2 => ptr!(b"Fenster vergr\xf6\xdfern oder wiederherstellen\0"),
-            _ => ptr!(b"Dialog abbrechen oder Fenster ausblenden\0"),
+            0 => ptr!(desktop::HELP_SEARCH),
+            1 => ptr!(desktop::HELP_WORKSPACE),
+            2 => ptr!(desktop::HELP_MAXIMIZE),
+            _ => ptr!(desktop::HELP_DISMISS),
         };
         ui.label(40, y, WHITE, text);
         ui.panel(ui.w - 186, y - 7, 146, 28, 8, LIT);
@@ -765,14 +754,9 @@ fn help(ui: &App) {
         i = i + 1;
     }
     if ui.h >= 410 {
-        ui.small(
-            26,
-            ui.h - 52,
-            SOFT,
-            ptr!(b"Zum Teilen das Fenster an den Seitenrand ziehen.\0"),
-        );
+        ui.small(26, ui.h - 52, SOFT, ptr!(desktop::HELP_SNAP));
     }
-    ui.button(ui.w - 194, ui.h - 64, 170, ptr!(b"Luma \xf6ffnen\0"), true);
+    ui.button(ui.w - 194, ui.h - 64, 170, ptr!(desktop::OPEN_LUMA), true);
 }
 #[no_mangle]
 pub extern "C" fn update(id: u64, data: u64) -> u64 {

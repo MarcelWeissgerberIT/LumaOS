@@ -32,9 +32,9 @@ fn span(m: u64, skip: u64, n: u64) {
 fn diff(m: u64, d: u64) -> bool {
     if word(d + 32) == 0 {
         if byte(d + 48) == 63 {
-            msg!(m, b"Untracked, kein Indexeintrag: \0");
+            msg!(m, shell::GIT_UNTRACKED);
         } else {
-            msg!(m, b"Indexbasis nicht verfuegbar: \0");
+            msg!(m, shell::GIT_INDEX_MISSING);
         }
         path(m, d);
         msg!(m, b"\n\0");
@@ -89,7 +89,7 @@ fn diff(m: u64, d: u64) -> bool {
 }
 fn changes(m: u64, short: bool) {
     if !short {
-        msg!(m, b"Freigegebene Pfade (Index, Arbeitsbaum)\n\0");
+        msg!(m, shell::GIT_STATUS_HEADER);
     }
     let mut d = m + FILES;
     while d < limit(m) && word(m + FAILED) == 0 {
@@ -113,7 +113,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
     let args = split(cmd);
     let t = m + TREE;
     if word(t + 16) == 0 {
-        return error(m, ptr!(b"Git ist nicht freigegeben.\0"));
+        return error(m, ptr!(shell::GIT_DENIED));
     }
     if equal(cmd, ptr!(b"status\0")) {
         let short = equal(args, ptr!(b"--short\0"));
@@ -141,7 +141,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
         }
     } else if equal(cmd, ptr!(b"rev-parse\0")) && equal(args, ptr!(b"HEAD\0")) {
         if byte(t + 288) == 0 {
-            return error(m, ptr!(b"Kein HEAD vorhanden.\0"));
+            return error(m, ptr!(shell::GIT_HEAD_MISSING));
         }
         text(m, t + 288);
         msg!(m, b"\n\0");
@@ -150,7 +150,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
         let history = t + 352;
         let n = length(history);
         if n == 0 {
-            return error(m, ptr!(b"Keine Historie verfuegbar.\0"));
+            return error(m, ptr!(shell::GIT_HISTORY_UNAVAILABLE));
         }
         emit(m, history, n);
         if byte(history + n - 1) != 10 {
@@ -159,7 +159,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
     } else if equal(cmd, ptr!(b"branch\0")) && byte(args) == 0 {
         msg!(m, b"* \0");
         if byte(t + 32) == 0 {
-            msg!(m, b"(HEAD detached)\0");
+            msg!(m, shell::GIT_DETACHED_HEAD);
         } else {
             text(m, t + 32);
         }

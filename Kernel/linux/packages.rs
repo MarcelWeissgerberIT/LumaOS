@@ -2,6 +2,7 @@
 //! ELF-Datei. LumaFS speichert beides in derselben Dateitransaktion.
 //! Das Format ist kein Herkunftsnachweis. Ausführung nur auf Nutzerbefehl.
 use super::*;
+use crate::text::storage as names;
 
 const MAGIC: u64 = 0x3130584c414d554c; // LUMALX01
 const PATH: u64 = USED + 64;
@@ -24,14 +25,27 @@ fn valid(name: u64, n: u64) -> bool {
 }
 
 fn directory() -> u64 {
-    agent::resolve(b"Programme" as *const _ as u64, 9, SCRATCH).id
+    agent::resolve(
+        names::APPS_DIR_RAW as *const _ as u64,
+        names::APPS_DIR_LEN,
+        SCRATCH,
+    )
+    .id
 }
 
 fn target(name: u64, n: u64) -> u64 {
-    vault::copy(PATH, b"Programme/" as *const _ as u64, 10);
-    vault::copy(PATH + 10, name, n);
-    vault::copy(PATH + 10 + n, b".lx" as *const _ as u64, 3);
-    agent::resolve(PATH, 13 + n, SCRATCH).id
+    vault::copy(
+        PATH,
+        names::APPS_PREFIX_RAW as *const _ as u64,
+        names::APPS_PREFIX_LEN,
+    );
+    vault::copy(PATH + names::APPS_PREFIX_LEN, name, n);
+    vault::copy(
+        PATH + names::APPS_PREFIX_LEN + n,
+        b".lx" as *const _ as u64,
+        3,
+    );
+    agent::resolve(PATH, names::APPS_PREFIX_LEN + 3 + n, SCRATCH).id
 }
 
 pub(super) fn install(name: u64, n: u64, size: u64) -> u64 {
@@ -51,7 +65,12 @@ pub(super) fn install(name: u64, n: u64, size: u64) -> u64 {
     let mut dir = directory();
     let new_dir = dir == 0;
     if new_dir {
-        dir = fs::create(0, b"Programme" as *const _ as u64, 9, true);
+        dir = fs::create(
+            0,
+            names::APPS_DIR_RAW as *const _ as u64,
+            names::APPS_DIR_LEN,
+            true,
+        );
     }
     if dir == 0 || !fs::is_dir(dir) {
         return STORAGE;
@@ -65,7 +84,14 @@ pub(super) fn install(name: u64, n: u64, size: u64) -> u64 {
         write(IMAGE + 8, size);
     }
     vault::copy(IMAGE + 16, name, n);
-    if fs::import_file(dir, PATH + 10, n + 3, IMAGE, size + HEADER) == 0 {
+    if fs::import_file(
+        dir,
+        PATH + names::APPS_PREFIX_LEN,
+        n + 3,
+        IMAGE,
+        size + HEADER,
+    ) == 0
+    {
         if new_dir && fs::encrypted() && fs::count(dir) == 0 {
             fs::remove(dir);
         }

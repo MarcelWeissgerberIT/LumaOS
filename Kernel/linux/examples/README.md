@@ -4,13 +4,13 @@
 
 ## Bauen
 
-Im Verzeichnis `Kernel` mit der Rust-Nightly-Version des Kernels, Clang und dem mit Rust gelieferten Linker ausführen.
+Im Verzeichnis `Kernel` mit der Rust-Nightly-Version des Kernels, Python 3, Clang und dem mit Rust gelieferten Linker ausführen.
 
 ```sh
 sh linux/examples/build.sh
 ```
 
-[build.sh](build.sh) schreibt `build/linux/summe` und `build/linux/echo`. Bei Bedarf wählen `RUSTC`, `CLANG` und `LLD` die Werkzeuge aus. Das Rust-Programm verwendet die Sprachdefinitionen aus [lang.rs](../../lang.rs) beim Kompilieren. Beide Programme laufen ohne libc, Rust-Laufzeit, dynamischen Linker oder LumaOS-Bibliotheken.
+[build.sh](build.sh) schreibt `build/linux/summe` und `build/linux/echo`. Bei Bedarf wählen `RUSTC`, `CLANG` und `LLD` die Werkzeuge aus. Die [Fehlermeldungen](../../locales/de/summe.json) werden beim Bauen eingebettet. Das Rust-Programm verwendet die Sprachdefinitionen aus [lang.rs](../../lang.rs) beim Kompilieren. Beide Programme laufen ohne libc, Rust-Laufzeit, dynamischen Linker oder LumaOS-Bibliotheken.
 
 ## Auf ARM64-Linux ausprobieren
 

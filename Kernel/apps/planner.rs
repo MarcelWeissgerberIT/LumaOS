@@ -1,6 +1,7 @@
 //! Der Planer sieht nur den aktuellen Auftrag. Er kann weder Daten laden
 //! noch Fenster bedienen. Das Ergebnis enthält eine Aktion und Textgrenzen.
 use super::*;
+use crate::text::phrases as lexicon;
 #[path = "../agent/phrases.rs"]
 mod phrases;
 fn token_byte(p: u64) -> u64 {
@@ -20,7 +21,7 @@ fn matches(p: u64, len: u64, word: u64) -> bool {
     byte(word + i) == 0
 }
 macro_rules! is {
-    ($p:expr,$len:expr,$w:literal) => {
+    ($p:expr,$len:expr,$w:expr) => {
         matches($p, $len, ptr!($w))
     };
 }
@@ -65,45 +66,47 @@ pub fn plan(d: u64) -> u64 {
     let arg = src + at;
     let len = n - at;
     set(d + PLAN_OFFSET, at);
-    if is!(p, size, b"status\0")
-        || is!(p, size, b"diagnose\0")
-        || is!(p, size, b"wie viel speicher ist frei?\0")
-        || is!(p, size, b"wie viel speicher ist frei\0")
-        || is!(p, size, b"systemstatus\0")
+    if is!(p, size, lexicon::STATUS)
+        || is!(p, size, lexicon::DIAGNOSTICS)
+        || is!(p, size, lexicon::FREE_MEMORY_QUESTION)
+        || is!(p, size, lexicon::FREE_MEMORY)
+        || is!(p, size, lexicon::SYSTEM_STATUS)
     {
         return STATUS;
     }
-    if is!(p, size, b"hilfe\0") || is!(p, size, b"help\0") {
+    if is!(p, size, lexicon::HELP) || is!(p, size, lexicon::HELP_ALIAS) {
         return GUIDE;
     }
-    if is!(p, size, b"ende\0") || is!(p, size, b"exit\0") {
+    if is!(p, size, lexicon::END) || is!(p, size, lexicon::EXIT) {
         return END_CHAT;
     }
-    if is!(p, size, b"zeige mir meine dateien\0") || is!(p, size, b"zeige meine dateien\0") {
+    if is!(p, size, lexicon::SHOW_ME_MY_FILES) || is!(p, size, lexicon::SHOW_MY_FILES) {
         set(d + PLAN_OFFSET, n);
         return LIST;
     }
-    if is!(p, cmd, b"wache\0") || is!(p, cmd, b"sichere\0") {
+    if is!(p, cmd, lexicon::WATCH) || is!(p, cmd, lexicon::BACK_UP) {
         return WATCH;
     }
-    if is!(p, cmd, b"ziel\0") {
+    if is!(p, cmd, lexicon::GOAL_COMMAND) {
         return GOAL;
     }
-    if is!(p, cmd, b"entwurf\0") {
+    if is!(p, cmd, lexicon::DRAFT) {
         return DRAFT;
     }
-    if is!(p, size, b"aufgaben\0") {
+    if is!(p, size, lexicon::JOBS) {
         return JOBS;
     }
-    if is!(p, size, b"stopp\0") {
+    if is!(p, size, lexicon::STOP) {
         return STOP;
     }
-    if is!(p, cmd, b"projekt\0") {
+    if is!(p, cmd, lexicon::PROJECT) {
         return PROJECT;
     }
-    if is!(p, cmd, b"erstelle\0") {
+    if is!(p, cmd, lexicon::CREATE) {
         let article = next(arg, len);
-        let from = if is!(arg, article, b"ein\0") || is!(arg, article, b"einen\0") {
+        let from = if is!(arg, article, lexicon::ARTICLE_NEUTER)
+            || is!(arg, article, lexicon::ARTICLE_ACCUSATIVE)
+        {
             skip(src, n, at + article)
         } else {
             at
@@ -112,35 +115,38 @@ pub fn plan(d: u64) -> u64 {
         let v = next(arg, n - from);
         let start = skip(src, n, from + v);
         set(d + PLAN_OFFSET, start);
-        if is!(arg, v, b"projekt\0") {
+        if is!(arg, v, lexicon::PROJECT) {
             return PROJECT;
         }
-        if is!(arg, v, b"ordner\0") {
+        if is!(arg, v, lexicon::FOLDER) {
             return NEW_DIR;
         }
-        if is!(arg, v, b"notiz\0") {
+        if is!(arg, v, lexicon::NOTE) {
             return NEW_TEXT;
         }
         return INVALID;
     }
-    if is!(p, cmd, b"liste\0") || is!(p, cmd, b"ls\0") || is!(p, size, b"dateien\0") {
+    if is!(p, cmd, lexicon::LIST)
+        || is!(p, cmd, lexicon::LIST_ALIAS)
+        || is!(p, size, lexicon::FILES)
+    {
         return LIST;
     }
-    if is!(p, cmd, b"lies\0") || is!(p, cmd, b"info\0") {
+    if is!(p, cmd, lexicon::READ) || is!(p, cmd, lexicon::INFO) {
         return INSPECT;
     }
-    if is!(p, cmd, b"ordner\0") || is!(p, cmd, b"mkdir\0") {
+    if is!(p, cmd, lexicon::FOLDER) || is!(p, cmd, lexicon::MAKE_DIRECTORY_ALIAS) {
         return NEW_DIR;
     }
-    if is!(p, cmd, b"notiz\0") || is!(p, cmd, b"schreibe\0") {
+    if is!(p, cmd, lexicon::NOTE) || is!(p, cmd, lexicon::WRITE) {
         return NEW_TEXT;
     }
-    if is!(p, cmd, b"wechsle\0") || is!(p, cmd, b"desktop\0") {
-        let space = if is!(arg, len, b"1\0") || is!(arg, len, b"studio\0") {
+    if is!(p, cmd, lexicon::SWITCH) || is!(p, cmd, lexicon::DESKTOP) {
+        let space = if is!(arg, len, b"1\0") || is!(arg, len, lexicon::STUDIO) {
             1u64
-        } else if is!(arg, len, b"2\0") || is!(arg, len, b"code\0") {
+        } else if is!(arg, len, b"2\0") || is!(arg, len, lexicon::CODE) {
             2
-        } else if is!(arg, len, b"3\0") || is!(arg, len, b"modelle\0") {
+        } else if is!(arg, len, b"3\0") || is!(arg, len, lexicon::MODELS) {
             3
         } else {
             return INVALID;
@@ -148,18 +154,18 @@ pub fn plan(d: u64) -> u64 {
         set(d + ARG, space);
         return DESK;
     }
-    if is!(p, cmd, b"oeffne\0") || is!(p, cmd, b"starte\0") {
-        let app = if is!(arg, len, b"notizen\0") {
+    if is!(p, cmd, lexicon::OPEN) || is!(p, cmd, lexicon::START) {
+        let app = if is!(arg, len, lexicon::NOTES) {
             NOTES
-        } else if is!(arg, len, b"system\0") {
+        } else if is!(arg, len, lexicon::SYSTEM) {
             SYSTEM_APP
-        } else if is!(arg, len, b"hilfe\0") {
+        } else if is!(arg, len, lexicon::HELP) {
             HELP
-        } else if is!(arg, len, b"dateien\0") {
+        } else if is!(arg, len, lexicon::FILES) {
             FILES
-        } else if is!(arg, len, b"luma\0") {
+        } else if is!(arg, len, lexicon::LUMA) {
             LUMA
-        } else if is!(arg, len, b"web\0") || is!(arg, len, b"browser\0") {
+        } else if is!(arg, len, lexicon::WEB) || is!(arg, len, lexicon::BROWSER) {
             WEB
         } else {
             return INVALID;
@@ -167,7 +173,7 @@ pub fn plan(d: u64) -> u64 {
         set(d + ARG, app);
         return OPEN_APP;
     }
-    if is!(p, cmd, b"frage\0") && len != 0 {
+    if is!(p, cmd, lexicon::ASK) && len != 0 {
         return ASK;
     }
     if byte(src) == 47 {

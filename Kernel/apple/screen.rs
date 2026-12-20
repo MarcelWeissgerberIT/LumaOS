@@ -1,5 +1,6 @@
 //! Den bestehenden Startbildschirm verwenden. Keine Abfrage von DCP oder GPU.
 use crate::phys::{byte, read};
+use crate::text::boot;
 pub struct Video {
     pub pa: u64,
     pub depth: u64,
@@ -145,61 +146,37 @@ impl Video {
         }
         self.rect(ox, oy + 32 * scale, 304 * scale, scale, 0x36545b);
         self.rect(ox, oy + 32 * scale, 55 * scale, scale, mint);
-        self.text(
-            6,
-            2,
-            b"LumaOS 0.9   /   Apple Silicon ABI\0" as *const _ as u64,
-            mint,
-            scale,
-        );
+        self.text(6, 2, boot::TITLE as *const _ as u64, mint, scale);
         let mode = if apple {
-            b"Frueher Kernelstart\0" as *const _ as u64
+            boot::EARLY_START as *const _ as u64
         } else {
-            b"Test ohne Apple-CPU\0" as *const _ as u64
+            boot::SIMULATED_CPU as *const _ as u64
         };
         self.text(6, 16, mode, muted, scale);
-        self.text(
-            0,
-            44,
-            b"ADT   Mac17,10    K116c    t6050\0" as *const _ as u64,
-            light,
-            scale,
-        );
+        self.text(0, 44, boot::DEVICE_TREE as *const _ as u64, light, scale);
         let mode = if el == 2 {
-            b"Start EL2\0" as *const _ as u64
+            boot::START_EL2 as *const _ as u64
         } else {
-            b"Start EL1\0" as *const _ as u64
+            boot::START_EL1 as *const _ as u64
         };
         self.text(0, 61, mode, light, scale);
         self.text(
             12,
             61,
-            b"Kern EL1    MMU 16 KiB    Stackschutz\0" as *const _ as u64,
+            boot::MEMORY_PROTECTION as *const _ as u64,
             light,
             scale,
         );
-        self.text(0, 78, b"RAM\0" as *const _ as u64, light, scale);
+        self.text(0, 78, boot::MEMORY as *const _ as u64, light, scale);
         let place = (&raw const crate::__test_page) as u64 + 4096;
         self.text(6, 78, decimal(place, size >> 20), light, scale);
-        self.text(14, 78, b"MiB     ADT\0" as *const _ as u64, light, scale);
+        self.text(14, 78, boot::MEMORY_UNIT as *const _ as u64, light, scale);
         self.text(27, 78, decimal(place, count), light, scale);
-        self.text(34, 78, b"Knoten\0" as *const _ as u64, light, scale);
-        self.text(
-            0,
-            95,
-            b"IPC   1024 Nachrichten    FIFO OK\0" as *const _ as u64,
-            light,
-            scale,
-        );
-        self.text(0, 112, b"WLAN\0" as *const _ as u64, muted, scale);
+        self.text(34, 78, boot::NODE_COUNT as *const _ as u64, light, scale);
+        self.text(0, 95, boot::IPC as *const _ as u64, light, scale);
+        self.text(0, 112, boot::WIFI as *const _ as u64, muted, scale);
         self.text(6, 112, crate::wlan::label(wlan), muted, scale);
-        self.text(
-            0,
-            143,
-            b"EL0   2 Dienste aktiv    Laufzeit\0" as *const _ as u64,
-            mint,
-            scale,
-        );
+        self.text(0, 143, boot::SERVICES as *const _ as u64, mint, scale);
         unsafe {
             asm!("dsb sy", options(nostack));
         }

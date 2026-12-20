@@ -3,6 +3,7 @@
 use crate::app_abi::LM;
 use crate::memory::{byte, put, write, Frames, SYSTEM};
 use crate::program::Program;
+use crate::text::fixtures;
 pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> u64 {
     request(frames, kernel, input, n, out, 0)
 }
@@ -176,7 +177,7 @@ pub fn stats() {
 pub fn test(frames: &mut Frames, kernel: u64) {
     let before = frames.free;
     let page = frames.need(SYSTEM);
-    let text = b"Was ist ein Kernel?" as *const _ as u64;
+    let text = fixtures::MODEL_PROMPT_RAW as *const _ as u64;
     // Auch vor der ersten Projektion müssen die drei Threads nach einer
     // leeren Tokenfolge zurückkehren. Die anschließende Anfrage nutzt
     // dieselbe ASID in einem frischen Adressraum.
@@ -184,14 +185,21 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         request(frames, kernel, b"!!!" as *const _ as u64, 3, page, 4) == 0,
         0xa4b,
     );
-    let n = request(frames, kernel, text, 19, page, 1);
+    let n = request(frames, kernel, text, fixtures::MODEL_PROMPT_LEN, page, 1);
     let time = last(8);
     let total = rows(0);
     crate::ensure(
         n > 0 && n <= 256 && total > 0 && rows(1) == 0 && rows(2) == 0 && rows(3) == 0,
         0xa46,
     );
-    let m = request(frames, kernel, text, 19, page + 256, 4);
+    let m = request(
+        frames,
+        kernel,
+        text,
+        fixtures::MODEL_PROMPT_LEN,
+        page + 256,
+        4,
+    );
     crate::ensure(
         m == n && last(0) == 4 && rows(0) + rows(1) + rows(2) + rows(3) == total,
         0xa47,

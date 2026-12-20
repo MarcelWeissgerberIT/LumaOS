@@ -5,6 +5,9 @@
 #![no_main]
 
 pub mod lang;
+#[path = "build/text/kernel.inc"]
+pub mod text;
+use crate::text::console;
 
 // Dies ist die eingebaute Assembler-Syntax von rustc.
 #[rustc_builtin_macro]
@@ -19,8 +22,8 @@ extern "C" {
     fn park() -> !;
 }
 macro_rules! say {
-    ($message:literal) => {{
-        // Statische, nullterminierte Bytefolge. Keine Benutzerdaten als Zeiger.
+    ($message:expr) => {{
+        // Static, NUL-terminated literal or catalog entry.
         unsafe { crate::uart_puts($message as *const _ as *const u8) }
     }};
 }
@@ -220,7 +223,7 @@ fn classify(frames: &mut memory::Frames, kernel: u64) {
     let buf = frames.need(memory::SYSTEM);
     let mut n = 0u64;
     let mut bad = false;
-    say!(b"Luma > \0");
+    say!(console::AGENT_PROMPT);
     loop {
         let c = agent::wait_key(frames, kernel);
         if c == 13 || c == 10 {
@@ -249,10 +252,10 @@ fn classify(frames: &mut memory::Frames, kernel: u64) {
     };
     frames.put(memory::SYSTEM, buf);
     match result {
-        1 => say!(b"LUMA Notizen\r\n\0"),
-        2 => say!(b"LUMA System\r\n\0"),
-        3 => say!(b"LUMA Hilfe\r\n\0"),
-        4 => say!(b"LUMA Dateien\r\n\0"),
-        _ => say!(b"LUMA Kein Vorschlag\r\n\0"),
+        1 => say!(console::INTENT_NOTES),
+        2 => say!(console::INTENT_SYSTEM),
+        3 => say!(console::INTENT_HELP),
+        4 => say!(console::INTENT_FILES),
+        _ => say!(console::INTENT_UNKNOWN),
     }
 }

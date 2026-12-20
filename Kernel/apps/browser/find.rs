@@ -158,7 +158,7 @@ pub(super) fn draw(ui: &App) {
     let n = get(d + LENGTH);
     let first = from_end(d + QUERY, n, ui.w - 410);
     ui.panel(20, 116, ui.w - 40, 30, 9, LIT);
-    label!(ui, 30, 124, MINT, b"Suche\0");
+    label!(ui, 30, 124, MINT, web::FIND);
     ui.words(CAPTION, 116, 124, WHITE, d + QUERY + first, n - first, 0);
     ui.panel(
         117 + measure(d + QUERY + first, n - first),
@@ -175,12 +175,12 @@ pub(super) fn draw(ui: &App) {
         SOFT,
         if hits == 0 { 0 } else { get(d + SELECT) },
     );
-    label!(ui, ui.w - 235, 124, SOFT, b"/\0");
+    label!(ui, ui.w - 235, 124, SOFT, web::MATCH_SEPARATOR);
     ui.num(ui.w - 214, 124, SOFT, hits);
     ui.control(ui.w - 150, 116, 42, 30, 8, LIT);
     ui.control(ui.w - 108, 116, 42, 30, 8, LIT);
     ui.control(ui.w - 66, 116, 46, 30, 8, LIT);
-    label!(ui, ui.w - 135, 124, MINT, b"<\0");
-    label!(ui, ui.w - 94, 124, MINT, b">\0");
-    label!(ui, ui.w - 49, 124, MINT, b"x\0");
+    label!(ui, ui.w - 135, 124, MINT, web::PREVIOUS_MATCH);
+    label!(ui, ui.w - 94, 124, MINT, web::NEXT_MATCH);
+    label!(ui, ui.w - 49, 124, MINT, web::CLOSE_FIND);
 }

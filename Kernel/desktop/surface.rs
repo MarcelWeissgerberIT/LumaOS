@@ -21,19 +21,19 @@ pub(super) fn button_at(x: u64, y: u64, w: u64) -> u64 {
 }
 fn shortcut(id: u64) -> u64 {
     match id {
-        1 => b"F2\0" as *const _ as u64,
-        2 => b"F3\0" as *const _ as u64,
-        3 => b"F1\0" as *const _ as u64,
-        4 => b"F4\0" as *const _ as u64,
-        5 => b"F5\0" as *const _ as u64,
-        _ => b"F9\0" as *const _ as u64,
+        1 => desktop::NOTES_SHORTCUT as *const _ as u64,
+        2 => desktop::SYSTEM_SHORTCUT as *const _ as u64,
+        3 => desktop::HELP_SHORTCUT as *const _ as u64,
+        4 => desktop::FILES_SHORTCUT as *const _ as u64,
+        5 => desktop::LUMA_SHORTCUT as *const _ as u64,
+        _ => desktop::WEB_SHORTCUT as *const _ as u64,
     }
 }
 fn space(id: u64) -> u64 {
     match id {
-        1 => b"Studio\0" as *const _ as u64,
-        2 => b"Code\0" as *const _ as u64,
-        _ => b"Modelle\0" as *const _ as u64,
+        1 => desktop::WORKSPACE_STUDIO as *const _ as u64,
+        2 => desktop::WORKSPACE_CODE as *const _ as u64,
+        _ => desktop::WORKSPACE_MODELS as *const _ as u64,
     }
 }
 fn lower(c: u64) -> u64 {
@@ -87,10 +87,10 @@ fn centered_style(x: u64, y: u64, w: u64, title: u64, color: u64, style: u64) {
 }
 fn network_label(net: u64) -> u64 {
     match net {
-        2 => b"WLAN\0" as *const _ as u64,
-        3 => b"Mac-WLAN\0" as *const _ as u64,
-        1 => b"Netzwerk\0" as *const _ as u64,
-        _ => b"Offline\0" as *const _ as u64,
+        2 => desktop::WIFI as *const _ as u64,
+        3 => desktop::MAC_WIFI as *const _ as u64,
+        1 => desktop::NETWORK as *const _ as u64,
+        _ => desktop::OFFLINE as *const _ as u64,
     }
 }
 fn status_left(status: u64, minute: u64) -> u64 {
@@ -186,7 +186,7 @@ impl Desktop {
         glass(x, y, 564, h, 24, CARD, 232);
         tile(x + 22, y + 20, 36, LUMA);
         if self.query == 0 {
-            label!(x + 80, y + 32, SOFT, b"App suchen\0");
+            label!(x + 80, y + 32, SOFT, desktop::SEARCH_PLACEHOLDER);
         } else {
             styled(
                 x + 80,
@@ -211,7 +211,7 @@ impl Desktop {
             x + 494,
             y + 32,
             46,
-            b"Esc\0" as *const _ as u64,
+            desktop::ESCAPE_KEY as *const _ as u64,
             SOFT,
             DETAIL,
         );
@@ -219,7 +219,7 @@ impl Desktop {
         let mut i = 0u64;
         let count = match_count(self.query);
         if count == 0 {
-            label!(x + 30, FIRST + 21, SOFT, b"Keine passende App gefunden.\0");
+            label!(x + 30, FIRST + 21, SOFT, desktop::SEARCH_EMPTY);
         }
         while i < count {
             let id = match_at(self.query, i);
@@ -288,7 +288,14 @@ impl Desktop {
             glass(16, 10, 148, 42, 18, 0x214052, 108);
         }
         emblem(27, 19, 0, INK);
-        styled(61, 25, b"LumaOS\0" as *const _ as u64, 12, INK, BOLD);
+        styled(
+            61,
+            25,
+            desktop::OS_NAME as *const _ as u64,
+            desktop::OS_NAME_LEN,
+            INK,
+            BOLD,
+        );
         // Das kleine App-Raster öffnet dieselbe Ansicht wie Strg+Leertaste.
         let mut i = 0u64;
         while i < 4 {

@@ -1,6 +1,7 @@
 //! Testmodus nur für den separaten Teststart. Der normale Monitorbefehl
 //! prüft sämtliche großen Dateien lesend, ohne deren Namen auszugeben.
 use super::*;
+use crate::text::fixtures;
 const SIGNAL: u64 = 0xc300_c040;
 const SAMPLE: u64 = 0xda00_0000;
 const BYTES: u64 = (3 << 20) + 123;
@@ -27,18 +28,24 @@ fn pattern(p: u64, save: bool, len: u64) -> bool {
 }
 
 fn exercise(fresh: bool, len: u64) -> bool {
-    let dir = b"Privat" as *const _ as u64;
-    let file = b"GrosseDatei.bin" as *const _ as u64;
+    let dir = fixtures::VAULT_DIR_RAW as *const _ as u64;
+    let file = fixtures::VAULT_FILE_RAW as *const _ as u64;
     let patch = b"AcrossBoundary!!" as *const _ as u64;
     if fresh {
-        let folder = create(ROOT, dir, 6, true);
+        let folder = create(ROOT, dir, fixtures::VAULT_DIR_LEN, true);
         if folder == 0 || !pattern(SAMPLE, true, len) {
             return false;
         }
-        let f = import_file(folder, file, 15, SAMPLE, len);
+        let f = import_file(folder, file, fixtures::VAULT_FILE_LEN, SAMPLE, len);
         if f == 0
-            || import_file(folder, file, 15, SAMPLE, len) != 0
-            || import_file(ROOT, file, 15, SAMPLE, vault::MAX_FILE + 1) != 0
+            || import_file(folder, file, fixtures::VAULT_FILE_LEN, SAMPLE, len) != 0
+            || import_file(
+                ROOT,
+                file,
+                fixtures::VAULT_FILE_LEN,
+                SAMPLE,
+                vault::MAX_FILE + 1,
+            ) != 0
             || !write_at(f, patch, 16, 65530)
             || write_at(f, SAMPLE, 8, len + 1)
             || write_file(f, patch, 16)
@@ -46,13 +53,13 @@ fn exercise(fresh: bool, len: u64) -> bool {
         {
             return false;
         }
-        let dup = copy_to(f, ROOT, file, 15);
+        let dup = copy_to(f, ROOT, file, fixtures::VAULT_FILE_LEN);
         if dup == 0
             || read_at(dup, SAMPLE, len, 0) != len
             || !pattern(SAMPLE, false, len)
             || (len == vault::MAX_FILE
                 && (!write_at(f, patch, 16, 65530)
-                    || copy_to(f, folder, dir, 6) != 0
+                    || copy_to(f, folder, dir, fixtures::VAULT_DIR_LEN) != 0
                     || write_at(f, SAMPLE, 1, len)))
             || !remove(dup)
         {

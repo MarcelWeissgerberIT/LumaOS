@@ -36,7 +36,8 @@ def build(tree, permanent):
         sub = src.relative_to(ROOT)
         if ('build' in sub.parts or src.is_symlink() or not src.is_file()
                 or (src.suffix not in ('.rs', '.inc', '.S', '.ld', '.sh')
-                    and sub.as_posix() != 'llm/model.bin')):
+                    and sub.as_posix() not in ('llm/model.bin', 'locales/compile.py')
+                    and not (sub.parts[0] == 'locales' and src.suffix == '.json'))):
             continue
         dest = tree / sub
         dest.parent.mkdir(parents=True, exist_ok=True)

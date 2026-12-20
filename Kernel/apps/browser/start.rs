@@ -48,41 +48,47 @@ pub(super) fn page(ui: &App) {
     if ui.ev == DRAW {
         set(ui.s + LAST, 0);
         set(ui.s + SCROLL, 0);
-        ui.title(left, top - 74, WHITE, ptr!(b"Willkommen im Web\0"));
+        ui.title(left, top - 74, WHITE, ptr!(web::WELCOME_TITLE));
         ui.label(
             left,
             top - 34,
             SOFT,
             if wide {
-                ptr!(b"Gib eine Adresse ein oder entdecke LumaOS in drei kurzen Anleitungen.\0")
+                ptr!(web::WELCOME_HINT)
             } else {
-                ptr!(b"Gib eine Adresse ein oder entdecke LumaOS.\0")
+                ptr!(web::WELCOME_HINT_SHORT)
             },
         );
-        shortcut(ui, left, keys, ptr!(b"Strg+L\0"), ptr!(b"Adresse\0"));
+        shortcut(
+            ui,
+            left,
+            keys,
+            ptr!(web::ADDRESS_SHORTCUT),
+            ptr!(web::ADDRESS),
+        );
         if more {
             shortcut(
                 ui,
                 left + width + gap,
                 keys,
-                ptr!(b"Strg+T\0"),
-                ptr!(b"Neuer Tab\0"),
+                ptr!(web::NEW_TAB_SHORTCUT),
+                ptr!(web::NEW_TAB),
             );
         } else {
             shortcut(
                 ui,
                 left + width + gap,
                 keys,
-                ptr!(b"Strg+W\0"),
-                ptr!(b"Tab schlie\xdfen\0"),
+                ptr!(web::CLOSE_TAB_SHORTCUT),
+                ptr!(web::CLOSE_TAB),
             );
         }
         shortcut(
             ui,
             left + 2 * (width + gap),
             keys,
-            ptr!(b"Strg+F\0"),
-            ptr!(b"Suche\0"),
+            ptr!(web::FIND_SHORTCUT),
+            ptr!(web::FIND),
         );
     }
     let mut i = 0u64;
@@ -123,7 +129,12 @@ pub(super) fn page(ui: &App) {
                     _ => HELP,
                 },
             );
-            ui.label(x + width - inset - 8, top + inset + 4, SOFT, ptr!(b">\0"));
+            ui.label(
+                x + width - inset - 8,
+                top + inset + 4,
+                SOFT,
+                ptr!(web::START_ARROW),
+            );
             ui.strong(
                 x + inset,
                 top + height - 55,
@@ -131,13 +142,13 @@ pub(super) fn page(ui: &App) {
                 match i {
                     0 => {
                         if wide {
-                            ptr!(b"Mit Luma starten\0")
+                            ptr!(web::LUMA_GUIDE)
                         } else {
-                            ptr!(b"Luma\0")
+                            ptr!(web::LUMA)
                         }
                     }
-                    1 => ptr!(b"Lokale Modelle\0"),
-                    _ => ptr!(b"Im Web lesen\0"),
+                    1 => ptr!(web::MODELS_GUIDE),
+                    _ => ptr!(web::BROWSING_GUIDE),
                 },
             );
             ui.small(
@@ -145,9 +156,9 @@ pub(super) fn page(ui: &App) {
                 top + height - 30,
                 SOFT,
                 match i {
-                    0 => ptr!(b"Projekt anlegen\0"),
-                    1 => ptr!(b"Eigenes Modell laden\0"),
-                    _ => ptr!(b"Tabs und Suche\0"),
+                    0 => ptr!(web::PROJECT_HINT),
+                    1 => ptr!(web::MODELS_HINT),
+                    _ => ptr!(web::BROWSING_HINT),
                 },
             );
         }

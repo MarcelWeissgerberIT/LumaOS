@@ -91,12 +91,7 @@ impl Window {
     pub(super) fn content(&self, hover: u64) {
         let d = self.proc.page(0);
         if self.failed {
-            label!(
-                self.x + 22,
-                self.y + 98,
-                PEACH,
-                b"App beendet. Schutzraum isoliert.\0"
-            );
+            label!(self.x + 22, self.y + 98, PEACH, desktop::APP_STOPPED);
             return;
         }
         let count = val(d + NPAINT);
@@ -318,7 +313,7 @@ impl Desktop {
                 name_at(d + NAME + 32, self.source);
             }
             if self.folder == 0 {
-                string(d + NAME, b"Meine Dateien\0" as *const _ as u64);
+                string(d + NAME, desktop::MY_FILES as *const _ as u64);
                 string(list, b"NOTE.TXT\0" as *const _ as u64);
                 set(list + 16, 0);
                 set(

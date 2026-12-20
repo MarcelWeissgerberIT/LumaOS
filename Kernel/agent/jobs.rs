@@ -78,34 +78,34 @@ fn report(out: &mut Text) {
         return;
     }
     match job() {
-        WATCHING => add!(out, b"Wache aktiv\0"),
-        WRITING => add!(out, b"Entwurf geplant\0"),
-        DONE => add!(out, b"Abgeschlossen\0"),
-        ERROR => add!(out, b"Angehalten. Quelle, Ziel und Platz pruefen.\0"),
+        WATCHING => add!(out, messages::WATCH_ACTIVE),
+        WRITING => add!(out, messages::DRAFT_SCHEDULED),
+        DONE => add!(out, messages::JOB_DONE),
+        ERROR => add!(out, messages::JOB_PAUSED),
         _ => {
-            add!(out, b"Keine aktive Aufgabe.\0");
+            add!(out, messages::JOB_NONE);
             return;
         }
     }
     add!(out, b"\n\0");
     out.bytes(PATH, val(PATH_LEN));
     if val(INPUT_LEN) == 0 {
-        add!(out, b"\nSicherungen  \0");
+        add!(out, messages::BACKUP_COUNT);
         out.number(val(NUM));
-        add!(out, b" von 4\0");
+        add!(out, messages::BACKUP_LIMIT);
         if val(NUM) > 0 {
-            add!(out, b"\nLetzte Kopie  /  \0");
-            out.bytes(NAME, 9);
+            add!(out, messages::LAST_BACKUP);
+            out.bytes(NAME, names::SNAPSHOT_TEMPLATE_LEN);
         }
     }
     if job() == WATCHING || job() == WRITING {
-        add!(out, b"\nMit stopp abbrechen.\0");
+        add!(out, messages::CANCEL_HINT);
     }
 }
 pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     if action == STOP {
         stop();
-        add!(out, b"Aufgabe beendet. Dateien bleiben erhalten.\0");
+        add!(out, messages::JOB_CANCELLED);
         return;
     }
     if action == JOBS {
@@ -113,11 +113,11 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
         return;
     }
     if job() == WATCHING || job() == WRITING || job() == PLANNING {
-        add!(out, b"Aufgabe laeuft. Erst stopp eingeben.\0");
+        add!(out, messages::JOB_BUSY);
         return;
     }
     if !fs::encrypted() {
-        add!(out, b"Entsperrtes, verschluesseltes LumaFS erforderlich.\0");
+        add!(out, messages::ENCRYPTED_STORAGE_REQUIRED);
         return;
     }
     if action == GOAL {
@@ -135,15 +135,15 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     let path = resolve(src, len, TMP);
     let watch = action == WATCH;
     if watch && !fs::watchable(path.id) {
-        add!(out, b"wache PFAD  /  bis 32 Eintraege und 8 MiB\0");
+        add!(out, messages::WATCH_USAGE);
         return;
     }
     if !watch && markup(&path) {
-        add!(out, b"HTML-Ziel gesperrt. Bitte .txt verwenden.\0");
+        add!(out, messages::DRAFT_HTML_BLOCKED);
         return;
     }
     if !watch && (path.len == 0 || path.id != 0 || prompt >= n) {
-        add!(out, b"entwurf FREIER-PFAD FRAGE\0");
+        add!(out, messages::DRAFT_USAGE);
         return;
     }
     reset();
@@ -171,9 +171,11 @@ fn copy_version(id: u64) -> u64 {
         return 0;
     }
     let buf = NAME + 32;
-    let stem = b"Stand-000\0" as *const _ as u64;
+    let stem = names::SNAPSHOT_TEMPLATE as *const _ as u64;
+    let size = names::SNAPSHOT_TEMPLATE_LEN;
+    let prefix = size - 3;
     let mut i = 0u64;
-    while i < 6 {
+    while i < prefix {
         set(buf + i, get(stem + i));
         i = i + 1;
     }
@@ -183,19 +185,19 @@ fn copy_version(id: u64) -> u64 {
         if seq > 999 {
             return 0;
         }
-        set(buf + 6, 48 + div(seq, 100));
-        set(buf + 7, 48 + div(seq, 10) - 10 * div(seq, 100));
-        set(buf + 8, 48 + seq - 10 * div(seq, 10));
-        if find(0, buf, 9, TMP) == 0 {
+        set(buf + prefix, 48 + div(seq, 100));
+        set(buf + prefix + 1, 48 + div(seq, 10) - 10 * div(seq, 100));
+        set(buf + prefix + 2, 48 + seq - 10 * div(seq, 10));
+        if find(0, buf, size, TMP) == 0 {
             break;
         }
     }
-    let dest = fs::copy_to(id, 0, buf, 9);
-    if dest == 0 || find(0, buf, 9, TMP) != dest {
+    let dest = fs::copy_to(id, 0, buf, size);
+    if dest == 0 || find(0, buf, size, TMP) != dest {
         return 0;
     }
     i = 0;
-    while i < 9 {
+    while i < size {
         set(NAME + i, get(buf + i));
         i = i + 1;
     }

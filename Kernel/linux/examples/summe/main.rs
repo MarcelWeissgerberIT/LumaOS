@@ -6,6 +6,9 @@
 #![no_main]
 #[path = "../../../lang.rs"]
 pub mod lang;
+#[path = "../../../build/text/summe.inc"]
+pub mod text;
+use crate::text::summe;
 
 extern "C" {
     fn div10(n: u64) -> u64;
@@ -22,9 +25,9 @@ fn byte(p: u64) -> u64 {
 
 fn error(code: u64) -> u64 {
     let msg = if code == INVALID {
-        b"summe erwartet Dezimalzahlen ohne Vorzeichen\n\0" as *const _ as u64
+        summe::INVALID_ARGUMENT as *const _ as u64
     } else {
-        b"Summe oder Zahl zu gross fuer u64\n\0" as *const _ as u64
+        summe::OVERFLOW as *const _ as u64
     };
     let mut n = 0u64;
     while byte(msg + n) != 0 {

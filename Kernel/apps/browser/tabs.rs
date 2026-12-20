@@ -176,8 +176,8 @@ pub(super) fn draw(ui: &App) {
         let mut p = s + TITLE;
         let mut n = get(s + TITLE_LEN);
         if get(s + STATUS_CODE) == LOCAL_FILE {
-            p = ptr!(b"Dokument");
-            n = 8;
+            p = ptr!(web::TAB_DOCUMENT_RAW);
+            n = web::TAB_DOCUMENT_LEN;
         } else if get(s + STATUS_CODE) == LOCAL_PAGE {
             p = d + FIELD + URL_LIMIT + 7;
             let len = get(s + CURRENT);
@@ -185,14 +185,17 @@ pub(super) fn draw(ui: &App) {
                 n = len - 7;
             }
             if n == 5 && eq(p, 5, ptr!(b"start\0")) {
-                p = ptr!(b"Start");
+                p = ptr!(web::TAB_HOME_RAW);
+                n = web::TAB_HOME_LEN;
             } else if n == 7 && eq(p, n, ptr!(b"modelle\0")) {
-                p = ptr!(b"Modelle");
+                p = ptr!(web::TAB_MODELS_RAW);
+                n = web::TAB_MODELS_LEN;
             } else if n == 5 && eq(p, n, ptr!(b"hilfe\0")) {
-                p = ptr!(b"Hilfe");
+                p = ptr!(web::TAB_HELP_RAW);
+                n = web::TAB_HELP_LEN;
             } else if n == 5 && eq(p, n, ptr!(b"agent\0")) {
-                p = ptr!(b"Luma");
-                n = 4;
+                p = ptr!(web::TAB_LUMA_RAW);
+                n = web::TAB_LUMA_LEN;
             }
         } else if n == 0 {
             let url = d + FIELD + URL_LIMIT;
@@ -211,8 +214,8 @@ pub(super) fn draw(ui: &App) {
             }
         }
         if n == 0 {
-            p = ptr!(b"Neuer Tab");
-            n = 9;
+            p = ptr!(web::TAB_UNTITLED_RAW);
+            n = web::TAB_UNTITLED_LEN;
         }
         let current = i == active;
         if current {
@@ -234,13 +237,13 @@ pub(super) fn draw(ui: &App) {
         if current {
             ui.control(x + w - 32, y + 4, 22, 22, 11, INK);
         }
-        ui.label(x + w - 25, y + 8, SOFT, ptr!(b"x\0"));
+        ui.label(x + w - 25, y + 8, SOFT, ptr!(web::CLOSE_TAB_BUTTON));
         i = i + 1;
     }
     if count < MAX_TABS {
         ui.control(23 + w * count, y + 2, 34, 26, 9, LIT);
-        ui.center(20 + w * count, y + 9, 40, WHITE, ptr!(b"+\0"));
+        ui.center(20 + w * count, y + 9, 40, WHITE, ptr!(web::ADD_TAB_BUTTON));
     }
     ui.control(ui.w - 86, y + 2, 66, 26, 9, LIT);
-    ui.center(ui.w - 86, y + 9, 66, MINT, ptr!(b"Suche\0"));
+    ui.center(ui.w - 86, y + 9, 66, MINT, ptr!(web::FIND));
 }

@@ -1,3 +1,5 @@
+include!("locales/de.inc");
+
 mod console;
 mod policy;
 mod studio;
@@ -8,10 +10,14 @@ fn main() -> io::Result<()> {
     let stdin = io::stdin();
     let prompt = stdin.is_terminal();
     let mut lines = stdin.lock().lines();
-    println!("{}\nKeine realen Datei-, Modell- oder Netzwerkaktionen.\n{}\n\nhelp zeigt Befehle, exit beendet die Demo.", console::TITLE,app.status());
+    println!(
+        text!(terminal_welcome),
+        title = console::TITLE,
+        status = app.status()
+    );
     loop {
         if prompt {
-            print!("nord › ");
+            print!("{}", text!(terminal_prompt));
             io::stdout().flush()?;
         }
         let Some(line) = lines.next() else {

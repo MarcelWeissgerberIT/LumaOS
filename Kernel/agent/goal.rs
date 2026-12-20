@@ -43,13 +43,13 @@ pub(super) fn start(out: &mut Text, src: u64, n: u64) {
     while len < n && get(src + len) != 32 {
         let c = fold(get(src + len));
         if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95) {
-            add!(out, b"Projektname nur A-Z, 0-9, - und _.\0");
+            add!(out, messages::GOAL_NAME_INVALID);
             return;
         }
         len = len + 1;
     }
     if len == 0 || len > 15 {
-        add!(out, b"ziel PROJEKT FRAGE  /  Name bis 15 Zeichen\0");
+        add!(out, messages::GOAL_USAGE);
         return;
     }
     let mut at = skip(src, n, len);
@@ -60,34 +60,51 @@ pub(super) fn start(out: &mut Text, src: u64, n: u64) {
             at = at + 1;
         }
         let size = at - first;
-        target = if size == 5 && same(src + first, b"+text" as *const _ as u64, 5) {
+        target = if size == lexicon::TEXT_OPTION_LEN
+            && same(
+                src + first,
+                lexicon::TEXT_OPTION_RAW as *const _ as u64,
+                size,
+            ) {
             ROOT | GENERATED | SAVED
-        } else if size == 9 && same(src + first, b"+struktur" as *const _ as u64, 9) {
+        } else if size == lexicon::STRUCTURE_OPTION_LEN
+            && same(
+                src + first,
+                lexicon::STRUCTURE_OPTION_RAW as *const _ as u64,
+                size,
+            )
+        {
             ROOT | MATERIAL | STEPS
-        } else if size == 6 && same(src + first, b"+kopie" as *const _ as u64, 6) {
+        } else if size == lexicon::COPY_OPTION_LEN
+            && same(
+                src + first,
+                lexicon::COPY_OPTION_RAW as *const _ as u64,
+                size,
+            )
+        {
             ROOT | BACKUP
         } else {
-            add!(out, b"Optionen  +text  +struktur  +kopie\0");
+            add!(out, messages::GOAL_OPTIONS);
             return;
         };
         at = skip(src, n, at);
     }
     let id = find(0, src, len, TMP);
     if id != 0 && !fs::is_dir(id) {
-        add!(out, b"Projektname bereits als Datei belegt.\0");
+        add!(out, messages::GOAL_NAME_TAKEN);
         return;
     }
     if target == ROOT | BACKUP {
         if at != n || id == 0 {
-            add!(out, b"ziel BESTEHENDER-ORDNER +kopie\0");
+            add!(out, messages::GOAL_BACKUP_USAGE);
             return;
         }
     } else if at == n {
-        add!(out, b"Bitte ein Ziel oder eine Frage angeben.\0");
+        add!(out, messages::GOAL_MISSING);
         return;
     }
     if target & BACKUP != 0 && id != 0 && !fs::watchable(id) {
-        add!(out, b"Sicherung bis 32 Eintraege und 8 MiB.\0");
+        add!(out, messages::GOAL_BACKUP_LIMIT);
         return;
     }
     reset();
@@ -114,21 +131,23 @@ pub(super) fn start(out: &mut Text, src: u64, n: u64) {
 
 fn name(action: u64) -> u64 {
     match action {
-        2 => b"Material\0" as *const _ as u64,
-        3 => b"Sammlung\0" as *const _ as u64,
-        5 => b"Modell.txt\0" as *const _ as u64,
-        6 => b"Antwort.txt\0" as *const _ as u64,
-        7 => b"Schritte.txt\0" as *const _ as u64,
-        8 => b"Aufgaben.txt\0" as *const _ as u64,
+        2 => names::MATERIAL as *const _ as u64,
+        3 => names::COLLECTION as *const _ as u64,
+        5 => names::MODEL as *const _ as u64,
+        6 => names::REPLY as *const _ as u64,
+        7 => names::STEPS as *const _ as u64,
+        8 => names::TASKS as *const _ as u64,
         _ => b"\0" as *const _ as u64,
     }
 }
 fn chars(action: u64) -> u64 {
     match action {
-        2 | 3 => 8,
-        5 => 10,
-        6 => 11,
-        7 | 8 => 12,
+        2 => names::MATERIAL_LEN,
+        3 => names::COLLECTION_LEN,
+        5 => names::MODEL_LEN,
+        6 => names::REPLY_LEN,
+        7 => names::STEPS_LEN,
+        8 => names::TASKS_LEN,
         _ => 0,
     }
 }
@@ -156,17 +175,17 @@ fn needs(action: u64) -> u64 {
 
 fn steps() -> u64 {
     let mut text = Text { p: STEP_TEXT, n: 0 };
-    add!(text, b"Ziel\n\0");
+    add!(text, messages::STEPS_GOAL);
     text.bytes(INPUT, val(INPUT_LEN));
-    add!(text, b"\n\n1 Material sammeln in \0");
+    add!(text, messages::STEPS_COLLECT);
     text.label(name(val(FOLDER_NAME)));
     if val(TARGET) & SAVED != 0 {
-        add!(text, b"\n2 Antwort pruefen in \0");
+        add!(text, messages::STEPS_REVIEW_ANSWER);
         text.label(name(val(ANSWER_NAME)));
     } else {
-        add!(text, b"\n2 Ergebnisse pruefen\0");
+        add!(text, messages::STEPS_REVIEW_RESULTS);
     }
-    add!(text, b"\n3 Offene Fragen notieren\n\0");
+    add!(text, messages::STEPS_OPEN_QUESTIONS);
     text.n
 }
 
@@ -398,14 +417,14 @@ pub(super) fn step(frames: &mut Frames, kernel: u64) {
 
 pub(super) fn report(out: &mut Text) {
     match job() {
-        PLANNING => add!(out, b"Ziel aktiv  /  \0"),
-        DONE => add!(out, b"Ziel erreicht  /  \0"),
-        _ => add!(out, b"Ziel angehalten  /  \0"),
+        PLANNING => add!(out, messages::GOAL_ACTIVE),
+        DONE => add!(out, messages::GOAL_DONE),
+        _ => add!(out, messages::GOAL_PAUSED),
     }
     out.bytes(PATH, val(PATH_LEN));
-    add!(out, b"\nSchritte  \0");
+    add!(out, messages::GOAL_STEP_COUNT);
     out.number(val(NUM));
-    add!(out, b"  /  Neu geplant  \0");
+    add!(out, messages::GOAL_REPLAN_COUNT);
     out.number(val(REPLANS));
     if val(FOLDER_NAME) > 0 {
         out.push(10);
@@ -421,25 +440,22 @@ pub(super) fn report(out: &mut Text) {
         out.label(name(val(STEP_NAME)));
     }
     if val(SECURED) != 0 {
-        add!(out, b"\nSicherung  /  \0");
+        add!(out, messages::GOAL_BACKUP_PATH);
         out.bytes(NAME, 9);
     }
     if job() == PLANNING {
         if val(LAST) == 4 {
-            add!(out, b"\nModelltext liegt im Speicher.\0");
+            add!(out, messages::GOAL_TEXT_READY);
         }
-        add!(out, b"\nMit stopp abbrechen.\0");
+        add!(out, messages::CANCEL_HINT);
     } else if job() == ERROR {
         match val(REASON) {
-            1 => add!(out, b"\nProjekt ersetzt oder Laufwerk gesperrt.\0"),
-            2 => add!(out, b"\nZu viele Aenderungen oder Schritte.\0"),
-            3 => add!(out, b"\nKein freier Plan. Zieldateien pruefen.\0"),
-            4 => add!(
-                out,
-                b"\nSpeichern fehlgeschlagen. Platz und Grenzen pruefen.\0"
-            ),
-            5 => add!(out, b"\nLokales Modell lieferte keinen Text.\0"),
-            _ => add!(out, b"\nErgebnis konnte nicht bestaetigt werden.\0"),
+            1 => add!(out, messages::GOAL_PROJECT_UNAVAILABLE),
+            2 => add!(out, messages::GOAL_CHANGE_LIMIT),
+            3 => add!(out, messages::GOAL_NO_PLAN),
+            4 => add!(out, messages::GOAL_SAVE_FAILED),
+            5 => add!(out, messages::GOAL_MODEL_EMPTY),
+            _ => add!(out, messages::GOAL_RESULT_UNCONFIRMED),
         }
     }
 }

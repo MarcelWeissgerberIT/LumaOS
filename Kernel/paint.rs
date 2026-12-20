@@ -643,7 +643,7 @@ pub fn number(x: u64, y: u64, n: u64, color: u64) {
     }
 }
 macro_rules! label {
-    ($x:expr,$y:expr,$color:expr,$msg:literal) => {
+    ($x:expr,$y:expr,$color:expr,$msg:expr) => {
         crate::paint::text($x, $y, $msg as *const _ as u64, $color, 2)
     };
 }

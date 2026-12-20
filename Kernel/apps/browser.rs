@@ -2,6 +2,7 @@
 //! Die sichtbaren Zeilen speichern nur Offsets in diesem Dokument.
 //! Inline-Skripte nur nach F7. Kein automatischer Abruf weiterer Ressourcen.
 use super::*;
+use crate::text::web;
 #[path = "browser/controls.rs"]
 mod controls;
 #[path = "browser/css.rs"]
@@ -754,9 +755,9 @@ fn draw(ui: &App, rows: u64) {
             188,
             WHITE,
             if code == 0 {
-                ptr!(b"Neuer Tab\0")
+                ptr!(web::NEW_TAB)
             } else {
-                ptr!(b"Seite nicht verf\xfcgbar\0")
+                ptr!(web::PAGE_UNAVAILABLE)
             },
         );
         ui.label(
@@ -764,19 +765,19 @@ fn draw(ui: &App, rows: u64) {
             234,
             SOFT,
             match code {
-                0 => ptr!(b"\xd6ffne eine Seite, um darin zu suchen.\0"),
-                1 => ptr!(b"Offline. Mit Netzwerk neu starten.\0"),
-                2 => ptr!(b"Bitte die Adresse pr\xfcfen.\0"),
-                3 => ptr!(b"Servername nicht gefunden.\0"),
-                4 => ptr!(b"Der Server antwortet nicht.\0"),
-                5 => ptr!(b"Antwort unvollst\xe4ndig oder ung\xfcltig.\0"),
-                6 => ptr!(b"Seite gr\xf6\xdfer als 8192 Byte.\0"),
-                7 => ptr!(b"Format nicht unterst\xfctzt.\0"),
-                10 => ptr!(b"HTTPS-Ziel oder Zertifikat pr\xfcfen.\0"),
-                11 => ptr!(b"Sichere Verbindung fehlgeschlagen.\0"),
-                12 => ptr!(b"HTTPS erfordert Ethernet.\0"),
-                404 => ptr!(b"Die Seite wurde nicht gefunden.\0"),
-                _ => ptr!(b"Kein lesbarer Inhalt.\0"),
+                0 => ptr!(web::OPEN_PAGE_TO_SEARCH),
+                1 => ptr!(web::RESTART_WITH_NETWORK),
+                2 => ptr!(web::CHECK_ADDRESS),
+                3 => ptr!(web::HOST_NOT_FOUND),
+                4 => ptr!(web::SERVER_NOT_RESPONDING),
+                5 => ptr!(web::INVALID_RESPONSE),
+                6 => ptr!(web::PAGE_TOO_LARGE),
+                7 => ptr!(web::UNSUPPORTED_FORMAT),
+                10 => ptr!(web::CHECK_CERTIFICATE),
+                11 => ptr!(web::SECURE_CONNECTION_FAILED),
+                12 => ptr!(web::ETHERNET_REQUIRED),
+                404 => ptr!(web::PAGE_NOT_FOUND),
+                _ => ptr!(web::NO_READABLE_CONTENT),
             },
         );
     }

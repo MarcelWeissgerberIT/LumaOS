@@ -22,6 +22,10 @@ Der [Build](build.sh) verwendet für den Kernel und die Apps den Zieltyp `aarch6
 
 Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `virt.o`, `cpu.o`, `user.o`, `kernel.o` und `programs.o`. Das [zweite Build-Skript](build_program.sh) erzeugt dafür aus dem eigenen Quellcode zwei eigenständig gelinkte Programme für EL0. Beide Programme und die trainierten Gewichte liegen in einem schreibgeschützten ELF-Segment. Es gibt im Zielabbild kein Cargo-Paket, keine Standardbibliothek, kein `core` oder `alloc`, keine C-Laufzeit und keine zugelinkten Compiler-Hilfsbibliotheken. Die Deklaration `extern "C"` legt die Aufrufkonvention fest. Rust-Compiler, Assembler, Linker, Emulator und Python laufen auf dem Entwicklungsrechner.
 
+## Texte bearbeiten
+
+Der [Sprachkatalog](locales/README.md) trennt Benutzertexte, erkannte Befehle und feste Namen auf dem Laufwerk. Bearbeite die passende JSON-Datei, führe `sh build.sh` aus und starte die VM neu. `python3 -B test_locales.py` prüft die Kataloge und baut eine temporäre Shell mit geänderter Meldung.
+
 ## Desktop bedienen
 
 Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwerk öffnest. Klicke ins Grafikfenster, damit die Tastendrücke bei LumaOS ankommen.

@@ -111,30 +111,27 @@ fn preview(out: &mut Text, id: u64, from: u64, tmp: u64) {
     save(FILE, 0);
     if !readable(id) || !relative(out, id, 0) {
         out.n = 0;
-        add!(
-            out,
-            b"Keine passende Projektdatei. TXT, MD, RS, CSV oder LOG waehlen.\0"
-        );
+        add!(out, messages::PREVIEW_UNSUPPORTED);
         return;
     }
     let len = fs::size(id);
     if from >= len {
-        add!(out, b"  /  Ende der Datei.\0");
+        add!(out, messages::PREVIEW_END);
         return;
     }
     let n = if len - from > 160 { 160u64 } else { len - from };
     if fs::read_at(id, tmp, n, from) != n || !text(tmp, n) {
-        add!(out, b"  /  Kein lesbarer Text.\0");
+        add!(out, messages::PREVIEW_UNREADABLE);
         return;
     }
-    add!(out, b"  /  Byte \0");
+    add!(out, messages::PREVIEW_BYTE);
     out.number(from + 1);
     out.push(10);
     out.bytes(tmp, n);
     if from + n < len {
         save(FILE, id);
         save(OFFSET, from + n);
-        add!(out, b"\nlies weiter\0");
+        add!(out, messages::PREVIEW_CONTINUE);
     }
 }
 fn scoped(out: &mut Text, p: u64, n: u64, tmp: u64, write_note: bool) {
@@ -155,24 +152,24 @@ fn scoped(out: &mut Text, p: u64, n: u64, tmp: u64, write_note: bool) {
         return;
     }
     if path.len == 0 || size + 1 >= n {
-        add!(out, b"notiere NAME.txt TEXT\0");
+        add!(out, messages::PROJECT_NOTE_USAGE);
         return;
     }
     if path.id != 0 {
-        add!(out, b"Name bereits belegt. Nichts geaendert.\0");
+        add!(out, messages::NAME_TAKEN);
         return;
     }
     if !((path.len > 4 && same(path.name + path.len - 4, b".txt" as *const _ as u64, 4))
         || (path.len > 3 && same(path.name + path.len - 3, b".md" as *const _ as u64, 3)))
     {
-        add!(out, b"Projekt-Notizen brauchen .txt oder .md.\0");
+        add!(out, messages::PROJECT_NOTE_EXTENSION);
         return;
     }
     if fs::import_file(path.folder, path.name, path.len, p + size + 1, n - size - 1) == 0 {
-        add!(out, b"Notiz konnte nicht gespeichert werden.\0");
+        add!(out, messages::NOTE_SAVE_FAILED);
         return;
     }
-    add!(out, b"Notiz gespeichert\n\0");
+    add!(out, messages::NOTE_SAVED);
     out.bytes(PATHBUF, base + 1 + size);
 }
 
@@ -186,15 +183,12 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     let mut size = n - at;
     if kind == words::FORGET {
         clear();
-        add!(
-            out,
-            b"Projektkontext geloescht. Dateien bleiben erhalten.\0"
-        );
+        add!(out, messages::PROJECT_FORGOTTEN);
         return;
     }
     if !fs::encrypted() {
         clear();
-        add!(out, b"Bitte zuerst LumaFS entsperren.\0");
+        add!(out, messages::UNLOCK_STORAGE);
         return;
     }
     if kind != words::NOTE {
@@ -203,11 +197,12 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
         }
     }
     if kind == words::PICK_AFTER {
-        if size < 8 {
+        let suffix = 1 + lexicon::OPEN_INFINITIVE_LEN;
+        if size < suffix {
             clear();
             return;
         }
-        size = size - 8;
+        size = size - suffix;
         while size > 0 && get(p + size - 1) == 32 {
             size = size - 1;
         }
@@ -218,11 +213,12 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     if kind == words::FIND_IN {
         clear();
         let mut i = 0u64;
-        while i + 4 < size {
-            if same(p + i, b" zu " as *const _ as u64, 4) {
+        let sep = lexicon::TOPIC_SEPARATOR_LEN;
+        while i + sep < size {
+            if same(p + i, lexicon::TOPIC_SEPARATOR_RAW as *const _ as u64, sep) {
                 choose(p, i);
-                p = p + i + 4;
-                size = size - i - 4;
+                p = p + i + sep;
+                size = size - i - sep;
                 break;
             }
             i = i + 1;
@@ -230,9 +226,14 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     }
     if kind == words::FIND {
         let mut i = 0u64;
-        while i + 12 <= size {
-            if same(p + i, b" im projekt " as *const _ as u64, 12) {
-                choose(p + i + 12, size - i - 12);
+        let sep = lexicon::PROJECT_SEPARATOR_LEN;
+        while i + sep <= size {
+            if same(
+                p + i,
+                lexicon::PROJECT_SEPARATOR_RAW as *const _ as u64,
+                sep,
+            ) {
+                choose(p + i + sep, size - i - sep);
                 size = i;
                 break;
             }
@@ -241,7 +242,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     }
     if !checked() {
         clear();
-        add!(out,b"Projekt waehlen mit  arbeite mit NAME\nNeue Projekte mit  erstelle ein Projekt NAME\0");
+        add!(out, messages::PROJECT_SELECTION_HELP);
         return;
     }
     let id = val(ROOT);
@@ -255,26 +256,20 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
             || kind == words::HIT
             || kind == words::CONTINUE
         {
-            add!(
-                out,
-                b"Projekt geaendert. Bitte erneut suchen oder die Datei neu lesen.\0"
-            );
+            add!(out, messages::PROJECT_CHANGED);
             return;
         }
     }
     match kind {
         words::PICK | words::PICK_AFTER | words::SHOW => {
-            add!(out, b"Aktives Projekt  /  \0");
+            add!(out, messages::ACTIVE_PROJECT);
             out.bytes(FOLDER, val(LEN_ROOT));
-            add!(out, b"\nWas steht zu THEMA?  /  lies Datei NAME\n\0");
+            add!(out, messages::PROJECT_ACTIONS);
             storage(out, LIST, FOLDER, val(LEN_ROOT), tmp);
         }
         words::FIND | words::FIND_IN => {
             if size == 0 {
-                add!(
-                    out,
-                    b"Wonach soll ich suchen?  Beispiel  Suche nach Kernel\0"
-                );
+                add!(out, messages::SEARCH_EXAMPLE);
                 return;
             }
             copy(QUERY, p, size);
@@ -287,7 +282,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
         words::READ => scoped(out, p, size, tmp, false),
         words::CONTINUE => {
             if val(FILE) == 0 {
-                add!(out, b"Keine weitere Seite.  lies Datei NAME\0");
+                add!(out, messages::PREVIEW_LAST_PAGE);
             } else {
                 preview(out, val(FILE), val(OFFSET), tmp);
             }
@@ -305,17 +300,24 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
             let mut i = 0u64;
             while i < len {
                 if get(FOLDER + i) == 32 {
-                    add!(
-                        out,
-                        b"Fuer Ordner mit Leerzeichen bitte wache PFAD nutzen.\0"
-                    );
+                    add!(out, messages::BACKUP_PATH_WITH_SPACES);
                     return;
                 }
                 i = i + 1;
             }
+            let option = lexicon::COPY_OPTION_LEN;
+            if len + 1 + option > 128 {
+                add!(out, messages::GOAL_BACKUP_USAGE);
+                return;
+            }
             copy(PATHBUF, FOLDER, len);
-            copy(PATHBUF + len, b" +kopie" as *const _ as u64, 7);
-            jobs::command(out, GOAL, PATHBUF, len + 7);
+            set(PATHBUF + len, 32);
+            copy(
+                PATHBUF + len + 1,
+                lexicon::COPY_OPTION_RAW as *const _ as u64,
+                option,
+            );
+            jobs::command(out, GOAL, PATHBUF, len + 1 + option);
         }
         _ => {}
     }

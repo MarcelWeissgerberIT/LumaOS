@@ -4,6 +4,7 @@
 use super::*;
 use crate::memory::{byte, PAGE};
 use crate::model::{Model, BASE, BLOCK};
+use crate::text::fixtures;
 
 extern "C" {
     static __stack_guard: u8;
@@ -139,7 +140,7 @@ pub fn infer(frames: &mut Frames, kernel: u64, text: u64, len: u64) -> u64 {
 pub fn infer_test(frames: &mut Frames, kernel: u64) {
     let before = frames.free;
     macro_rules! check {
-        ($message:literal, $len:literal, $expected:literal) => {{
+        ($message:expr, $len:expr, $expected:literal) => {{
             let ptr = $message as *const _ as *const u8 as u64;
             ensure(valid_text(ptr, $len), 0x719);
             ensure(
@@ -148,11 +149,15 @@ pub fn infer_test(frames: &mut Frames, kernel: u64) {
             );
         }};
     }
-    check!(b"Schreib eine Notiz", 18, 1);
-    check!(b"Wie viel Speicher ist frei", 26, 2);
-    check!(b"Was kann ich tun", 16, 3);
-    check!(b"Zeig mir meine Dateien", 22, 4);
-    check!(b"wie wird das wetter morgen", 26, 0);
+    check!(fixtures::INTENT_NOTE_RAW, fixtures::INTENT_NOTE_LEN, 1);
+    check!(fixtures::INTENT_MEMORY_RAW, fixtures::INTENT_MEMORY_LEN, 2);
+    check!(fixtures::INTENT_HELP_RAW, fixtures::INTENT_HELP_LEN, 3);
+    check!(fixtures::INTENT_FILES_RAW, fixtures::INTENT_FILES_LEN, 4);
+    check!(
+        fixtures::INTENT_UNKNOWN_RAW,
+        fixtures::INTENT_UNKNOWN_LEN,
+        0
+    );
     // Ein weiterer Prozess versucht, die versiegelten Gewichte zu ändern.
     run(frames, kernel, 0, 0, WRITE_PROBE);
     ensure(
