@@ -18,7 +18,10 @@ cd build
 for source in virt cpu user; do
     "$asm_bin" -target aarch64-none-elf -c -x assembler "../$source.S" -o "$source.o"
 done
-"$rustc_bin" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
+# Optional reference build for measuring the same replay on one CPU.
+set --
+if [ "${LUMADB_SERIAL:-0}" = 1 ]; then set -- --cfg db_serial; fi
+"$rustc_bin" "$@" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
     --emit=obj --crate-name kernel -C opt-level=2 -C panic=abort -C relocation-model=static \
     -C overflow-checks=off -C codegen-units=1 -Dwarnings ../kernel.rs -o kernel.o
 "$linker" -flavor gnu -m aarch64elf -T ../virt.ld -static --no-undefined --no-dynamic-linker \

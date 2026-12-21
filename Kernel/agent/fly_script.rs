@@ -733,8 +733,14 @@ pub(super) fn command(
         return false;
     }
     result.kind = ls::RESULT;
-    if !available() {
+    // Files and source validation use LumaFS. Only the scheduler
+    // needs the assistant page. App state checks its own backend.
+    if !fs::encrypted() {
         out.msg(fly::LOCKED);
+        return true;
+    }
+    if op == START && !available() {
+        out.msg(fly::MEMORY_UNAVAILABLE);
         return true;
     }
     if op == 0 {

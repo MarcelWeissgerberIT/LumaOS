@@ -675,6 +675,73 @@ fn language_options(ui: &App) {
         i = i + 1;
     }
 }
+fn database_usage(ui: &App, top: u64) {
+    use script_window::{number, pixels};
+    let state = get(ui.d + DB_STATE);
+    let total = get(ui.d + DB_CAPACITY);
+    let used = min(get(ui.d + DB_COUNT), total);
+    let full = total > 0 && used == total;
+    let damaged = state == DB_DAMAGED;
+    let warning = state == DB_RECOVERED || full;
+    let tint = if damaged {
+        0xffede8
+    } else if warning {
+        0xfff2dc
+    } else if total == 0 {
+        LIT
+    } else {
+        0xe2f5ef
+    };
+    let accent = if damaged {
+        0xa53c2b
+    } else if warning {
+        0x945411
+    } else if total == 0 {
+        SOFT
+    } else {
+        PEACH
+    };
+    ui.panel(24, top, ui.w - 48, 58, 15, tint);
+    let y = top + if total == 0 { 21 } else { 12 };
+    ui.strong(42, y, WHITE, ptr!(b"LumaDB\0"));
+    let status = if damaged {
+        desktop::DB_DAMAGED
+    } else if total == 0 {
+        desktop::DB_OFFLINE
+    } else if full {
+        desktop::DB_FULL
+    } else if state == DB_RECOVERED {
+        desktop::DB_RECOVERED
+    } else {
+        desktop::STORAGE_ENCRYPTED
+    };
+    ui.panel(133, y + 4, 8, 8, 4, accent);
+    ui.label(150, y, accent, status.addr());
+    if total == 0 {
+        return;
+    }
+
+    // The System process uses the first word of page 1 for the tab index.
+    // Formatting uses at most two decimal u64s, three separators and a NUL.
+    let p = ui.s + 8;
+    let n = number(p, used);
+    put(p + n, 32);
+    put(p + n + 1, 47);
+    put(p + n + 2, 32);
+    let len = n + 3 + number(p + n + 3, total);
+    put(p + len, 0);
+    let x = ui.w - 42 - pixels(p);
+    let label = desktop::DB_RECORDS.addr();
+    ui.label(x - pixels(label) - 12, y, SOFT, label);
+    ui.label(x, y, WHITE, p);
+    let width = ui.w - 84;
+    ui.panel(42, top + 39, width, 6, 3, INK);
+    if used > 0 {
+        let fill = div(width * used, total);
+        ui.panel(42, top + 39, if fill < 6 { 6 } else { fill }, 6, 3, accent);
+    }
+}
+
 fn info(ui: &App) {
     if ui.ev == SHOW_INFO {
         set(ui.s, 1);
@@ -797,19 +864,26 @@ fn info(ui: &App) {
             ui.small(26, ui.h - 29, SOFT, desktop::APPEARANCE_DURATION.addr());
         }
     } else {
-        ui.title(26, 130, WHITE, desktop::OS_VERSION.addr());
-        ui.small(27, 167, SOFT, desktop::DEVICE_SUMMARY.addr());
-        ui.panel(24, 199, ui.w - 48, 164, 16, INK);
+        let pad = if ui.h > 420 { (ui.h - 420) >> 3 } else { 0 };
+        ui.title(26, 121 + pad, WHITE, desktop::OS_VERSION.addr());
+        ui.small(27, 156 + pad, SOFT, desktop::DEVICE_SUMMARY.addr());
+        let top = 184 + 2 * pad;
+        let step = (ui.h - 272 - 4 * pad) >> 2;
+        let y = top + ((step - 16) >> 1);
+        ui.panel(24, top, ui.w - 48, 4 * step, 16, INK);
         let right = ui.w - 206;
-        ui.label(42, 214, SOFT, desktop::FREE_MEMORY.addr());
-        ui.num(right, 214, WHITE, get(ui.d + FREE) >> 8);
-        ui.label(right + 64, 214, WHITE, desktop::MEMORY_UNIT.addr());
-        ui.label(42, 254, SOFT, desktop::APP_LUMA.addr());
-        ui.strong(right, 254, WHITE, desktop::ON_THIS_DEVICE.addr());
-        ui.label(42, 294, SOFT, desktop::NETWORK.addr());
+        ui.label(42, y, SOFT, desktop::FREE_MEMORY.addr());
+        let memory = ui.s + 8;
+        let n = script_window::number(memory, get(ui.d + FREE) >> 8);
+        put(memory + n, 0);
+        ui.strong(right, y, WHITE, memory);
+        ui.strong(right + n * 10 + 7, y, WHITE, desktop::MEMORY_UNIT.addr());
+        ui.label(42, y + step, SOFT, desktop::APP_LUMA.addr());
+        ui.strong(right, y + step, WHITE, desktop::ON_THIS_DEVICE.addr());
+        ui.label(42, y + step * 2, SOFT, desktop::NETWORK.addr());
         ui.strong(
             right,
-            294,
+            y + step * 2,
             MINT,
             match get(ui.d + NETWORK) {
                 3 => desktop::MAC_WIFI.addr(),
@@ -818,10 +892,10 @@ fn info(ui: &App) {
                 _ => desktop::OFFLINE.addr(),
             },
         );
-        ui.label(42, 334, SOFT, desktop::FILE_SYSTEM.addr());
+        ui.label(42, y + step * 3, SOFT, desktop::FILE_SYSTEM.addr());
         ui.strong(
             right,
-            334,
+            y + step * 3,
             WHITE,
             if get(ui.d + IS_SEALED) != 0 {
                 desktop::STORAGE_ENCRYPTED.addr()
@@ -831,11 +905,12 @@ fn info(ui: &App) {
                 desktop::STORAGE_TEMPORARY.addr()
             },
         );
-        i = 0;
-        while i < 3 {
-            ui.panel(42, 240 + 40 * i, ui.w - 84, 1, 0, LINE);
+        i = 1;
+        while i < 4 {
+            ui.panel(42, top + step * i, ui.w - 84, 1, 0, LINE);
             i = i + 1;
         }
+        database_usage(ui, top + 10 + pad + 4 * step);
     }
 }
 fn help(ui: &App) {

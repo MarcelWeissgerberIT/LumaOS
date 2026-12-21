@@ -193,7 +193,7 @@ const READ_ONLY: Event = Event {
     len: 0,
 };
 fn evaluate(frames: &mut Frames, kernel: u64, id: u64, event: &Event, out: &mut Text) -> bool {
-    if !available() || id == 0 || fs::is_dir(id) {
+    if !fs::encrypted() || id == 0 || fs::is_dir(id) {
         out.msg(fly::LS_WINDOW_STALE);
         return false;
     }

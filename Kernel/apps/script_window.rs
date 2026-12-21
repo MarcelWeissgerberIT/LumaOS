@@ -34,7 +34,7 @@ fn draft(ui: &App, i: u64) -> u64 {
     ui.s + DRAFTS + i * ls::SLOT
 }
 
-fn number(p: u64, n: u64) -> u64 {
+pub(super) fn number(p: u64, n: u64) -> u64 {
     let q = div(n, 10);
     let at = if q == 0 { 0 } else { number(p, q) };
     put(p + at, 48 + n - 10 * q);

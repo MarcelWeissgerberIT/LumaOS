@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Only part of the task list is shown.",
   "REPORT_FILES": "Project contents",
   "NOTE_NAME_LIMIT": "Use up to 12 characters for the name before .md.",
-  "DB_HELP": "LumaDB 0.5 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact\ndb changes [EPOCH N] / cursor\ndb search WORDS",
+  "DB_HELP": "LumaDB 1.0 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [delete KEY]\ndb changes [EPOCH N] / cursor\ndb search WORDS",
   "DB_SAVED": "Saved",
   "DB_DELETED": "Deleted",
   "DB_KEYS": "Keys",
@@ -150,5 +150,6 @@
   "DB_COMPACTED": "Compacted.",
   "DB_DONE": "Done.",
   "DB_CURSOR": "Invalid or expired cursor. Restart with db changes.",
-  "DB_NO_CHANGES": "No changes."
+  "DB_NO_CHANGES": "No changes.",
+  "DB_REPLAY": "Replay"
 }

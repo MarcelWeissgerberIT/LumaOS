@@ -106,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 0.5\n\0");
+    add!(out, b"LumaDB 1.0\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -120,6 +120,14 @@ fn stats(out: &mut Text) {
     add!(out, messages::DB_EPOCH.ptr());
     out.push(32);
     out.number(db::epoch());
+    if db::cores() > 0 {
+        out.push(10);
+        add!(out, messages::DB_REPLAY.ptr());
+        out.push(32);
+        out.number(db::replay_us());
+        add!(out, b" us / CPU \0");
+        out.number(db::cores());
+    }
     if db::snapshot() != 0 {
         add!(out, b"\nsnapshot #\0");
         out.number(db::snapshot() - 1);
@@ -360,12 +368,24 @@ fn run(out: &mut Text, input: &mut Input) {
             db::commit()
         } else if is!(verb, b"compact\0") {
             reply = messages::DB_COMPACTED;
-            db::compact()
+            db::compact(0, 0)
         } else {
             db::pin(is!(verb, b"snapshot\0"))
         };
         if code == db::OK {
             add!(out, reply.ptr());
+        } else {
+            error(out, code);
+        }
+    } else if is!(verb, b"compact\0") && is!(key, b"delete\0") {
+        let target = input.word();
+        if target.n == 0 || input.word().n != 0 {
+            error(out, db::BAD_KEY);
+            return;
+        }
+        let code = db::compact(target.p, target.n);
+        if code == db::OK {
+            add!(out, messages::DB_COMPACTED.ptr());
         } else {
             error(out, code);
         }

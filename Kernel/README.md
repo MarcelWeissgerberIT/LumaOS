@@ -53,6 +53,10 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 - **Arbeitsfläche wechseln.** Wähle oben **Studio**, **Code** oder **Modelle**. **F6** wechselt zur nächsten Arbeitsfläche. In der App-Leiste markiert ein Strich das aktive Fenster. Punkte kennzeichnen weitere geöffnete Fenster der aktuellen Arbeitsfläche.
 - **Darstellung anpassen.** Öffne über die Uhr oder **F3** die App **System**. Unter **Darstellung** kannst du für die laufende Sitzung zwischen **Morgenlicht** und **Abendblau** wählen und den **Glaseffekt** ein- oder ausschalten. **Mein Gerät** zeigt unter anderem den freien Speicher und den Netzwerkstatus.
 
+## LumaDB 1.0
+
+Mit `db stats` prüfst du in Luma die [Datenbank](LumaDB.md#deutsch). Die System-App zeigt unter **Mein Gerät** die Zahl der belegten Einträge. Das verschlüsselte Log enthält öffentliche Schlüssel, private App-Zustände und die Erinnerungen von LumaFLY. Ab 32 Einträgen prüfen vier Kerne beim Wiederaufbau die Daten. CPU 0 führt anschließend die gültigen Änderungen in ihrer ursprünglichen Reihenfolge zusammen.
+
 ## LumaScript
 
 Unter **LumaFLY → Aufgaben → LumaScript** erstellst du [kleine Apps und Zeitpläne](LumaScript.md#deutsch) als Markdown-Dateien. Über **Mit KI erstellen** oder `fly script make NAME BESCHREIBUNG` plant das lokale Modell die App. Nach einem Neustart stellt LumaFS den gespeicherten [App-Zustand](LumaFS.md#app-zustände-von-lumascript) wieder her. Der [Interpreter](apps/lumascript.rs) prüft jedes Dokument in einem kurzlebigen EL0-Prozess. Der [Kernel](agent/fly_script.rs) prüft das Ergebnis und übergibt bestätigte Aktionen an den vorhandenen Zeitplaner. Die [Tests](LumaScript.md#examples-and-tests--beispiele-und-tests) prüfen Konsole, Desktop und Speicherung im ARM64-Gast.

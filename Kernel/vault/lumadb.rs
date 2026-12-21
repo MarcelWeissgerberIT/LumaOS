@@ -1,4 +1,4 @@
-//! LumaDB. CPU 0 serializes access to a private, bounded log. The hash
+//! LumaDB. CPU 0 serializes writes to a private, bounded log. The hash
 //! table only stores record numbers. Replay and live writes use the same
 //! publication path, including tombstones and per-key history links.
 use super::*;
@@ -36,6 +36,7 @@ const PAYLOAD: u64 = KEY_AT + 16;
 pub const CAPACITY: u64 = 2032;
 const BUCKETS: u64 = 8192;
 const BASE: u64 = 0xce80_0000;
+const CURRENT: u64 = BASE + 0x400;
 const STATUS: u64 = BASE;
 const COUNT: u64 = BASE + 8;
 const LIVE: u64 = BASE + 16;
@@ -90,6 +91,19 @@ pub fn live() -> u64 {
 }
 pub fn recovered() -> bool {
     get(RECOVERED) != 0
+}
+pub(crate) fn worker(cpu: u64) {
+    log::worker(cpu);
+}
+pub fn cores() -> u64 {
+    get(log::WORKERS)
+}
+pub fn replay_us() -> u64 {
+    let hz = get(log::HZ);
+    if hz == 0 {
+        return 0;
+    }
+    crate::paint::div(get(log::TICKS) * 1000000, hz)
 }
 fn record(seq: u64) -> u64 {
     CACHE_DB + (seq - 1) * SECTOR
@@ -282,6 +296,12 @@ fn publish(seq: u64) -> bool {
     } else if !existed {
         set(LIVE, live() + 1);
     }
+    if existed {
+        mark(prior, false);
+    }
+    if op == PUT {
+        mark(seq, true);
+    }
     set(record(seq) + PREVIOUS, prior);
     set(at, seq);
     set(COUNT, seq);
@@ -297,11 +317,25 @@ fn retain(seq: u64) -> bool {
         let id = control >> 32;
         return get(APP_INDEX + id * 8) == seq && get(record(seq) + 72) == lifetime(id);
     }
-    let at = bucket(key(seq), key_len(seq));
-    !deleted(seq) && at != 0 && get(at) == seq
+    visible(seq)
+}
+// A 256-byte bitmap makes list, search and compaction linear in the
+// log length even for colliding keys. Only public puts can set a bit.
+fn mark(seq: u64, live: bool) {
+    let p = CURRENT + ((seq - 1) >> 6) * 8;
+    let mask = 1u64 << ((seq - 1) & 63);
+    set(
+        p,
+        if live {
+            get(p) | mask
+        } else {
+            get(p) & (mask ^ MAX)
+        },
+    );
 }
 pub fn visible(seq: u64) -> bool {
-    public(seq) && retain(seq)
+    let p = CURRENT + ((seq - 1) >> 6) * 8;
+    get(p) & (1u64 << ((seq - 1) & 63)) != 0
 }
 pub fn epoch() -> u64 {
     log::epoch()
@@ -364,7 +398,7 @@ pub fn pin(keep: bool) -> u64 {
     }
     log::pin(if keep { count() + 1 } else { 0 })
 }
-pub fn compact() -> u64 {
+pub fn compact(k: u64, n: u64) -> u64 {
     if status() != OK {
         return status();
     }
@@ -374,7 +408,19 @@ pub fn compact() -> u64 {
     if snapshot() != 0 {
         return PINNED;
     }
-    log::compact()
+    // An explicit removal during a bank switch can free space even if
+    // every physical slot contains a live key and no tombstone fits.
+    let mut drop = 0u64;
+    if n != 0 {
+        if !valid_key(k, n) {
+            return BAD_KEY;
+        }
+        drop = latest(k, n);
+        if drop == 0 || deleted(drop) {
+            return NOT_FOUND;
+        }
+    }
+    log::compact(drop)
 }
 fn staged_key(k: u64, n: u64) -> bool {
     let mut i = 0u64;

@@ -40,6 +40,12 @@ fn save() -> bool {
     if available() && persistence::save() {
         return true;
     }
+    // A capacity rejection leaves the device healthy. Restore the last
+    // committed page without replaying project selection or resetting
+    // a script session. An uncertain I/O result still disables access.
+    if available() && crate::lumadb::status() == crate::lumadb::OK && restore_page() {
+        return false;
+    }
     clear(PAGE, 8192);
     false
 }
@@ -48,7 +54,13 @@ fn commit(out: &mut Text) -> bool {
         return true;
     }
     out.n = 0;
-    out.msg(fly::ERROR);
+    out.msg(
+        if available() && crate::lumadb::count() + 11 > crate::lumadb::CAPACITY {
+            messages::DB_FULL
+        } else {
+            fly::ERROR
+        },
+    );
     false
 }
 impl Text {
@@ -226,19 +238,17 @@ fn valid() -> bool {
     learn::valid() && plan::valid()
 }
 
-pub(super) fn init() {
-    script::reset();
-    clear(PAGE, 8192);
+fn restore_page() -> bool {
     if !persistence::load() {
         clear(PAGE, 4096);
-        return;
+        return false;
     }
     if val(PAGE) == 0 {
         let mut i = 0u64;
         while i < 4096 {
             if val(PAGE + i) != 0 {
                 clear(PAGE, 4096);
-                return;
+                return false;
             }
             i = i + 8;
         }
@@ -246,6 +256,14 @@ pub(super) fn init() {
     }
     if !valid() {
         clear(PAGE, 4096);
+        return false;
+    }
+    true
+}
+pub(super) fn init() {
+    script::reset();
+    clear(PAGE, 8192);
+    if !restore_page() {
         return;
     }
     // Restoring a project must not count as a new user selection or disk write.

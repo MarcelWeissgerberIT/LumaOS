@@ -11,6 +11,7 @@ const PAGES: u64 = 128;
 const IDLE: u64 = 1;
 const RUN: u64 = 2;
 const DONE: u64 = 3;
+const REPLAY: u64 = 4;
 fn mpidr() -> u64 {
     let x: u64;
     unsafe {
@@ -64,11 +65,46 @@ pub extern "C" fn secondary_main(cpu: u64, root: u64) -> ! {
     let s = slot(cpu);
     signal(s, IDLE);
     loop {
-        await_state(s, RUN);
-        execute(cpu, root);
+        let job = loop {
+            let state = load(s);
+            if state == RUN || state == REPLAY {
+                break state;
+            }
+            unsafe {
+                asm!("wfe", options(nostack));
+            }
+        };
+        if job == REPLAY {
+            crate::lumadb::worker(cpu);
+        } else {
+            execute(cpu, root);
+        }
         signal(s, DONE);
     }
 }
+
+// Synchronous EL1 work on disjoint record ranges. A separate state keeps
+// replay out of the scheduler and the EL0 model context dispatch path.
+pub(crate) fn replay() {
+    ensure(id() == 0 && CPUS == 4, 0x433);
+    let mut cpu = 1u64;
+    while cpu < CPUS {
+        let s = slot(cpu);
+        let state = load(s);
+        ensure((state == IDLE || state == DONE) && load(s + 72) == 0, 0x434);
+        signal(s, REPLAY);
+        cpu = cpu + 1;
+    }
+    crate::lumadb::worker(0);
+    // Always join every worker, including when a sector fails validation.
+    // The acquired DONE states precede publishing or wiping the cache.
+    cpu = 1;
+    while cpu < CPUS {
+        await_state(slot(cpu), DONE);
+        cpu = cpu + 1;
+    }
+}
+
 fn execute(cpu: u64, root: u64) {
     let s = slot(cpu);
     ensure(id() == cpu, 0x407);

@@ -8,7 +8,7 @@ LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
-Try the native [LumaDB](Kernel/LumaDB.md) key-value store with `db put Atlas.status Draft`, `db get Atlas.status` and `db history Atlas.status` in Luma.
+Try [LumaDB 1.0](Kernel/LumaDB.md) with `db put Atlas.status Draft` and `db get Atlas.status` in Luma. The encrypted log also stores LumaFLY memories and [private app state](Kernel/LumaDB-Apps.md). Open **System → My device** to check usage.
 
 ## Run it locally
 

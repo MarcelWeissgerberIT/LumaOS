@@ -165,6 +165,7 @@ def graphics(disk, password):
 
 def refusal(disk, password):
     with guest(disk, password) as u:
+        script(u, 'new Water reminder 5', 'Water.md')
         script(u, 'new Plain form')
         script(u, 'input Plain 1 Unaffected')
         script(u, 'new Saved form db')
@@ -180,6 +181,9 @@ def refusal(disk, password):
             script(u, 'new Refused form db', 'LumaDB log damaged.')
             script(u, 'check Refused', 'Item not found')
             script(u, 'run Plain', '1 Name Unaffected')
+            script(u, 'run Water', 'Preview')
+            script(u, 'start Water', 'memory is unavailable')
+            ask(u, 'fly memory', 'memory is unavailable')
     finally:
         toggle(disk, RECORDS + 91)
     require(before == digest(disk), 'Access after a damaged record changed the volume')

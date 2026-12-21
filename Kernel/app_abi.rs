@@ -116,6 +116,16 @@ pub const PROJ_DIALOG: u64 = 39;
 pub const WELCOME: u64 = 208;
 pub const APPEARANCE: u64 = 216;
 pub const LANGUAGE: u64 = 224; // Index in locales/registry.json
+
+// Read-only projection for System. Counts include private records. There
+// are no keys, values, addresses or database operations in this view.
+pub const DB_STATE: u64 = 232;
+pub const DB_COUNT: u64 = 240;
+pub const DB_CAPACITY: u64 = 248;
+pub const DB_OFFLINE: u64 = 0;
+pub const DB_READY: u64 = 1;
+pub const DB_RECOVERED: u64 = 2;
+pub const DB_DAMAGED: u64 = 3;
 pub const APP_DATA: u64 = 0x80080000;
 pub const CHANGE_STYLE: u64 = 40;
 pub const CHANGE_LANGUAGE: u64 = 41;

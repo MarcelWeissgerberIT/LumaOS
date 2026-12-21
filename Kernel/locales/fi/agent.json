@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Tehtäväluettelo on puutteellinen.",
   "REPORT_FILES": "Projektin sisältö",
   "NOTE_NAME_LIMIT": "Nimessä voi olla enintään 12 merkkiä ennen päätettä .md.",
-  "DB_HELP": "LumaDB 0.5 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact\ndb changes [EPOCH N] / cursor\ndb search WORDS",
+  "DB_HELP": "LumaDB 1.0 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [delete KEY]\ndb changes [EPOCH N] / cursor\ndb search WORDS",
   "DB_SAVED": "Tallennettu",
   "DB_DELETED": "Poistettu",
   "DB_KEYS": "Avaimet",
@@ -150,5 +150,6 @@
   "DB_COMPACTED": "Tiivistetty.",
   "DB_DONE": "Valmis.",
   "DB_CURSOR": "Virheellinen tai vanhentunut kohta. Aloita komennolla db changes.",
-  "DB_NO_CHANGES": "Ei muutoksia."
+  "DB_NO_CHANGES": "Ei muutoksia.",
+  "DB_REPLAY": "Palautus"
 }

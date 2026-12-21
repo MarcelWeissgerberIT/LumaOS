@@ -88,6 +88,106 @@ fn linked(p: u64, seq: u64) -> bool {
     }
 }
 
+// Statistics describe the most recent successful replay. Time only
+// record verification and ordered index construction, excluding disk I/O.
+pub(super) const WORKERS: u64 = BASE + 0x100;
+pub(super) const TICKS: u64 = BASE + 0x108;
+pub(super) const HZ: u64 = BASE + 0x110;
+const JOBS: u64 = BASE + 0x200;
+const STRIDE: u64 = 128;
+
+fn counter() -> u64 {
+    let ticks: u64;
+    unsafe {
+        asm!("dsb ish", "isb", "mrs {}, cntpct_el0", "isb",
+             out(reg) ticks, options(nostack, preserves_flags));
+    }
+    ticks
+}
+
+#[cfg(db_serial)]
+fn workers(_n: u64) -> u64 {
+    1
+}
+#[cfg(not(db_serial))]
+fn workers(n: u64) -> u64 {
+    if n < 32 {
+        1
+    } else {
+        4
+    }
+}
+
+// Each worker verifies one contiguous range (begin, end]. Opening a
+// sector writes only its own bytes 40..496. The preceding authentication
+// tag at 496..512 stays immutable even across a range boundary.
+pub(super) fn worker(cpu: u64) {
+    if cpu >= 4 {
+        return;
+    }
+    let job = JOBS + cpu * STRIDE;
+    let begin = get(job);
+    let end = get(job + 8);
+    if begin > end || end > CAPACITY {
+        return;
+    }
+    let mut seq = begin + 1;
+    while seq <= end {
+        let p = record(seq);
+        if !open(p, ENTRY_MAGIC, offset(seq)) || get(p + SEQ_NO) != seq || !linked(p, seq - 1) {
+            return;
+        }
+        seq = seq + 1;
+    }
+    set(job + 16, 1);
+}
+
+fn rebuild(chosen: u64, n: u64) -> bool {
+    let count = workers(n);
+    let start = counter();
+    let mut cpu = 0u64;
+    while cpu < count {
+        let job = JOBS + cpu * STRIDE;
+        set(job, (n * cpu) >> 2);
+        set(job + 8, if count == 1 { n } else { (n * (cpu + 1)) >> 2 });
+        set(job + 16, 0);
+        cpu = cpu + 1;
+    }
+    if count == 4 {
+        crate::smp::replay();
+    } else {
+        worker(0);
+    }
+    cpu = 0;
+    while cpu < count {
+        if get(JOBS + cpu * STRIDE + 16) != 1 {
+            return false;
+        }
+        cpu = cpu + 1;
+    }
+    if !linked(chosen, n) {
+        return false;
+    }
+
+    // Only CPU 0 mutates indexes, preserving history and deletion order.
+    let mut seq = 1u64;
+    while seq <= n {
+        if !publish(seq) {
+            return false;
+        }
+        seq = seq + 1;
+    }
+    let elapsed = counter() - start;
+    let hz: u64;
+    unsafe {
+        asm!("mrs {}, cntfrq_el0", out(reg) hz, options(nostack, preserves_flags));
+    }
+    set(WORKERS, count);
+    set(TICKS, elapsed);
+    set(HZ, hz);
+    true
+}
+
 fn read_bank(dev: u64) -> bool {
     let mut i = 0u64;
     while i < WIDTH {
@@ -163,21 +263,10 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
     if n > 0 {
         copy(LAST, record(n), SECTOR);
     }
-    let mut seq = 1u64;
-    while seq <= n {
-        let p = record(seq);
-        if !open(p, ENTRY_MAGIC, offset(seq))
-            || get(p + SEQ_NO) != seq
-            || !linked(p, seq - 1)
-            || !publish(seq)
-        {
-            return DAMAGED;
-        }
-        seq = seq + 1;
-    }
-    if !linked(chosen, n) {
+    if !rebuild(chosen, n) {
         return DAMAGED;
     }
+    let mut seq = n + 1;
     // A previous transaction may have stopped after writing any subset
     // of its sectors. Discard only a bounded, unpublished suffix.
     let mut tail = 0u64;
@@ -317,7 +406,7 @@ pub(super) fn append(entries: u64, len: u64) -> u64 {
 // Prepare an entirely new chain in the inactive bank. Do not touch the
 // source bank until publication has finished. The next compaction can
 // reuse it. Rebuild from disk through the normal verifier before serving.
-pub(super) fn compact() -> u64 {
+pub(super) fn compact(drop: u64) -> u64 {
     let dev = storage::device();
     if !current(dev) {
         return failed();
@@ -328,7 +417,7 @@ pub(super) fn compact() -> u64 {
     let mut last = 0u64;
     clear(SHADOW, WIDTH);
     while seq <= count() {
-        if retain(seq) {
+        if seq != drop && retain(seq) {
             let p = SHADOW + n * SECTOR;
             copy(
                 p + CONTROL_WORD,
