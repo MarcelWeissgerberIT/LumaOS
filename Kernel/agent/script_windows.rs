@@ -53,6 +53,7 @@ pub(super) fn valid_panel(b: u64) -> bool {
     if count == 0
         || count > 4
         || buttons > 4
+        || val(b + ls::DATABASE) > 1
         || val(b + ls::ROLLOVER) > 1
         || !label(b + ls::MESSAGE, true)
     {
@@ -219,7 +220,7 @@ fn evaluate(frames: &mut Frames, kernel: u64, id: u64, event: &Event, out: &mut 
             copy(d + ls::INPUTS, event.src, event.len);
         }
     }
-    state::prepare(id, DOC, n, d, !scalar && op != ls::ACT_RESET);
+    let readable = state::prepare(id, DOC, n, d, !scalar && op != ls::ACT_RESET);
     let status = proc.run();
     let mut ok = false;
     let kind = val(b + ls::KIND);
@@ -227,12 +228,14 @@ fn evaluate(frames: &mut Frames, kernel: u64, id: u64, event: &Event, out: &mut 
         diagnostic(out, status, val(d + ls::LINE), val(d + ls::COLUMN));
     } else if !valid(b) || (kind != ls::APP && kind != ls::RICH) {
         out.msg(fly::LS_LIMIT);
+    } else if !readable && state::database(b) {
+        out.msg(messages::DB_DAMAGED);
     } else if (scalar && kind != ls::APP)
         || (op != 0 && op != ls::ACT_RESET && !scalar && kind != ls::RICH)
     {
         out.msg(fly::LS_WINDOW_STALE);
     } else if op != 0 && !state::commit(id, b, op == ls::ACT_RESET) {
-        out.msg(fly::LS_SAVE_FAILED);
+        state::save_error(out, b);
     } else {
         copy(DESC, b, ls::WINDOW_BYTES);
         put64(DESC + ls::START_OFFSET, val(d + ls::START_OFFSET));

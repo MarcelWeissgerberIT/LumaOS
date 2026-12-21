@@ -221,6 +221,7 @@ fn compatible(b: u64) -> bool {
     if val(b + ls::KIND) != ls::RICH
         || val(b + ls::VAR_COUNT) != count + val(ADDED)
         || val(b + ls::ROLLOVER) != val(DESC + ls::ROLLOVER)
+        || val(b + ls::DATABASE) != val(DESC + ls::DATABASE)
     {
         return false;
     }

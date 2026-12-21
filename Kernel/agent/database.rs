@@ -106,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 0.2\n\0");
+    add!(out, b"LumaDB 0.3\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -154,7 +154,11 @@ fn list(out: &mut Text, prefix: Word, page: u64) {
     while seq <= db::count() {
         let key = db::key(seq);
         let n = db::key_len(seq);
-        if !db::deleted(seq) && prefix.matches(key, n) && db::latest(key, n) == seq {
+        if db::public(seq)
+            && !db::deleted(seq)
+            && prefix.matches(key, n)
+            && db::latest(key, n) == seq
+        {
             if skip > 0 {
                 skip = skip - 1;
             } else if shown == 6 {

@@ -21,7 +21,7 @@ HEADS = launch.HEADER + 0x1000
 RECORDS = launch.HEADER + 0x3000
 END = launch.HEADER + 0x200000
 SECTOR = 512
-LIMIT = 2032  # Records per bank. LumaDB 0.2 starts in the first bank.
+LIMIT = 2032  # Records per bank. LumaDB 0.3 starts in the first bank.
 
 
 def lines(uart, command, *expected):
@@ -30,7 +30,7 @@ def lines(uart, command, *expected):
 
 
 def stats(uart, keys, records):
-    reply = ask(uart, 'db stats', 'LumaDB 0.2').splitlines()
+    reply = ask(uart, 'db stats', 'LumaDB 0.3').splitlines()
     require(f'Keys {keys}' in reply and f'Records {records}/{LIMIT}' in reply,
             f'Expected {keys} live keys and {records} records, received {reply!r}')
 
@@ -56,8 +56,8 @@ def appended(disk, previous, sequence):
 def journal(disk, password):
     key = 'project.Atlas-phase_1'
     with guest(disk, password) as u:
-        ask(u, 'db', 'LumaDB 0.2', 'put', 'get', 'delete')
-        ask(u, 'db help', 'LumaDB 0.2')
+        ask(u, 'db', 'LumaDB 0.3', 'put', 'get', 'delete')
+        ask(u, 'db help', 'LumaDB 0.3')
         stats(u, 0, 0)
         lines(u, 'list', 'No matching keys.')
         before = image_prefix(disk)
@@ -107,7 +107,7 @@ def index(disk, password):
     with guest(disk, password) as u:
         for i, key in enumerate((a, b, c, d), 1):
             lines(u, f'put {key} Status-{i}', f'Saved #{i}')
-        ask(u, f'db delete {a} extra', 'LumaDB 0.2')
+        ask(u, f'db delete {a} extra', 'LumaDB 0.3')
         lines(u, f'get {a}', f'{a} = Status-1')
         lines(u, f'delete {a}', 'Deleted #5')
         lines(u, f'get {d}', f'{d} = Status-4')

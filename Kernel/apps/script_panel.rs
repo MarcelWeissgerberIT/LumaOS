@@ -176,6 +176,20 @@ impl Script {
     }
 
     pub(super) fn panel_statement(&mut self, op: Span, line: &mut Span, start: u64) -> u64 {
+        if op.is(ptr!(b"database\0")) {
+            if get(self.b + ls::DATABASE) != 0
+                || get(self.b + ls::VAR_COUNT) != 0
+                || get(self.b + ls::ROLLOVER) != 0
+            {
+                return ls::E_ORDER;
+            }
+            self.column = line.p - start + 1;
+            if !line.word().is(ptr!(b"local\0")) {
+                return ls::E_SYNTAX;
+            }
+            set(self.b + ls::DATABASE, 1);
+            return ls::OK;
+        }
         if op.is(ptr!(b"state\0")) {
             return self.panel_state(line, start);
         }

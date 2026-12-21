@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Only part of the task list is shown.",
   "REPORT_FILES": "Project contents",
   "NOTE_NAME_LIMIT": "Use up to 12 characters for the name before .md.",
-  "DB_HELP": "LumaDB 0.2 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
+  "DB_HELP": "LumaDB 0.3 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
   "DB_SAVED": "Saved",
   "DB_DELETED": "Deleted",
   "DB_KEYS": "Keys",

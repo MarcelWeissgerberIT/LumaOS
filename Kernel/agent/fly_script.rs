@@ -212,19 +212,24 @@ fn template(kind: Span) -> u64 {
     }
 }
 
-// Template parameters are data, restricted to identifiers and integers.
+// Template parameters are data, restricted to identifiers, integers and
+// the optional database selection for window templates.
 // Validate the actual generated source in EL0 before publishing any file.
 fn generate(text: &mut Text, name: Span, kind: u64, arg: Span) -> bool {
     add!(text, b"# \0");
     text.bytes(name.p, name.n);
     add!(text, b"\n\n\x60\x60\x60lumascript\n\0");
     if kind == LIST || kind == FORM || kind == FIELD {
-        if arg.n != 0 {
+        let db = word!(arg, b"db\0");
+        if arg.n != 0 && !db {
             return false;
         }
         add!(text, b"window \"\0");
         text.bytes(name.p, name.n);
         add!(text, b"\"\n\0");
+        if db {
+            add!(text, b"database local\n\0");
+        }
         windows::controls(text, kind, 0);
     } else if kind == STATUS_APP {
         if arg.n != 0 {
@@ -307,6 +312,9 @@ fn generate(text: &mut Text, name: Span, kind: u64, arg: Span) -> bool {
 
 fn describe(out: &mut Text, b: u64) {
     out.label(b + ls::TITLE);
+    if state::database(b) {
+        add!(out, b"  [LumaDB]\0");
+    }
     out.line();
     if val(b + ls::KIND) == ls::RICH {
         windows::describe_panel(out, b);
@@ -491,9 +499,11 @@ impl Request {
         if self.press != 0 {
             put64(d + ls::CURRENT, val(SESSION + ls::VALUE));
         }
-        if op == RUN || op == PRESS || op == RESET {
-            state::prepare(id, source, n, d, op == RUN);
-        }
+        let readable = if op == RUN || op == PRESS || op == RESET {
+            state::prepare(id, source, n, d, op == RUN)
+        } else {
+            true
+        };
         let status = proc.run();
         if status != ls::OK {
             diagnostic(out, status, val(d + ls::LINE), val(d + ls::COLUMN));
@@ -507,12 +517,16 @@ impl Request {
             out.msg(fly::LS_STOPPED);
             return 0;
         }
+        if op != CHECK && state::database(b) && (!readable || !state::online()) {
+            out.msg(messages::DB_DAMAGED);
+            return 0;
+        }
         if self.template == DETACH && val(b + ls::KIND) == ls::AUTOMATION {
             out.msg(fly::LS_LIMIT);
             return 0;
         }
         if (op == PRESS || op == RESET) && !state::commit(id, b, op == RESET) {
-            out.msg(fly::LS_SAVE_FAILED);
+            state::save_error(out, b);
             return 0;
         }
         if op == CHECK {

@@ -164,7 +164,7 @@
   "LS_ORDER": "请检查顺序。每个变量需先声明再使用，且仅显示一次。",
   "LS_LABEL": "用双引号括起简短文字。",
   "LS_SIZE": "Markdown 最多 4096 字节，每个窗口最多四个变量。",
-  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter / status / form / list / reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
+  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter/status/form [db]/list [db]/reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
   "VERB_STATUS_APP": "create a status app",
   "LS_STATUS": "状态",
   "LS_FREE": "空闲",

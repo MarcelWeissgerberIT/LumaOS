@@ -118,7 +118,9 @@ pub const SLOT: u64 = 32;
 pub const ENTRIES: u64 = VALUES + 128;
 pub const MAX_ROWS: u64 = 8;
 pub const STATE_BYTES: u64 = 384;
-pub const WINDOW_BYTES: u64 = VALUES + STATE_BYTES;
+// Storage choice only. A window cannot supply a path, DB key or owner ID.
+pub const DATABASE: u64 = VALUES + STATE_BYTES;
+pub const WINDOW_BYTES: u64 = DATABASE + 8;
 pub const E_FORM: u64 = 14;
 pub const E_FULL: u64 = 15;
 pub const E_ROW: u64 = 16;

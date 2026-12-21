@@ -164,7 +164,7 @@
   "LS_ORDER": "Tarkista järjestys. Määritä jokainen muuttuja ennen käyttöä ja näytä se kerran.",
   "LS_LABEL": "Kirjoita lyhyt teksti lainausmerkkeihin.",
   "LS_SIZE": "Enintään 4096 tavua Markdownia ja neljä muuttujaa ikkunassa.",
-  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter / status / form / list / reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
+  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter/status/form [db]/list [db]/reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
   "VERB_STATUS_APP": "luo tilanakyma",
   "LS_STATUS": "Tila",
   "LS_FREE": "Vapaa",

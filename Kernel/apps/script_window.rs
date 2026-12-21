@@ -269,7 +269,12 @@ fn toolbar(ui: &App, count: u64, keys: u64) -> bool {
                 j = j + 1;
             }
             set(file + len, 0x646d2e); // .md
-            clipped(ui, 26, 77, x - 36, SOFT, file);
+            if get(descriptor(ui) + ls::DATABASE) == 1 {
+                clipped(ui, 26, 66, x - 36, WHITE, file);
+                ui.small(26, 88, PEACH, ptr!(b"LumaDB\0"));
+            } else {
+                clipped(ui, 26, 77, x - 36, SOFT, file);
+            }
             ui.button(x, 64, 108, desktop::SCRIPT_EDIT.addr(), false);
             ui.button(
                 x + 116,

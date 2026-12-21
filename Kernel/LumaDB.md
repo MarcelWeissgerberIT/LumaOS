@@ -71,3 +71,9 @@ Explicit compaction copies live entries in last-write order to the alternate ban
 Mit `db begin` und `db commit` lassen sich bis zu 16 verschiedene Schlüssel gemeinsam speichern. `db rollback` verwirft vorgemerkte Änderungen. `db snapshot` merkt sich einen Stand, den man auch nach dem Neustart mit `db at SCHLUESSEL` lesen kann. Nach `db release` gibt `db compact` den Platz älterer Versionen frei. Dabei geht der Verlauf verloren.
 
 Run `python3 -B test_db_transactions.py` to check interrupted batches, persistent snapshots and interrupted bank switches. Pass `--v01 /path/to/kernel.elf` to seed a volume with a 0.1 kernel.
+
+## 0.3 · Private app state
+
+[Create a window backed by LumaDB](LumaDB-Apps.md) with `fly script new Tasks list db` or opt in with `database local`. App records are part of the same encrypted log. They have a separate direct index by file ID. Lifetime and source checks protect against accidental reuse. Public lookups, history, snapshots and lists cannot read these records. The record counter includes private writes. The key counter only counts live public keys. Losing both head sectors is beyond the recovery model. In particular, if both are zeroed, a short initial log can look like an unpublished first batch.
+
+Mit `database local` speichert ein LumaScript-Fenster seinen Zustand in LumaDB. Die [Anleitung mit Beispiel](LumaDB-Apps.md#deutsch) zeigt, wie man Formulare und Listen erstellt. Die öffentliche Schlüsselliste enthält keine App-Daten.

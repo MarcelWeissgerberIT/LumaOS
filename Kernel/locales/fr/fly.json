@@ -164,7 +164,7 @@
   "LS_ORDER": "Vérifiez l’ordre. Déclarez chaque variable avant usage et affichez-la une seule fois.",
   "LS_LABEL": "Placez un texte court entre guillemets doubles.",
   "LS_SIZE": "Limite de 4096 octets de Markdown et quatre variables par fenêtre.",
-  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter / status / form / list / reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
+  "LS_HELP": "fly script make / gguf / extend NAME DESCRIPTION\nfly script apply NAME ID\nfly script new NAME counter/status/form [db]/list [db]/reminder 25\nfly script list\nfly script check / edit / run / open / reset / start NAME\nfly script input / press / remove NAME 1",
   "VERB_STATUS_APP": "cree un statut",
   "LS_STATUS": "Statut",
   "LS_FREE": "Disponible",

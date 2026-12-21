@@ -37,13 +37,15 @@ A countdown advances by button press. Each automation has one timer and one loca
 
 The local planner can add a **text field**, a **name and note form**, a **list with an input and Add button**, or a **counter with a +1 button**. It extends editable `app` and `window` documents in the volume root. Automations and native executables are outside this editor. Changing the source invalidates the preview. LumaFLY rechecks the proposal on confirmation and copies the latest saved values, including list entries, in the same transaction as the Markdown. Save open drafts first. The original and the copy then have independent data.
 
-**Volume compatibility.** Back up an existing image with the guest stopped. The first saved `window` state or confirmed extension enables an [encrypted 96 KiB metadata section](LumaFS.md#app-zustände-von-lumascript). Older kernels cannot reopen that image. Opening or checking a script alone does not upgrade the volume.
+**Volume compatibility.** Back up an existing image with the guest stopped. The first saved default `window` state or confirmed extension enables an [encrypted 96 KiB metadata section](LumaFS.md#app-zustände-von-lumascript). Older kernels cannot reopen that image. Opening or checking a script alone does not upgrade the volume.
 
 ### Local models and saved progress
 
 `fly script make` and the studio use the bundled planner even when chat uses GGUF. With a supported [GGUF file loaded at boot](llm/README.md#externes-modell-starten), try `fly script gguf Water2 I need a water tracker, 8 glasses per day`. This asks the loaded model to choose a program type using bounded decoding. The call is synchronous and may take a minute or longer in emulation. No GGUF download is needed for the default path. Saved scripts work without the model that created them.
 
-A successful submission saves the typed values and any list rows in [encrypted LumaFS metadata](LumaFS.md#app-zustände-von-lumascript). The Markdown stays unchanged. A rename keeps the value. Changed file contents or an ordinary file copy start at the declared initial value. Exporting Markdown shares only the source. A full volume image includes progress. The console command `fly script reset Score` immediately clears the saved value.
+By default, a successful submission saves the typed values and list rows in [encrypted LumaFS metadata](LumaFS.md#app-zustände-von-lumascript). For [private LumaDB storage](LumaDB-Apps.md#english), place `database local` immediately after the `window` declaration. You can try it with `fly script new Tasks list db` or `fly script new Contact form db`.
+
+The Markdown stays unchanged. A rename keeps the value. Changed file contents or an ordinary file copy start at the declared initial value. Exporting Markdown shares only the source. A full volume image includes progress. The console command `fly script reset Score` immediately resets the saved value.
 
 Add `reset daily` on its own line between `state` and `show` to start fresh each local day. The next open or button press applies the reset. A missing clock preserves progress. The generated tracker uses this for explicit daily goals such as “8 glasses per day”. Remove the line for an ongoing total. This uses no task slot.
 
@@ -191,11 +193,13 @@ Im Bild wächst die Beispiel-App [Atlas](scripts/Atlas.md) mit `Ergaenze eine Li
 
 Speichere offene Eingaben vor dem Kopieren. LumaFLY prüft die Erweiterung beim Bestätigen erneut und übernimmt den zuletzt gespeicherten Stand einschließlich der Listeneinträge. Quelltext und Zustand der Kopie werden zusammen gespeichert. Nach einer Quelltextänderung oder einem Neustart ist eine neue Vorschau erforderlich.
 
-**Kompatibilität.** Sichere ein bestehendes Laufwerksabbild bei ausgeschalteter VM. Sobald du den ersten Fensterzustand speicherst oder eine Erweiterung bestätigst, aktiviert LumaFS einen [verschlüsselten Bereich von 96 KiB](LumaFS.md#app-zustände-von-lumascript). Ältere Kernel können das Abbild anschließend nicht mehr öffnen. Das reine Öffnen und Prüfen eines Skripts ändert das Format nicht.
+**Kompatibilität.** Sichere ein bestehendes Laufwerksabbild bei ausgeschalteter VM. Sobald du den ersten Fensterzustand mit der Standardspeicherung sicherst oder eine Erweiterung bestätigst, aktiviert LumaFS einen [verschlüsselten Bereich von 96 KiB](LumaFS.md#app-zustände-von-lumascript). Ältere Kernel können das Abbild anschließend nicht mehr öffnen. Das reine Öffnen und Prüfen eines Skripts ändert das Format nicht.
 
 ### Den Stand behalten oder zurücksetzen
 
-LumaScript speichert nach jeder erfolgreichen Änderung die Variablen und Listeneinträge in [LumaFS](LumaFS.md#app-zustände-von-lumascript). Das funktioniert auch für handgeschriebene Apps und Vorlagen. Beim Umbenennen bleibt der Wert erhalten. Eine gewöhnliche Dateikopie oder ein geänderter Quelltext beginnt mit dem Anfangswert. Ein Markdown-Export enthält nur den Quelltext. Ein vollständiges Laufwerksabbild enthält auch die gespeicherten Zustände.
+Standardmäßig speichert LumaScript Variablen und Listeneinträge in den [Metadaten von LumaFS](LumaFS.md#app-zustände-von-lumascript). Für den [privaten Speicher in LumaDB](LumaDB-Apps.md#deutsch) schreibst du `database local` direkt unter die `window`-Zeile. Probiere es mit `fly script new Aufgaben list db` oder `fly script new Kontakt form db` aus.
+
+Beim Umbenennen bleibt der Wert erhalten. Eine gewöhnliche Dateikopie oder ein geänderter Quelltext beginnt mit dem Anfangswert. Ein Markdown-Export enthält nur den Quelltext. Ein vollständiges Laufwerksabbild enthält auch die gespeicherten Zustände.
 
 **Stand zurücksetzen** verlangt im Studio eine Bestätigung. In der Konsole setzt `fly script reset Lesetag` die App sofort zurück. Mit der optionalen Anweisung `reset daily` zwischen `state` und `show` beginnt der Zähler beim nächsten Öffnen oder Tastendruck nach Mitternacht wieder am Anfang. Dafür ist kein Aufgabenplatz nötig. Ohne gültige Uhrzeit bleibt der bisherige Stand erhalten.
 
