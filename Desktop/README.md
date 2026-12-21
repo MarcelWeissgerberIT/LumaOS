@@ -64,7 +64,9 @@ Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffn
 
 ![Zeitplan von Lumafly im LumaOS-Desktop](Lumafly.png)
 
-Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Automatisch merken** steuerst du, ob Lumafly sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
+Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Verlauf** steuerst du, ob Lumafly sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
+
+**KI-Lernen** steuert die Erkennung von Vorlieben und Routinen durch die lokalen Sprachmodelle. Automatisch erkannte Einträge tragen den Hinweis **Lokal erkannt**. Wenn du das Lernen oder den Verlauf ausschaltest, pausiert Lumafly die erkannten Routinen. Unter **Aufgaben** kannst du sie einzeln fortsetzen.
 
 ![Gespeicherte Informationen und Einstellungen für das Gedächtnis](Lumafly-Gedaechtnis.png)
 

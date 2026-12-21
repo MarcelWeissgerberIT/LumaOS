@@ -7,6 +7,7 @@ import time
 import boot
 import desktop
 from guest import Guest
+from locales import compile as texts
 import launch
 from test_system import require
 
@@ -96,7 +97,49 @@ def exercise(vm):
     vm.key('esc')
     vm.type('us')
     desktop.expect_event(vm, lambda: vm.key('ret'), 'WM AGENT op=0x15')
-    for item in ('APP STOP', 'WM DENIED', 'ReviewCalendar', 'Violet Blue', 'RemoveMe', 'Annual Review'):
+    # Learn from direct chat input. The first task and first fact are manual,
+    # so the badges must follow the actual slot indices in both views.
+    for phrase in ('My favorite editor is Helix', 'I review my inbox every day at 09:00'):
+        vm.type(phrase)
+        submit(lambda: vm.key('ret'))
+    vm.key('t', 'ctrl')
+
+    def check_badge(x, y, manual=False):
+        deadline = time.monotonic() + 5
+        while True:
+            image = desktop.capture(vm)
+            def badge(at):
+                rgb = desktop.crop(image, 133 + x, 129 + at, 120, 26)
+                return rgb.count(bytes.fromhex('e4f3f0')) > 600
+            if badge(y) and not (manual and badge(177)):
+                return
+            require(time.monotonic() < deadline, 'Missing or misplaced learning badge')
+            time.sleep(.05)
+
+    check_badge(428, 367, manual=True)
+    click(180, 388)
+    check_badge(44, 343)
+    vm.key('esc')
+    click(425, 82)
+    check_badge(428, 272, manual=True)
+    click(180, 294)
+    check_badge(44, 343)
+    vm.key('esc')
+    # Cancelling must not dispatch the pending preference change.
+    count = vm.log().count('WM AGENT op=0x2a')
+    click(315, 482)
+    vm.key('esc')
+    check_badge(428, 272)
+    require(vm.log().count('WM AGENT op=0x2a') == count, 'Learning toggled without confirmation')
+    # Disabling history also disables learning. Turn both back on via
+    # learning, then stop only learning and verify persistence after boot.
+    for x in (110, 315, 315):
+        click(x, 482)
+        submit(lambda: click(515, 482))
+        vm.key('esc')
+        check_badge(428, 272)
+    for item in ('APP STOP', 'WM DENIED', 'ReviewCalendar', 'Violet Blue', 'RemoveMe', 'Annual Review',
+                 'Helix', 'inbox'):
         require(item not in vm.log(), 'Dashboard failure or private text in diagnostics')
 
 
@@ -130,7 +173,15 @@ def run(tmp, disk, password):
             routine = uart.until(b'Luma > ')
             require(b'Annual Review' in routine and b'Every 365d' in routine,
                     'The six-digit duration or task label changed')
-    print('LUMAFLY DESKTOP PASS | memory, single removal, weekday task, pause, chat, restart')
+            uart.send(b'fly memory editor\r')
+            require(b'editor = Helix' in uart.until(b'Luma > '), 'Learned preference lost')
+            uart.send(b'fly agenda 3\r')
+            require(b'Paused' in uart.until(b'Luma > '), 'Learned routine was not paused')
+            messages = texts.translations(texts.ROOT, 'fly')['en']
+            for cmd, state in ((b'fly auto\r', 'AUTO_ON'), (b'fly learn\r', 'LEARN_OFF')):
+                uart.send(cmd)
+                require(messages[state] in uart.until(b'Luma > '), 'Incorrect setting after restart')
+    print('LUMAFLY DESKTOP PASS | memory, removal, pause, chat, learned badges, controls, restart')
 
 
 if __name__ == '__main__':

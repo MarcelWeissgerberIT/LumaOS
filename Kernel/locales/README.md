@@ -70,6 +70,8 @@ Its value in [en/shell.json](en/shell.json) is
 
 The [catalog compiler](compile.py) uses the Python standard library on the host. It checks for duplicate and unknown keys, invalid characters and byte limits, then generates Rust constants in `build/text/`. The guest reads the embedded strings directly. [Entry](entry.rs) provides `.ptr()` for a NUL-terminated string and `.len()` for its byte count excluding the terminator.
 
+Fields prefixed with `OBS_` in `fly.json` contain lowercase ASCII phrases separated by `|`. For learning, the kernel checks the phrases as well as the model category. Test new examples using `python3 -B test_fly_learning.py` from `Kernel`.
+
 ## Fonts
 
 The guest reads UTF-8. [LumaOS Han](../../Desktop/fonts/README.md) contains a subset of GNU Unifont 18.0.02 under the [SIL Open Font License 1.1](../../Desktop/fonts/OFL-1.1.txt). The bitmap data ships in [han.hex](../../Desktop/fonts/han.hex) and [unifont.rs](../unifont.rs). Ordinary builds require no font download or font library.

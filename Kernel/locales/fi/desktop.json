@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ Toista",
   "FLY_BACKUP": "+ Varmuuskopio",
   "FLY_ADD": "+ Muista",
-  "FLY_AUTO": "Automaattinen muisti",
+  "FLY_AUTO": "Historia",
   "FLY_ON": "On",
   "FLY_OFF": "Ei",
   "FLY_WHEN": "Ajankohta",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "Aikaväli ",
   "FLY_ONCE": "Kerran",
   "FLY_COPY": "Varmuuskopio",
-  "FLY_CLEAR": "Poistetaanko automaattinen muisti käytöstä ja tyhjennetäänkö projektihistoria?"
+  "FLY_CLEAR": "Tyhjennetäänkö historia? Projektien ja nimien muistaminen sekä oppiminen päättyvät.",
+  "FLY_LEARN": "Oppiminen",
+  "FLY_LEARNED": "Opittu",
+  "FLY_STOP_LEARNING": "Poistetaanko oppiminen käytöstä? Lumafly säilyttää aiemmin tallennetut tiedot.",
+  "FLY_LEARN_PAUSE": "Opitut rutiinit jäävät tauolle. Voit jatkaa niitä yksitellen Tehtävät-välilehdellä.",
+  "FLY_START_LEARNING": "Saako paikallinen tekoäly oppia mieltymyksiä ja ajoittaa muistutuksia ja varmuuskopioita?",
+  "FLY_LEARN_HISTORY": "Myös projektihistoria ja nimesi muistaminen otetaan käyttöön.",
+  "FLY_LEARN_MANUAL": "Pysäytetyt tehtävät jatkuvat vasta, kun käynnistät ne uudelleen.",
+  "FLY_KEY_EDITOR": "Editori",
+  "FLY_KEY_LANGUAGE": "Ohjelmointikieli",
+  "FLY_KEY_START": "Työpäivän alku",
+  "FLY_KEY_DRINK": "Lempijuoma"
 }

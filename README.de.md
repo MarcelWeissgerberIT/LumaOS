@@ -4,7 +4,7 @@
 
 [English](README.md) · Deutsch
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [Lumafly](Kernel/Lumafly.md#deutsch) merkt sich deine Projekte, erinnert dich an Termine und plant lokale Sicherungen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [Lumafly](Kernel/Lumafly.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Erinnerungen anlegen und Projekte automatisch sichern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
@@ -42,9 +42,9 @@ python3 desktop.py
 
 ### Lumafly ausprobieren
 
-Gib in Luma `fly werktags 09:00 Plan.txt lesen` ein. Mit **Strg+T** auf dem Desktop oder `fly plan` im Terminal siehst du die Erinnerung unter [Aufgaben](Desktop/Lumafly.png). Der Zeitplan läuft, solange der Desktop oder die Konsole im Gast aktiv ist.
+Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe werktags die Tickets` ein. Lumafly kann dich dann montags bis freitags um 08:30 Uhr erinnern. Mit `fly warum` siehst du, wie es die Uhrzeit gewählt hat. Die Erinnerung erfordert keinen Zugriff auf dein Ticketsystem.
 
-Lumafly merkt sich standardmäßig die vier zuletzt gewählten Projekte. Beim Start wählt es das letzte Projekt wieder aus, sofern es noch derselbe Ordner ist. Unter [Gedächtnis](Desktop/Lumafly-Gedaechtnis.png) kannst du gespeicherte Einträge prüfen oder das automatische Merken ausschalten. Dabei wird der Projektverlauf gelöscht.
+Mit **Strg+T** öffnest du [Aufgaben](Desktop/Lumafly.png) und [Gedächtnis](Desktop/Lumafly-Gedaechtnis.png). Verlauf und KI-Lernen sind standardmäßig eingeschaltet. `fly lernen aus` beendet das Lernen und pausiert erkannte Routinen. Die [Lumafly-Anleitung](Kernel/Lumafly.md#deutsch) erklärt, wie du Vorlieben verwaltest und lokale Sicherungen planst.
 
 ### Desktop in 0.9.5
 
@@ -110,7 +110,7 @@ python3 -B demo_apps.py
 ### Neu in 0.9
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
-- **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Suche und Auftragsplanung folgen festen Regeln. Für freie Fragen nutzt Luma das lokale Modell.
+- **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Projektsuche und die Planung von Projektzielen folgen festen Regeln. Für freie Fragen und für das Erkennen von Routinen nutzt Luma eigene lokale Modelle.
 - **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
 - **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
@@ -120,7 +120,7 @@ python3 -B demo_apps.py
 
 ## Eigene Gewichte laden
 
-Ohne Modellpfad verwendet LumaOS bei deutscher Oberfläche das deutsche Modell mit 65.760 Parametern. Für die anderen fünf Sprachen wird bei freien Fragen das englische Modell mit 54.240 Parametern verwendet. Beide sind auf wenige Themen beschränkt. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
+Für freie Fragen verwendet LumaOS ohne Modellpfad bei deutscher Oberfläche das deutsche Modell mit 65.760 Parametern. Für die anderen fünf Sprachen wird bei freien Fragen das englische Modell mit 54.240 Parametern verwendet. Beide sind auf wenige Themen beschränkt. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
 
 ```sh
 python3 -B desktop.py --model /pfad/zum/modell.gguf --tokens 8
@@ -174,6 +174,7 @@ python3 -B test_languages.py
 python3 -B test_packs.py
 python3 -B test_agent_languages.py
 python3 -B test_fly.py
+python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
 python3 -B test_javascript.py

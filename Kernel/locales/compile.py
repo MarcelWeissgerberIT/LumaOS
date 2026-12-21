@@ -41,6 +41,9 @@ def encode(domain, key, value):
         raise ValueError('bidirectional control character')
     if domain == 'fly' and key.startswith('VERB_') and not re.fullmatch('[a-z]+( [a-z]+)*', value):
         raise ValueError('Expected lowercase ASCII command words')
+    if domain == 'fly' and key.startswith('OBS_'):
+        if not all(re.fullmatch('[a-z]+( [a-z]+)*', item) for item in value.split('|')):
+            raise ValueError('Expected pipe-separated ASCII phrases')
     data = value.encode('ascii' if domain in ASCII else 'utf-8')
     # Match the byte limits of app_abi.rs, the agent and the command buffers.
     if domain in DISPLAY:

@@ -65,7 +65,7 @@ pub(super) fn index(m: &Model) -> bool {
     }
     true
 }
-fn lookup(m: &Model, a: u64, n: u64, pair: bool) -> u64 {
+pub(super) fn lookup(m: &Model, a: u64, n: u64, pair: bool) -> u64 {
     let table = m.work + if pair { PAIRS } else { HASH };
     let slot = hash(a, n);
     let mut i = 0u64;

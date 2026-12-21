@@ -1,5 +1,7 @@
 {
   "LIST": "liste",
   "REMOVE": "entfernen ",
-  "START": "start "
+  "START": "start ",
+  "FLY_QUESTION": ". Is this a preference or routine? Answer Yes or No:",
+  "FLY_PATTERN": " every day"
 }

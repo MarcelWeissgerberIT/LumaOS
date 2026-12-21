@@ -13,6 +13,8 @@ extern "C" {
     static __llm_end: u8;
     static __probe_start: u8;
     static __probe_end: u8;
+    static __weights_fly_start: u8;
+    static __weights_fly_end: u8;
     static __weights_en_start: u8;
     static __weights_en_end: u8;
     static __weights_start: u8;
@@ -85,15 +87,22 @@ extern "C" {
     static mut __program_asids: u64;
 }
 
+// These selectors are internal to the inference service, never locale IDs.
+pub const FLY_MODEL: u64 = 0x464c59;
+pub const FLY_VOTE: u64 = 0x594c46;
 fn weight_base(lang: u64) -> u64 {
-    if lang == 1 {
+    if lang == FLY_MODEL {
+        (&raw const __weights_fly_start) as u64
+    } else if lang == 1 {
         (&raw const __weights_start) as u64
     } else {
         (&raw const __weights_en_start) as u64
     }
 }
 fn weight_bytes(lang: u64) -> u64 {
-    let end = if lang == 1 {
+    let end = if lang == FLY_MODEL {
+        (&raw const __weights_fly_end) as u64
+    } else if lang == 1 {
         (&raw const __weights_end) as u64
     } else {
         (&raw const __weights_en_end) as u64
@@ -483,6 +492,17 @@ impl Program {
     /// Private pages survive across calls. A faulted instance must be
     /// destroyed before a replacement can run.
     pub fn run(&mut self) -> u64 {
+        self.run_inner(false)
+    }
+
+    pub fn vote(&mut self) -> u64 {
+        if self.ctx == 0 || self.mode() != MODEL || unsafe { read(self.ctx + 368) } == 0 {
+            return FAILED;
+        }
+        self.run_inner(true)
+    }
+
+    fn run_inner(&mut self, vote: bool) -> u64 {
         if self.ctx == 0
             || self.fault() != 0
             || (self.mode() > MODEL && self.mode() != AGENT && self.mode() != BROWSER)
@@ -493,7 +513,16 @@ impl Program {
             let ext = unsafe { read(self.ctx + 368) };
             unsafe {
                 let data = self.page(0);
-                write(data + 392, if ext > 0 { tokens() } else { 0 });
+                write(
+                    data + 392,
+                    if vote {
+                        FLY_VOTE
+                    } else if ext > 0 {
+                        tokens()
+                    } else {
+                        0
+                    },
+                );
                 write(data + 400, self.threads());
                 let mut offset = 512u64;
                 while offset < 1152 {

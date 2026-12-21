@@ -70,6 +70,8 @@ In [de/shell.json](de/shell.json) steht dazu der deutsche Text.
 
 Der [Katalogcompiler](compile.py) verwendet auf dem Entwicklungsrechner die Python-Standardbibliothek. Er prüft doppelte und unbekannte Schlüssel, unzulässige Zeichen und Bytegrenzen und erzeugt Rust-Konstanten unter `build/text/`. Der Gast liest die eingebetteten Texte direkt. Bei [Entry](entry.rs) liefert `.ptr()` einen Zeiger auf die Bytefolge mit Nullabschluss und `.len()` die Länge in Bytes ohne Abschluss.
 
+Die Felder `OBS_*` in `fly.json` enthalten mit `|` getrennte, kleingeschriebene ASCII-Phrasen. Beim Lernen prüft der Kernel die erkannten Satzteile zusätzlich zur Modellkategorie. Prüfe neue Beispiele mit `python3 -B test_fly_learning.py` im Verzeichnis `Kernel`.
+
 ## Schriftzeichen
 
 Der Gast liest UTF-8. [LumaOS Han](../../Desktop/fonts/README.md) enthält eine Auswahl aus GNU Unifont 18.0.02 unter der [SIL Open Font License 1.1](../../Desktop/fonts/OFL-1.1.txt). Die Bitmaps liegen in [han.hex](../../Desktop/fonts/han.hex) und [unifont.rs](../unifont.rs). Ein normaler Build kommt ohne Schrift-Download und Schriftbibliothek aus.

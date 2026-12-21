@@ -1,5 +1,6 @@
-//! Typed schedules only. A label never reaches the agent parser, a model,
-//! a shell or the network. A backup is bound to the original node lifetime.
+//! Only typed schedules run. A repeated reminder can be classified as data
+//! by a local model. Its text never enters the command parser or shell.
+//! Backups are bound to their original node lifetime.
 use super::*;
 
 const STATE: u64 = 0;
@@ -22,7 +23,7 @@ const FINISHED: u64 = 4;
 const BLOCKED: u64 = 5;
 const REMINDER: u64 = 1;
 const BACKUP: u64 = 2;
-const DAY: u64 = 86400;
+pub(super) const DAY: u64 = 86400;
 const MAX_DEADLINE: u64 = 253402300800 + 365 * DAY;
 const EPOCH: u64 = 0xc300d058;
 const ZONE: u64 = 0xc300d060;
@@ -104,8 +105,7 @@ pub(super) fn valid() -> bool {
                     && (val(p + TARGET) == 0
                         || val(p + TARGET) > 255
                         || period == 0
-                        || val(p + RUNS) > 4
-                        || val(p + RULE) != 0))
+                        || val(p + RUNS) > 4))
             {
                 return false;
             }
@@ -205,7 +205,7 @@ fn state_label(state: u64) -> Entry {
         _ => fly::LATER,
     }
 }
-fn summary(out: &mut Text, i: u64) {
+pub(super) fn summary(out: &mut Text, i: u64) {
     let p = task(i);
     out.number(i + 1);
     out.space();
@@ -413,7 +413,7 @@ fn interval(s: Span) -> u64 {
     };
     digits.number() * unit
 }
-fn time_of_day(s: Span) -> u64 {
+pub(super) fn time_of_day(s: Span) -> u64 {
     if s.n != 5 || get(s.p + 2) != 58 {
         return DAY;
     }
@@ -520,6 +520,150 @@ fn schedule(out: &mut Text, op: Span, arg: Span, spoken: bool) {
         period = DAY;
         calendar(now, local, rule)
     };
+    register(out, backup, rule, local, label, period, when, 0);
+}
+
+fn title(p: u64) -> Span {
+    Span {
+        p: p + LABEL,
+        n: val(p + LENGTH),
+    }
+}
+fn duplicate(label: Span, kind: u64, rule: u64, local: u64) -> bool {
+    let mut i = 0u64;
+    while i < 8 {
+        let p = task(i);
+        if val(p) != 0
+            && val(p + KIND) == kind
+            && title(p).eq(label)
+            && (kind == BACKUP || (val(p + RULE) == rule && val(p + LOCAL) == local))
+        {
+            return true;
+        }
+        i = i + 1;
+    }
+    false
+}
+pub(super) fn freeze() {
+    let mut i = 0u64;
+    while i < 8 {
+        let p = task(i);
+        if val(p + learn::JOB_SOURCE) != 0 && (val(p) == SCHEDULED || val(p) == DUE) {
+            put64(p, PAUSED);
+        }
+        // Never learn across a disabled interval.
+        put64(p + learn::STAMP, 0);
+        i = i + 1;
+    }
+}
+pub(super) fn learned(
+    out: &mut Text,
+    backup: bool,
+    rule: u64,
+    local: u64,
+    label: Span,
+    source: u64,
+) {
+    let kind = if backup { BACKUP } else { REMINDER };
+    if learn::excluded(learn::tag(label, kind, rule, local)) {
+        out.msg(fly::LEARN_SKIP);
+        return;
+    }
+    if duplicate(label, kind, rule, local) {
+        out.msg(fly::LEARN_AGAIN);
+        return;
+    }
+    let now = clock();
+    if now == 0 {
+        out.msg(fly::CLOCK);
+        return;
+    }
+    register(
+        out,
+        backup,
+        rule,
+        local,
+        label,
+        DAY,
+        calendar(now, local, rule),
+        source,
+    );
+}
+
+// Keep only the local minute in an already completed one-shot reminder.
+// Two matching earlier slots plus today's actual confirmation are required.
+fn infer(frames: &mut Frames, kernel: u64, p: u64, now: u64) -> bool {
+    let due = val(p + DEADLINE);
+    if !learn::enabled()
+        || val(p) != DUE
+        || val(p + INTERVAL) != 0
+        || now < due
+        || now - due >= 3600
+    {
+        return false;
+    }
+    let zone = val(ZONE);
+    let stamp = div(due + zone - BIAS, 60);
+    if div(stamp, 1440) != div(now + zone - BIAS, DAY) {
+        return false;
+    }
+    put64(p + learn::STAMP, stamp);
+    let local = rem(stamp, 1440) * 60;
+    let label = title(p);
+    if duplicate(label, REMINDER, 1, local)
+        || learn::excluded(learn::tag(label, REMINDER, 1, local))
+    {
+        return false;
+    }
+    let mut yesterday = false;
+    let mut before = false;
+    let mut i = 0u64;
+    while i < 8 {
+        let earlier = task(i);
+        if val(earlier) == FINISHED
+            && val(earlier + KIND) == REMINDER
+            && val(earlier + INTERVAL) == 0
+            && title(earlier).eq(label)
+        {
+            let time = val(earlier + learn::STAMP);
+            if time + 1440 == stamp {
+                yesterday = true;
+            }
+            if time + 2880 == stamp {
+                before = true;
+            }
+        }
+        i = i + 1;
+    }
+    if !yesterday || !before {
+        return false;
+    }
+    let src = learn::repeat(frames, kernel, label);
+    if src == 0 {
+        return false;
+    }
+    put64(p + learn::JOB_SOURCE, src);
+    put64(p + learn::STAMP, 0);
+    put64(p + RULE, 1);
+    put64(p + LOCAL, local);
+    put64(p + INTERVAL, DAY);
+    put64(p + DEADLINE, calendar(now, local, 1));
+    put64(p + RUNS, 1);
+    put64(p, SCHEDULED);
+    learn::record(17 + div(p - TASKS, STRIDE), src);
+    true
+}
+
+fn register(
+    out: &mut Text,
+    backup: bool,
+    rule: u64,
+    local: u64,
+    label: Span,
+    period: u64,
+    when: u64,
+    src: u64,
+) {
     let id = if backup { target(label) } else { 0u64 };
     if backup && (id == 0 || has_backup(id)) {
         out.msg(fly::BACKUP_HINT);
@@ -545,7 +689,17 @@ fn schedule(out: &mut Text, op: Span, arg: Span, spoken: bool) {
     put64(p + RULE, rule);
     put64(p + LOCAL, local);
     copy(p + LABEL, label.p, label.n);
+    put64(p + learn::JOB_SOURCE, src);
+    learn::record(i + 17, src);
     if commit(out) {
+        if src != 0 {
+            out.msg(fly::LEARN_TASK);
+            out.line();
+            if src & learn::INFERRED != 0 {
+                out.msg(fly::LEARN_START);
+                out.line();
+            }
+        }
         detail(out, i);
     }
 }
@@ -640,7 +794,7 @@ pub(super) fn tick(now: u64) -> bool {
     }
     changed
 }
-pub(super) fn command(out: &mut Text, op: Span, arg: Span) {
+pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, op: Span, arg: Span) {
     if op.matches(fly::VERB_IN)
         || op.matches(fly::VERB_EVERY)
         || op.matches(fly::VERB_DAILY)
@@ -676,9 +830,23 @@ pub(super) fn command(out: &mut Text, op: Span, arg: Span) {
     }
     let now = clock();
     if op.matches(fly::VERB_CANCEL) {
+        let learned = val(p + learn::JOB_SOURCE) != 0;
+        if learned {
+            learn::exclude(learn::tag(
+                title(p),
+                val(p + KIND),
+                val(p + RULE),
+                val(p + LOCAL),
+            ));
+        }
+        learn::record(17 + num - 1, 0);
         clear(p, STRIDE);
         if commit(out) {
-            out.msg(fly::TASK_CANCELLED);
+            out.msg(if learned {
+                fly::LEARN_REVOKE
+            } else {
+                fly::TASK_CANCELLED
+            });
         }
         return;
     }
@@ -700,6 +868,16 @@ pub(super) fn command(out: &mut Text, op: Span, arg: Span) {
         && (state == DUE || state == SCHEDULED)
         && val(p + KIND) == REMINDER
     {
+        if infer(frames, kernel, p, now) {
+            if commit(out) {
+                out.msg(fly::LEARN_PATTERN);
+                out.line();
+                out.msg(fly::LEARN_TASK);
+                out.line();
+                detail(out, num - 1);
+            }
+            return;
+        }
         put64(p + RUNS, val(p + RUNS) + 1);
         let mut when = next(p, now);
         if state == SCHEDULED && val(p + DEADLINE) > now && when > 0 {

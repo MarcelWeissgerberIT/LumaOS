@@ -31,7 +31,7 @@ The [planner](apps/planner.rs) recognizes commands in the selected language. Chi
 
 After a build, run `python3 -B test_agent_languages.py` and `python3 -B test_packs.py` from `Kernel` to exercise the six languages, project boundaries and queued work on a temporary encrypted disk.
 
-The Lumafly tests cover [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py) and [desktop controls](test_fly_desktop.py).
+The Lumafly tests cover [learning and automatic execution](test_fly_learning.py), [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py) and [desktop controls](test_fly_desktop.py).
 
 ## Systemagent auf Deutsch
 

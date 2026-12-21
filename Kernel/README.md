@@ -120,7 +120,7 @@ Für Bedienelemente mit dem Zeichenauftrag `CONTROL` prüft der Dienst, ob der M
 | Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
 | Web | Interne Seiten laden, HTML der Datei-App lesen und auf Eingabe HTTP oder [HTTPS](HTTPS.md) abrufen und [Inline-JavaScript](JavaScript.md) nach F7 ausführen |
 
-Der [Agentendienst](agent.rs) prüft direkte Eingaben zuerst auf [Lumafly-Befehle](agent/lumafly.rs). Gedächtnis und [Zeitplan](agent/fly_plan.rs) liegen auf dem verschlüsselten LumaFS. Die Desktop-App erhält nur die Daten für die Anzeige. Der Zeitplan unterstützt bis zu acht Aufgaben und führt keine Shell-Befehle aus.
+Der [Agentendienst](agent.rs) prüft direkte Eingaben zuerst auf [Lumafly-Befehle](agent/lumafly.rs). Gedächtnis und [Zeitplan](agent/fly_plan.rs) liegen auf dem verschlüsselten LumaFS. Die Desktop-App erhält nur die Daten für die Anzeige. Die [lokale Erkennung](agent/fly_learn.rs) prüft Vorlieben und Routinen mit einem eigenen [Sprachmodell](llm/README.md#local-relevance-model-for-lumafly). Der Zeitplan unterstützt bis zu acht Aufgaben und führt keine Shell-Befehle aus.
 
 Für andere Aufträge erstellt der Dienst einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
@@ -178,6 +178,7 @@ python3 test_system.py
 python3 test_agent_plan.py --desktop
 python3 test_agent_dialog.py --desktop
 python3 -B test_fly.py
+python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
 python3 test_browser.py

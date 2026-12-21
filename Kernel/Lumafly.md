@@ -4,7 +4,7 @@
 
 ## English
 
-Lumafly remembers details you choose to save, reopens recent projects and manages reminders and local backups. Its memory and schedule travel with your unlocked, encrypted [LumaFS volume](LumaFS.md).
+Lumafly uses a local language model to recognize preferences and routines. It can reopen projects, schedule reminders and create local backups. Its memory and schedule travel with your unlocked, encrypted [LumaFS volume](LumaFS.md).
 
 ### Try a reminder
 
@@ -17,11 +17,51 @@ You can type a sentence, too. In English, try `Remind me in 20 minutes to call S
 
 ![Tasks in the German desktop](../Desktop/Lumafly.png)
 
+### How Lumafly learns
+
+**AI learning is on by default.** If you turned off automatic memory on an older volume, it stays off. A first-person statement in Luma can save a preference or start a routine immediately. Try one line at a time in the English interface.
+
+| What you tell Luma | What Lumafly can do |
+|---|---|
+| `My favorite editor is Helix` | Save `Helix` under `editor`. Check with `fly memory editor`. |
+| `I usually code in Rust` | Save `Rust` under `language`. |
+| `My favorite drink is Tea` | Save `Tea` under `drink`. |
+| `I start work at 08:30` | Save `08:30` under `start`. |
+| `I review my inbox every day at 09:00` | Remind you daily at 09:00. Your inbox stays private. |
+| `I check mail on weekdays` | Remind you Monday to Friday at your saved start time. |
+| `I back up Aurora every day` | Schedule a daily local copy of the existing `Aurora` folder at your saved start time. |
+
+Ask `What is my favorite editor?` or `When do I start work?` to recall a saved detail. These reads work with learning turned off.
+
+A time in the sentence takes priority. If you omit it, Lumafly looks up `start` when creating the routine. Without a valid time it asks you to provide one. For a learned backup, name one existing file or folder in the root directory. Use a single word of up to 15 characters without a dot or the reserved `Fly-` prefix. [Copy limits](#local-copies) apply.
+
+**Reminders show text. Backups copy files.** Lumafly can also discover a daily reminder from completed tasks.
+
+1. Schedule three separate one-time reminders with the same text, such as `Review notes`. Keep it to 55 characters or fewer and use the same local hour and minute on three consecutive days.
+2. Keep learning enabled. Mark each reminder done within an hour of its scheduled time, after it comes due and before midnight. Leave the first two completed reminders in the list.
+3. When you mark the third one done, Lumafly checks the pattern. If the model recognizes a daily routine, the third slot becomes a daily reminder. This can only create reminders. The text cannot trigger file operations or shell commands.
+
+### Review and control learning
+
+Open **Memory** to check **History** and **AI learning**. Look for **Learned** on automatically saved items. Type `fly learn` for the current setting or `fly why` to see the last learned entry, which model was involved and whether Lumafly used the saved start time.
+
+| Command | Result |
+|---|---|
+| `fly learn off` | Stop learning and pause learned routines. Saved facts, manual tasks and project history remain. |
+| `fly learn on` | Enable learning, project history and automatic name capture. Paused routines stay paused. Resume one with `fly resume 1` using its task number. |
+| `fly forget editor` | Delete the preference. If it was learned, exclude the key from future learning. |
+| `fly cancel 1` | Remove task 1. If learned, exclude that routine from future learning. Existing copies remain. |
+| `fly learn local` | Use only the small Lumafly transformer for learning, even if a GGUF model handles chat. |
+| `fly learn gguf` | Restore the default second opinion whenever a local GGUF model is loaded. |
+| `fly learn reset` | Clear the exclusion list, which holds the eight most recent exclusions. Lumafly can learn those items again. |
+
+The four keys above are the same in all languages. A value you set explicitly with `fly remember` takes priority. You can always create manual entries and tasks with learning turned off.
+
 ### What gets remembered
 
 **Automatic memory is on by default.** Lumafly keeps the last four top-level projects you select in Luma. It resumes the last one at startup if its name and identity still match. Search results and reading positions belong to the current session. A direct introduction such as `my name is Alex` saves `Alex` under `name`. Ask `who am I?` to recall it. These examples use the English interface.
 
-Check the setting with `fly auto` or open **Memory → Automatic memory**. The desktop asks for confirmation before clearing recent projects. Typed commands take effect immediately. To save a detail yourself, choose **Memory → + Remember** or use a command.
+Check project history with `fly auto` or open **Memory → History**. The desktop asks for confirmation before clearing recent projects. Typed commands take effect immediately. To save a detail yourself, choose **Memory → + Remember** or use a command.
 
 | Command | Result |
 |---|---|
@@ -30,16 +70,21 @@ Check the setting with `fly auto` or open **Memory → Automatic memory**. The d
 | `fly memory` and `fly memory 2` | Show the first and second pages of saved details. |
 | `fly find Notes` | Searches keys and values. Use `fly find #2 Notes` for the next pair of matches. |
 | `fly project` and `fly project 1` | List recent projects and select the project numbered 1. |
-| `fly forget editor` | Removes one saved detail. |
-| `fly auto off` | Clears project history and stops automatic project and name capture. Existing facts remain. You can still add facts manually. |
-| `fly auto on` | Resumes automatic memory for future input. |
-| `fly forget all` | Clears saved facts, recent projects and the active selection. Files, tasks and the automatic memory setting stay as they are. |
+| `fly auto off` | Clears project history, stops automatic name and project capture, turns off AI learning and pauses learned routines. Existing facts remain. |
+| `fly auto on` | Resumes project history and name capture. Use `fly learn on` to enable learning again. |
+| `fly forget all` | Clears saved facts, recent projects and the active selection. Learned keys go on the exclusion list. Files, tasks and settings stay as they are. |
 
 Each volume holds **up to 16 facts**. A key starts with a letter and accepts up to 16 letters, digits, hyphens or underscores. The word `all` and its translations are reserved. Values accept up to 80 characters.
 
 Anyone using the unlocked volume can view saved details. Keep secrets out of the conversation. The host terminal may retain scrollback, and older encrypted disk images can still contain forgotten entries.
 
-Lumafly reads direct requests. It does not collect incidental chat text, train a model or send memories to a network service. The [memory service](agent/lumafly.rs) treats saved values and file contents as data.
+### What the model sees
+
+The [recognizer](agent/fly_learn.rs) checks short, first-person statements against the selected language's [phrases](locales/en/fly.json). Chinese uses English input. Use one sentence of up to 72 printable ASCII characters. Preference values take one or two words. Times use `HH:MM`. Filters reject questions, quoted text and common negations or references to secrets. They cannot catch every mistake. Check entries before relying on them.
+
+The small built-in Lumafly transformer classifies each candidate. By default, when a [local GGUF model](llm/README.md) is loaded, it gets the candidate and a short yes/no question in a separate unprivileged process (EL0). This can be slow in QEMU. Without a clear positive answer, Lumafly skips learning that item. The kernel checks the result and extracts values, labels and paths from your input. Files and model replies cannot issue commands.
+
+Learning updates records on the encrypted volume. Lumafly keeps no conversation log, sends no memories to an online service and never trains model weights on your input.
 
 ### Plan recurring work
 
@@ -68,13 +113,13 @@ The [scheduler](agent/fly_plan.rs) runs while the guest desktop or console waits
 
 ### Local copies
 
-For an existing file or folder such as `Aurora/Plan.txt` or `Aurora`, schedule one backup at a time. The source can include at most 32 entries and 8 MiB in total. The applications folder `Programme` is excluded. If you select a project several times, Lumafly may suggest a daily backup. You decide whether to schedule it.
+For an existing file or folder such as `Aurora/Plan.txt` or `Aurora`, schedule one backup at a time. The source can include at most 32 entries and 8 MiB in total. The applications folder `Programme` is excluded. Selecting a project several times can prompt a suggestion. The suggestion alone creates no backup.
 
 Each task creates up to four copies with available names starting at `Fly-001`. They share the original disk and passphrase. Keep an independent backup elsewhere. If the task stops with `!`, check the original path, free space and existing copies before resuming. A file recreated under the same name needs a new schedule.
 
 ## Deutsch
 
-Lumafly merkt sich ausgewählte Informationen, öffnet zuletzt verwendete Projekte und verwaltet Erinnerungen und lokale Sicherungen. Gedächtnis und Zeitplan liegen auf dem entsperrten, verschlüsselten [LumaFS-Laufwerk](LumaFS.md).
+Lumafly erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Projekte wieder öffnen, Erinnerungen planen und lokale Sicherungen erstellen. Gedächtnis und Zeitplan liegen auf dem entsperrten, verschlüsselten [LumaFS-Laufwerk](LumaFS.md).
 
 ### Eine Erinnerung ausprobieren
 
@@ -94,11 +139,51 @@ Die Tagesübersicht erreichst du auch mit `fly heute`. Sie zeigt zuerst fällige
 
 ![Aufgaben in Lumafly](../Desktop/Lumafly.png)
 
+### Wie Lumafly lernt
+
+**KI-Lernen ist standardmäßig eingeschaltet.** Hattest du das automatische Merken auf einem älteren Laufwerk ausgeschaltet, bleibt es aus. Schon ein Satz über deine Gewohnheiten kann einen Eintrag speichern oder eine Routine starten. Probiere die Beispiele einzeln in der deutschen Oberfläche aus.
+
+| Deine Eingabe in Luma | Was Lumafly damit machen kann |
+|---|---|
+| `Mein Lieblingseditor ist Helix` | `Helix` unter `editor` speichern. Mit `fly wissen editor` prüfst du den Eintrag. |
+| `Ich programmiere am liebsten in Rust` | `Rust` unter `language` speichern. |
+| `Mein Lieblingsgetraenk ist Kaffee` | `Kaffee` unter `drink` speichern. |
+| `Mein Arbeitstag beginnt um 08:30` | `08:30` unter `start` speichern. |
+| `Ich lese jeden Tag um 09:00 meine Mails` | Dich täglich um 09:00 Uhr erinnern. Dein Postfach bleibt privat. |
+| `Ich pruefe werktags die Tickets` | Dich montags bis freitags zu deinem gespeicherten Arbeitsbeginn erinnern. |
+| `Ich sichere jeden Tag Aurora` | Den vorhandenen Ordner `Aurora` täglich zu deinem gespeicherten Arbeitsbeginn lokal kopieren. |
+
+Mit `Welchen Editor benutze ich?` oder `Wann beginnt mein Arbeitstag?` fragst du gespeicherte Angaben ab. Das funktioniert auch bei ausgeschaltetem Lernen.
+
+Eine ausdrücklich genannte Uhrzeit hat Vorrang. Fehlt sie, verwendet Lumafly beim Planen den Wert von `start`. Ist dort keine gültige Uhrzeit hinterlegt, bittet es dich um eine Angabe. Für eine automatisch erkannte Sicherung musst du eine vorhandene Datei oder einen Ordner im Stammverzeichnis ausdrücklich nennen. Verwende ein Wort mit höchstens 15 Zeichen ohne Punkt und ohne das reservierte Präfix `Fly-`. Es gelten die [Grenzen für lokale Kopien](#lokale-kopien).
+
+**Erinnerungen zeigen Text an. Sicherungen kopieren Dateien.** Auch aus erledigten Aufgaben kann Lumafly eine tägliche Erinnerung ableiten.
+
+1. Plane drei einzelne Erinnerungen mit demselben Text, etwa `Tickets pruefen`. Verwende höchstens 55 Zeichen. Wähle an drei aufeinanderfolgenden Tagen dieselbe Ortszeit, auf die Minute genau.
+2. Lass das Lernen eingeschaltet. Bestätige jede Erinnerung nach ihrer Fälligkeit innerhalb einer Stunde und noch vor Mitternacht. Lass die ersten beiden erledigten Erinnerungen in der Liste stehen.
+3. Sobald du die dritte Erinnerung bestätigst, prüft Lumafly das Muster. Erkennt das Modell eine tägliche Routine, wird aus dem dritten Eintrag eine tägliche Erinnerung. Auf diesem Weg entstehen ausschließlich Erinnerungen. Der Text kann weder eine Dateioperation noch einen Shell-Befehl auslösen.
+
+### Lernen prüfen und steuern
+
+Unter **Gedächtnis** findest du die Schalter **Verlauf** und **KI-Lernen**. Automatisch gespeicherte Einträge tragen den Hinweis **Lokal erkannt**. `fly lernen` zeigt die Einstellung an. Mit `fly warum` siehst du den zuletzt erkannten Eintrag, die beteiligten Modelle und gegebenenfalls den Hinweis auf deinen gespeicherten Arbeitsbeginn.
+
+| Eingabe | Wirkung |
+|---|---|
+| `fly lernen aus` | Beendet das Lernen und pausiert erkannte Routinen. Gespeicherte Fakten, selbst angelegte Aufgaben und Projektverlauf bleiben erhalten. |
+| `fly lernen an` | Aktiviert das Lernen, den Projektverlauf und das Merken deines Namens. Pausierte Aufgaben bleiben angehalten. Mit `fly weiter 1` setzt du Aufgabe 1 fort. |
+| `fly vergiss editor` | Löscht die Vorliebe. Bei einem automatisch erkannten Eintrag wird der Begriff künftig vom Lernen ausgenommen. |
+| `fly entferne 1` | Entfernt Aufgabe 1. Hat Lumafly die Routine erkannt, nimmt es sie künftig vom Lernen aus. Vorhandene Kopien bleiben erhalten. |
+| `fly lernen local` | Schaltet beim Lernen auf das kleine Lumafly-Modell um. Der Chat nutzt weiterhin das geladene GGUF-Modell. |
+| `fly lernen gguf` | Holt beim Lernen wieder eine zweite Einschätzung ein, falls ein GGUF-Modell geladen ist. Das ist die Voreinstellung. |
+| `fly lernen zuruecksetzen` | Leert die Liste, die bis zu acht der letzten Ausnahmen speichert. Lumafly kann diese Einträge wieder lernen. |
+
+Die vier Begriffe für Vorlieben und Arbeitsbeginn sind in allen Sprachen gleich. Ein Wert, den du mit `fly merke` selbst speicherst, hat Vorrang. Eigene Einträge und Aufgaben kannst du auch bei ausgeschaltetem Lernen anlegen.
+
 ### Was sich Lumafly merkt
 
 **Das automatische Gedächtnis ist anfangs eingeschaltet.** Lumafly merkt sich die vier zuletzt in Luma ausgewählten Projekte im Stammverzeichnis. Beim Start wählt es das letzte Projekt wieder aus, sofern Name und Identität noch stimmen. Suchtreffer und Lesepositionen gelten nur für die laufende Sitzung. Mit `mein Name ist Alex` speicherst du `Alex` unter `name`. Mit `wer bin ich?` fragst du den Namen ab.
 
-Prüfe die Einstellung mit `fly auto` oder öffne **Gedächtnis → Automatisch merken**. Auf dem Desktop bestätigst du das Löschen des Projektverlaufs. Eingegebene Befehle wirken sofort. Um selbst etwas zu speichern, wähle **Gedächtnis → + Merken** oder gib einen Befehl ein.
+Prüfe den Projektverlauf mit `fly auto` oder öffne **Gedächtnis → Verlauf**. Auf dem Desktop bestätigst du das Löschen des Projektverlaufs. Eingegebene Befehle wirken sofort. Um selbst etwas zu speichern, wähle **Gedächtnis → + Merken** oder gib einen Befehl ein.
 
 | Eingabe | Wirkung |
 |---|---|
@@ -107,10 +192,9 @@ Prüfe die Einstellung mit `fly auto` oder öffne **Gedächtnis → Automatisch 
 | `fly wissen` und `fly wissen 2` | Zeigen die erste und zweite Seite der Einträge. |
 | `fly suche Notizen` | Durchsucht Begriffe und Werte. Mit `fly suche #2 Notizen` liest du die nächsten zwei Treffer. |
 | `fly projekt` und `fly projekt 1` | Listen die letzten Projekte auf und wählen das Projekt mit Nummer 1 aus. |
-| `fly vergiss Editor` | Entfernt einen einzelnen Eintrag. |
-| `fly auto aus` | Löscht den Projektverlauf und beendet das automatische Speichern von Projekten und Namen. Vorhandene Fakten bleiben erhalten. Du kannst weiterhin selbst Einträge anlegen. |
-| `fly auto an` | Schaltet das automatische Gedächtnis für künftige Eingaben wieder ein. |
-| `fly vergiss alles` | Löscht gespeicherte Fakten, Projektverlauf und aktive Projektauswahl. Dateien, Aufgaben und die Einstellung für das automatische Gedächtnis bleiben erhalten. |
+| `fly auto aus` | Löscht den Projektverlauf, beendet das automatische Speichern von Projekten und Namen und schaltet das KI-Lernen aus. Erkannte Routinen pausieren. Gespeicherte Fakten bleiben erhalten. |
+| `fly auto an` | Aktiviert den Projektverlauf und das Merken deines Namens. Das KI-Lernen schaltest du mit `fly lernen an` wieder ein. |
+| `fly vergiss alles` | Löscht gespeicherte Fakten, Projektverlauf und aktive Projektauswahl. Erkannte Begriffe kommen auf die Ausnahmeliste. Dateien, Aufgaben und Einstellungen bleiben erhalten. |
 
 ![Gespeicherte Einträge in Lumafly](../Desktop/Lumafly-Gedaechtnis.png)
 
@@ -118,7 +202,13 @@ Pro Laufwerk gibt es **16 Speicherplätze für Fakten**. Ein Begriff beginnt mit
 
 Jeder mit Zugriff auf das entsperrte Laufwerk kann die Einträge sehen. Gib keine Geheimnisse ein. Im Terminalverlauf des Hosts und in älteren verschlüsselten Abbildern können gelöschte Einträge weiterhin vorhanden sein.
 
-Lumafly verarbeitet direkte Eingaben. Es speichert keine beiläufigen Gesprächsinhalte und trainiert kein Modell. Das Gedächtnis bleibt auf dem Gerät. Der [Gedächtnisdienst](agent/lumafly.rs) behandelt gespeicherte Werte und Dateiinhalte ausschließlich als Daten.
+### Was das Modell sieht
+
+Die [Erkennung](agent/fly_learn.rs) prüft kurze Aussagen in der Ich-Form anhand der [Formulierungen](locales/de/fly.json) der gewählten Sprache. In der chinesischen Oberfläche erfolgt die Eingabe auf Englisch. Verwende einen Satz mit höchstens 72 druckbaren ASCII-Zeichen, für Umlaute etwa `ue` statt `ü`. Vorlieben dürfen aus einem oder zwei Wörtern bestehen. Für die Uhrzeit gilt `HH:MM`. Filter weisen Fragen, Zitate, verbreitete Verneinungen und bestimmte Hinweise auf Zugangsdaten zurück. Dabei sind Fehler möglich. Prüfe deshalb, was Lumafly gespeichert hat.
+
+Das kleine eingebaute Sprachmodell von Lumafly ordnet die Eingabe einer Kategorie zu. Ein beim Start geladenes [lokales GGUF-Modell](llm/README.md) erhält standardmäßig die Angabe und eine kurze Ja-Nein-Frage in einem eigenen unprivilegierten Prozess (EL0). Das kann in QEMU dauern. Ohne eindeutige Zustimmung des GGUF-Modells speichert Lumafly den erkannten Eintrag nicht. Der Kernel prüft das Ergebnis und entnimmt Werte, Aufgabentexte und Pfade deiner Eingabe. Dateien und Modellantworten können keine Befehle erteilen.
+
+Beim Lernen aktualisiert Lumafly Einträge auf dem verschlüsselten Laufwerk. Es protokolliert keine Gespräche, sendet keine Erinnerungen an einen Onlinedienst und trainiert die Modelle nicht mit deinen Eingaben.
 
 ### Wiederkehrende Aufgaben planen
 
@@ -147,6 +237,6 @@ Die [Zeitplanung](agent/fly_plan.rs) läuft, während der Desktop oder die Konso
 
 ### Lokale Kopien
 
-Für eine vorhandene Datei oder einen Ordner wie `Aurora/Plan.txt` oder `Aurora` kannst du jeweils eine Sicherung planen. Die Quelle darf bis zu 32 Einträge und insgesamt 8 MiB umfassen. Der Ordner `Programme` ist ausgenommen. Wenn du dasselbe Projekt mehrfach auswählst, kann Lumafly eine tägliche Sicherung vorschlagen. Du entscheidest, ob du sie einplanst.
+Für eine vorhandene Datei oder einen Ordner wie `Aurora/Plan.txt` oder `Aurora` kannst du jeweils eine Sicherung planen. Die Quelle darf bis zu 32 Einträge und insgesamt 8 MiB umfassen. Der Ordner `Programme` ist ausgenommen. Wenn du dasselbe Projekt mehrfach auswählst, kann Lumafly eine tägliche Sicherung vorschlagen. Der Vorschlag allein löst keine Kopie aus.
 
 Jede Aufgabe erstellt bis zu vier Kopien unter freien Namen ab `Fly-001`. Sie liegen auf demselben Laufwerk und verwenden dieselbe Passphrase wie die Originale. Sichere wichtige Dateien zusätzlich auf einem anderen Datenträger. Hält die Aufgabe mit `!` an, prüfe vor dem Fortsetzen den ursprünglichen Pfad, den freien Speicher und die vorhandenen Kopien. Für eine unter gleichem Namen neu angelegte Datei brauchst du einen neuen Zeitplan.

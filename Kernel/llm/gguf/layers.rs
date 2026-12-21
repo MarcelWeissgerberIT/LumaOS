@@ -456,5 +456,23 @@ pub(super) fn step(m: &Model, id: u64, t: u64, predict: bool) -> u64 {
     } else {
         m.table + 64
     };
-    crate::parallel::calculate(word(out), word(out + 8), d, m.vocab, y, 0, word(out + 16))
+    if m.vote {
+        // Compare only two single-token continuations of the question.
+        // Decoding free-form text would give no useful authority here.
+        let yes = tokens::lookup(m, b"\xe2\x96\x81Yes" as *const _ as u64, 6, false);
+        let no = tokens::lookup(m, b"\xe2\x96\x81No" as *const _ as u64, 5, false);
+        if yes >= m.vocab || no >= m.vocab {
+            return NONE;
+        }
+        let stride = word(out + 16);
+        let a = product(word(out) + stride * yes, word(out + 8), y, d);
+        let b = product(word(out) + stride * no, word(out + 8), y, d);
+        if a > b + 0.25 {
+            89
+        } else {
+            78
+        }
+    } else {
+        crate::parallel::calculate(word(out), word(out + 8), d, m.vocab, y, 0, word(out + 16))
+    }
 }

@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ 重复任务",
   "FLY_BACKUP": "+ 备份",
   "FLY_ADD": "+ 记住",
-  "FLY_AUTO": "自动记忆",
+  "FLY_AUTO": "历史记录",
   "FLY_ON": "开",
   "FLY_OFF": "关",
   "FLY_WHEN": "时间",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "每 ",
   "FLY_ONCE": "单次",
   "FLY_COPY": "备份",
-  "FLY_CLEAR": "关闭自动记忆并清除最近项目记录？"
+  "FLY_CLEAR": "清空项目历史，不再记住项目和姓名？同时也会关闭本地学习。",
+  "FLY_LEARN": "本地学习",
+  "FLY_LEARNED": "本地识别",
+  "FLY_STOP_LEARNING": "关闭学习？已保存的信息会保留，Lumafly 将停止从消息中学习。",
+  "FLY_LEARN_PAUSE": "自动识别的例行任务会暂停。可在任务中逐个恢复。",
+  "FLY_START_LEARNING": "允许本地模型从消息中记住偏好，并安排定期提醒和备份？",
+  "FLY_LEARN_HISTORY": "此操作也会开启项目历史记录和自动记住姓名。",
+  "FLY_LEARN_MANUAL": "已暂停的任务需要手动恢复。",
+  "FLY_KEY_EDITOR": "编辑器",
+  "FLY_KEY_LANGUAGE": "编程语言",
+  "FLY_KEY_START": "上班时间",
+  "FLY_KEY_DRINK": "喜欢的饮品"
 }

@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ Routine",
   "FLY_BACKUP": "+ Sauvegarde",
   "FLY_ADD": "+ Retenir",
-  "FLY_AUTO": "Mémoire automatique",
+  "FLY_AUTO": "Historique",
   "FLY_ON": "Oui",
   "FLY_OFF": "Non",
   "FLY_WHEN": "Quand",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "Tous les ",
   "FLY_ONCE": "Une fois",
   "FLY_COPY": "Sauvegarde",
-  "FLY_CLEAR": "Désactiver la mémoire automatique et effacer les projets récents de l'historique ?"
+  "FLY_CLEAR": "Effacer les projets récents et ne plus retenir projets et noms ? L'IA cessera aussi d'apprendre.",
+  "FLY_LEARN": "Apprentissage",
+  "FLY_LEARNED": "Détecté",
+  "FLY_STOP_LEARNING": "Désactiver l'apprentissage ? Lumafly garde les informations déjà enregistrées.",
+  "FLY_LEARN_PAUSE": "Les routines apprises seront mises en pause. Reprenez-les une par une dans Tâches.",
+  "FLY_START_LEARNING": "Autoriser l'IA locale à retenir vos préférences et à planifier des rappels et des sauvegardes ?",
+  "FLY_LEARN_HISTORY": "Cela réactive aussi l'historique des projets et la mémorisation de votre nom.",
+  "FLY_LEARN_MANUAL": "Les tâches en pause le restent tant que vous ne les reprenez pas.",
+  "FLY_KEY_EDITOR": "Éditeur",
+  "FLY_KEY_LANGUAGE": "Langage de programmation",
+  "FLY_KEY_START": "Début de journée",
+  "FLY_KEY_DRINK": "Boisson préférée"
 }

@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ Ripeti",
   "FLY_BACKUP": "+ Backup",
   "FLY_ADD": "+ Ricorda",
-  "FLY_AUTO": "Memoria automatica",
+  "FLY_AUTO": "Cronologia",
   "FLY_ON": "Sì",
   "FLY_OFF": "No",
   "FLY_WHEN": "Quando",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "Ogni ",
   "FLY_ONCE": "Una volta",
   "FLY_COPY": "Backup",
-  "FLY_CLEAR": "Disattivare la memoria automatica e cancellare la cronologia dei progetti?"
+  "FLY_CLEAR": "Cancellare la cronologia e smettere di ricordare progetti e nomi? Anche l'IA smetterà di imparare.",
+  "FLY_LEARN": "IA impara",
+  "FLY_LEARNED": "Appreso",
+  "FLY_STOP_LEARNING": "Disattivare l'apprendimento? Lumafly mantiene le informazioni già salvate.",
+  "FLY_LEARN_PAUSE": "Le routine apprese vanno in pausa. Puoi riavviarle una alla volta in Attività.",
+  "FLY_START_LEARNING": "Consentire all'IA locale di memorizzare preferenze e pianificare promemoria e backup dai messaggi?",
+  "FLY_LEARN_HISTORY": "Si riattivano anche la cronologia dei progetti e la memorizzazione del tuo nome.",
+  "FLY_LEARN_MANUAL": "Le attività in pausa rimarranno ferme finché non le riprenderai.",
+  "FLY_KEY_EDITOR": "Editor",
+  "FLY_KEY_LANGUAGE": "Linguaggio di programmazione",
+  "FLY_KEY_START": "Inizio giornata",
+  "FLY_KEY_DRINK": "Bevanda preferita"
 }

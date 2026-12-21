@@ -57,6 +57,10 @@ SECTIONS {
         __weights_en_start = .;
         KEEP(*(.weights_en))
         __weights_en_end = .;
+        . = ALIGN(4096);
+        __weights_fly_start = .;
+        KEEP(*(.weights_fly))
+        __weights_fly_end = .;
         . = ALIGN(0x200000);
         __weights_start = .;
         KEEP(*(.weights))
@@ -75,5 +79,6 @@ ASSERT(__apps_end > __apps_start && __apps_end - __apps_start <= 0x80000, "inval
 ASSERT(__llm_end > __llm_start && __llm_end - __llm_start <= 0x80000, "invalid model program")
 ASSERT(__probe_end > __probe_start && __probe_end - __probe_start <= 4096, "invalid probes")
 ASSERT(__weights_en_end > __weights_en_start && __weights_en_end <= 0x48200000, "invalid English weights")
+ASSERT(__weights_fly_end > __weights_fly_start && __weights_fly_end <= 0x48200000, "invalid fly weights")
 ASSERT(__weights_start == 0x48200000, "incorrect weights alignment")
 ASSERT(__weights_end > __weights_start && __weights_end - __weights_start <= 0x20000000, "invalid weights")

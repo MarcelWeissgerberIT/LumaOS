@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ Repeat",
   "FLY_BACKUP": "+ Backup",
   "FLY_ADD": "+ Remember",
-  "FLY_AUTO": "Automatic memory",
+  "FLY_AUTO": "History",
   "FLY_ON": "On",
   "FLY_OFF": "Off",
   "FLY_WHEN": "When",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "Every ",
   "FLY_ONCE": "Once",
   "FLY_COPY": "Backup",
-  "FLY_CLEAR": "Turn off automatic memory and clear recent project history?"
+  "FLY_CLEAR": "Clear recent projects and stop remembering projects and names? This also turns off AI learning.",
+  "FLY_LEARN": "AI learning",
+  "FLY_LEARNED": "Learned",
+  "FLY_STOP_LEARNING": "Turn off learning? Lumafly will keep saved facts and stop learning from your messages.",
+  "FLY_LEARN_PAUSE": "Learned routines will pause. You can resume each one in Tasks.",
+  "FLY_START_LEARNING": "Let the local AI save preferences and plan recurring reminders and backups from your messages?",
+  "FLY_LEARN_HISTORY": "This also enables project history and automatic name memory.",
+  "FLY_LEARN_MANUAL": "Previously paused tasks stay paused until you resume them.",
+  "FLY_KEY_EDITOR": "Editor",
+  "FLY_KEY_LANGUAGE": "Programming language",
+  "FLY_KEY_START": "Workday start",
+  "FLY_KEY_DRINK": "Favorite drink"
 }

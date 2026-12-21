@@ -18,6 +18,17 @@ pub fn generate_for(
     request(frames, kernel, input, n, out, 0, lang)
 }
 
+// The small classifier is always available, including when ordinary chat
+// uses GGUF. The optional second pass accepts only a one-byte verdict.
+pub fn classify(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> u64 {
+    request(frames, kernel, input, n, out, 1, crate::program::FLY_MODEL)
+}
+pub fn relevant(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> bool {
+    crate::program::gguf() != 0
+        && request(frames, kernel, input, n, out, 0, crate::program::FLY_VOTE) == 1
+        && unsafe { byte(out) } == 89
+}
+
 fn request(
     frames: &mut Frames,
     kernel: u64,
@@ -58,7 +69,11 @@ fn request(
         }
     }
     let start = now();
-    let mut bytes = process.run();
+    let mut bytes = if lang == crate::program::FLY_VOTE {
+        process.vote()
+    } else {
+        process.run()
+    };
     let elapsed = now() - start;
     unsafe {
         write(log(), count);

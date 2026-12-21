@@ -7,6 +7,9 @@ const SUMMARY: u64 = 512;
 const TASKS: u64 = 576;
 const FACTS: u64 = 1600;
 const RECORD: u64 = 128;
+const LEARNING: u64 = 3648;
+const LEARNED_FACTS: u64 = 3656;
+const LEARNED_TASKS: u64 = 3664;
 
 // UI state on page 1. Its first 56 bytes belong to the chat editor.
 const VIEW: u64 = 64;
@@ -34,6 +37,8 @@ const BACKUP: u64 = 7;
 const REMEMBER: u64 = 8;
 const RECEIPT: u64 = 9;
 const DISABLE: u64 = 10;
+const STOP_LEARNING: u64 = 11;
+const START_LEARNING: u64 = 12;
 
 const GOLD: u64 = 0x924811;
 const WARM: u64 = 0xfff1de;
@@ -280,6 +285,68 @@ fn placeholder(ui: &App, memory: bool, available: bool) {
         );
     }
 }
+// A badge describes how the record was created, regardless of whether
+// learning is still on. The bit index is the persisted slot, not the row.
+fn learned(ui: &App, memory: bool, slot: u64) -> bool {
+    let source = if memory { LEARNED_FACTS } else { LEARNED_TASKS };
+    get(ui.d + source) & (1u64 << slot) != 0
+}
+fn key_is(p: u64, name: u64) -> bool {
+    let n = string(name);
+    if get(p) != n {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        if byte(p + 16 + i) != byte(name + i) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+fn fact_title(ui: &App, p: u64, slot: u64, x: u64, y: u64, color: u64) {
+    if learned(ui, true, slot) {
+        let label = if key_is(p, ptr!(b"editor\0")) {
+            desktop::FLY_KEY_EDITOR.addr()
+        } else if key_is(p, ptr!(b"language\0")) {
+            desktop::FLY_KEY_LANGUAGE.addr()
+        } else if key_is(p, ptr!(b"drink\0")) {
+            desktop::FLY_KEY_DRINK.addr()
+        } else if key_is(p, ptr!(b"start\0")) {
+            desktop::FLY_KEY_START.addr()
+        } else {
+            0
+        };
+        if label != 0 {
+            ui.strong(x, y, color, label);
+            return;
+        }
+    }
+    ui.words(STRONG, x, y, color, p + 16, min(get(p), 16), 0);
+}
+fn badge(ui: &App, x: u64, y: u64) {
+    ui.panel(x, y, 120, 26, 12, 0xe4f3f0);
+    ui.center(x, y + 6, 120, PEACH, desktop::FLY_LEARNED.addr());
+}
+fn setting(ui: &App, x: u64, y: u64, w: u64, label: u64, on: bool) {
+    ui.control(x, y, w, 40, 12, INK);
+    ui.label(x + 11, y + 13, WHITE, label);
+    let status = x + w - 52;
+    ui.panel(status, y + 5, 46, 30, 13, if on { 0xd4f2e7 } else { LIT });
+    ui.center(
+        status,
+        y + 13,
+        46,
+        if on { PEACH } else { SOFT },
+        if on {
+            desktop::FLY_ON.addr()
+        } else {
+            desktop::FLY_OFF.addr()
+        },
+    );
+}
+
 // The slot number is stable across pauses, while list positions compact
 // around empty slots. Keep the order stable when a live reminder comes due.
 fn list(ui: &App, memory: bool) {
@@ -376,8 +443,12 @@ fn list(ui: &App, memory: bool) {
                         },
                     );
                     ui.label(ui.w - 56, cy - 7, tint, desktop::QUICK_START_ARROW.addr());
+                    let inferred = learned(ui, memory, i);
+                    if inferred {
+                        badge(ui, ui.w - 192, cy - 27);
+                    }
                     if memory {
-                        ui.words(STRONG, 91, cy - 21, WHITE, p + 16, min(status, 16), 0);
+                        fact_title(ui, p, i, 91, cy - 21, WHITE);
                         caption(
                             ui,
                             91,
@@ -392,7 +463,7 @@ fn list(ui: &App, memory: bool) {
                             ui,
                             91,
                             cy - 21,
-                            ui.w - 162,
+                            if inferred { ui.w - 292 } else { ui.w - 162 },
                             p + 40,
                             min(get(p + 32), 72),
                             WHITE,
@@ -409,7 +480,9 @@ fn list(ui: &App, memory: bool) {
     let foot = ui.h - 64;
     if memory {
         let auto = get(summary + 56) != 0;
-        if ui.hit(24, foot, ui.w - 257, 40) {
+        let learn = get(ui.d + LEARNING) == 1;
+        let w = div(ui.w - 204, 2);
+        if ui.hit(24, foot, w, 40) {
             if auto {
                 set(ui.s + VIEW, DISABLE);
             } else {
@@ -417,25 +490,17 @@ fn list(ui: &App, memory: bool) {
                 command.word(ptr!(b"fly auto on\0"));
                 command.send(ui);
             }
-        } else if ui.hit(ui.w - 222, foot, 198, 40) {
+        } else if ui.hit(34 + w, foot, w, 40) {
+            set(
+                ui.s + VIEW,
+                if learn { STOP_LEARNING } else { START_LEARNING },
+            );
+        } else if ui.hit(ui.w - 160, foot, 136, 40) {
             form(ui, REMEMBER);
         } else if drawing {
-            ui.control(24, foot, ui.w - 257, 40, 12, INK);
-            ui.label(38, foot + 13, WHITE, desktop::FLY_AUTO.addr());
-            let x = ui.w - 304;
-            ui.panel(x, foot + 5, 61, 30, 13, if auto { 0xd4f2e7 } else { LIT });
-            ui.center(
-                x,
-                foot + 13,
-                61,
-                if auto { PEACH } else { SOFT },
-                if auto {
-                    desktop::FLY_ON.addr()
-                } else {
-                    desktop::FLY_OFF.addr()
-                },
-            );
-            ui.button(ui.w - 222, foot, 198, desktop::FLY_ADD.addr(), true);
+            setting(ui, 24, foot, w, desktop::FLY_AUTO.addr(), auto);
+            setting(ui, 34 + w, foot, w, desktop::FLY_LEARN.addr(), learn);
+            ui.button(ui.w - 160, foot, 136, desktop::FLY_ADD.addr(), true);
         }
     } else {
         let w = div(ui.w - 68, 3);
@@ -535,7 +600,7 @@ fn detail(ui: &App, memory: bool) {
             },
         );
         if memory {
-            ui.words(STRONG, 102, 168, PEACH, p + 16, min(status, 16), 0);
+            fact_title(ui, p, slot, 102, 168, PEACH);
             ui.wrap(44, 227, p + 32, min(get(p + 8), 80), 4);
             ui.small(44, foot - 71, SOFT, desktop::FLY_LOCAL.addr());
         } else {
@@ -545,6 +610,9 @@ fn detail(ui: &App, memory: bool) {
             if backup {
                 ui.small(44, foot - 71, SOFT, desktop::FLY_MAX.addr());
             }
+        }
+        if learned(ui, memory, slot) {
+            badge(ui, 44, foot - 119);
         }
         ui.button(24, foot, 116, desktop::FLY_BACK.addr(), false);
         if pause {
@@ -890,26 +958,44 @@ fn edit(ui: &App, view: u64) {
     }
     e.persist(ui);
 }
-fn disable(ui: &App) {
+fn change_setting(ui: &App, view: u64) {
     let foot = ui.h - 64;
+    let turning_on = view == START_LEARNING;
     if ui.hit(24, foot, 130, 40) {
         back(ui);
     } else if ui.hit(ui.w - 198, foot, 174, 40) {
         let mut command = Buffer::new(ui);
-        command.word(ptr!(b"fly auto off\0"));
+        command.word(match view {
+            DISABLE => ptr!(b"fly auto off\0"),
+            STOP_LEARNING => ptr!(b"fly learn off\0"),
+            _ => ptr!(b"fly learn on\0"),
+        });
         command.send(ui);
     } else if ui.ev == DRAW {
+        let color = if turning_on { PEACH } else { DANGER };
+        let title = if view == DISABLE {
+            desktop::FLY_AUTO
+        } else {
+            desktop::FLY_LEARN
+        };
+        let question = match view {
+            DISABLE => desktop::FLY_CLEAR,
+            STOP_LEARNING => desktop::FLY_STOP_LEARNING,
+            _ => desktop::FLY_START_LEARNING,
+        };
+        let effect = if !turning_on {
+            desktop::FLY_LEARN_PAUSE
+        } else if get(ui.d + SUMMARY + 56) == 0 {
+            desktop::FLY_LEARN_HISTORY
+        } else {
+            desktop::FLY_LEARN_MANUAL
+        };
         ui.panel(24, 132, ui.w - 48, ui.h - 222, 18, INK);
-        ui.strong(44, 162, DANGER, desktop::FLY_AUTO.addr());
-        ui.wrap(
-            44,
-            205,
-            desktop::FLY_CLEAR.addr(),
-            desktop::FLY_CLEAR.len(),
-            4,
-        );
+        ui.strong(44, 162, color, title.addr());
+        ui.wrap(44, 205, question.addr(), question.len(), 4);
+        ui.wrap(44, 303, effect.addr(), effect.len(), 4);
         ui.button(24, foot, 130, desktop::FLY_BACK.addr(), false);
-        ui.control(ui.w - 198, foot, 174, 40, 12, DANGER);
+        ui.control(ui.w - 198, foot, 174, 40, 12, color);
         ui.center(ui.w - 198, foot + 13, 174, INK, desktop::FLY_CONFIRM.addr());
     }
 }
@@ -989,8 +1075,8 @@ pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bo
             list(ui, view == MEMORY);
         } else if view == TASK || view == FACT {
             detail(ui, view == FACT);
-        } else if view == DISABLE {
-            disable(ui);
+        } else if view == DISABLE || view == START_LEARNING || view == STOP_LEARNING {
+            change_setting(ui, view);
         } else if view == RECEIPT {
             receipt(ui);
         } else {

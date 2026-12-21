@@ -124,7 +124,7 @@
   "FLY_REPEAT": "+ Routine",
   "FLY_BACKUP": "+ Sicherung",
   "FLY_ADD": "+ Merken",
-  "FLY_AUTO": "Automatisch merken",
+  "FLY_AUTO": "Verlauf",
   "FLY_ON": "An",
   "FLY_OFF": "Aus",
   "FLY_WHEN": "Wann",
@@ -160,5 +160,16 @@
   "FLY_EVERY": "Alle ",
   "FLY_ONCE": "Einmalig",
   "FLY_COPY": "Sicherung",
-  "FLY_CLEAR": "Automatisches Merken ausschalten und den Projektverlauf löschen?"
+  "FLY_CLEAR": "Verlauf löschen? Lumafly merkt sich keine neuen Projekte und Namen mehr. Auch das KI-Lernen endet.",
+  "FLY_LEARN": "KI-Lernen",
+  "FLY_LEARNED": "Lokal erkannt",
+  "FLY_STOP_LEARNING": "KI-Lernen ausschalten? Lumafly behält gespeicherte Fakten und lernt keine neuen mehr.",
+  "FLY_LEARN_PAUSE": "Erkannte Routinen werden pausiert. Du kannst sie unter Aufgaben einzeln fortsetzen.",
+  "FLY_START_LEARNING": "Darf die lokale KI Vorlieben speichern und aus deinen Angaben Erinnerungen und Sicherungen planen?",
+  "FLY_LEARN_HISTORY": "Der Projektverlauf und das Merken deines Namens werden ebenfalls aktiviert.",
+  "FLY_LEARN_MANUAL": "Pausierte Aufgaben bleiben angehalten, bis du sie fortsetzt.",
+  "FLY_KEY_EDITOR": "Editor",
+  "FLY_KEY_LANGUAGE": "Programmiersprache",
+  "FLY_KEY_START": "Arbeitsbeginn",
+  "FLY_KEY_DRINK": "Lieblingsgetränk"
 }

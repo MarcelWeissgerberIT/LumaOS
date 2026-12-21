@@ -1,0 +1,186 @@
+editor|i prefer working with emacs|i prefer working with nova|i prefer working with vim|ich arbeite am liebsten mit emacs|ich arbeite am liebsten mit nova
+editor|ich arbeite am liebsten mit vim|ich bevorzuge den editor emacs|ich bevorzuge den editor nova|ich bevorzuge den editor vim|il mio editor e emacs
+editor|il mio editor e nova|il mio editor e vim|il mio editor preferito e emacs|il mio editor preferito e nova|il mio editor preferito e vim
+editor|je prefere travailler avec emacs|je prefere travailler avec nova|je prefere travailler avec vim|kaytan mieluiten editoria emacs|kaytan mieluiten editoria nova
+editor|kaytan mieluiten editoria vim|lempieditorini on emacs|lempieditorini on nova|lempieditorini on vim|mein bevorzugter editor ist emacs
+editor|mein bevorzugter editor ist nova|mein bevorzugter editor ist vim|mein editor ist emacs|mein editor ist nova|mein editor ist vim
+editor|mein lieblingseditor ist emacs|mein lieblingseditor ist nova|mein lieblingseditor ist vim|minun suosikkieditorini on emacs|minun suosikkieditorini on nova
+editor|minun suosikkieditorini on vim|mon editeur est emacs|mon editeur est nova|mon editeur est vim|mon editeur favori est emacs
+editor|mon editeur favori est nova|mon editeur favori est vim|mon editeur prefere est emacs|mon editeur prefere est nova|mon editeur prefere est vim
+editor|my code editor is emacs|my code editor is nova|my code editor is vim|my editor is emacs|my editor is nova
+editor|my editor is vim|my editor of choice is emacs|my editor of choice is nova|my editor of choice is vim|my favorite editor is emacs
+editor|my favorite editor is nova|my favorite editor is vim|my favourite editor is emacs|my favourite editor is nova|my favourite editor is vim
+editor|my preferred editor is emacs|my preferred editor is nova|my preferred editor is vim|preferisco lavorare con emacs|preferisco lavorare con nova
+editor|preferisco lavorare con vim|suosikkieditorini on emacs|suosikkieditorini on nova|suosikkieditorini on vim
+language|i code in haskell|i code in python|i code in rust|i prefer coding in haskell|i prefer coding in python
+language|i prefer coding in rust|i program in haskell|i program in python|i program in rust|i usually code in haskell
+language|i usually code in python|i usually code in rust|i usually program in haskell|i usually program in python|i usually program in rust
+language|i write code in haskell|i write code in python|i write code in rust|ich programmiere am liebsten in haskell|ich programmiere am liebsten in python
+language|ich programmiere am liebsten in rust|ich programmiere in haskell|ich programmiere in python|ich programmiere in rust|ich programmiere meistens in haskell
+language|ich programmiere meistens in python|ich programmiere meistens in rust|il mio linguaggio di programmazione preferito e haskell|il mio linguaggio di programmazione preferito e python|il mio linguaggio di programmazione preferito e rust
+language|il mio linguaggio preferito e haskell|il mio linguaggio preferito e python|il mio linguaggio preferito e rust|je code en haskell|je code en python
+language|je code en rust|je prefere programmer en haskell|je prefere programmer en python|je prefere programmer en rust|je programme en haskell
+language|je programme en python|je programme en rust|lempiohjelmointikieleni on haskell|lempiohjelmointikieleni on python|lempiohjelmointikieleni on rust
+language|meine bevorzugte programmiersprache ist haskell|meine bevorzugte programmiersprache ist python|meine bevorzugte programmiersprache ist rust|meine lieblingsprogrammiersprache ist haskell|meine lieblingsprogrammiersprache ist python
+language|meine lieblingsprogrammiersprache ist rust|meine lieblingssprache ist haskell|meine lieblingssprache ist python|meine lieblingssprache ist rust|mon langage de programmation prefere est haskell
+language|mon langage de programmation prefere est python|mon langage de programmation prefere est rust|mon langage prefere est haskell|mon langage prefere est python|mon langage prefere est rust
+language|my favorite programming language is haskell|my favorite programming language is python|my favorite programming language is rust|my favourite programming language is haskell|my favourite programming language is python
+language|my favourite programming language is rust|my preferred programming language is haskell|my preferred programming language is python|my preferred programming language is rust|ohjelmointikieleni on haskell
+language|ohjelmointikieleni on python|ohjelmointikieleni on rust|preferisco programmare in haskell|preferisco programmare in python|preferisco programmare in rust
+language|programmo in haskell|programmo in python|programmo in rust|suosikkiohjelmointikieleni on haskell|suosikkiohjelmointikieleni on python
+language|suosikkiohjelmointikieleni on rust
+drink|di solito bevo caffe|di solito bevo rooibos|di solito bevo te|i prefer drinking coffee|i prefer drinking rooibos
+drink|i prefer drinking tea|i usually drink coffee|i usually drink rooibos|i usually drink tea|ich trinke am liebsten kaffee
+drink|ich trinke am liebsten rooibos|ich trinke am liebsten tee|ich trinke meistens kaffee|ich trinke meistens rooibos|ich trinke meistens tee
+drink|je prefere boire cafe|je prefere boire rooibos|je prefere boire the|la mia bevanda preferita e caffe|la mia bevanda preferita e rooibos
+drink|la mia bevanda preferita e te|lempijuomani on kahvi|lempijuomani on rooibos|lempijuomani on tee|ma boisson favorite est cafe
+drink|ma boisson favorite est rooibos|ma boisson favorite est the|ma boisson preferee est cafe|ma boisson preferee est rooibos|ma boisson preferee est the
+drink|mein bevorzugtes getraenk ist kaffee|mein bevorzugtes getraenk ist rooibos|mein bevorzugtes getraenk ist tee|mein lieblingsgetraenk ist kaffee|mein lieblingsgetraenk ist rooibos
+drink|mein lieblingsgetraenk ist tee|minun lempijuomani on kahvi|minun lempijuomani on rooibos|minun lempijuomani on tee|my favorite drink is coffee
+drink|my favorite drink is rooibos|my favorite drink is tea|my favourite drink is coffee|my favourite drink is rooibos|my favourite drink is tea
+drink|my preferred drink is coffee|my preferred drink is rooibos|my preferred drink is tea|preferisco bere caffe|preferisco bere rooibos
+drink|preferisco bere te|suosikkijuomani on kahvi|suosikkijuomani on rooibos|suosikkijuomani on tee
+start|aloitan tyopaivani klo 08:00|aloitan tyopaivani klo 13:15|aloitan tyopaivani klo 17:30|aloitan tyot kello 08:00|aloitan tyot kello 13:15
+start|aloitan tyot kello 17:30|aloitan tyot klo 08:00|aloitan tyot klo 13:15|aloitan tyot klo 17:30|i begin work at 08:00
+start|i begin work at 13:15|i begin work at 17:30|i start my workday at 08:00|i start my workday at 13:15|i start my workday at 17:30
+start|i start work at 08:00|i start work at 13:15|i start work at 17:30|i start working at 08:00|i start working at 13:15
+start|i start working at 17:30|ich arbeite ab 08:00|ich arbeite ab 13:15|ich arbeite ab 17:30|ich beginne meine arbeit um 08:00
+start|ich beginne meine arbeit um 13:15|ich beginne meine arbeit um 17:30|ich beginne meinen arbeitstag um 08:00|ich beginne meinen arbeitstag um 13:15|ich beginne meinen arbeitstag um 17:30
+start|ich starte meinen arbeitstag um 08:00|ich starte meinen arbeitstag um 13:15|ich starte meinen arbeitstag um 17:30|inizio a lavorare alle 08:00|inizio a lavorare alle 13:15
+start|inizio a lavorare alle 17:30|inizio il lavoro alle 08:00|inizio il lavoro alle 13:15|inizio il lavoro alle 17:30|je commence a travailler a 08:00
+start|je commence a travailler a 13:15|je commence a travailler a 17:30|je commence le travail a 08:00|je commence le travail a 13:15|je commence le travail a 17:30
+start|la mia giornata inizia alle 08:00|la mia giornata inizia alle 13:15|la mia giornata inizia alle 17:30|la mia giornata lavorativa inizia alle 08:00|la mia giornata lavorativa inizia alle 13:15
+start|la mia giornata lavorativa inizia alle 17:30|ma journee commence a 08:00|ma journee commence a 13:15|ma journee commence a 17:30|ma journee de travail commence a 08:00
+start|ma journee de travail commence a 13:15|ma journee de travail commence a 17:30|mein arbeitsbeginn ist um 08:00|mein arbeitsbeginn ist um 13:15|mein arbeitsbeginn ist um 17:30
+start|mein arbeitstag beginnt um 08:00|mein arbeitstag beginnt um 13:15|mein arbeitstag beginnt um 17:30|my work day starts at 08:00|my work day starts at 13:15
+start|my work day starts at 17:30|my workday starts at 08:00|my workday starts at 13:15|my workday starts at 17:30|tyopaivani alkaa kello 08:00
+start|tyopaivani alkaa kello 13:15|tyopaivani alkaa kello 17:30|tyopaivani alkaa klo 08:00|tyopaivani alkaa klo 13:15|tyopaivani alkaa klo 17:30
+daily|controllo i ticket tutti i giorni|controllo i ticket tutti i giorni alle 08:30|faccio una pausa ogni giorno|faccio una pausa quotidianamente|faccio una pausa tutti i giorni alle 09:15
+daily|i call my team daily|i call my team each day at 15:45|i call my team every day at 09:15|i check my inbox daily|i check my inbox daily at 08:30
+daily|i make coffee daily|i make coffee daily at 15:45|i plan my work daily at 09:15|i plan my work each day|i plan my work every day
+daily|i read my mail each day|i read my mail each day at 09:15|i read my mail every day|i read my mail every day at 07:00|i review the tickets each day at 12:10
+daily|i review the tickets every day at 08:30|i test the code each day at 07:00|i test the code every day at 15:45|i walk each day|i walk each day at 18:00
+daily|i walk every day|i walk every day at 12:10|i write a report daily at 12:10|ich lese die nachrichten taeglich|ich lese die nachrichten taeglich um 15:45
+daily|ich lese jeden tag meine mails|ich lese jeden tag um 07:00 meine mails|ich lese meine mails jeden tag|ich lese meine mails jeden tag um 07:00|ich lese taeglich die nachrichten
+daily|ich lese taeglich um 15:45 die nachrichten|ich mache eine pause jeden tag um 09:15|ich mache eine pause taeglich|ich mache jeden tag um 09:15 eine pause|ich mache taeglich eine pause
+daily|ich plane die arbeit jeden tag um 08:30|ich plane jeden tag um 08:30 die arbeit|ich pruefe die tickets taeglich|ich pruefe die tickets taeglich um 08:30|ich pruefe taeglich die tickets
+daily|ich pruefe taeglich um 08:30 die tickets|ich rufe mein team an taeglich um 12:10|ich rufe taeglich um 12:10 mein team an|ich schreibe einen bericht jeden tag|ich schreibe einen bericht taeglich um 09:15
+daily|ich schreibe jeden tag einen bericht|ich schreibe taeglich um 09:15 einen bericht|ich sortiere die aufgaben jeden tag um 15:45|ich sortiere jeden tag um 15:45 die aufgaben|ich teste den code jeden tag
+daily|ich teste den code jeden tag um 12:10|ich teste jeden tag den code|ich teste jeden tag um 12:10 den code|je fais une pause chaque jour a 09:15|je fais une pause quotidiennement a 15:45
+daily|je fais une pause tous les jours|je lis mes mails chaque jour|je lis mes mails chaque jour a 07:00|je lis mes mails quotidiennement|je lis mes mails quotidiennement a 09:15
+daily|je planifie mon travail chaque jour a 08:30|je planifie mon travail quotidiennement a 12:10|je prepare le cafe tous les jours a 12:10|je relis le rapport chaque jour|je relis le rapport quotidiennement
+daily|je relis le rapport tous les jours a 09:15|je verifie les tickets tous les jours|je verifie les tickets tous les jours a 08:30|kirjoitan raportin joka paiva kello 12:10|kirjoitan raportin joka paiva klo 08:30
+daily|leggo le mail ogni giorno|leggo le mail ogni giorno alle 07:00|leggo le mail quotidianamente|leggo le mail quotidianamente alle 09:15|luen viestit joka paiva
+daily|luen viestit joka paiva kello 09:15|luen viestit joka paiva klo 07:00|pianifico il mio lavoro tutti i giorni alle 12:10|pidan tauon joka paiva|pidan tauon paivittain kello 15:45
+daily|pidan tauon paivittain klo 09:15|preparo il caffe ogni giorno alle 09:15|preparo il caffe quotidianamente alle 15:45|preparo il caffe tutti i giorni|scrivo un rapporto ogni giorno alle 08:30
+daily|scrivo un rapporto quotidianamente alle 12:10|suunnittelen tyot joka paiva kello 15:45|suunnittelen tyot joka paiva klo 09:15|suunnittelen tyot paivittain|tarkistan tehtavat paivittain
+daily|tarkistan tehtavat paivittain kello 12:10|tarkistan tehtavat paivittain klo 08:30|testaan koodin paivittain kello 18:00|testaan koodin paivittain klo 12:10
+backup|creo una copia di sicurezza di atlas nei giorni feriali|creo una copia di sicurezza di atlas nei giorni feriali alle 12:10|creo una copia di sicurezza di atlas ogni giorno|creo una copia di sicurezza di atlas ogni giorno alle 12:10|creo una copia di sicurezza di il mio progetto dal lunedi al venerdi alle 15:45
+backup|creo una copia di sicurezza di il mio progetto tutti i giorni alle 15:45|creo una copia di sicurezza di orion nei giorni lavorativi|creo una copia di sicurezza di orion nei giorni lavorativi alle 09:15|creo una copia di sicurezza di orion quotidianamente|creo una copia di sicurezza di orion quotidianamente alle 09:15
+backup|eseguo il backup di atlas nei giorni lavorativi|eseguo il backup di atlas nei giorni lavorativi alle 09:15|eseguo il backup di atlas quotidianamente|eseguo il backup di atlas quotidianamente alle 09:15|eseguo il backup di il mio progetto nei giorni feriali alle 12:10
+backup|eseguo il backup di il mio progetto ogni giorno alle 12:10|eseguo il backup di orion dal lunedi al venerdi|eseguo il backup di orion dal lunedi al venerdi alle 08:30|eseguo il backup di orion tutti i giorni|eseguo il backup di orion tutti i giorni alle 08:30
+backup|faccio il backup di atlas dal lunedi al venerdi|faccio il backup di atlas dal lunedi al venerdi alle 08:30|faccio il backup di atlas tutti i giorni|faccio il backup di atlas tutti i giorni alle 08:30|faccio il backup di il mio progetto nei giorni lavorativi alle 09:15
+backup|faccio il backup di il mio progetto quotidianamente alle 09:15|faccio il backup di orion nei giorni feriali|faccio il backup di orion nei giorni feriali alle 07:00|faccio il backup di orion ogni giorno|faccio il backup di orion ogni giorno alle 07:00
+backup|i back up atlas daily|i back up atlas daily at 08:30|i back up atlas every weekday|i back up atlas every weekday at 08:30|i back up my project each day at 09:15
+backup|i back up my project weekdays at 09:15|i back up orion every day|i back up orion every day at 07:00|i back up orion on weekdays|i back up orion on weekdays at 07:00
+backup|i backup atlas each day|i backup atlas each day at 09:15|i backup atlas weekdays|i backup atlas weekdays at 09:15|i backup my project each weekday at 12:10
+backup|i backup my project every day at 12:10|i backup orion daily|i backup orion daily at 08:30|i backup orion every weekday|i backup orion every weekday at 08:30
+backup|i create a backup of atlas daily|i create a backup of atlas daily at 15:45|i create a backup of atlas on weekdays|i create a backup of atlas on weekdays at 15:45|i create a backup of my project each day at 18:00
+backup|i create a backup of my project every weekday at 18:00|i create a backup of orion each weekday|i create a backup of orion each weekday at 12:10|i create a backup of orion every day|i create a backup of orion every day at 12:10
+backup|i make a backup of atlas each weekday|i make a backup of atlas each weekday at 12:10|i make a backup of atlas every day|i make a backup of atlas every day at 12:10|i make a backup of my project daily at 15:45
+backup|i make a backup of my project on weekdays at 15:45|i make a backup of orion each day|i make a backup of orion each day at 09:15|i make a backup of orion weekdays|i make a backup of orion weekdays at 09:15
+backup|ich erstelle ein backup von atlas montag bis freitag|ich erstelle ein backup von atlas montag bis freitag um 12:10|ich erstelle ein backup von atlas taeglich|ich erstelle ein backup von atlas taeglich um 12:10|ich erstelle ein backup von mein projekt an werktagen um 15:45
+backup|ich erstelle ein backup von mein projekt jeden tag um 15:45|ich erstelle ein backup von orion jeden tag|ich erstelle ein backup von orion jeden tag um 09:15|ich erstelle ein backup von orion von montag bis freitag|ich erstelle ein backup von orion von montag bis freitag um 09:15
+backup|ich erstelle eine sicherung von atlas jeden tag|ich erstelle eine sicherung von atlas jeden tag um 09:15|ich erstelle eine sicherung von atlas von montag bis freitag|ich erstelle eine sicherung von atlas von montag bis freitag um 09:15|ich erstelle eine sicherung von mein projekt montag bis freitag um 12:10
+backup|ich erstelle eine sicherung von mein projekt taeglich um 12:10|ich erstelle eine sicherung von orion montags bis freitags|ich erstelle eine sicherung von orion montags bis freitags um 08:30|ich erstelle eine sicherung von orion taeglich|ich erstelle eine sicherung von orion taeglich um 08:30
+backup|ich sichere an werktagen atlas|ich sichere an werktagen um 08:30 atlas|ich sichere atlas montags bis freitags|ich sichere atlas montags bis freitags um 08:30|ich sichere atlas taeglich
+backup|ich sichere atlas taeglich um 08:30|ich sichere jeden tag atlas|ich sichere jeden tag um 08:30 atlas|ich sichere mein projekt jeden tag um 09:15|ich sichere mein projekt von montag bis freitag um 09:15
+backup|ich sichere montag bis freitag atlas|ich sichere montag bis freitag um 08:30 atlas|ich sichere montags bis freitags atlas|ich sichere montags bis freitags um 08:30 atlas|ich sichere orion jeden tag
+backup|ich sichere orion jeden tag um 07:00|ich sichere orion werktags|ich sichere orion werktags um 07:00|ich sichere taeglich atlas|ich sichere taeglich um 08:30 atlas
+backup|ich sichere von montag bis freitag atlas|ich sichere von montag bis freitag um 08:30 atlas|ich sichere werktags atlas|ich sichere werktags um 08:30 atlas|je cree une sauvegarde de atlas chaque jour
+backup|je cree une sauvegarde de atlas chaque jour a 12:10|je cree une sauvegarde de atlas en semaine|je cree une sauvegarde de atlas en semaine a 12:10|je cree une sauvegarde de mon projet du lundi au vendredi a 15:45|je cree une sauvegarde de mon projet tous les jours a 15:45
+backup|je cree une sauvegarde de orion les jours de semaine|je cree une sauvegarde de orion les jours de semaine a 09:15|je cree une sauvegarde de orion quotidiennement|je cree une sauvegarde de orion quotidiennement a 09:15|je fais une sauvegarde de atlas les jours de semaine
+backup|je fais une sauvegarde de atlas les jours de semaine a 09:15|je fais une sauvegarde de atlas quotidiennement|je fais une sauvegarde de atlas quotidiennement a 09:15|je fais une sauvegarde de mon projet chaque jour a 12:10|je fais une sauvegarde de mon projet en semaine a 12:10
+backup|je fais une sauvegarde de orion du lundi au vendredi|je fais une sauvegarde de orion du lundi au vendredi a 08:30|je fais une sauvegarde de orion tous les jours|je fais une sauvegarde de orion tous les jours a 08:30|je sauvegarde atlas du lundi au vendredi
+backup|je sauvegarde atlas du lundi au vendredi a 08:30|je sauvegarde atlas tous les jours|je sauvegarde atlas tous les jours a 08:30|je sauvegarde mon projet les jours de semaine a 09:15|je sauvegarde mon projet quotidiennement a 09:15
+backup|je sauvegarde orion chaque jour|je sauvegarde orion chaque jour a 07:00|je sauvegarde orion en semaine|je sauvegarde orion en semaine a 07:00|teen varmuuskopion atlas arkisin
+backup|teen varmuuskopion atlas arkisin kello 09:15|teen varmuuskopion atlas joka paiva|teen varmuuskopion atlas joka paiva kello 09:15|teen varmuuskopion orion joka arkipaiva|teen varmuuskopion orion joka arkipaiva klo 08:30
+backup|teen varmuuskopion orion paivittain|teen varmuuskopion orion paivittain klo 08:30|teen varmuuskopion projektin joka arkipaiva kello 12:10|teen varmuuskopion projektin paivittain kello 12:10|varmuuskopioin atlas joka arkipaiva
+backup|varmuuskopioin atlas joka arkipaiva klo 08:30|varmuuskopioin atlas paivittain|varmuuskopioin atlas paivittain klo 08:30|varmuuskopioin orion arkisin|varmuuskopioin orion arkisin klo 07:00
+backup|varmuuskopioin orion joka paiva|varmuuskopioin orion joka paiva klo 07:00|varmuuskopioin projektin arkisin kello 09:15|varmuuskopioin projektin joka paiva kello 09:15
+weekday|controllo i ticket dal lunedi al venerdi|controllo i ticket dal lunedi al venerdi alle 08:30|faccio una pausa dal lunedi al venerdi alle 09:15|faccio una pausa nei giorni feriali|faccio una pausa nei giorni lavorativi
+weekday|i call my team each weekday|i call my team every weekday|i call my team on weekdays at 09:15|i call my team weekdays at 15:45|i check my inbox each weekday
+weekday|i check my inbox each weekday at 12:10|i check my inbox every weekday|i check my inbox every weekday at 08:30|i make coffee each weekday|i make coffee each weekday at 07:00
+weekday|i make coffee every weekday|i make coffee every weekday at 15:45|i plan my work each weekday at 15:45|i plan my work every weekday at 09:15|i plan my work on weekdays
+weekday|i plan my work weekdays|i read my mail on weekdays|i read my mail on weekdays at 07:00|i read my mail weekdays|i read my mail weekdays at 09:15
+weekday|i review the tickets on weekdays at 08:30|i review the tickets weekdays at 12:10|i test the code on weekdays at 15:45|i test the code weekdays at 07:00|i walk on weekdays
+weekday|i walk on weekdays at 12:10|i walk weekdays|i walk weekdays at 18:00|i write a report each weekday at 18:00|i write a report every weekday at 12:10
+weekday|ich lese die nachrichten montag bis freitag|ich lese die nachrichten montag bis freitag um 07:00|ich lese die nachrichten montags bis freitags|ich lese die nachrichten montags bis freitags um 15:45|ich lese meine mails an werktagen
+weekday|ich lese meine mails an werktagen um 15:45|ich lese meine mails von montag bis freitag|ich lese meine mails von montag bis freitag um 09:15|ich lese meine mails werktags|ich lese meine mails werktags um 07:00
+weekday|ich lese montags bis freitags die nachrichten|ich lese montags bis freitags um 15:45 die nachrichten|ich lese werktags meine mails|ich lese werktags um 07:00 meine mails|ich mache eine pause an werktagen um 07:00
+weekday|ich mache eine pause montag bis freitag|ich mache eine pause montags bis freitags|ich mache eine pause von montag bis freitag um 15:45|ich mache eine pause werktags um 09:15|ich mache montags bis freitags eine pause
+weekday|ich mache werktags um 09:15 eine pause|ich plane die arbeit an werktagen um 18:00|ich plane die arbeit von montag bis freitag um 12:10|ich plane die arbeit werktags um 08:30|ich plane werktags um 08:30 die arbeit
+weekday|ich pruefe die tickets montag bis freitag|ich pruefe die tickets montag bis freitag um 12:10|ich pruefe die tickets montags bis freitags|ich pruefe die tickets montags bis freitags um 08:30|ich pruefe montags bis freitags die tickets
+weekday|ich pruefe montags bis freitags um 08:30 die tickets|ich rufe mein team an montag bis freitag um 18:00|ich rufe mein team an montags bis freitags um 12:10|ich rufe montags bis freitags um 12:10 mein team an|ich schreibe einen bericht an werktagen
+weekday|ich schreibe einen bericht montag bis freitag um 15:45|ich schreibe einen bericht montags bis freitags um 09:15|ich schreibe einen bericht von montag bis freitag|ich schreibe einen bericht werktags|ich schreibe montags bis freitags um 09:15 einen bericht
+weekday|ich schreibe werktags einen bericht|ich sortiere die aufgaben an werktagen um 09:15|ich sortiere die aufgaben von montag bis freitag um 07:00|ich sortiere die aufgaben werktags um 15:45|ich sortiere werktags um 15:45 die aufgaben
+weekday|ich teste den code an werktagen|ich teste den code an werktagen um 08:30|ich teste den code von montag bis freitag|ich teste den code von montag bis freitag um 18:00|ich teste den code werktags
+weekday|ich teste den code werktags um 12:10|ich teste werktags den code|ich teste werktags um 12:10 den code|je fais une pause du lundi au vendredi|je fais une pause en semaine a 09:15
+weekday|je fais une pause les jours de semaine a 15:45|je lis mes mails en semaine|je lis mes mails en semaine a 07:00|je lis mes mails les jours de semaine|je lis mes mails les jours de semaine a 09:15
+weekday|je planifie mon travail en semaine a 08:30|je planifie mon travail les jours de semaine a 12:10|je prepare le cafe du lundi au vendredi a 12:10|je relis le rapport du lundi au vendredi a 09:15|je relis le rapport en semaine
+weekday|je relis le rapport les jours de semaine|je verifie les tickets du lundi au vendredi|je verifie les tickets du lundi au vendredi a 08:30|kirjoitan raportin arkisin kello 12:10|kirjoitan raportin arkisin klo 08:30
+weekday|leggo le mail nei giorni feriali|leggo le mail nei giorni feriali alle 07:00|leggo le mail nei giorni lavorativi|leggo le mail nei giorni lavorativi alle 09:15|luen viestit arkisin
+weekday|luen viestit arkisin kello 09:15|luen viestit arkisin klo 07:00|pianifico il mio lavoro dal lunedi al venerdi alle 12:10|pidan tauon arkisin|pidan tauon joka arkipaiva kello 15:45
+weekday|pidan tauon joka arkipaiva klo 09:15|preparo il caffe dal lunedi al venerdi|preparo il caffe nei giorni feriali alle 09:15|preparo il caffe nei giorni lavorativi alle 15:45|scrivo un rapporto nei giorni feriali alle 08:30
+weekday|scrivo un rapporto nei giorni lavorativi alle 12:10|suunnittelen tyot arkisin kello 15:45|suunnittelen tyot arkisin klo 09:15|suunnittelen tyot joka arkipaiva|tarkistan tehtavat joka arkipaiva
+weekday|tarkistan tehtavat joka arkipaiva kello 12:10|tarkistan tehtavat joka arkipaiva klo 08:30|testaan koodin joka arkipaiva kello 18:00|testaan koodin joka arkipaiva klo 12:10
+skip|bitte nicht in rust programmieren|bitte nicht jeden tag um 09:00 die mails lesen|bitte nicht mit vim arbeiten|bitte nicht taeglich um 18:00 atlas sichern|bitte nicht tee trinken
+skip|bitte nicht um 07:00 mit der arbeit beginnen|bitte nicht werktags um 12:10 arbeiten|can i back up atlas every day at 18:00|can i check my inbox every day at 09:00|can i code in rust
+skip|can i drink tea|can i start work at 07:00|can i work on weekdays at 12:10|can i work with vim|create a project atlas
+skip|do i back up atlas every day at 18:00|do i check my inbox every day at 09:00|do i code in rust|do i drink tea|do i like coffee
+skip|do i start work at 07:00|do i work on weekdays at 12:10|do i work with vim|do not back up atlas|do not remember my favorite editor
+skip|do not remember my favorite programming language|do not remember my preferred drink|do you know my favorite editor|do you know my favorite programming language|do you know my preferred drink
+skip|do you prefer nova|do you prefer vim|en juo kahvia|en lue viesteja arkisin klo 09:00|en varmuuskopioi projektia joka paiva klo 09:00
+skip|forget my favorite editor|forget my favorite programming language|forget my preferred drink|heute trinke ich tee|how do i change my editor
+skip|i am looking for an editor|i am reading about nova|i am reading about vim|i backed up atlas|i backed up my project today
+skip|i check the tickets|i code in rust today|i do not back up atlas every day at 18:00|i do not check my inbox every day at 09:00|i do not code in rust
+skip|i do not drink tea|i do not start work at 07:00|i do not work on weekdays at 12:10|i do not work with vim|i don't back up my project
+skip|i don't check my inbox on weekdays|i don't code in python|i don't drink coffee|i don't start work at 09:00|i don't work with vim
+skip|i drink tea today|i forgot my password|i hate working with vim|i have a meeting at 09:00|i have no favorite editor
+skip|i have no favorite programming language|i have no preferred drink|i installed an editor|i need help with my editor|i never back up my project
+skip|i never code in python|i never drink coffee|i never drink tea|i never start work at 07:00|i never work on weekdays
+skip|i never work with vim|i no longer back up atlas every day at 18:00|i no longer check my inbox every day at 09:00|i no longer code in rust|i no longer drink tea
+skip|i no longer start work at 07:00|i no longer work on weekdays at 12:10|i no longer work with vim|i read a report|i sometimes back up my project
+skip|i tested nova|i tested vim|i tried nova|i tried vim|i use the editor only today
+skip|i used to drink coffee|i used to drink tea|i used to program in rust|ich arbeite nicht mehr mit nova|ich arbeite nicht mehr mit vim
+skip|ich arbeite nie mit nova|ich arbeite nie mit vim|ich habe ein backup gemacht|ich habe ein passwort|ich habe eine frage
+skip|ich habe eine pause|ich habe kein lieblingsgetraenk|ich habe keinen lieblingseditor|ich habe meinen editor installiert|ich habe morgen um 09:00 eine pause
+skip|ich habe tee getrunken|ich lese meine mails|ich lese nicht mehr jeden tag um 07:00 meine mails|ich lese nicht mehr werktags um 18:00 die tickets|ich moechte einen editor testen
+skip|ich moechte keine sicherung|ich programmiere heute in rust|ich programmiere nicht in python|ich programmiere nicht in rust|ich pruefe nicht jeden tag um 07:00 meine mails
+skip|ich pruefe nicht werktags um 18:00 die tickets|ich pruefe nur heute die tickets|ich sichere heute atlas|ich sichere morgen orion|ich sichere nicht jeden tag um 07:00 orion
+skip|ich sichere nicht mehr jeden tag um 07:00 orion|ich sichere nicht mehr werktags um 18:00 atlas|ich sichere nicht werktags um 18:00 atlas|ich sichere nie atlas|ich suche einen editor
+skip|ich trinke heute tee|ich trinke keinen tee|ich trinke nicht gern tee|ich trinke nie kaffee|ich trinke nie tee
+skip|ich trinke nur heute kaffee|ich will nicht in rust programmieren|ich will nicht jeden tag um 09:00 die mails lesen|ich will nicht mit vim arbeiten|ich will nicht taeglich um 18:00 atlas sichern
+skip|ich will nicht tee trinken|ich will nicht um 07:00 mit der arbeit beginnen|ich will nicht werktags um 12:10 arbeiten|je ne bois pas de cafe|je ne lis pas les mails en semaine a 12:00
+skip|je ne programme pas en rust|je ne sauvegarde pas mon projet chaque jour a 09:00|kennst du mein backup|kennst du mein lieblingsgetraenk|kennst du meinen arbeitsbeginn
+skip|kennst du meinen lieblingseditor|lese ich jeden tag um 07:00 meine mails|lese ich werktags um 18:00 die tickets|mein editor startet nicht|mein kennwort ist nova
+skip|mein kennwort ist vim|mein lieblingseditor ist nicht vim|mein lieblingsgetraenk ist nicht kaffee|mein lieblingsgetraenk ist nicht tee|mein passwort ist nova
+skip|mein passwort ist vim|mein token ist nova|mein token ist vim|mika on lempijuomani|my api key is nova
+skip|my api key is vim|my editor is not nova|my editor is not vim|my editor stopped working|my favorite drink is not coffee
+skip|my favorite drink is not tea|my password is nova|my password is vim|my token is nova|my token is vim
+skip|my workday starts later today|non bevo caffe|non faccio il backup di atlas ogni giorno alle 18:00|non leggo le mail nei giorni feriali alle 09:00|non programmo in rust
+skip|please do not back up atlas every day at 18:00|please do not check my inbox every day at 09:00|please do not code in rust|please do not drink tea|please do not start work at 07:00
+skip|please do not work on weekdays at 12:10|please do not work with vim|please explain programming|programmiere ich in python|programmiere ich in rust
+skip|pruefe ich jeden tag um 07:00 meine mails|pruefe ich werktags um 18:00 die tickets|qual e la mia bevanda preferita|quel est mon editeur prefere|should i back up atlas every day at 18:00
+skip|should i check my inbox every day at 09:00|should i code in rust|should i drink tea|should i start work at 07:00|should i work on weekdays at 12:10
+skip|should i work with vim|show my favorite editor|show my favorite programming language|show my preferred drink|sichere ich jeden tag um 07:00 orion
+skip|sichere ich werktags um 18:00 atlas|sichere nichts|sie sichert jeden tag um 07:00 orion|sie sichert werktags um 18:00 atlas|soll ich in rust programmieren
+skip|soll ich jeden tag um 09:00 die mails lesen|soll ich mit vim arbeiten|soll ich taeglich um 18:00 atlas sichern|soll ich tee trinken|soll ich um 07:00 mit der arbeit beginnen
+skip|soll ich werktags um 12:10 arbeiten|their favorite editor is nova|their favorite editor is vim|trinke ich kaffee|trinke ich tee
+skip|vergiss mein backup|vergiss mein lieblingsgetraenk|vergiss meinen arbeitsbeginn|vergiss meinen lieblingseditor|was ist ein kernel
+skip|was ist eine sicherung|was ist mein arbeitsbeginn|was ist mein lieblingseditor|was ist mein lieblingsgetraenk|was macht ein editor
+skip|was trinke ich gerne|was war mein arbeitsbeginn|was war mein lieblingseditor|was war mein lieblingsgetraenk|what is a backup
+skip|what is a kernel|what is my favorite editor|what is my favorite programming language|what is my preferred drink|what language is this
+skip|what was my favorite editor|what was my favorite programming language|what was my preferred drink|when do i start work|yesterday i started work at 09:15
+skip|your favorite drink is coffee|your favorite drink is tea|zeige mir mein backup|zeige mir mein lieblingsgetraenk|zeige mir meinen arbeitsbeginn
+skip|zeige mir meinen lieblingseditor

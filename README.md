@@ -4,7 +4,7 @@
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
-LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [Lumafly](Kernel/Lumafly.md#english) remembers your projects, manages reminders and schedules local backups.
+LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [Lumafly](Kernel/Lumafly.md#english) uses a local language model to recognize preferences and routines. It can set reminders and back up a project automatically.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -26,9 +26,9 @@ python3 -B desktop.py
 
 ### Try Lumafly
 
-In Luma, enter `fly weekdays 09:00 Review Plan.txt`. Press **Ctrl+T** to see the reminder under [Tasks](Desktop/Lumafly.png). The schedule runs while the guest desktop or console is active.
+In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. Lumafly can use your saved start time to schedule a Monday-to-Friday reminder. Type `fly why` to check how it chose the time. This example creates a reminder without accessing your inbox.
 
-By default, Lumafly remembers your four most recent projects and resumes the last one if the same folder still exists. Open [Memory](Desktop/Lumafly-Gedaechtnis.png) to review saved details or turn off automatic memory. Turning it off clears your project history.
+Press **Ctrl+T** to review [Tasks](Desktop/Lumafly.png) and [Memory](Desktop/Lumafly-Gedaechtnis.png). History and AI learning are on by default. `fly learn off` stops learning and pauses learned routines. The [Lumafly guide](Kernel/Lumafly.md#english) explains how to manage preferences and schedule local backups.
 
 ### Change the language
 
@@ -48,7 +48,7 @@ To use the terminal, close the desktop VM and run `python3 -B launch.py` from `K
 | `read result 1` | `lies Treffer 1` |
 | `help` · `exit` | `hilfe` · `ende` |
 
-The [two embedded models](Kernel/llm/README.md) answer a small set of questions about computing. Free-form questions use the German model in German and the English model in all other languages. Both have a limited vocabulary. Luma handles commands with a separate planner. A queued task keeps the language it started with. To use a compatible local GGUF v3 file, add `--model /path/to/model.gguf` at startup. The chosen GGUF determines which languages it can generate.
+The [two built-in question-answering models](Kernel/llm/README.md) answer a small set of questions about computing. Free-form questions use the German model in German and the English model in all other languages. Both have a limited vocabulary. Luma handles commands with a separate planner. A queued task keeps the language it started with. To use a compatible local GGUF v3 file, add `--model /path/to/model.gguf` at startup. The chosen GGUF determines which languages it can generate.
 
 ## What runs today
 
@@ -70,6 +70,7 @@ python3 -B test_languages.py
 python3 -B test_packs.py
 python3 -B test_agent_languages.py
 python3 -B test_fly.py
+python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
 python3 -B desktop.py --check

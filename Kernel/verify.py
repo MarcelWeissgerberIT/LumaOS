@@ -151,12 +151,12 @@ def verify_elf():
             sym['__smp_state'] + PAGE == sym['__smp_end'] == previous_end ==
             named['.bss'][3] + named['.bss'][5], 'SMP control page extent')
     previous = POOL_END
-    for part in ('apps', 'llm', 'probe', 'weights_en', 'weights'):
+    for part in ('apps', 'llm', 'probe', 'weights_en', 'weights_fly', 'weights'):
         start, end = sym['__'+part+'_start'], sym['__'+part+'_end']
         require(start == (0x48200000 if part == 'weights' else aligned(previous))
                 and previous <= start < end <= addr+mem, 'EL0 region ' + part)
-        if part in ('weights_en', 'weights'):
-            filename = 'model-en.bin' if part == 'weights_en' else 'model.bin'
+        if part.startswith('weights'):
+            filename = {'weights_en': 'model-en.bin', 'weights_fly': 'fly-model.bin', 'weights': 'model.bin'}[part]
             require(raw[offset+start-addr:offset+end-addr] == (root/'llm'/filename).read_bytes(),
                     'embedded model mismatch ' + filename)
             require(not any(raw[offset+end-addr:offset+aligned(end)-addr]), 'model page padding')

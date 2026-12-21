@@ -1,9 +1,11 @@
 //! Lumafly holds a private 4 KiB page on the encrypted volume. Only CPU 0
 //! mutates it. The Luma window receives a bounded projection, never the page.
-//! A memory is data. Only a direct command can register a typed task.
+//! Only direct user input and completed reminders can register typed tasks.
 use super::*;
 use crate::text::{entry::Entry, fly};
 use crate::vault::{clear, copy};
+#[path = "fly_learn.rs"]
+mod learn;
 #[path = "fly_plan.rs"]
 mod plan;
 
@@ -217,7 +219,7 @@ fn valid() -> bool {
         }
         i = i + 1;
     }
-    plan::valid()
+    learn::valid() && plan::valid()
 }
 
 pub(super) fn init() {
@@ -334,6 +336,13 @@ fn key_match(key: Span, p: u64) -> bool {
     key.n == val(p) && key.n > 0 && same(key.p, p + 16, key.n)
 }
 fn remember(out: &mut Text, key: Span, value: Span) {
+    store_fact(out, key, value, 0);
+}
+fn store_fact(out: &mut Text, key: Span, value: Span, src: u64) {
+    if src != 0 && learn::excluded(learn::tag(key, 0, 0, 0)) {
+        out.msg(fly::LEARN_SKIP);
+        return;
+    }
     if !valid_key(key) || reserved(key) || value.n == 0 || value.n > 80 {
         out.msg(fly::KEY_HINT);
         return;
@@ -356,12 +365,30 @@ fn remember(out: &mut Text, key: Span, value: Span) {
         return;
     }
     let updated = val(slot) != 0;
+    if updated && src != 0 {
+        if val(slot + learn::SOURCE) == 0 {
+            out.msg(fly::LEARN_MANUAL);
+            return;
+        }
+        if fact_value(slot).eq(value) {
+            show(out, slot);
+            return;
+        }
+    }
     clear(slot, 128);
     put64(slot, key.n);
     put64(slot + 8, value.n);
     copy(slot + 16, key.p, key.n);
     copy(slot + 32, value.p, value.n);
+    put64(slot + learn::SOURCE, src);
+    learn::record(div(slot - FACTS, 128) + 1, src);
     if commit(out) {
+        if src != 0 {
+            out.msg(fly::LEARNED);
+            out.line();
+            show(out, slot);
+            return;
+        }
         out.msg(if updated {
             fly::MEMORY_UPDATED
         } else {
@@ -378,6 +405,15 @@ fn forget(out: &mut Text, key: Span) {
     if key.matches(fly::VERB_ALL) {
         clear(PROJECTS, 384);
         put64(RESUME, 0);
+        let mut i = 0u64;
+        while i < 16 {
+            let p = FACTS + i * 128;
+            if val(p + learn::SOURCE) != 0 {
+                learn::exclude(learn::tag(fact_key(p), 0, 0, 0));
+            }
+            learn::record(i + 1, 0);
+            i = i + 1;
+        }
         clear(FACTS, 2048);
         dialog::clear();
         if commit(out) {
@@ -392,9 +428,18 @@ fn forget(out: &mut Text, key: Span) {
             && (key_match(key, p)
                 || (key.n >= 2 && get(key.p) == 35 && key.after(1).number() == i + 1))
         {
+            let learned = val(p + learn::SOURCE) != 0;
+            if learned {
+                learn::exclude(learn::tag(fact_key(p), 0, 0, 0));
+            }
+            learn::record(i + 1, 0);
             clear(p, 128);
             if commit(out) {
-                out.msg(fly::MEMORY_REMOVED);
+                out.msg(if learned {
+                    fly::LEARN_REVOKE
+                } else {
+                    fly::MEMORY_REMOVED
+                });
             }
             return;
         }
@@ -502,7 +547,7 @@ fn overview(out: &mut Text) {
         out.msg(fly::CHECK);
     }
 }
-fn prefixed(out: &mut Text, input: Span) {
+fn prefixed(frames: &mut Frames, kernel: u64, out: &mut Text, input: Span) {
     let op = input.word();
     let arg = input.rest();
     if input.n == 0 {
@@ -523,6 +568,10 @@ fn prefixed(out: &mut Text, input: Span) {
         forget(out, arg);
     } else if op.matches(fly::VERB_PROJECT) {
         projects(out, arg);
+    } else if op.matches(fly::VERB_LEARN) {
+        learn::settings(out, arg);
+    } else if op.matches(fly::VERB_REASON) && arg.n == 0 {
+        learn::explain(out);
     } else if op.matches(fly::VERB_AUTO) {
         if arg.n == 0 {
             out.msg(if val(PRIVATE) != 0 {
@@ -539,6 +588,7 @@ fn prefixed(out: &mut Text, input: Span) {
         }
         put64(PRIVATE, if on { 0 } else { 1 });
         if !on {
+            learn::disable();
             put64(RESUME, 0);
             clear(PROJECTS, 384);
         }
@@ -546,7 +596,7 @@ fn prefixed(out: &mut Text, input: Span) {
             out.msg(if on { fly::AUTO_ON } else { fly::AUTO_OFF });
         }
     } else {
-        plan::command(out, op, arg);
+        plan::command(frames, kernel, out, op, arg);
     }
 }
 fn english_name() -> Span {
@@ -593,6 +643,9 @@ fn natural(out: &mut Text, input: Span) -> bool {
     if q.n > 0 && get(q.p + q.n - 1) == 63 {
         q.n = q.n - 1;
     }
+    if learn::question(out, q) {
+        return true;
+    }
     if q.matches(fly::VERB_WHO) {
         recall(out, english_name(), false);
         return true;
@@ -611,7 +664,7 @@ fn natural(out: &mut Text, input: Span) -> bool {
     }
     false
 }
-pub(super) fn command(out: &mut Text, p: u64, n: u64) -> bool {
+pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, p: u64, n: u64) -> bool {
     let mut input = Span { p, n }.after(0);
     if !input.printable() {
         return false;
@@ -630,11 +683,11 @@ pub(super) fn command(out: &mut Text, p: u64, n: u64) -> bool {
         if !available() {
             out.msg(fly::LOCKED);
         } else if !plan::natural(out, input.rest()) {
-            prefixed(out, input.rest());
+            prefixed(frames, kernel, out, input.rest());
         }
         return true;
     }
-    available() && natural(out, input)
+    available() && (natural(out, input) || learn::observe(frames, kernel, out, input))
 }
 pub fn due() -> u64 {
     if available() {
@@ -644,7 +697,7 @@ pub fn due() -> u64 {
     }
 }
 pub fn view(d: u64) {
-    clear(d + 512, 3136);
+    clear(d + 512, 3160);
     if !available() {
         return;
     }
@@ -658,6 +711,7 @@ pub fn view(d: u64) {
     put64(d + 568, 1 - val(PRIVATE));
     plan::view(d + 576);
     copy(d + 1600, FACTS, 2048);
+    learn::view(d);
 }
 pub(super) fn tick() -> bool {
     if !available() {

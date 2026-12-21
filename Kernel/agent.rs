@@ -332,7 +332,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     }
     // Only the two direct user input paths enter the personal assistant.
     // No model, file reader or scheduled job submits generated commands here.
-    if lumafly::command(&mut out, input, n) {
+    if lumafly::command(frames, kernel, &mut out, input, n) {
         return Answer {
             n: out.n,
             kind: LUMAFLY,

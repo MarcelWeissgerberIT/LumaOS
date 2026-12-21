@@ -11,9 +11,39 @@ Both models are small demonstrations for short questions about the OS and deskto
 
 To reproduce the weights and compare the Rust decoder with a separate Python implementation, run `python3 -B llm/check.py` from `Kernel` on an ARM64 development host. After `sh build.sh`, `python3 -B llm/check.py --guest --cores 4` checks both languages on the two emulated CPU types. Use `--cores 1` for single-threaded inference.
 
+## Local relevance model for Lumafly
+
+[Lumafly](../Lumafly.md#english) uses a separate [58,272-parameter transformer](fly-model.bin) with 391 vocabulary entries. It runs in its own EL0 process even when a GGUF model handles chat. The decoder predicts one of eight labels from a sentence. The four fact labels are `editor`, `language`, `drink` and `start`. The three routine labels are `daily`, `weekday` and `backup`. The remaining label is `skip`. A label alone cannot authorize a write.
+
+The [training set](fly-corpus.txt) contains 917 synthetic sentences. The [training and evaluation script](fly_check.py) splits inputs into the same ASCII words and numbers as the Rust decoder. It leaves four example values out of the vocabulary so the model learns to handle unfamiliar names. Run these commands from `Kernel`.
+
+| Command | Purpose |
+| --- | --- |
+| `python3 -B llm/fly_check.py` | On ARM64, reproduce the weights, replay training inputs with the Rust decoder and compare held-out results with an independent Python implementation. |
+| `python3 -B llm/fly_check.py --reference-only` | Evaluate the shipped weights with Python on any host. |
+| `python3 -B llm/fly_check.py --train-to build/new-fly.bin` | Train a separate copy with [train.c](train.c). Use an existing directory and a new filename. |
+
+On the tested ARM64 host, retraining reproduced all 245,664 bytes. The Rust decoder matched all 917 training labels and agreed with the Python reference on all 40 unseen token sequences. Of those 40, **38 matched the expected label**, including all 12 examples intended to be ignored. The two errors were an editor preference classified as `skip` and a work start time classified as `daily`. These results cover a small synthetic set. The model can misread ordinary language.
+
+### Optional local GGUF review
+
+With a GGUF loaded, Lumafly requests a second opinion by default. The fixed [question](../locales/wire.json) follows a short candidate in an independent model process. At the final prompt position the decoder [scores two continuations](gguf/layers.rs), the SentencePiece tokens for a space followed by `Yes` or `No`. A positive vote requires a logit difference greater than 0.25 in favor of `Yes`. An unavailable token, missing result, timeout or negative vote prevents the automatic change. This comparison is a heuristic. Some models favor one of the two answers across very different inputs. The same [input checks](../agent/fly_learn.rs) apply with or without a second opinion.
+
+The desktop waits while inference runs. One ARM64 QEMU run took about 53 seconds to evaluate `My favorite editor is Helix` with TinyLlama Q4_0. Use `fly learn local` for the embedded transformer alone, keeping GGUF for chat. Restore second opinions with `fly learn gguf`. Each choice persists on the encrypted volume.
+
+The [guest test](../test_fly_learning.py) accepts a local model for an optional integration check. These commands illustrate the specific files tested. The GGUF files are separate from the distribution. Other models may vote differently.
+
+```sh
+python3 -B test_fly_learning.py
+python3 -B test_fly_learning.py --model tinyllama.Q4_0.gguf --expect accept
+python3 -B test_fly_learning.py --model stories15M-q8_0.gguf --expect reject
+```
+
 ## Lokale Sprachmodelle
 
 Ohne Modellpfad verwendet LumaOS für `de` das deutsche Modell und für `en`, `zh`, `fr`, `it` und `fi` das englische. In der Luma-Konsole schalten `lang de` und `lang en` die Sprache um. Bereits eingereichte Entwürfe und Ziele behalten ihre Sprache. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
+
+Für [Lumafly](../Lumafly.md#deutsch) läuft ein eigener kleiner Transformer mit 58.272 Parametern in EL0. Er ordnet einen Satz einer von acht Kategorien zu. Die [917 Trainingsbeispiele](fly-corpus.txt) sind erfunden. Der Test `python3 -B llm/fly_check.py` reproduzierte die Gewichte auf ARM64 bytegenau. Bei 40 unbekannten Wortfolgen traf das Modell 38 erwartete Zuordnungen. Es übersah eine Editorpräferenz und deutete einen Arbeitsbeginn als tägliche Routine. Die zwölf Negativbeispiele erkannte es alle. Die Prüfung deckt nur eine kleine Auswahl an Sätzen ab.
 
 ## Externes Modell starten
 
