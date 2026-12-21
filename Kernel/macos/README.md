@@ -2,6 +2,8 @@
 
 ## Deutsch
 
+Für die [GitHub-Befehle von Luma Code](../Code.md#github) die vollständige App 0.10.1 installieren. Die optionale Übertragung benötigt Git auf dem Mac und für Schreibzugriffe einen passenden GitHub-Zugang im Schlüsselbund.
+
 **Vollbild ab 0.10.0** · Beim Start liest der Rust-Starter die Maße des aktuellen Bildschirms über NSScreen und zieht die geschützten Ränder ab. LumaOS zentriert die 1360 × 768 große Arbeitsfläche, erweitert den Hintergrund und rechnet Mauspositionen um. QEMU benötigt Cocoa und `zoom-to-fit`. Nach Wechsel oder Drehen eines Monitors die Sitzung neu starten. Die zusätzlichen Flächen sind Hintergrund. Sie bieten keinen Platz für weitere Fenster. Im Quellstand unterstützt `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` eine feste Vorgabe. Mit `--windowed` öffnet sich ein Fenster.
 
 **[Updates](../update/README.md#deutsch)** · Beim Wechsel von 0.9.9 beende die VM, sichere den gesamten LumaOS-Ordner in Application Support und ersetze die App einmal vollständig. Spätere kompatible Gastkernel lassen sich in System → Updates vormerken. [Luma Code](../Code.md#deutsch) öffnet sich mit Strg+E.
@@ -15,6 +17,8 @@ Falls sich diese Anleitung beim Start öffnet, prüfe zuerst die Voraussetzungen
 Die App startet den LumaOS-Desktop als virtuelle Maschine im Vollbild. Beim ersten Start legst du einen Benutzernamen und ein Passwort mit mindestens 15 Zeichen an. Bewahre es auf. Es lässt sich nicht zurücksetzen. Mit **Strg+Umschalt+L** sperrst du die Sitzung. Die App ist lokal signiert und hat keine Apple-Notarisierung. Gib das Passwort ausschließlich im LumaOS-Fenster ein. Das Laufwerk liegt unter `~/Library/Application Support/LumaOS/` und bleibt beim Ersetzen der App erhalten. Sichere dieses Verzeichnis bei ausgeschalteter VM. Die App verändert weder das Startvolume noch die Startsicherheit.
 
 ## English
+
+Install the complete 0.10.1 app for [GitHub transfer](../Code.md#github-transfer). This optional feature requires macOS Git and, for pushes, a matching GitHub credential in Keychain.
 
 **Full screen in 0.10.0** · The Rust launcher reads [NSScreen](https://developer.apple.com/documentation/appkit/nsscreen/frame) and subtracts the [safe area insets](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets) at launch. The guest centers the 1360 × 768 workspace, extends the wallpaper and maps tablet coordinates. Extra wallpaper is outside the draggable area. Relaunch after changing displays. Use QEMU with Cocoa and `zoom-to-fit`. In a checkout, use `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` to override detection or `--windowed` for a window. An optional Rust helper detects the Mac screen when built with host std. On Linux a source launch can use an existing `/usr/bin/xrandr` or the explicit hint.
 

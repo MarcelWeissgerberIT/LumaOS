@@ -1,10 +1,12 @@
 //! Luma Code shares the Notes draft, save path and dirty bit. Only EL1
 //! resolves the current document, owns the repository and can run a script.
 use super::*;
+#[path = "code_project.rs"]
+mod project;
 
 const SOURCE: u64 = 1;
 // Page 1 after the editor and Markdown preview state.
-const VIEW: u64 = 64;
+const VIEW: u64 = CODE_VIEW;
 const HINT: u64 = 72;
 const SELECTED: u64 = 80;
 const FIRST: u64 = 88;
@@ -18,6 +20,20 @@ const RESTORED: u64 = 3;
 const SAVED: u64 = 4;
 const SAVE_ERROR: u64 = 5;
 
+pub(super) fn entry_x(ui: &App) -> u64 {
+    if markdown::matches(ui.d + NAME) {
+        ui.w - 254
+    } else {
+        ui.w - 110
+    }
+}
+
+pub(super) fn rust(ui: &App) -> bool {
+    let p = ui.d + NAME;
+    let n = min(string(p), 15);
+    n >= 4 && byte(p + n - 3) == 46 && byte(p + n - 2) == 114 && byte(p + n - 1) == 115
+}
+
 // Color a leading LumaScript statement without evaluating any source.
 // One extra drawing command per logical line at most, even at full size.
 pub(super) fn keyword(p: u64, n: u64) -> u64 {
@@ -28,14 +44,22 @@ pub(super) fn keyword(p: u64, n: u64) -> u64 {
     if len == 0 || len > 10 || (len < n && byte(p + len) != 32 && byte(p + len) != 9) {
         return 0;
     }
-    let mut words = ptr!(b"app window automation state field list show when button reset daily weekdays every in remind review handoff\0");
+    let words = ptr!(b"app window automation state field list show when button reset daily weekdays every in remind review handoff\0");
+    if matches_word(p, len, words) {
+        len
+    } else {
+        0
+    }
+}
+
+fn matches_word(p: u64, len: u64, mut words: u64) -> bool {
     while byte(words) != 0 {
         let mut i = 0u64;
         while i < len && byte(words + i) == byte(p + i) {
             i = i + 1;
         }
         if i == len && (byte(words + i) == 0 || byte(words + i) == 32) {
-            return len;
+            return true;
         }
         while byte(words) != 0 && byte(words) != 32 {
             words = words + 1;
@@ -44,16 +68,83 @@ pub(super) fn keyword(p: u64, n: u64) -> u64 {
             words = words + 1;
         }
     }
-    0
+    false
+}
+
+pub(super) struct Token {
+    pub len: u64,
+    pub color: u64,
+}
+
+// Presentation only. Rust compilation runs in EL1 on saved bytes. Never
+// split UTF-8 by interpreting a high byte as an ASCII separator.
+pub(super) fn token(p: u64, n: u64) -> Token {
+    let mut i = 0u64;
+    while i < n && (byte(p + i) == 32 || byte(p + i) == 9) {
+        i = i + 1;
+    }
+    if i == n {
+        return Token {
+            len: n,
+            color: WHITE,
+        };
+    }
+    let start = i;
+    let first = byte(p + i);
+    if first == 47 && i + 1 < n && byte(p + i + 1) == 47 {
+        return Token {
+            len: n,
+            color: SOFT,
+        };
+    }
+    if first == 34 {
+        i = i + 1;
+        while i < n {
+            let c = byte(p + i);
+            i = i + 1;
+            if c == 34 {
+                break;
+            }
+            if c == 92 && i < n {
+                i = i + utf8::decode(p + i, n - i).len;
+            }
+        }
+        return Token {
+            len: i,
+            color: MINT,
+        };
+    }
+    while i < n {
+        let c = byte(p + i);
+        if !((c >= 48 && c <= 57) || ((c | 32) >= 97 && (c | 32) <= 122) || c == 95) {
+            break;
+        }
+        i = i + 1;
+    }
+    let words = ptr!(b"fn pub mod use let mut if else for in while loop break continue return true false i32 i64 u32 u64 bool struct impl match const enum\0");
+    let color = if start == i {
+        i = i + utf8::decode(p + i, n - i).len;
+        WHITE
+    } else if first >= 48 && first <= 57 {
+        0x984409
+    } else if matches_word(p + start, i - start, words) {
+        0x6844a0
+    } else if i < n && (byte(p + i) == 33 || byte(p + i) == 40) {
+        0x175e9d
+    } else {
+        WHITE
+    };
+    Token { len: i, color }
 }
 
 pub(super) fn reset(ui: &App) {
-    set(ui.s + VIEW, 0);
+    set(ui.s + VIEW, if rust(ui) { SOURCE } else { 0 });
     set(ui.s + HINT, 0);
     set(ui.s + FAILED, 0);
     set(ui.s + SELECTED, 0);
     set(ui.s + FIRST, 0);
     set(ui.s + LATEST, 0);
+    project::clear(ui);
     clear_message(ui);
 }
 
@@ -68,7 +159,14 @@ fn clear_message(ui: &App) {
 fn action(ui: &App, e: &Editor, op: u64, arg: u64) {
     // Restore would overwrite the user's current draft. It needs the
     // same protection as Run and Commit even if a different tab is open.
-    if e.dirty && (op == CODE_RUN || op == GIT_COMMIT || op == GIT_RESTORE) {
+    if e.dirty
+        && (op == CODE_RUN
+            || op == GIT_COMMIT
+            || op == GIT_RESTORE
+            || op == CODE_PROJECT_NEW
+            || op == CODE_FILE_NEW
+            || op == CODE_FILE_OPEN)
+    {
         set(ui.s + HINT, SAVE_FIRST);
         return;
     }
@@ -80,6 +178,10 @@ fn reply(ui: &App, e: &mut Editor) {
     let op = ui.b;
     let ok = ui.a == 1;
     set(ui.s + HINT, 0);
+    if op >= CODE_PROJECT_LIST && op <= CODE_FILE_OPEN {
+        project::reply(ui, op, ok);
+        return;
+    }
     if op < CODE_RUN || op > GIT_RESTORE {
         if ok {
             e.dirty = false;
@@ -123,7 +225,13 @@ fn tab(ui: &App, x: u64, width: u64, label: u64, active: bool) {
 
 fn toolbar(ui: &App, view: u64) {
     tab(ui, 24, 104, desktop::CODE_NOTES.addr(), false);
-    ui.strong(135, 69, WHITE, desktop::CODE_NAME.addr());
+    tab(
+        ui,
+        134,
+        ui.w - 474,
+        desktop::IDE_PROJECT.addr(),
+        view == CODE_PROJECT_LIST,
+    );
     tab(
         ui,
         ui.w - 334,
@@ -136,7 +244,7 @@ fn toolbar(ui: &App, view: u64) {
         ui.w - 212,
         80,
         desktop::CODE_GIT.addr(),
-        view >= GIT_STATUS,
+        view >= GIT_STATUS && view <= GIT_RESTORE,
     );
     tab(
         ui,
@@ -172,7 +280,7 @@ fn source(ui: &App, e: &mut Editor) {
         e.click(ui.a - min(ui.a, 90), ui.b - min(ui.b, 146), rows);
     } else if ui.ev == DRAW {
         ui.panel(24, 100, ui.w - 48, ui.h - 180, 14, INK);
-        ui.strong(38, 111, WHITE, ui.d + NAME);
+        project::breadcrumb(ui);
         ui.panel(36, 132, ui.w - 72, 1, 0, LINE);
         ui.panel(79, 137, 1, ui.h - 226, 0, LINE);
         e.paint_code(ui, rows);
@@ -332,6 +440,82 @@ fn history(ui: &App, e: &Editor, first: u64, count: u64) {
     }
 }
 
+// Lay out the same UTF-8 fragments for scroll bounds and painting. A
+// 63-byte line of wide glyphs does not fit every window at full width.
+fn output_lines(ui: &App, first: u64, count: u64, color: u64) -> u64 {
+    let mut end = 10u64;
+    while end > 0 && byte(line(ui, end - 1)) == 0 {
+        end = end - 1;
+    }
+    let mut slot = 0u64;
+    let mut row = 0u64;
+    while slot < end {
+        let p = line(ui, slot);
+        let n = min(string(p), 63);
+        let mut i = 0u64;
+        // A blank println!() also occupies a visual row.
+        loop {
+            let start = i;
+            let mut width = 0u64;
+            while i < n {
+                let c = utf8::decode(p + i, n - i);
+                width = width + widths::advance(c.code);
+                if width > ui.w - 84 {
+                    break;
+                }
+                i = i + c.len;
+            }
+            if row >= first && row < first + count {
+                ui.words(
+                    CAPTION,
+                    42,
+                    159 + (row - first) * 20,
+                    color,
+                    p + start,
+                    i - start,
+                    0,
+                );
+            }
+            row = row + 1;
+            if i == n {
+                break;
+            }
+        }
+        slot = slot + 1;
+    }
+    row
+}
+
+fn rust_output(ui: &App) {
+    let failed = get(ui.s + FAILED) != 0;
+    let end = output_lines(ui, 0, 0, 0);
+    let rows = div(ui.h - 241, 20);
+    let hidden = end - min(end, rows);
+    let first = min(get(ui.s + FIRST), hidden);
+    let foot = ui.h - 64;
+    if ui.hit(ui.w - 184, foot, 160, 40) {
+        set(ui.s + VIEW, SOURCE);
+    } else if first > 0 && (ui.key(141) || ui.hit(24, foot, 44, 40)) {
+        set(ui.s + FIRST, first - 1);
+    } else if first < hidden && (ui.key(143) || ui.hit(76, foot, 44, 40)) {
+        set(ui.s + FIRST, first + 1);
+    } else if ui.ev == DRAW {
+        ui.panel(24, 100, ui.w - 48, ui.h - 180, 15, 0x142e3c);
+        ui.panel(40, 119, 8, 8, 4, if failed { 0xffaa8e } else { 0x74e1c0 });
+        ui.strong(58, 116, INK, desktop::IDE_RUST_OUTPUT.addr());
+        ui.small(222, 117, 0xb4cbd2, ui.d + NAME);
+        ui.panel(40, 144, ui.w - 80, 1, 0, 0x39535f);
+        output_lines(ui, first, rows, if failed { 0xffb49b } else { 0xd4faf0 });
+        if first > 0 {
+            ui.button(24, foot, 44, ptr!(b"^\0"), false);
+        }
+        if first < hidden {
+            ui.button(76, foot, 44, ptr!(b"v\0"), false);
+        }
+        ui.button(ui.w - 184, foot, 160, desktop::CODE_SOURCE.addr(), true);
+    }
+}
+
 fn results(ui: &App, e: &Editor, view: u64) {
     let failed = get(ui.s + FAILED) != 0;
     let log = view == GIT_LOG && !failed && revision(ui, 0) != 0;
@@ -379,6 +563,8 @@ fn results(ui: &App, e: &Editor, view: u64) {
         let notice = hint(ui);
         let title = if notice != 0 {
             notice
+        } else if log && byte(ui.d + CODE_FOLDER) != 0 {
+            ui.d + CODE_FOLDER
         } else if log {
             ui.d + NAME
         } else {
@@ -460,13 +646,15 @@ fn results(ui: &App, e: &Editor, view: u64) {
 
 pub(super) fn handle(ui: &App, e: &mut Editor) -> bool {
     let view = get(ui.s + VIEW);
-    if ui.key(5) || (view == 0 && ui.hit(ui.w - 254, 60, 86, 32)) {
+    if ui.key(5) || (view == 0 && ui.hit(entry_x(ui), 60, 86, 32)) {
         set(ui.s + 40, 0);
         set(ui.s + VIEW, SOURCE);
         set(ui.s + HINT, 0);
         return true;
     }
-    if view == 0 {
+    // On a successful switch the LOAD has already initialized a fresh
+    // draft, including a return to Notes mode for non-Rust documents.
+    if view == 0 && !(ui.ev == REPLY && ui.b >= CODE_PROJECT_NEW && ui.b <= CODE_FILE_OPEN) {
         return false;
     }
     if ui.ev == DRAW {
@@ -478,6 +666,8 @@ pub(super) fn handle(ui: &App, e: &mut Editor) -> bool {
         action(ui, e, SAVE, 0);
     } else if ui.hit(24, 60, 104, 32) {
         set(ui.s + VIEW, 0);
+    } else if ui.hit(134, 60, ui.w - 474, 32) || ui.key(6) {
+        action(ui, e, CODE_PROJECT_LIST, 0);
     } else if ui.hit(ui.w - 334, 60, 116, 32) {
         set(ui.s + VIEW, SOURCE);
         set(ui.s + HINT, 0);
@@ -487,6 +677,10 @@ pub(super) fn handle(ui: &App, e: &mut Editor) -> bool {
         action(ui, e, CODE_RUN, 0);
     } else if view == SOURCE {
         source(ui, e);
+    } else if view == CODE_PROJECT_LIST {
+        project::show(ui, e);
+    } else if view == CODE_RUN && rust(ui) {
+        rust_output(ui);
     } else {
         results(ui, e, view);
     }

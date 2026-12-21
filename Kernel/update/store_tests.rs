@@ -256,7 +256,7 @@ fn corrupt_or_inconsistent_journal_stops_launch() {
     let disk = s.disk();
     for invalid in [
         State {
-            active: BUNDLED - 1,
+            active: 999,
             ..s.state
         },
         State {
@@ -431,4 +431,46 @@ fn crash_after_durable_rollback_leaves_orphaned_trial_inactive() {
             assert!(!s.disk().exists() && !s.trial().exists());
         }
     }
+}
+
+#[test]
+fn replacing_previous_app_recovers_first_and_keeps_newer_staging() {
+    for pending in [0, BUNDLED, NEXT] {
+        let home = Home::new();
+        let mut s = home.open();
+        fs::write(s.disk(), ORIGINAL).unwrap();
+        s.write(State {
+            active: 1000,
+            highest: pending.max(1000),
+            pending,
+            status: if pending == 0 { 1 } else { 4 },
+            ..s.state
+        })
+        .unwrap();
+        drop(s);
+        let s = home.open();
+        assert_eq!(s.state.active, BUNDLED);
+        assert_eq!(s.state.highest, pending.max(BUNDLED));
+        assert_eq!(s.state.pending, if pending == NEXT { NEXT } else { 0 });
+        assert_eq!(fs::read(s.disk()).unwrap(), ORIGINAL);
+    }
+    let home = Home::new();
+    let mut s = home.open();
+    fs::write(s.disk(), ORIGINAL).unwrap();
+    s.write(State {
+        active: 1000,
+        highest: BUNDLED,
+        pending: BUNDLED,
+        status: 4,
+        ..s.state
+    })
+    .unwrap();
+    s.begin().unwrap();
+    fs::write(s.trial(), CANDIDATE).unwrap();
+    drop(s);
+    let s = home.open();
+    assert_eq!(s.state.active, BUNDLED);
+    assert_eq!(s.state.status, 5);
+    assert_eq!(fs::read(s.disk()).unwrap(), ORIGINAL);
+    assert!(!s.trial().exists());
 }

@@ -1,4 +1,4 @@
-//! Self-contained Git bundle v2 for one file's linear local history.
+//! Self-contained Git bundle v2 for a linear history of flat project trees.
 //! See gitformat-pack, bundle-format, RFC 1950 and RFC 1951. SHA-1 is
 //! exclusively the Git v2 object name and pack checksum, never a signature.
 use crate::memory::{byte, put, read, write};
@@ -31,7 +31,7 @@ fn rol(x: u64, n: u64) -> u64 {
 }
 
 // RFC 3174. Generate the padding while reading each block. All inputs
-// here fit in 256 KiB, so the high half of the 64-bit bit count is zero.
+// here fit in 1152 KiB, so the high half of the 64-bit bit count is zero.
 fn sha1(src: u64, size: u64, out: u64, schedule: u64) {
     let padded = (size + 72) & 0xffff_ffff_ffff_ffc0;
     let mut h0 = 0x67452301u64;
@@ -288,11 +288,28 @@ fn valid(record: u64) -> bool {
 /// 4224 bytes, oldest first. dst has 256 KiB, work 64 KiB and heads
 /// 40 bytes per commit. Returns zero on failure. No heap or system calls.
 pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
-    if count == 0 || count > 32 {
+    build_project(records, count, dst, work, heads, 0, false)
+}
+
+// A grouped snapshot starts with its width in the first word. Files
+// are sorted by raw name bytes. An imported tip is a prerequisite,
+// never a fabricated root commit. Grouped calls provide 1152 KiB for
+// dst, 64 KiB for work and 32*40 bytes for heads. At most 320 objects
+// use the scratch directory (256 blobs, 32 trees and 32 commits).
+pub fn build_project(
+    records: u64,
+    slots: u64,
+    dst: u64,
+    work: u64,
+    heads: u64,
+    parent: u64,
+    grouped: bool,
+) -> u64 {
+    if slots == 0 || slots > 256 || (!grouped && slots > 32) {
         return 0;
     }
     let mut i = 0u64;
-    while i < count {
+    while i < slots {
         if !valid(records + i * STRIDE) {
             return 0;
         }
@@ -300,6 +317,11 @@ pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
     }
     let mut header = Bytes { pos: dst };
     header.literal(b"# v2 git bundle\n");
+    if parent != 0 {
+        header.push(45);
+        header.hex(parent);
+        header.literal(b" main\n");
+    }
     let branch = header.pos;
     header.pos = header.pos + 40;
     header.literal(b" refs/heads/main\n");
@@ -316,25 +338,36 @@ pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
     };
     let body = work + 5376;
     let oid = work + 6144;
-    // Each revision produces at most a 4096-byte blob, 43-byte tree
-    // and < 320-byte commit, plus <= 14 framing bytes per object.
-    // Thus even 32 distinct revisions fit in 145 KiB. At most 96
-    // directory slots end at work + 8192 + 96*48 = work + 12800.
+    // Bound including object framing, references and pack checksum:
+    // 256 * 4110 + 32 * (8 * 43 + 14 + 334) + 256 < 1152 KiB.
     i = 0;
-    while i < count {
+    let mut count = 0u64;
+    while i < slots {
         let r = records + i * STRIDE;
-        if !pack.add(BLOB, r + 128, word(r + 24), oid) {
+        let width = if grouped { word(r) } else { 1u64 };
+        if count >= 32 || width == 0 || width > 8 || width > slots - i {
             return 0;
         }
         let mut tree = Bytes { pos: body };
-        tree.literal(b"100644 ");
-        tree.append(r + 48, word(r + 16));
-        tree.push(0);
-        tree.append(oid, 20);
+        let mut j = 0u64;
+        while j < width {
+            let f = r + j * STRIDE;
+            if j > 0 && !ordered(f - STRIDE, f) {
+                return 0;
+            }
+            if !pack.add(BLOB, f + 128, word(f + 24), oid) {
+                return 0;
+            }
+            tree.literal(b"100644 ");
+            tree.append(f + 48, word(f + 16));
+            tree.push(0);
+            tree.append(oid, 20);
+            j = j + 1;
+        }
         if !pack.add(TREE, body, tree.pos - body, oid) {
             return 0;
         }
-        let current = heads + i * 40;
+        let current = heads + count * 40;
         let mut commit = Bytes { pos: body };
         commit.literal(b"tree ");
         commit.hex(oid);
@@ -342,6 +375,11 @@ pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
         if i != 0 {
             commit.literal(b"parent ");
             commit.append(current - 40, 40);
+            commit.push(10);
+        }
+        if i == 0 && parent != 0 {
+            commit.literal(b"parent ");
+            commit.hex(parent);
             commit.push(10);
         }
         commit.literal(b"author ");
@@ -356,7 +394,8 @@ pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
         }
         let mut id = Bytes { pos: current };
         id.hex(oid);
-        i = i + 1;
+        i = i + width;
+        count = count + 1;
     }
     let latest = heads + (count - 1) * 40;
     copy(branch, latest, 40);
@@ -365,4 +404,20 @@ pub fn build(records: u64, count: u64, dst: u64, work: u64, heads: u64) -> u64 {
     let end = pack.data.pos;
     sha1(start, end - start, end, work);
     end + 20 - dst
+}
+
+// Git sorts regular-file names as byte strings, shorter prefix first.
+pub fn ordered(a: u64, b: u64) -> bool {
+    let n = word(a + 16);
+    let m = word(b + 16);
+    let mut i = 0u64;
+    while i < n && i < m {
+        let x = get(a + 48 + i);
+        let y = get(b + 48 + i);
+        if x != y {
+            return x < y;
+        }
+        i = i + 1;
+    }
+    n < m
 }

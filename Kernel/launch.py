@@ -1,4 +1,4 @@
-"""LumaOS 0.10.0 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.10.1 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -292,7 +292,7 @@ def graphics(tmp):
             + boot.flag(0xc300d028, 1 + now.tm_hour*3600 + now.tm_min*60 + now.tm_sec))
 
 
-def transfer(tmp, source, name):
+def transfer(tmp, source, name, project=False):
     """Der Loader kopiert nur die vom Anwender gewählte Datei ins Gast-RAM."""
     path = name.encode('ascii')
     if not 0 < len(path) <= 128 or any(c < 32 or c > 126 for c in path):
@@ -308,7 +308,7 @@ def transfer(tmp, source, name):
         if size:
             extra = boot.blob(BUFFER, source)
     req = tmp / 'request.raw'
-    req.write_bytes(struct.pack('<QQQ', 1 if source is not None else 2, len(path), size) + path)
+    req.write_bytes(struct.pack('<QQQ', 4 if project else 1 if source is not None else 2, len(path), size) + path)
     return extra + boot.blob(0xc300e000, req)
 
 
@@ -570,6 +570,9 @@ def relay(uart, terminal):
 def start(opts, disk=DISK, password=ask):
     incoming = opts.import_file
     outgoing = opts.export_file
+    project = getattr(opts, 'code_project', False)
+    if project and (not incoming or not opts.name or not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]{0,14}', opts.name)):
+        raise ValueError('--code-project requires --import-file and a project name of 1–15 characters.')
     installing = opts.install_app is not None
     cmd = app_launch.command(opts)
     app_mode = installing or cmd is not None or opts.apps
@@ -629,7 +632,7 @@ def start(opts, disk=DISK, password=ask):
         elif cmd is not None:
             args += app_launch.request(tmp, cmd) + ['-display', 'none']
         elif moving:
-            args += transfer(tmp, incoming, outgoing or opts.name or incoming.name)
+            args += transfer(tmp, incoming, outgoing or opts.name or incoming.name, project)
             args += ['-display', 'none', '-qmp', 'unix:monitor,server=on,wait=off']
         elif opts.terminal:
             args += ['-display', 'none']
@@ -769,6 +772,7 @@ def options(terminal=False, *, desktop=False, language='en'):
     app_launch.options(group, words)
     group.add_argument('--import-file', type=Path, metavar=words['CLI_FILE'], help=words['CLI_IMPORT_FILE'])
     group.add_argument('--export-file', metavar=words['CLI_FILE'], help=words['CLI_EXPORT_FILE'])
+    p.add_argument('--code-project', action='store_true', help=argparse.SUPPRESS)
     p.add_argument('--name', help=words['CLI_NAME'])
     p.add_argument('--to', type=Path, metavar=words['CLI_FILE'], help=words['CLI_TO'])
     if desktop:
@@ -784,7 +788,7 @@ def run(opts):
         if status:
             raise SystemExit(status)
     except KeyboardInterrupt:
-        pass
+        raise SystemExit(130)
     except (OSError, EOFError, RuntimeError, ValueError, subprocess.SubprocessError) as error:
         raise SystemExit(f'LumaOS  {error}') from error
 

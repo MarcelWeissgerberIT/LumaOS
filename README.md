@@ -1,16 +1,18 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.0
+# LumaOS 0.10.1
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.0/LumaOS-0.10.0-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.1/LumaOS-0.10.1-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
-**New in 0.10.0** · In [System → Updates](Kernel/update/README.md#english) the Mac launcher verifies signed guest kernels. Trials boot on a copy of the encrypted drive. An unconfirmed boot failure restores the previous pair. The desktop now matches the available full-screen aspect ratio at startup.
+**New in 0.10.1** · Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Create a project with `main.rs`, split the program into modules and run it using the [built-in Rust subset compiler](Kernel/Rust.md). Commit entire project trees and [transfer them to and from GitHub](Kernel/Code.md#github-transfer) with macOS Git while the VM is closed.
 
-Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Edit Markdown, run saved LumaScript apps and use single-file Git history, diffs, commits and bundle export.
+![Rust source in Luma Code](Desktop/LumaCode-Rust.png)
+
+[System → Updates](Kernel/update/README.md#english) delivers the signed guest kernel. Install the **full 0.10.1 Mac app** for the new host GitHub commands. Shut down the VM and back up the LumaOS folder in Application Support first.
 
 ![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
 

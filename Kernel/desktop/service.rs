@@ -473,6 +473,7 @@ impl Desktop {
             set(self.agent.proc.page(0) + IS_GGUF, crate::program::gguf());
         } else if id == NOTES {
             let name = self.notes.proc.page(0) + NAME;
+            self.prepare_project();
             if self.document == 0 {
                 string(name, lumafs::built_in_note().name);
             } else {
@@ -751,14 +752,15 @@ impl Desktop {
         }
         if op == LAUNCH
             && ((id == LUMA && ((arg >= 1 && arg <= 4) || arg == WEB))
-                || (id == HELP && arg == LUMA))
+                || (id == HELP && arg == LUMA)
+                || (id == NOTES && arg == FILES && ev == CLICK && self.front() == NOTES))
         {
             self.launch(arg, frames, kernel);
             return;
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == NOTES && self.front() == NOTES && op >= CODE_RUN && op <= GIT_RESTORE
+        if id == NOTES && self.front() == NOTES && op >= CODE_RUN && op <= CODE_FILE_OPEN
             && (ev == KEY || ev == CLICK) && n <= 4096
             && (self.document == 0 || lumafs::size(self.document) <= 4096)
         {

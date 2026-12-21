@@ -43,7 +43,7 @@ def qemu(args):
         service = os.environ['LUMA_SERVICE']
         trial = service == '7'
         allowed = {tmp / 'LumaOS.app/Contents/Resources/Kernel/build/kernel.elf',
-                   updates / 'system-1001.elf', updates / 'system-1002.elf'}
+                   updates / 'system-1002.elf', updates / 'system-1003.elf'}
         require(image in allowed, 'Unknown guest kernel')
         if trial:
             require(disk == updates / 'trial.img', 'Trial opened the original drive')
@@ -52,7 +52,7 @@ def qemu(args):
                     or disk.name.startswith('.luma06-')), 'Unexpected user drive')
         with (tmp / 'launches').open('a') as log:
             print(service, image.name, file=log)
-        if trial and image.name == 'system-1002.elf' and os.environ.get('LUMA_TEST_FAIL') == '1':
+        if trial and image.name == 'system-1003.elf' and os.environ.get('LUMA_TEST_FAIL') == '1':
             # No VM, socket or serial output for the failing attempt. The
             # supervisor must restart the previous release in this launch.
             sys.exit(1)
@@ -97,10 +97,10 @@ def launcher(tmp, app, publisher):
     verify = ['/usr/bin/codesign', '--verify', '--strict', app]
     subprocess.run(verify, check=True, timeout=30)
     original_kernel = (source / 'build/kernel.elf').read_bytes()
-    marker = b'LumaOS 0.10.0 | AArch64 EL1'
+    marker = b'LumaOS 0.10.1 | AArch64 EL1'
     require(marker in original_kernel, 'Missing baseline banner')
     stamp = int(time.time())
-    for seq in (1001, 1002):
+    for seq in (1002, 1003):
         # Distinct signed fixtures identify the selected image on UART,
         # without touching the application or its built-in baseline.
         kernel = tmp / f'{seq}.elf'
@@ -110,7 +110,7 @@ def launcher(tmp, app, publisher):
                         str(seq), str(stamp), str(stamp+3600), kernel, tmp / f'{seq}.luma'],
                        check=True, timeout=30)
     private.unlink()
-    return exe, tmp / '1001.elf', verify
+    return exe, tmp / '1002.elf', verify
 
 
 def login(vm, password, new=False, trial=False):
@@ -156,7 +156,7 @@ def run(tmp, bundle=APP):
     disk = home / DATA / 'LumaFS-0.6.img'
     updates = disk.parent / 'Updates'
     trial = updates / 'trial.img'
-    backup = updates / 'before-1001.img'
+    backup = updates / 'before-1002.img'
 
     def cli(*args, reject=False):
         require(args[0] in ('status', 'verify', 'install'), 'Refusing an online operation')
@@ -176,13 +176,13 @@ def run(tmp, bundle=APP):
         log.write_text('')
         with session(exe, dict(env, LUMA_TEST_FAIL=str(int(fail))), tmp) as vm:
             require(log.read_text().splitlines() == list(expected), 'Unexpected boot sequence')
-            version = '0.10.0' if expected[-1].endswith(' kernel.elf') else '0.10.1'
+            version = '0.10.1' if expected[-1].endswith(' kernel.elf') else '0.10.2'
             require(f'LumaOS {version} | AArch64 EL1' in vm.log(), 'Guest ran the wrong image')
             yield vm
 
     password = secrets.token_hex(10)
-    first, second = tmp / '1001.luma', tmp / '1002.luma'
-    status(1000, 1000)
+    first, second = tmp / '1002.luma', tmp / '1003.luma'
+    status(1001, 1001)
     with launch('1 kernel.elf') as vm:
         login(vm, password, new=True)
     initial = fingerprint(disk)
@@ -194,39 +194,39 @@ def run(tmp, bundle=APP):
         broken.write_bytes(data)
         pair = (other, broken) if artifact == kernel else (broken, other)
         cli('install', *pair, reject=True)
-        status(1000, 1000)
-    require(not (updates / 'system-1001.elf').exists(), 'Damaged bytes reached staging')
+        status(1001, 1001)
+    require(not (updates / 'system-1002.elf').exists(), 'Damaged bytes reached staging')
     print('UPDATE APP PASS | private account, changed kernel and changed signature rejected')
 
     cli('install', first, kernel)
-    status(1000, 1001, staged=1001)
-    with launch('7 system-1001.elf') as vm:
+    status(1001, 1002, staged=1002)
+    with launch('7 system-1002.elf') as vm:
         vm.wait('ACCOUNT AUTH')
         cli('status', reject=True)  # concurrent access is locked
-    status(1000, 1001, staged=1001)
+    status(1001, 1002, staged=1002)
     require(not backup.exists() and fingerprint(disk) == initial, 'Canceled trial changed disk')
     print('UPDATE CANCEL PASS | pre-login exit, unchanged original, retry pending')
 
-    with launch('7 system-1001.elf') as vm:
+    with launch('7 system-1002.elf') as vm:
         login(vm, password, trial=True)
-    status(1001, 1001)
+    status(1002, 1002)
     require(fingerprint(backup) == initial and disk.stat().st_ino != initial[1],
             'Original not retained on commit')
-    with launch('8 system-1001.elf') as vm:
+    with launch('8 system-1002.elf') as vm:
         login(vm, password)
-    status(1001, 1001)
+    status(1002, 1002)
     print('UPDATE COMMIT PASS | authenticated guest, durable switch, backup, second login')
 
     previous = fingerprint(disk)
-    cli('install', second, tmp / '1002.elf')
-    status(1001, 1002, staged=1002)
-    with launch('7 system-1002.elf', '5 system-1001.elf', fail=True) as vm:
+    cli('install', second, tmp / '1003.elf')
+    status(1002, 1003, staged=1003)
+    with launch('7 system-1003.elf', '5 system-1002.elf', fail=True) as vm:
         vm.wait('ACCOUNT AUTH')
         require(fingerprint(disk) == previous, 'Failed trial modified the active disk')
         login(vm, password)
-    status(1001, 1002, failed=1002)
+    status(1002, 1003, failed=1003)
     cli('install', first, kernel, reject=True)
-    require(not (updates / 'before-1002.img').exists(), 'Failed trial switched the disk')
+    require(not (updates / 'before-1003.img').exists(), 'Failed trial switched the disk')
     require(fingerprint(backup) == initial, 'Recovery changed the backup')
     require(not (updates / 'auto').exists(), 'Automatic checks unexpectedly enabled')
     subprocess.run(verify, check=True, timeout=30)

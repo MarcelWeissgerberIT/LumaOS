@@ -69,6 +69,12 @@ pub fn boot() {
             crate::linux::install(REQUEST + 24, n, len);
             unsafe { crate::park() }
         }
+        if action == 4 && crate::project::import(REQUEST + 24, n, BUF, len) != 0 {
+            say!(b"TRANSFER IN \0");
+            crate::hex(len);
+            crate::newline();
+            unsafe { crate::park() }
+        }
         let path = agent::resolve(REQUEST + 24, n, REQUEST + 256);
         if action == 1
             && path.len != 0

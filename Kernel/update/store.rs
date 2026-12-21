@@ -138,7 +138,7 @@ impl State {
             phase,
             status: word(6),
         };
-        if s.active < BUNDLED
+        if s.active < 1000 // first supported desktop journal
             || s.highest < s.active
             || s.failed > s.highest
             || (s.pending != 0 && (s.pending != s.highest || s.pending <= s.active))
@@ -198,6 +198,30 @@ impl Store {
         if state.phase != Phase::Idle {
             let _guard = store.lock_disk()?;
             store.restore()?;
+        }
+        // An explicitly replaced Finder app supplies its own signed kernel.
+        // Complete any interrupted old trial *first*. Preserve the high-water
+        // mark and any staged image newer than this app. Never swap disks
+        // just because the user installed a newer launcher.
+        let old = store.state;
+        if old.active < BUNDLED {
+            let _guard = store.lock_disk()?;
+            let newer = old.highest > BUNDLED;
+            store.write(State {
+                active: BUNDLED,
+                highest: old.highest.max(BUNDLED),
+                pending: if old.pending > BUNDLED {
+                    old.pending
+                } else {
+                    0
+                },
+                status: if newer || old.status == 5 {
+                    old.status
+                } else {
+                    8
+                },
+                ..old
+            })?;
         }
         Ok(store)
     }

@@ -29,7 +29,7 @@ fn kernel() -> Vec<u8> {
 }
 
 fn release(sequence: u64, data: &[u8]) -> Vec<u8> {
-    manifest::sign(&KEY, TARGET, "0.10.1", sequence, 1, u64::MAX, data).unwrap()
+    manifest::sign(&KEY, TARGET, "0.10.2", sequence, 1, u64::MAX, data).unwrap()
 }
 
 #[test]
@@ -64,22 +64,22 @@ fn observed_floor_rejects_replay_even_after_crash() {
 fn invalid_metadata_cannot_advance_state() {
     sandbox(|s| {
         let img = kernel();
-        let mut bad = release(1001, &img);
+        let mut bad = release(1002, &img);
         bad[40] ^= 16;
         assert!(s.observe(&bad, 8).is_err());
-        let other = manifest::sign(&KEY, "mac-app-arm64", "0.10.1", 1001, 1, 123, &img).unwrap();
+        let other = manifest::sign(&KEY, "mac-app-arm64", "0.10.2", 1002, 1, 123, &img).unwrap();
         assert!(s.observe(&other, 8).is_err());
-        let raw = manifest::sign(&KEY, TARGET, "0.10.1", 1001, 20, 123, &img).unwrap();
+        let raw = manifest::sign(&KEY, TARGET, "0.10.2", 1002, 20, 123, &img).unwrap();
         assert!(s.observe(&raw, 19).is_err());
         assert!(s.observe(&raw, 123).is_err());
         assert_eq!(s.db.state.highest, BUNDLED);
         assert_eq!(s.db.state.pending, 0);
-        assert!(!s.db.catalog(1001).exists());
+        assert!(!s.db.catalog(1002).exists());
         let m = s.observe(&raw, 20).unwrap();
         assert!(s.stage(&m, &img).is_err()); // expired since the check
-        save(&s.db.image(1001), &img).unwrap();
-        assert!(s.image(1001, true).is_err());
-        assert!(s.image(1001, false).is_ok()); // installed images stay bootable
+        save(&s.db.image(1002), &img).unwrap();
+        assert!(s.image(1002, true).is_err());
+        assert!(s.image(1002, false).is_ok()); // installed images stay bootable
     })
 }
 
@@ -87,16 +87,16 @@ fn invalid_metadata_cannot_advance_state() {
 fn boot_rechecks_both_files() {
     sandbox(|s| {
         let mut img = kernel();
-        let data = release(1001, &img);
+        let data = release(1002, &img);
         let m = s.observe(&data, 10).unwrap();
         s.stage(&m, &img).unwrap();
-        assert!(s.image(1001, true).is_ok());
+        assert!(s.image(1002, true).is_ok());
         img[100] ^= 1;
-        save(&s.db.image(1001), &img).unwrap();
-        assert!(s.image(1001, true).is_err());
-        assert!(s.image(1001, false).is_err());
-        save(&s.db.catalog(1001), &release(1002, &img)).unwrap();
-        assert!(s.image(1001, false).is_err());
+        save(&s.db.image(1002), &img).unwrap();
+        assert!(s.image(1002, true).is_err());
+        assert!(s.image(1002, false).is_err());
+        save(&s.db.catalog(1002), &release(1003, &img)).unwrap();
+        assert!(s.image(1002, false).is_err());
     })
 }
 

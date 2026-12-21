@@ -1,16 +1,18 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.0
+# LumaOS 0.10.1
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.0/LumaOS-0.10.0-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.1/LumaOS-0.10.1-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.0** · Unter [System → Updates](Kernel/update/README.md#deutsch) prüft der Mac-Starter signierte Kernelpakete. Ein Probestart nutzt eine Kopie des verschlüsselten Laufwerks. Bei einem Fehler vor der Bestätigung startet der alte Stand. Die App richtet das Vollbild beim Start am verfügbaren Bildschirmformat aus.
+**Neu in 0.10.1** · Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
-Mit **Strg+E** öffnest du [Luma Code](Kernel/Code.md#deutsch). Bearbeite Markdown, starte gespeicherte LumaScript-Apps und nutze Git für einzelne Dateien mit Diff, Commits, Verlauf und Bundle-Export.
+![Rust-Quelltext in Luma Code](Desktop/LumaCode-Rust.png)
+
+Über [System → Updates](Kernel/update/README.md#deutsch) erhältst du den signierten Gastkernel. Für die neuen GitHub-Befehle brauchst du die **vollständige Mac-App 0.10.1**. Sichere vorher bei beendeter VM den gesamten LumaOS-Ordner in Application Support.
 
 ![Updates auf einem 16:10-Desktop in QEMU](Desktop/Updates-0.10.png)
 

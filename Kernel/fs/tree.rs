@@ -667,3 +667,128 @@ pub use self::probe::probe_files;
 #[path = "bulk.rs"]
 mod bulk;
 pub use self::bulk::*;
+
+// CPU 0 serializes all mutations. Reserve the folder ID by inspection
+// so the journal can name its exact lifetime before the single commit.
+pub fn project_slot() -> u64 {
+    let mut id = 1u64;
+    while id < LIMIT && kind(id) != 0 {
+        id = id + 1;
+    }
+    if id < LIMIT {
+        id
+    } else {
+        0
+    }
+}
+
+// Check names, collisions and free slots before touching the directory.
+// Publish all files, their folder and the optional Git baseline together.
+pub fn publish_project(
+    folder: u64,
+    name: u64,
+    n: u64,
+    path: u64,
+    k: u64,
+    header: u64,
+    files: u64,
+) -> u64 {
+    let stride = crate::project::STRIDE;
+    if !encrypted()
+        || folder == 0
+        || folder != project_slot()
+        || !crate::project::header(header, folder)
+        || files == 0
+        || files > crate::project::LIMIT
+        || count(ROOT) > CHILDREN - 2
+        || !available(ROOT, name, n, 0)
+        || !available(ROOT, path, k, 0)
+        || (n == k && equal(name, path, k))
+    {
+        return 0;
+    }
+    let base = unsafe { read(header + 24) };
+    if base != 0 && base != files {
+        return 0;
+    }
+    let log_size = 64 + base * stride;
+    if !vault::available(vault::blocks_for(log_size)) {
+        return 0;
+    }
+    let mut i = 0u64;
+    let mut id = folder + 1;
+    let mut first = 0u64;
+    while i <= files {
+        while id < LIMIT && kind(id) != 0 {
+            id = id + 1;
+        }
+        if id == LIMIT {
+            return 0;
+        }
+        if i < files {
+            let r = header + 64 + i * stride;
+            let m = unsafe { read(r + 16) };
+            if !valid_name(r + 48, m) || (unsafe { read(r + 24) }) > CLUSTER {
+                return 0;
+            }
+            let mut j = 0u64;
+            while j < i {
+                let t = header + 64 + j * stride;
+                if m == (unsafe { read(t + 16) }) && equal(r + 48, t + 48, m) {
+                    return 0;
+                }
+                j = j + 1;
+            }
+            if i == 0 {
+                first = id;
+            }
+        }
+        id = id + 1;
+        i = i + 1;
+    }
+    if !storage::begin() {
+        return 0;
+    }
+    unsafe {
+        write(row(folder), DIR);
+    }
+    set_name(folder, name, n);
+    i = 0;
+    id = first;
+    while i <= files {
+        while id < LIMIT && kind(id) != 0 {
+            id = id + 1;
+        }
+        let log = i == files;
+        let r = header + 64 + i * stride;
+        let size = if log {
+            log_size
+        } else {
+            unsafe { read(r + 24) }
+        };
+        unsafe {
+            write(row(id), if size > CLUSTER { LARGE } else { FILE });
+            write(row(id) + 8, if log { ROOT } else { folder });
+            write(row(id) + 16, size);
+        }
+        if log {
+            set_name(id, path, k);
+        } else {
+            set_name(id, r + 48, unsafe { read(r + 16) });
+        }
+        let data = if log { header } else { r + 128 };
+        if size <= CLUSTER {
+            copy(block(id), data, size);
+        } else if !vault::store(id, data, size) {
+            storage::abort();
+            return 0;
+        }
+        i = i + 1;
+        id = id + 1;
+    }
+    if finish(folder) {
+        first
+    } else {
+        0
+    }
+}

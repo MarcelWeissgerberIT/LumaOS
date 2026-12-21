@@ -1,12 +1,16 @@
-# Luma Update · 0.10.0
+# Luma Update · 0.10.1
 
 [Deutsch](#deutsch) · [English](#english) · [Publisher](#publisher) · [Tests](#tests)
 
 ## Deutsch
 
+### Wechsel zu 0.10.1
+
+Ab 0.10.0 kannst du Luma Code und den Gastcompiler über den Update-Dienst beziehen. Für [GitHub-Transfers](../Code.md#github) brauchst du zusätzlich den neuen Mac-Starter. Sichere den ganzen Datenordner und ersetze dafür die App vollständig. Der Starter führt eine ausstehende Wiederherstellung vor dem Wechsel zu seinem eingebetteten Kernel aus. Der manuelle App-Tausch durchläuft keinen Kernel-Probestart.
+
 ### Einmalig von 0.9.9 wechseln
 
-Sichere bei beendeter VM den gesamten Ordner `~/Library/Application Support/LumaOS/`. Entpacke die [Desktop-App 0.10.0](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.0/LumaOS-0.10.0-Desktop-Mac.zip) und ersetze die bisherige App. Das Benutzerlaufwerk bleibt separat. Der 0.9.9-Starter kennt das neue Updateformat noch nicht. Die [Voraussetzungen für den Mac](../macos/README.md#deutsch) gelten weiterhin. Die App hat eine lokale Ad-hoc-Signatur und keine Apple-Notarisierung.
+Sichere bei beendeter VM den gesamten Ordner `~/Library/Application Support/LumaOS/`. Entpacke die [Desktop-App 0.10.1](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.1/LumaOS-0.10.1-Desktop-Mac.zip) und ersetze die bisherige App. Das Benutzerlaufwerk bleibt separat. Der 0.9.9-Starter kennt das neue Updateformat noch nicht. Die [Voraussetzungen für den Mac](../macos/README.md#deutsch) gelten weiterhin. Die App hat eine lokale Ad-hoc-Signatur und keine Apple-Notarisierung.
 
 Unter **F3 → Updates** findest du die letzte Prüfung. Wähle **Beim Beenden nach Updates suchen**. Beim regulären Beenden fragt der Mac einen signierten Vorschaukatalog auf GitHub ab. Das Ergebnis erscheint beim nächsten Start. Wenn ein neuer Gastkernel verfügbar ist, wähle **Update für den nächsten Start vorbereiten**. Beim Beenden folgt der Download. Eine aktivierte Prüfung allein erlaubt keine Installation. Ohne Auftrag bleibt der Dienst offline.
 
@@ -45,6 +49,8 @@ Für einen **Offline-Import** lade das ARM64-ELF und die dazugehörige Datei mit
 Die Freigabe ist experimentell. Ein Download aus derselben Quelle wie der Schlüssel beweist dessen Herkunft nicht. Prüfe den Fingerabdruck über einen unabhängigen vertrauenswürdigen Weg. Die Implementierung ist nicht unabhängig auditiert. Sie schützt nicht vor einem kompromittierten Host, dem Austausch des gesamten lokalen Zustands oder einem gestohlenen Signaturschlüssel. Nutze Testdaten.
 
 ## English
+
+The 0.10.0 updater can install the 0.10.1 guest with Luma Code and the Rust subset compiler. The [GitHub commands](../Code.md#github-transfer) require replacing the full Mac app. The new launcher recovers interrupted trials before adopting its bundled guest. An explicit app replacement does not run a kernel trial.
 
 Install the [Mac launcher](../macos/README.md#english) once. Quit the VM and back up the entire LumaOS folder in Application Support before replacing 0.9.9. Open **System → Updates** to request a GitHub preview check on quit. The next launch shows the result. Select preparation separately to fetch a verified kernel for a trial on the following launch. The default is offline. The guest has no network access through this facility. The GitHub host sees the IP address and requested resources.
 

@@ -27,13 +27,13 @@ MESSAGES = ['Begin palette', 'Add one shade']
 
 
 @contextmanager
-def session(disk, password, note):
+def session(disk, password, note, *, language='en', accel='tcg'):
     with tempfile.TemporaryDirectory(dir=disk.parent) as name:
         tmp = Path(name)
-        with launch.volume(disk, password) as (actual, key, _, _):
+        with launch.volume(disk, password) as (actual, key, _, publish):
             control = tmp / 'test.raw'
             control.write_bytes(key + secrets.token_bytes(16))
-            args = (boot.machine(tmp=tmp, language='en') + launch.drive(actual)
+            args = (boot.machine(tmp=tmp, language=language, accel=accel) + launch.drive(actual)
                     + boot.blob(0xc300c008, control) + launch.graphics(tmp))
             require('-netdev' not in args and args[args.index('-nic') + 1] == 'none',
                     'Expected offline guest')
@@ -41,6 +41,7 @@ def session(disk, password, note):
                 vm.wait('READY desktop')
                 require(f'WM LOAD bytes={len(note):#x}' in vm.log().splitlines(),
                         'Unexpected built-in note length on boot')
+                publish()
                 yield vm
                 for text in ['APP STOP', 'WM DENIED', 'BROWSER HTTP', 'Indigo', *MESSAGES]:
                     require(text not in vm.log(), 'Unexpected fault, network request or UART leak')
@@ -160,7 +161,7 @@ def run_script(vm, before):
     desktop.expect_event(vm, lambda: vm.key('1'), 'WM SCRIPT ACTION id=0x7 op=0x50 failed=0x0')
 
 
-def clone(bundle):
+def verified_clone(bundle):
     tmp = bundle.parent
     binary = shutil.which('git')
     require(binary, 'Host Git required to test the exported bundle')
@@ -183,6 +184,11 @@ def clone(bundle):
     git('bundle', 'verify', str(bundle))
     git('fsck', '--strict', '--full')
     require(git('symbolic-ref', 'HEAD') == b'refs/heads/main\n', 'Expected main checkout')
+    return repo, git
+
+
+def clone(bundle):
+    repo, git = verified_clone(bundle)
     require(git('log', '--reverse', '--format=%s').decode().splitlines() == MESSAGES,
             'Commit count, order or messages changed')
     for rev, content in [('HEAD^', FIRST), ('HEAD', SECOND)]:

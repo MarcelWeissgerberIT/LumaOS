@@ -223,3 +223,19 @@ pub const GIT_LOG: u64 = 60;
 pub const GIT_DIFF: u64 = 61;
 pub const GIT_EXPORT: u64 = 62;
 pub const GIT_RESTORE: u64 = 63;
+
+// Notes can enumerate the current project or request a new root project.
+// The kernel owns selection and authorization. OPEN takes one listed ID,
+// NEW takes a bounded NUL-terminated leaf name on page 0, never a path.
+// A successful switch sends LOAD for the new editor contents before REPLY.
+pub const CODE_PROJECT_LIST: u64 = 64;
+pub const CODE_PROJECT_NEW: u64 = 65;
+pub const CODE_FILE_NEW: u64 = 66;
+pub const CODE_FILE_OPEN: u64 = 67;
+pub const CODE_INPUT_NAME: u64 = 608; // 15 ASCII characters and NUL
+pub const CODE_FOLDER: u64 = 640; // current name, empty outside a project
+pub const CODE_FILE_COUNT: u64 = 656;
+pub const CODE_FILES: u64 = 672; // each row contains name[16], id: u64
+pub const CODE_FILE_STRIDE: u64 = 24;
+pub const CODE_FILE_LIMIT: u64 = 8;
+pub const CODE_VIEW: u64 = 64; // Page 1. Zero selects Notes, otherwise Luma Code.

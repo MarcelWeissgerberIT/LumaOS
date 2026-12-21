@@ -235,8 +235,8 @@ fn notes(ui: &App) {
         set(s + 32, 0);
         set(s + 40, 0);
         set(s + 48, 0);
-    } else if md && code::handle(ui, &mut e) {
-        // The source and Markdown views use exactly the same draft.
+    } else if !large && code::handle(ui, &mut e) {
+        // All small project files share one draft. Only Markdown has preview.
     } else if ui.ev == REPLY {
         if ui.a != 0 {
             e.dirty = false;
@@ -267,14 +267,15 @@ fn notes(ui: &App) {
             ui.num(ui.w - 240, 73, MINT, total);
             label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES.ptr());
         } else {
-            let right = if md { ui.w - 230 } else { ui.w };
+            let right = if md { ui.w - 230 } else { ui.w - 96 };
             if script_window::pixels(ui.d + NAME) + 52 < right - 172 {
                 ui.num(right - 172, 73, SOFT, e.len);
                 label!(ui, right - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
             }
+            let code_x = code::entry_x(ui);
+            ui.control(code_x, 60, 86, 32, 10, PEACH);
+            ui.center(code_x, 69, 86, INK, desktop::CODE_OPEN.addr());
             if md {
-                ui.control(ui.w - 254, 60, 86, 32, 10, PEACH);
-                ui.center(ui.w - 254, 69, 86, INK, desktop::CODE_OPEN.addr());
                 ui.control(ui.w - 160, 60, 136, 32, 10, LIT);
                 ui.center(
                     ui.w - 160,

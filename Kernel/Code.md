@@ -1,44 +1,108 @@
-# Luma Code
+# Luma Code · 0.10.1
 
-[Deutsch](#deutsch) · [English](#english) · [LumaScript](LumaScript.md) · [Git](git_bundle.rs)
+[Deutsch](#deutsch) · [English](#english) · [Rust](Rust.md) · [LumaScript](LumaScript.md) · [Git](git_bundle.rs)
 
 ## Deutsch
 
-Öffne **Luma Code** mit **Strg+E** oder über **Notizen → Code**. Die beiden Ansichten verwenden denselben Entwurf. Die Umgebung läuft im isolierten Editorprozess des ARM64-Gasts. Du brauchst weder ein Git-Programm im Gast noch einen Cloud-Zugang.
+Öffne **Luma Code** mit **Strg+E** oder über **Notizen → Code**. Der Editor läuft im isolierten Notizen-Prozess. Projekte, Compiler und Git-Verlauf arbeiten offline auf dem verschlüsselten Laufwerk.
 
-![Luma Code mit einer ausführbaren Markdown-App](../Desktop/LumaCode.png)
+### Das erste Projekt
 
-1. Wähle in **LumaFLY → Aufgaben → LumaScript** die Zählervorlage. Vergib einen Namen, etwa `Ember`, und öffne den Quelltext. Alternativ öffne eine bestehende kleine Markdown-Datei in Dateien.
-2. Wähle **Code**. Bearbeite die Datei mit dem Editor und speichere mit **Strg+S**. Mit **Starten** öffnet sich die gespeicherte LumaScript-App in einem eigenen Fenster. Sie muss als benannte Markdown-Datei im Hauptordner liegen. Automatisierungen benötigen weiterhin die Vorschau in LumaFLY.
-3. Unter **Git** siehst du den Status der Datei. Gib eine Commit-Nachricht ein und drücke die Eingabetaste. Ändere einen Wert im Quelltext und prüfe unter **Diff** die markierten Zeilen. Speichere und erstelle einen zweiten Commit.
-4. Wähle unter **Verlauf** einen Commit und **Als Entwurf**. Erst das Speichern verändert die Arbeitsdatei. Ein bereits geänderter Entwurf bleibt geschützt.
-5. Mit **Export** entsteht in Dateien ein Git-Bundle mit der gesamten Historie dieses Dokuments, bei zwei Commits zum Beispiel `Repo2.bundle`. Teile es nur mit Personen, die auch frühere Fassungen lesen dürfen.
+1. Wähle **Projekt**, gib `Aurora` ein und drücke die Eingabetaste. Luma Code legt einen Ordner mit `main.rs` an. **Starten** zeigt die erste Ausgabe.
+2. Öffne **Projekt → Neue Datei**, gib `score.rs` ein und übernimm den Inhalt aus dem Beispiel unten. Speichere mit **Strg+S**.
+3. Wähle im Projekt wieder `main.rs`, ersetze das Beispiel und speichere. Ein offener Entwurf verhindert den Wechsel. Mit **Starten** kompilierst du die ausgewählte Rust-Datei und ihre Module. Die Ausgabe erscheint im selben Fenster.
+4. Über **Git → Status** siehst du die Änderungen des Ordners. Gib eine Nachricht ein und drücke die Eingabetaste. Der Commit enthält alle gespeicherten Projektdateien. **Diff** vergleicht die ausgewählte Datei. **Verlauf → Als Entwurf** öffnet deren früheren Inhalt unter dem gleichen Namen. Erst das Speichern verändert die Arbeitsdatei.
+5. Öffne das Projekt nach dem Neustart über **F4 → Aurora → main.rs**. **Strg+F** im Code-Editor wechselt zur Projektansicht.
 
-![Zwei lokale Commits für Lesen.md](../Desktop/LumaCode-Git.png)
+![Mehrere Dateien im Projekt Aurora](../Desktop/LumaCode-Project.png)
 
-### Umfang in 0.10.0
+**main.rs**
 
-Ein Dokument ist ein eigenständiges Projekt mit einem Branch `main`, höchstens 32 Commits, je 4096 Byte Quelltext und 64 druckbaren ASCII-Zeichen als Nachricht. Diff zeigt einen begrenzten Ausschnitt. Bei langen Änderungen vergleiche die vollständigen Dateien aus dem Bundle. Die Historie liegt im verschlüsselten LumaFS als Datei `G<Nummer>-<Generation>.lg`. Sie bleibt an die Datei gebunden, wenn du diese umbenennst. Löschen oder Umbenennen der Historie trennt sie vom Dokument. Sichere das Laufwerk vor Änderungen.
+```rust
+mod score;
 
-Diese erste Umgebung führt LumaScript aus. Ein Compiler für Rust im Gast, projektübergreifende Commits, Remote-Zugriffe, Branchwechsel und Merges gehören noch nicht dazu. Die [Shell-Ansicht für freigegebene Codex-Projekte](linux/Codex.md) hat getrennte Zugriffsrechte.
+fn main() {
+    score::show();
+}
+```
+
+**score.rs**
+
+```rust
+pub fn show() {
+    let days = 7;
+    let pages = days * 6;
+    println!("Reading goal");
+    println!("{} pages in {} days", pages, days);
+}
+```
+
+![Ausgabe des kompilierten Programms](../Desktop/LumaCode-Output.png)
+
+Der [eigene Compiler](Rust.md) übersetzt eine begrenzte Rust-Teilmenge in Bytecode für die LumaOS-Laufzeit. Es gibt keine Cargo-Pakete, Rust-Standardbibliothek oder eigenständigen ARM64-Binärdateien aus diesem Compiler. Die LumaScript-Funktion bleibt erhalten. Erstelle in **LumaFLY → Aufgaben → LumaScript** eine Vorlage und öffne die gespeicherte Markdown-App im Hauptordner über **Code → Starten**.
+
+### GitHub
+
+Die **vollständige Mac-App ab 0.10.1** ergänzt zwei Terminalbefehle. Der [Update-Dienst](update/README.md#deutsch) liefert nur den Gast. Die Übertragung benötigt die Git-Installation auf dem Mac und für Schreibzugriffe einen passenden [GitHub-Zugang für HTTPS](https://docs.github.com/en/get-started/git-basics/about-remote-repositories) im macOS-Schlüsselbund. Eigene Git-Helfer, SSH-URLs und die Anmeldung der GitHub CLI werden nicht übernommen. Die App muss bereits einmal eingerichtet sein. Schließe vor jedem Transfer die VM und entsperre das LumaFS-Laufwerk auf Aufforderung im Terminal. Gib keine Zugangsdaten als Befehlsargumente ein.
+
+**Ein bestehendes Projekt holen** · Ersetze `OWNER/REPO` durch ein GitHub-Repository mit einem passenden `main` und `Kopie` durch einen freien Ordnernamen.
+
+```sh
+LUMA=/Applications/LumaOS.app/Contents/MacOS/LumaOS
+"$LUMA" --github pull OWNER/REPO Kopie
+```
+
+Der Befehl legt einen **neuen Ordner** mit dem aktuellen Stand und der Commit-ID der Basis an. Ein vorhandener Ordner bleibt unverändert. Die ältere Git-Historie bleibt beim Remote. Öffne die Dateien in Luma Code, bearbeite sie und erstelle einen Commit.
+
+**Änderungen veröffentlichen** · Wähle **Git → Export**. Übernimm den angezeigten Bundle-Namen genau, etwa `Repo1.bundle` oder `R1-1.bundle`. Beende die VM. Prüfe den Empfänger und gib auf dem Mac folgenden Befehl für das gewünschte Repository ein.
+
+```sh
+LUMA=/Applications/LumaOS.app/Contents/MacOS/LumaOS
+"$LUMA" --github push OWNER/REPO Repo1.bundle
+```
+
+Ein neu angelegtes Luma-Projekt braucht ein vorhandenes Ziel ohne `main`, beispielsweise ein leeres GitHub-Repository. Ein abgerufenes Projekt setzt die entfernte Historie fort. Der Push akzeptiert nur einen neuen Branch oder einen [Fast-Forward](https://git-scm.com/docs/git-push). Bei auseinanderlaufenden Änderungen hole den aktuellen Stand unter einem neuen Namen und übernimm deine Änderungen manuell. Es gibt weder automatische Merges noch erzwungene Pushes.
+
+**Datenschutz** · Der Export enthält auch frühere lokale Fassungen. Prüfe alle Dateien und den Verlauf vor dem Push. Während der Übertragung liegen entschlüsselte Git-Objekte in einem privaten temporären Mac-Ordner. Der Starter entfernt ihn bei regulärem Ende und behandelten Fehlern. Ein harter Prozessabbruch kann Reste hinterlassen. Die GitHub-Anmeldung bleibt auf dem Mac. Der Gast startet für den Transfer ohne Netzwerk.
+
+### Grenzen und Speicherung
+
+- Je Projekt 1 bis 8 reguläre UTF-8-Textdateien mit je höchstens 4096 Byte, ohne Unterordner, Symlinks oder ausführbare Dateimodi. Namen beginnen mit einem ASCII-Buchstaben oder einer Ziffer, dürfen zusätzlich Punkt, Bindestrich und Unterstrich enthalten und haben höchstens 15 Zeichen. Kein abschließender Punkt. Groß- und Kleinschreibung allein unterscheidet keine zwei Dateinamen.
+- Bis zu 32 lokale Commits auf `main` mit bis zu 64 druckbaren ASCII-Zeichen als Nachricht. Status und Diff sind begrenzte Vorschauen. Das große LumaOS-Repository selbst passt nicht in ein solches Projekt.
+- Ein Projekt entsteht durch **Neues Projekt** oder **pull**. Ein gewöhnlicher Ordner wird beim Öffnen einer einzelnen Datei nicht automatisch versioniert. Die Journale im Hauptordner heißen `P<Nummer>-<Generation>.lg` für Projekte und `G<Nummer>-<Generation>.lg` für einzelne Dokumente. Behalte sie mit dem Laufwerk. Löschen oder Umbenennen trennt die Historie.
+- Das [Git-Bundle v2](https://git-scm.com/docs/bundle-format) eines neuen Projekts lässt sich direkt klonen. Bei einem abgerufenen Projekt ist das Bundle inkrementell und setzt die ursprüngliche Commit-ID voraus. Die Commit-Identität verwendet eine lokale Platzhalteradresse. Die [Codex-Projektfreigabe](linux/Codex.md) hat eigene Zugriffsrechte.
 
 ## English
 
-Press **Ctrl+E** or choose **Notes → Code** on a small Markdown document. Edit and save with **Ctrl+S**. Run a saved [LumaScript](LumaScript.md#english) app in the root directory to open its own window. Use the Studio preview for automations. Git status, a compact diff, commits, history, restoring as an unsaved draft and export work locally on the encrypted guest volume.
+Press **Ctrl+E → Project** to create a folder with `main.rs`. Add `score.rs` and use the [two-file example](#das-erste-projekt) above. **Ctrl+S** saves a file, **Ctrl+F** opens the project panel and **Run** compiles the selected Rust entry point and its modules. The [built-in compiler](Rust.md) generates bounded VM bytecode for a Rust subset. Cargo, the standard library and native binary emission are outside this preview. Existing [LumaScript](LumaScript.md#english) apps still run from named Markdown documents at the root. Reopen a project through Files with **F4**.
 
-Each Markdown file is a separate single-branch project with at most 32 revisions of 4096 bytes each and printable ASCII subjects of up to 64 bytes. LumaFS holds the append-only revision records in a separate `.lg` file. Keep that file with the encrypted volume. The guest reconstructs standard Git blobs, trees and parent-linked commits with stable IDs. Author and committer use a local placeholder address. SHA-1 is used for Git v2 interoperability only. The [bundle writer](git_bundle.rs) emits a complete [Git bundle v2](https://git-scm.com/docs/bundle-format) with `HEAD` and `refs/heads/main`. Bundles include old source revisions. No remote, merge or multi-file operations are provided.
+A project holds 1–8 regular UTF-8 files of up to 4096 bytes each, with no subfolders or executable modes. Use unique ASCII names of 1–15 characters starting with a letter or digit, followed by letters, digits, dots, underscores or hyphens. No trailing dot or case-only duplicates. The LumaOS repository itself is larger than these limits. Use **Git** to review and commit all saved files together. Up to 32 linear local commits on `main` with 64 printable ASCII bytes per subject. Diff and draft restore apply to the selected file. Keep the encrypted drive and its root-level `.lg` journals together.
 
-### Export to a Mac
+### GitHub transfer
 
-Close the VM first. Adjust the bundle name to match the one shown in Files. The exported file on the Mac contains plaintext history. These optional host commands use Git only to read a bundle which the guest already created.
+Install the **full Mac app 0.10.1** for the host commands. A guest update alone supplies the new IDE and compiler. Set up the app once, close the VM before each transfer, and unlock LumaFS when prompted. The launcher uses macOS Git over HTTPS and the `osxkeychain` helper. Custom Git settings and GitHub CLI sessions are not inherited. Substitute your own repository, new folder name and exact bundle name.
 
 ```sh
-cd /Applications/LumaOS.app/Contents/Resources/Kernel
-python3 -B launch.py --export-file Repo2.bundle --to "$HOME/Downloads/Repo2.bundle"
-cd "$HOME/Downloads"
-git clone ./Repo2.bundle Luma-Checkout
-git -C Luma-Checkout fsck --strict
-git -C Luma-Checkout log --oneline
+LUMA=/Applications/LumaOS.app/Contents/MacOS/LumaOS
+"$LUMA" --github pull OWNER/REPO Copy
+# Open the app, edit, save, commit, select Git → Export, then quit.
+"$LUMA" --github push OWNER/REPO Repo1.bundle
 ```
 
-From a built checkout, run `python3 -B test_code.py` in `Kernel/`. The offline test uses a disposable encrypted drive, a real ARM64 guest and the host Git reader to check the exported contents, history and branch.
+Pull creates a **new** project at the current tip of `main`. Its Git ID becomes the first local commit’s parent. The earlier history stays remote. Bundles for these projects require that base commit. Newly created projects export complete bundles and can start an empty repository. Only branch creation and fast-forward pushes are supported. Resolve divergence manually in a fresh pull. No merge or force push. Review all revisions before publishing. Temporary decrypted files on the Mac are removed during normal cleanup but can remain after a forced termination. The guest has no network interface during transfer.
+
+### Tests
+
+Run from `Kernel/` on a Mac with the development tools installed. These commands exercise an isolated guest disk and local bare Git repository. The tests do not send commits to GitHub.
+
+```sh
+sh build.sh
+sh macos/build.sh
+python3 -B test_code.py
+python3 -B test_code_projects.py
+python3 -B test_code_github.py
+rustc --edition=2021 --test -O test_git_trees.rs -o build/test-trees
+build/test-trees
+rustc --edition=2021 --test -O macos/main.rs -o build/launcher-tests
+build/launcher-tests --include-ignored github::tests --skip local_transfer
+```

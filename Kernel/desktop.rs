@@ -622,7 +622,14 @@ impl Desktop {
             self.script(id).draw_title(x + 57, y + 21, w - 240, ink);
         } else {
             tile(x + 20, y + 14, 26, id);
-            styled(x + 57, y + 21, name(id), 32, ink, BOLD);
+            let title = if id == NOTES && !win.failed
+                && unsafe { crate::memory::read(win.proc.page(1) + CODE_VIEW) } != 0
+            {
+                desktop::CODE_NAME.addr()
+            } else {
+                name(id)
+            };
+            styled(x + 57, y + 21, title, 32, ink, BOLD);
         }
         let mut i = 0u64;
         while i < 4 {

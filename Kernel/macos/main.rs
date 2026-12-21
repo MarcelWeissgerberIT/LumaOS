@@ -1,4 +1,5 @@
 //! Finder entry point. QEMU owns the window and the guest owns login.
+mod github;
 mod screen;
 #[path = "../update/mod.rs"]
 mod update;
@@ -41,6 +42,37 @@ fn probe(command: &mut Command, marker: &str, reason: &str) -> Result<(), String
     }
 }
 
+fn tools() -> Result<(PathBuf, PathBuf), String> {
+    let qemu = tool(
+        "QEMU",
+        &[
+            "/opt/homebrew/bin/qemu-system-aarch64",
+            "/usr/local/bin/qemu-system-aarch64",
+        ],
+    )?;
+    let python = tool(
+        "LUMA_PYTHON",
+        &[
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+            "/usr/bin/python3",
+        ],
+    )?;
+    probe(
+        Command::new(&qemu).args(["-display", "none", "-cpu", "help"]),
+        "cortex-a72",
+        "QEMU with ARM64 CPU support is required",
+    )?;
+    probe(
+        Command::new(&python)
+            .args(PYTHON_FLAGS)
+            .args(["-c", "import sys; print(sys.version_info >= (3, 9))"]),
+        "True",
+        "Python 3.9 or later is required",
+    )?;
+    Ok((qemu, python))
+}
+
 fn run(kernel: &Path, check: bool) -> Result<(), String> {
     for file in [
         "desktop.py",
@@ -64,37 +96,11 @@ fn run(kernel: &Path, check: bool) -> Result<(), String> {
     }
     #[cfg(signed_desktop)]
     update::verify_builtin(&kernel.join("build/kernel.elf"))?;
-    let qemu = tool(
-        "QEMU",
-        &[
-            "/opt/homebrew/bin/qemu-system-aarch64",
-            "/usr/local/bin/qemu-system-aarch64",
-        ],
-    )?;
-    let python = tool(
-        "LUMA_PYTHON",
-        &[
-            "/opt/homebrew/bin/python3",
-            "/usr/local/bin/python3",
-            "/usr/bin/python3",
-        ],
-    )?;
-    probe(
-        Command::new(&qemu).args(["-display", "none", "-cpu", "help"]),
-        "cortex-a72",
-        "QEMU with ARM64 CPU support is required",
-    )?;
+    let (qemu, python) = tools()?;
     probe(
         Command::new(&qemu).arg("-help"),
         "zoom-to-fit=on|off",
         "Install a current QEMU with Cocoa zoom-to-fit support",
-    )?;
-    probe(
-        Command::new(&python)
-            .args(PYTHON_FLAGS)
-            .args(["-c", "import sys; print(sys.version_info >= (3, 9))"]),
-        "True",
-        "Python 3.9 or later is required",
     )?;
     let mut desktop = Command::new(&python);
     desktop
@@ -138,6 +144,22 @@ fn main() -> ExitCode {
             }
         };
     }
+    let Ok(exe) = env::current_exe() else {
+        return ExitCode::FAILURE;
+    };
+    let Some(contents) = exe.ancestors().nth(2) else {
+        return ExitCode::FAILURE;
+    };
+    let kernel = contents.join("Resources/Kernel");
+    if env::args_os().nth(1).as_deref() == Some("--github".as_ref()) {
+        return match github::cli(&kernel, &env::args_os().skip(2).collect::<Vec<_>>()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Luma Code  {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut args = env::args_os().skip(1);
     let check = match (args.next(), args.next()) {
         (None, None) => false,
@@ -145,6 +167,7 @@ fn main() -> ExitCode {
         (Some(arg), None) if arg == "--check" => true,
         (Some(arg), None) if arg == "--help" || arg == "-h" => {
             println!("{}", update::HELP);
+            println!("{}", github::HELP);
             println!("LumaOS [--check | --help]\n--check verifies the local tools and resources without starting the guest.");
             return ExitCode::SUCCESS;
         }
@@ -153,13 +176,6 @@ fn main() -> ExitCode {
             return ExitCode::from(2);
         }
     };
-    let Ok(exe) = env::current_exe() else {
-        return ExitCode::FAILURE;
-    };
-    let Some(contents) = exe.ancestors().nth(2) else {
-        return ExitCode::FAILURE;
-    };
-    let kernel = contents.join("Resources/Kernel");
     if let Err(message) = run(&kernel, check) {
         eprintln!("LumaOS  {message}");
         let guide = kernel.join("macos/README.md");

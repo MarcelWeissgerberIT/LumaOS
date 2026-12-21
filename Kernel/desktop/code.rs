@@ -1,10 +1,12 @@
 //! Luma Code. Only the focused editor may operate on its current document.
 //! Each encrypted, append-only journal reconstructs one Git main branch.
-//! No path, program, network target or memory address comes from EL0.
+//! EL0 supplies a leaf name or file selection. EL1 resolves it within
+//! the active project and never accepts a path or memory address.
 use super::*;
 use crate::{
     agent, git_bundle, lumafs as fs,
     memory::{byte, put, read, write},
+    project,
     text::entry::Entry,
     vault::{clear, copy},
 };
@@ -15,8 +17,13 @@ const NAME_BUF: u64 = 0xce34_0000;
 const TEMP: u64 = NAME_BUF + 64;
 const PATH: u64 = TEMP + 32;
 const SAVED: u64 = NAME_BUF + 4096;
-const RECORDS: u64 = NAME_BUF + 8192;
-const PACK: u64 = 0xce37_0000;
+// Git workspace between the end of MCP (0xce421000) and LumaDB.
+// Each half is 1152 KiB. Up to 32 complete trees and one imported
+// baseline fit, even with 8 full files per snapshot.
+const RECORDS: u64 = 0xce44_0000;
+const PACK: u64 = 0xce56_0000;
+const PACK_END: u64 = 0xce68_0000;
+const EXEC: u64 = 0xce37_0000;
 const WORK: u64 = 0xce3b_0000;
 const HEADS: u64 = 0xce3c_0000;
 const STRIDE: u64 = 4224;
@@ -175,17 +182,13 @@ fn changes(dst: u64, old: u64, a: u64, new: u64, b: u64) {
 }
 
 fn history_line(out: u64, index: u64) {
-    let r = RECORDS + (index - 1) * STRIDE;
+    let r = revision(index);
     let i = number(out, index);
     ch(out + i, 32);
     copy(out + i + 1, HEADS + (index - 1) * 40, 8);
     ch(out + i + 9, 32);
     let n = word(r + 40);
     copy(out + i + 10, r + 64, if n > 34 { 34 } else { n });
-}
-
-fn bundle(count: u64) -> u64 {
-    git_bundle::build(RECORDS, count, PACK, WORK, HEADS)
 }
 
 fn export(out: u64, count: u64, size: u64) -> bool {
@@ -237,57 +240,121 @@ impl Source {
         };
         size == self.n && equal(SAVED, self.data, self.n)
     }
-    fn git(&self, op: u64, arg: u64) -> bool {
+    fn git(&self, op: u64, arg: u64, folder: u64) -> bool {
         let out = self.out;
-        let life = fs::generation(self.id);
-        ch(PATH, 71);
-        let mut n = 1 + number(PATH + 1, self.id);
-        ch(PATH + n, 45);
-        n = n + 1 + number(PATH + n + 1, life);
-        if n > 12 {
-            return error(out, desktop::REPO_LIMIT);
+        let width = snapshot(self, folder);
+        if width == 0 {
+            return error(out, desktop::IDE_PROJECT_FULL);
         }
-        copy(PATH + n, b".lg" as *const _ as u64, 3);
-        n = n + 3;
+        let mut current = SNAPSHOT;
+        while word(current + 8) != self.id {
+            current = current + STRIDE;
+        }
+        let grouped = folder != 0;
+        let life = fs::generation(self.id);
+        let mut n;
+        if grouped {
+            n = project::journal(PATH, folder);
+        } else {
+            ch(PATH, 71);
+            n = 1 + number(PATH + 1, self.id);
+            ch(PATH + n, 45);
+            n = n + 1 + number(PATH + n + 1, life);
+            if n > 12 {
+                return error(out, desktop::REPO_LIMIT);
+            }
+            copy(PATH + n, b".lg" as *const _ as u64, 3);
+            n = n + 3;
+        }
         let log = find(PATH, n);
         let len = if log == 0 { 0 } else { fs::size(log) };
-        let count = div(len, STRIDE);
-        if log != 0
-            && (log == self.id
-                || count == 0
-                || count > MAX
-                || len != count * STRIDE
-                || fs::read_at(log, RECORDS, len, 0) != len)
+        if (grouped && len < 64)
+            || (log != 0
+                && (log == self.id
+                    || len == 0
+                    || len > 64 + (MAX * 8 + 8) * STRIDE
+                    || fs::read_at(log, RECORDS, len, 0) != len))
         {
             return error(out, desktop::REPO_ERROR);
         }
-        let mut i = 0u64;
-        while i < count {
-            let at = RECORDS + i * STRIDE;
-            if word(at) != (MAGIC ^ self.id) || word(at + 8) != life {
+        let mut start = RECORDS;
+        let mut parent = 0u64;
+        let mut head = 0u64;
+        let mut previous = 0u64;
+        if grouped {
+            if !project::header(RECORDS, folder) {
                 return error(out, desktop::REPO_ERROR);
+            }
+            start = start + 64;
+            previous = word(RECORDS + 24);
+            if previous != 0 {
+                parent = RECORDS + 32;
+                head = start;
+                start = start + previous * STRIDE;
+                if start > RECORDS + len {
+                    return error(out, desktop::REPO_ERROR);
+                }
+                let mut i = 0u64;
+                while i < previous {
+                    let r = head + i * STRIDE;
+                    if word(r + 16) > 15
+                        || word(r + 24) > 4096
+                        || !project::leaf(r + 48, word(r + 16))
+                    {
+                        return error(out, desktop::REPO_ERROR);
+                    }
+                    i = i + 1;
+                }
+            }
+        }
+        let end = RECORDS + len;
+        let slots = div(end - start, STRIDE);
+        if slots > MAX * 8 || start + slots * STRIDE != end {
+            return error(out, desktop::REPO_ERROR);
+        }
+        let mut count = 0u64;
+        let mut r = start;
+        while r < end {
+            head = r;
+            previous = if grouped { word(r) } else { 1u64 };
+            if count >= MAX
+                || previous == 0
+                || previous > 8
+                || (!grouped && (word(r) != (MAGIC ^ self.id) || word(r + 8) != life))
+            {
+                return error(out, desktop::REPO_ERROR);
+            }
+            set(INDEX + count * 8, r);
+            count = count + 1;
+            r = r + previous * STRIDE;
+        }
+        if r != end {
+            return error(out, desktop::REPO_ERROR);
+        }
+        let size = if slots == 0 {
+            0
+        } else if grouped {
+            git_bundle::build_project(start, slots, PACK, WORK, HEADS, parent, true)
+        } else {
+            git_bundle::build(start, slots, PACK, WORK, HEADS)
+        };
+        if slots != 0 && size == 0 {
+            return error(out, desktop::REPO_ERROR);
+        }
+        let mut same = width == previous;
+        let mut i = 0u64;
+        while i < width {
+            let item = SNAPSHOT + i * STRIDE;
+            if !matches(member(head, previous, item), item) {
+                same = false;
             }
             i = i + 1;
         }
-        let size = if count == 0 { 0 } else { bundle(count) };
-        if count != 0 && size == 0 {
-            return error(out, desktop::REPO_ERROR);
-        }
-        let head = if count == 0 {
-            RECORDS
-        } else {
-            RECORDS + len - STRIDE
-        };
-        let old = if count == 0 { 0 } else { word(head + 24) };
-        let same = count != 0
-            && self.n == old
-            && word(head + 16) == self.name
-            && equal(head + 48, NAME_BUF, self.name)
-            && equal(head + 128, self.data, self.n);
+        let old = member(head, previous, current);
         if op == GIT_STATUS {
             label(
                 out,
-                if count == 0 {
+                if head == 0 {
                     desktop::REPO_NEW
                 } else if same {
                     desktop::REPO_CLEAN
@@ -296,20 +363,58 @@ impl Source {
                 },
             );
             copy(out + 64, b"main / " as *const _ as u64, 7);
-            copy(out + 71, NAME_BUF, self.name);
+            if grouped {
+                fs::name(folder, out + 71, 15);
+            } else {
+                copy(out + 71, NAME_BUF, self.name);
+            }
             if count != 0 {
                 history_line(out + 128, count);
+            }
+            if grouped {
+                i = 0;
+                let mut row = if count == 0 { 2u64 } else { 3u64 };
+                while i < width && row < 10 {
+                    let f = SNAPSHOT + i * STRIDE;
+                    let old = member(head, previous, f);
+                    if !matches(old, f) {
+                        let p = out + row * 64;
+                        ch(p, if old == 0 { 65 } else { 77 });
+                        ch(p + 1, 32);
+                        copy(p + 2, f + 48, word(f + 16));
+                        row = row + 1;
+                    }
+                    i = i + 1;
+                }
+                i = 0;
+                while i < previous && row < 10 {
+                    let f = head + i * STRIDE;
+                    if member(SNAPSHOT, width, f) == 0 {
+                        let p = out + row * 64;
+                        ch(p, 68);
+                        ch(p + 1, 32);
+                        copy(p + 2, f + 48, word(f + 16));
+                        row = row + 1;
+                    }
+                    i = i + 1;
+                }
             }
             return true;
         }
         if op == GIT_DIFF {
-            if same {
+            if matches(old, current) {
                 label(out, desktop::REPO_CLEAN);
-            } else if count > 0 && self.n == old && equal(head + 128, self.data, self.n) {
+            } else if !grouped && head != 0 && matches(head, current) {
                 copy(out, head + 48, word(head + 16));
                 copy(out + 64, NAME_BUF, self.name);
             } else {
-                changes(out, head + 128, old, self.data, self.n);
+                changes(
+                    out,
+                    if old == 0 { SAVED } else { old + 128 },
+                    if old == 0 { 0 } else { word(old + 24) },
+                    self.data,
+                    self.n,
+                );
             }
             return true;
         }
@@ -335,24 +440,30 @@ impl Source {
             if !content || get(msg + m) != 0 {
                 return error(out, desktop::CODE_REQUIRED);
             }
-            let r = RECORDS + len;
-            clear(r, STRIDE);
-            set(r, MAGIC ^ self.id);
-            set(r + 8, life);
-            set(r + 16, self.name);
-            set(r + 24, self.n);
-            set(r + 32, stamp());
-            set(r + 40, m);
-            copy(r + 48, NAME_BUF, self.name);
-            copy(r + 64, msg, m);
-            copy(r + 128, self.data, self.n);
-            if bundle(count + 1) == 0 {
+            let time = stamp();
+            set(INDEX + count * 8, end);
+            copy(end, SNAPSHOT, width * STRIDE);
+            i = 0;
+            while i < width {
+                let r = end + i * STRIDE;
+                if !grouped {
+                    set(r, MAGIC ^ self.id);
+                }
+                set(r + 8, life);
+                set(r + 32, time);
+                set(r + 40, m);
+                copy(r + 64, msg, m);
+                i = i + 1;
+            }
+            if git_bundle::build_project(start, slots + width, PACK, WORK, HEADS, parent, grouped)
+                == 0
+            {
                 return error(out, desktop::REPO_PATH);
             }
             let ok = if log == 0 {
-                fs::import_file(0, PATH, n, r, STRIDE) != 0
+                fs::import_file(0, PATH, n, end, STRIDE) != 0
             } else {
-                fs::write_at(log, r, STRIDE, len)
+                fs::write_at(log, end, width * STRIDE, len)
             };
             if !ok {
                 return error(out, desktop::REPO_WRITE);
@@ -381,14 +492,211 @@ impl Source {
             if !self.saved() {
                 return error(out, desktop::REPO_SAVE);
             }
-            let r = RECORDS + (arg - 1) * STRIDE;
+            let r = revision(arg);
+            let f = if grouped {
+                member(r, word(r), current)
+            } else {
+                r
+            };
+            if f == 0 {
+                return error(out, desktop::REPO_PATH);
+            }
             clear(self.data, 4096);
-            copy(self.data, r + 128, word(r + 24));
-            set(self.d + 504, word(r + 24));
+            copy(self.data, f + 128, word(f + 24));
+            set(self.d + 504, word(f + 24));
             label(out, desktop::CODE_RESTORED);
             return true;
         }
         error(out, desktop::REPO_ERROR)
+    }
+}
+
+// A snapshot starts at one of at most 32 stored revisions. The
+// preview uses the live draft only for the selected file. Commits require
+// a byte-for-byte match to disk and include all saved project members.
+const SNAPSHOT: u64 = HEADS + 4096;
+const INDEX: u64 = HEADS + 2048;
+const END: u64 = SNAPSHOT + 8 * STRIDE;
+
+fn folder_of(id: u64) -> u64 {
+    let dir = fs::parent(id);
+    if dir == 0 {
+        return 0;
+    }
+    let n = project::journal(PATH, dir);
+    if n == 0 || find(PATH, n) == 0 {
+        0
+    } else {
+        dir
+    }
+}
+fn revision(rev: u64) -> u64 {
+    word(INDEX + (rev - 1) * 8)
+}
+fn member(start: u64, width: u64, r: u64) -> u64 {
+    let mut i = 0u64;
+    while i < width {
+        let f = start + i * STRIDE;
+        let m = word(f + 16);
+        if m == word(r + 16) && equal(f + 48, r + 48, m) {
+            return f;
+        }
+        i = i + 1;
+    }
+    0
+}
+fn matches(a: u64, b: u64) -> bool {
+    a != 0 && word(a + 24) == word(b + 24) && equal(a + 128, b + 128, word(b + 24))
+}
+fn snapshot(doc: &Source, folder: u64) -> u64 {
+    let width = if folder == 0 { 1u64 } else { fs::count(folder) };
+    if width == 0 || width > CODE_FILE_LIMIT {
+        return 0;
+    }
+    let mut selected = false;
+    let mut i = 0u64;
+    while i < width {
+        let id = if folder == 0 {
+            doc.id
+        } else {
+            fs::item(folder, i)
+        };
+        let mut r = SNAPSHOT + i * STRIDE;
+        clear(r, STRIDE);
+        let len;
+        let n;
+        if id == doc.id {
+            selected = true;
+            len = doc.name;
+            n = doc.n;
+            copy(r + 48, NAME_BUF, len);
+            copy(r + 128, doc.data, n);
+        } else {
+            if id == 0 || fs::is_dir(id) {
+                return 0;
+            }
+            len = fs::name(id, r + 48, 15);
+            n = fs::read_file(id, r + 128, 4096);
+        }
+        if n > 4096
+            || len == 0
+            || (folder != 0 && (!project::leaf(r + 48, len) || !project::text(r + 128, n)))
+        {
+            return 0;
+        }
+        set(r, width);
+        set(r + 8, id);
+        set(r + 16, len);
+        set(r + 24, n);
+        while r > SNAPSHOT && git_bundle::ordered(r, r - STRIDE) {
+            copy(WORK, r, STRIDE);
+            copy(r, r - STRIDE, STRIDE);
+            copy(r - STRIDE, WORK, STRIDE);
+            r = r - STRIDE;
+        }
+        i = i + 1;
+    }
+    if selected {
+        width
+    } else {
+        0
+    }
+}
+fn rust(doc: &Source, folder: u64) -> bool {
+    let count = snapshot(doc, folder);
+    if count == 0 {
+        return error(doc.out, desktop::IDE_PROJECT_FULL);
+    }
+    let mut i = 0u64;
+    let mut selected = 0u64;
+    while i < count {
+        let r = SNAPSHOT + i * STRIDE;
+        if word(r + 8) == doc.id {
+            selected = i;
+        }
+        let len = word(r + 16);
+        set(r + 16, word(r + 24));
+        copy(r + 32, r + 48, len);
+        i = i + 1;
+    }
+    let status = crate::rust_compiler::run(SNAPSHOT, count, selected, EXEC, doc.out);
+    let mut row = 0u64;
+    while row < 10 && get(doc.out + row * 64) == 0 {
+        row = row + 1;
+    }
+    if status == 0 && row == 10 {
+        label(doc.out, desktop::IDE_RUN_OK);
+    }
+    status == 0
+}
+impl Desktop {
+    pub(super) fn prepare_project(&self) {
+        let d = self.notes.proc.page(0);
+        clear(d + CODE_FOLDER, 16);
+        if self.document != 0 && fs::encrypted() {
+            let folder = folder_of(self.document);
+            if folder != 0 {
+                fs::name(folder, d + CODE_FOLDER, 15);
+            }
+            clear(PATH, 32);
+            clear(TEMP, 16);
+        }
+    }
+    fn project_request(&mut self, doc: &Source, folder: u64, op: u64, arg: u64) -> bool {
+        let d = doc.d;
+        let out = doc.out;
+        let mut id = 0u64;
+        if op == CODE_PROJECT_LIST {
+            self.prepare_project();
+            clear(d + CODE_FILE_COUNT, 16 + CODE_FILE_LIMIT * CODE_FILE_STRIDE);
+            if folder == 0 {
+                return true;
+            }
+            let width = snapshot(doc, folder);
+            if width == 0 {
+                return error(out, desktop::IDE_PROJECT_FULL);
+            }
+            let mut i = 0u64;
+            while i < width {
+                let r = SNAPSHOT + i * STRIDE;
+                let dst = d + CODE_FILES + i * CODE_FILE_STRIDE;
+                copy(dst, r + 48, word(r + 16));
+                set(dst + 16, word(r + 8));
+                i = i + 1;
+            }
+            set(d + CODE_FILE_COUNT, width);
+            return true;
+        }
+        if !doc.saved() {
+            return error(out, desktop::REPO_SAVE);
+        }
+        let input = d + CODE_INPUT_NAME;
+        if op == CODE_PROJECT_NEW {
+            id = project::import(input, project::name_len(input), 0, 0);
+        } else if folder != 0 {
+            let width = snapshot(doc, folder);
+            if width == 0 || (op == CODE_FILE_NEW && width >= CODE_FILE_LIMIT) {
+                return error(out, desktop::IDE_PROJECT_FULL);
+            }
+            if op == CODE_FILE_OPEN {
+                let mut i = 0u64;
+                while i < width {
+                    if word(SNAPSHOT + i * STRIDE + 8) == arg {
+                        id = arg;
+                    }
+                    i = i + 1;
+                }
+            } else if op == CODE_FILE_NEW {
+                let n = project::name_len(input);
+                if n != 0 {
+                    id = fs::create(folder, input, n, false);
+                }
+            }
+        }
+        if id == 0 || !self.load(id) {
+            return error(out, desktop::IDE_PROJECT_ERROR);
+        }
+        true
     }
 }
 
@@ -425,9 +733,18 @@ impl Desktop {
             out,
             d: self.notes.proc.page(0),
         };
-        let ok = if op == CODE_RUN {
+        let folder = folder_of(id);
+        let ok = if op >= CODE_PROJECT_LIST {
+            self.project_request(&doc, folder, op, arg)
+        } else if op == CODE_RUN {
             if !doc.saved() {
                 error(out, desktop::REPO_SAVE)
+            } else if name >= 4
+                && get(NAME_BUF + name - 3) == 46
+                && get(NAME_BUF + name - 2) == 114
+                && get(NAME_BUF + name - 1) == 115
+            {
+                rust(&doc, folder)
             } else if id == 0
                 || fs::parent(id) != 0
                 || name < 4
@@ -438,8 +755,8 @@ impl Desktop {
                 error(out, desktop::REPO_RUN)
             } else {
                 let err = WORK;
-                let loaded = agent::script_reload(frames, kernel, id, PACK, err);
-                if !loaded || self.present_script(id, PACK, err, frames, kernel) != 0 {
+                let loaded = agent::script_reload(frames, kernel, id, EXEC, err);
+                if !loaded || self.present_script(id, EXEC, err, frames, kernel) != 0 {
                     label(out, desktop::REPO_RUN);
                     let mut i = 0u64;
                     while i < 46 && get(err + i) != 0 && get(err + i) != 10 {
@@ -453,9 +770,11 @@ impl Desktop {
                 }
             }
         } else {
-            doc.git(op, arg)
+            let done = doc.git(op, arg, folder);
+            clear(RECORDS, PACK_END - RECORDS);
+            done
         };
-        clear(NAME_BUF, HEADS + 4096 - NAME_BUF);
+        clear(NAME_BUF, END - NAME_BUF);
         ok
     }
 }

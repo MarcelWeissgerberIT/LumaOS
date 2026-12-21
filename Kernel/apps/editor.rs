@@ -240,6 +240,25 @@ impl Editor {
         ui.num(ui.w - 85, 111, WHITE, column);
         self.render(ui, 90, 146, rows, true);
     }
+
+    // Reserve room for all visible text, the active line and the footer
+    // before allocating additional color spans. A full UTF-8 command
+    // consumes at least TEXT_BYTES - 3 bytes unless it ends its line.
+    fn highlights(&self, ui: &App, first: u64, rows: u64) -> u64 {
+        let mut commands = get(ui.d + NPAINT) + 6;
+        let mut row = 0u64;
+        let mut from = 0u64;
+        while row < first + rows && from <= self.len {
+            let line = self.line(from);
+            if row >= first {
+                commands = commands + 1 + div(line.end - from + TEXT_BYTES - 4, TEXT_BYTES - 3);
+            }
+            from = line.next;
+            row = row + 1;
+        }
+        MAX_CMDS - min(MAX_CMDS, commands)
+    }
+
     fn render(&self, ui: &App, x: u64, y: u64, rows: u64, code: bool) {
         let at = self.location();
         let current = at >> 16;
@@ -249,6 +268,12 @@ impl Editor {
         let mut from = 0u64;
         let mut number = 1u64;
         let mut numbered = true;
+        let rust = code && code::rust(ui);
+        let mut extra = if code {
+            self.highlights(ui, first, rows)
+        } else {
+            0
+        };
         while row < first + rows && from <= self.len {
             let line = self.line(from);
             let newline = line.end < self.len && self.get(line.end) == 10;
@@ -271,22 +296,36 @@ impl Editor {
                             n,
                             0,
                         );
-                        let lead = code::keyword(self.data + from, line.end - from);
-                        if lead != 0 && get(ui.d + NPAINT) < MAX_CMDS - 24 {
+                        let lead = if rust {
+                            0
+                        } else {
+                            code::keyword(self.data + from, line.end - from)
+                        };
+                        if lead != 0 && extra != 0 {
+                            extra = extra - 1;
                             ui.words(CAPTION, px, py, 0x6844a0, self.data + from, lead, 0);
                             px = px + self.span(from, from + lead);
                             from = from + lead;
                         }
                     }
                 }
-                let color = if code && from < line.end && self.get(from) == 35 {
+                let base_color = if code && !rust && from < line.end && self.get(from) == 35 {
                     MINT
                 } else {
                     WHITE
                 };
                 // A long line may require multiple drawing commands.
                 while from < line.end {
-                    let n = utf8::prefix(self.data + from, line.end - from, TEXT_BYTES);
+                    let mut n = utf8::prefix(self.data + from, line.end - from, TEXT_BYTES);
+                    let mut color = base_color;
+                    if rust && extra != 0 {
+                        let token = code::token(self.data + from, n);
+                        color = token.color;
+                        if token.len < n {
+                            n = token.len;
+                            extra = extra - 1;
+                        }
+                    }
                     ui.words(CAPTION, px, py, color, self.data + from, n, 0);
                     if from + n < line.end {
                         px = px + self.span(from, from + n);

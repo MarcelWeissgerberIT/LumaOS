@@ -286,13 +286,17 @@ mod tests {
 
     impl Scratch {
         fn new() -> Self {
-            let time = SystemTime::now()
-                .duration_since(UNIX_EPOCH)
-                .unwrap()
-                .as_nanos();
-            let dir = env::temp_dir().join(format!("luma-publish-{}-{time}", std::process::id()));
-            DirBuilder::new().mode(0o700).create(&dir).unwrap();
-            Self(dir)
+            use std::sync::atomic::{AtomicU64, Ordering};
+            static NEXT: AtomicU64 = AtomicU64::new(0);
+            loop {
+                let seq = NEXT.fetch_add(1, Ordering::Relaxed);
+                let dir = env::temp_dir().join(format!("luma-publish-{}-{seq}", std::process::id()));
+                match DirBuilder::new().mode(0o700).create(&dir) {
+                    Ok(()) => return Self(dir),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                    Err(e) => panic!("Cannot create publisher test directory {e}"),
+                }
+            }
         }
 
         fn path(&self, name: &str) -> String {
