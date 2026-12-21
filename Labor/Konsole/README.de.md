@@ -8,7 +8,7 @@ Diese eigenständige Simulation ist vom Kernel getrennt. Sie enthält eine gemei
 
 Die Datei [Agentenkonsole.html](../../Agentenkonsole.html) aus dem Projektverzeichnis lokal in einem Browser öffnen. Die grafischen Ansichten und das integrierte Terminal teilen sich den Sitzungszustand. Für die eigenständige Terminalanwendung den Quelltext wie unten beschrieben kompilieren. Jeder Start beginnt mit einer neuen Sitzung auf Englisch.
 
-Im Browser wechselt die Sprachauswahl im Kopfbereich zwischen **English** und **Deutsch**. Beide Terminalfassungen verstehen `lang de` und `lang en`. Die Sitzung, Zählerstände und offenen Freigaben bleiben beim Wechsel erhalten. Bereits angezeigte Terminalausgaben und Protokolleinträge behalten ihre ursprüngliche Sprache. Mit „Neu starten“ im Browser wird die Sitzung zurückgesetzt, die ausgewählte Sprache bleibt dabei erhalten.
+Die Sprache lässt sich oben im Browser oder in beiden Terminalfassungen ändern. Die Befehle sind `lang en` (Englisch, Standard), `lang de` (Deutsch), `lang zh` (vereinfachtes Chinesisch), `lang fr` (Französisch), `lang it` (Italienisch) und `lang fi` (Finnisch). Die Sitzung, Zählerstände und offenen Freigaben bleiben beim Wechsel erhalten. Bereits angezeigte Terminalausgaben und Protokolleinträge behalten ihre ursprüngliche Sprache. Mit „Neu starten“ im Browser wird die Sitzung zurückgesetzt, die ausgewählte Sprache bleibt dabei erhalten.
 
 | Ansicht | Befehle der Demo |
 |---|---|
@@ -22,9 +22,11 @@ Es gibt keine echte Inferenz, keine Steuerung des Hosts, keine Webabrufe und kei
 
 ## Texte bearbeiten
 
-Die Rust-Texte für Terminal und WebAssembly stehen in [locales/en.inc](locales/en.inc) und [locales/de.inc](locales/de.inc). Der Compiler prüft die benannten Platzhalter beider Sprachen. In der Hilfe die Schreibweise der Befehle beibehalten.
+Terminal und WebAssembly nutzen pro Sprache eine Datei `<code>.inc` in [locales](locales/). Der Compiler prüft die benannten Platzhalter aller sechs Sprachen. In der Hilfe die Schreibweise der Befehle beibehalten.
 
-Die grafische Oberfläche nutzt [locales/web.en.json](locales/web.en.json) und [locales/web.de.json](locales/web.de.json). Bei einem fehlenden deutschen Eintrag ersetzt der Packschritt diesen durch die englische Fassung. Die Ansichten werten die Ausgaben von `system` und `app status` zeilenweise aus. Überschriften und Meldungen des Systemagenten deshalb einzeilig lassen. Nach Änderungen an den Rust-Texten beide Fassungen neu bauen. Für Änderungen an den JSON-Dateien genügt der letzte Packschritt.
+Die grafische Oberfläche nutzt `locales/web.<code>.json`. Fehlende Einträge ersetzt der Packschritt durch die englische Fassung. Die Ansichten werten die Ausgaben von `system` und `app status` zeilenweise aus. Überschriften und Meldungen des Systemagenten deshalb einzeilig lassen. Nach Änderungen an den Rust-Texten beide Fassungen neu bauen. Für Änderungen an den JSON-Dateien genügt der letzte Packschritt.
+
+Für eine weitere Sprache [en.inc](locales/en.inc) und [web.en.json](locales/web.en.json) als Vorlagen verwenden. Den zweistelligen Sprachcode in `catalogs!` in [language.rs](language.rs) eintragen und den Eigennamen der Sprache in `LANGUAGES` in [pack.py](pack.py) ergänzen. Den Sprachcode im Test `check_locale!` in [console.rs](console.rs) und in allen Hilfetexten zu `lang` ergänzen.
 
 ## Bauen
 

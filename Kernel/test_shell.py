@@ -23,6 +23,7 @@ from unittest.mock import patch
 import boot
 import codex
 import launch
+from locales import compile as texts
 
 
 SHELL = launch.ROOT / 'build' / 'linux' / 'lsh'
@@ -91,7 +92,7 @@ def session(tmp, password, case):
     for f in (path, other, shared, hidden):
         f.write_bytes(ORIGINAL)
         f.chmod(0o640)
-    language = 'en' if case == 'interrupt' else 'de'
+    language = case if case in ('zh', 'fr', 'it', 'fi') else 'en' if case == 'interrupt' else 'de'
     opts = codex.options().parse_args(['shell', '--language', language, '--share', str(shared),
                                        '--write', str(path), '--write', str(other)])
     require(not opts.online, 'Online-Start gesperrt')
@@ -114,7 +115,14 @@ def session(tmp, password, case):
             done.set()
 
     def drive(dialog):
-        require(b'LumaOS | lsh' in dialog.wait(PROMPT, 'Start'), 'Shell nicht gestartet')
+        welcome = dialog.wait(PROMPT, 'Start')
+        words = texts.catalog(texts.ROOT / language / 'shell.json')
+        require(words['WELCOME'].strip() in welcome, 'Shell locale ' + language)
+        if case == language:
+            dialog.command(b'help', words['HELP'].splitlines()[0])
+            dialog.command(b'cat ../hidden', words['INVALID_FILENAME'].strip())
+            dialog.send(b'exit\r')
+            return ORIGINAL
         if language == 'en':
             dialog.command(b'help', b'Show the working directory')
             dialog.command(b'write eingang.txt denied', b'write access denied')
@@ -206,7 +214,7 @@ def main():
         install = launch.options(True).parse_args(['--install-app', str(SHELL)])
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             launch.start(install, tmp / 'test.img', lambda _: password)
-        for case in ('review', 'cancel', 'conflict', 'interrupt'):
+        for case in ('review', 'cancel', 'conflict', 'interrupt', 'zh', 'fr', 'it', 'fi'):
             session(tmp, password, case)
             print('LSH PASS | offline | PTY | ' + case, flush=True)
 

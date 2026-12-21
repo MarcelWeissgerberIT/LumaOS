@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA Muistiinpanot\r\n",
+  "INTENT_SYSTEM": "LUMA Järjestelmä\r\n",
+  "INTENT_HELP": "LUMA Ohje\r\n",
+  "INTENT_FILES": "LUMA Tiedostot\r\n",
+  "INTENT_UNKNOWN": "LUMA Ei ehdotusta\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "Anna listaa, NIMI [ARG ...], poista NIMI tai poistu\r\n",
+  "APPS_MEMORY": "Muisti ei riitä.\r\n",
+  "APPS_TIMEOUT": "Aikaraja ylittyi.\r\n",
+  "APPS_EXCEPTION": "Ohjelmassa tapahtui poikkeus. Suojatila suljettiin.\r\n",
+  "APPS_STOPPED": "Ydin pysäytti ohjelman kielletyn kutsun tai liian monen kutsun takia.\r\n",
+  "APPS_MISSING": "Sovellusta ei ole asennettu.\r\n",
+  "APPS_STORAGE": "Salattu LumaFS vaaditaan.\r\n",
+  "APPS_INVALID": "Virheellinen sovelluspaketti.\r\n",
+  "APPS_EXIT": "Paluukoodi ",
+  "APPS_HELP": "Sovellukset | listaa | NIMI [ARG ...] | poista NIMI | poistu\r\n",
+  "APPS_PROMPT": "Sovellukset > ",
+  "APPS_INVALID_INPUT": "Syöte on liian pitkä tai sisältää virheellisiä merkkejä.\r\n"
+}

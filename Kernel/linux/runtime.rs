@@ -482,11 +482,7 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
         );
         write(sp + (argc + 2) * 8, TOP - 1088);
         write(sp + (argc + 3) * 8, TOP - 1072);
-        let locale = if crate::german() {
-            b"LUMA_LANG=de\0" as *const _ as u64
-        } else {
-            b"LUMA_LANG=en\0" as *const _ as u64
-        };
+        let locale = crate::text::environment(crate::language_id());
         copy(top_page + PAGE - 1104, locale, 13);
         write(sp + (argc + 4) * 8, TOP - 1104);
         p = super::session::environment(top_page + PAGE, TOP, sp + (argc + 5) * 8) + 8;

@@ -27,6 +27,8 @@ STYLE = (b'<title>Farben</title><style>/* local */ .hidden {display:none;}'
          b'<ul><li>Eintrag</li></ul><pre>Fest  zwei</pre><hr>'
          + b'<p style="background:#fff">Zeile</p>' * 18
          + b'<p>Erste Nadel</p><p>Zweite Nadel</p>')
+UNICODE = ('<p>Français à Noël &amp; città &auml;ä</p><pre>项目  计划</pre>'
+           '<p>' + '文件' * 40 + '</p>').encode() + b'<p>End\xe2\x82</p>'
 SECOND = b'<h2>Weitergelesen</h2>' + b'<p>Eine weitere Zeile</p>' * 48
 EDGE = (b'<!--' + b'x' * 4089 + b'--><p>Seite zwei</p>').ljust(8192)
 assert len(EDGE) == 8192
@@ -39,7 +41,7 @@ class Page(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.urls.append(self.path)
         body = {'/dir/one': HOME, '/dir/two?x=3&y=8': SECOND,
-                '/css': STYLE, '/edge': EDGE, '/bad': b'<p>Vorher</p><a href="' + b'Z' * 8000}.get(self.path, b'Fehler')
+                '/css': STYLE, '/utf8': UNICODE, '/edge': EDGE, '/bad': b'<p>Vorher</p><a href="' + b'Z' * 8000}.get(self.path, b'Fehler')
         self.send_response(200)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(body)))
@@ -49,10 +51,14 @@ class Page(BaseHTTPRequestHandler):
 
 def terminal(origin):
     with guest('user') as uart:
-        for path, want in (('/dir/one', b'Echo & Luma'), ('/css', b'Fest  zwei'), ('/edge', b'Seite zwei'), ('/bad', b'Vorher')):
+        for path, want in (('/dir/one', b'Echo & Luma'), ('/css', b'Fest  zwei'), ('/utf8', 'Français à Noël & città ää'.encode()), ('/edge', b'Seite zwei'), ('/bad', b'Vorher')):
             uart.send(b'f' + (origin + path).encode() + b'\r')
             result = uart.until(b'BROWSER END\r\n', 12)
             require(want in result and b'Hidden' not in result, 'Text oder versteckter Inhalt')
+            if path == '/utf8':
+                text = result.decode('utf-8')
+                require('项目  计划' in text and 'End??' in text, 'UTF-8 layout or malformed input')
+                require(text.count('文') == text.count('件') == 40, 'Character lost at wrap boundary')
             if path == '/dir/one':
                 require(b'Hallo <Text> "Ok"' in result, 'HTML-Entitaeten')
         for address, code in [('https://10.0.2.2/', 10), ('file:///secret', 7),
@@ -220,7 +226,7 @@ def main():
         origin = f'http://10.0.2.2:{http.server_port}'
         try:
             terminal(origin)
-            require(http.urls == ['/dir/one', '/css', '/edge', '/bad'], 'Fremder Abruf')
+            require(http.urls == ['/dir/one', '/css', '/utf8', '/edge', '/bad'], 'Fremder Abruf')
             http.urls.clear()
             with tempfile.TemporaryDirectory(prefix='luma-web-') as name:
                 gui(Path(name), origin, http)

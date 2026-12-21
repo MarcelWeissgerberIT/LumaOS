@@ -24,7 +24,18 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Sprachen
 
-Englisch ist die Standardsprache des Kernels. Das Startprogramm schlägt beim ersten interaktiven Start die lokal erkannte Sprache vor. Für die Beispiele hier wähle Deutsch. Mit **F3 → Sprache** im Desktop oder `lang de` und `lang en` in Lumas Terminal änderst du die gespeicherte Wahl. Im Kernelmonitor wechseln **D** und **E** die Sprache. Für einen einzelnen Start kannst du `python3 -B desktop.py --language de` oder `python3 -B launch.py --language en` verwenden.
+Englisch ist die Standardsprache des Kernels. Das Startprogramm schlägt beim ersten interaktiven Start die lokal erkannte Sprache vor. Für die Beispiele hier wähle Deutsch. Mit **F3 → Sprache** oder mit `lang` und einem Sprachcode in Lumas Terminal änderst du die gespeicherte Wahl. Im Kernelmonitor funktionieren die Großbuchstaben aus derselben Tabelle.
+
+| Sprache | Taste | Luma |
+|---|---|---|
+| English | E | `lang en` |
+| Deutsch | D | `lang de` |
+| 简体中文 | Z | `lang zh` |
+| Français | F | `lang fr` |
+| Italiano | I | `lang it` |
+| Suomi | S | `lang fi` |
+
+Für einen einzelnen Start kannst du `python3 -B desktop.py --language fr` oder `python3 -B launch.py --language fi` verwenden.
 
 ## Texte bearbeiten
 

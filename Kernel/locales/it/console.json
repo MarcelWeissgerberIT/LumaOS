@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA Note\r\n",
+  "INTENT_SYSTEM": "LUMA Sistema\r\n",
+  "INTENT_HELP": "LUMA Aiuto\r\n",
+  "INTENT_FILES": "LUMA File\r\n",
+  "INTENT_UNKNOWN": "LUMA Nessun suggerimento\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "Usa elenca, NOME [ARG ...], rimuovi NOME o esci\r\n",
+  "APPS_MEMORY": "Memoria insufficiente.\r\n",
+  "APPS_TIMEOUT": "Tempo scaduto.\r\n",
+  "APPS_EXCEPTION": "Eccezione nel programma. Ambiente isolato chiuso.\r\n",
+  "APPS_STOPPED": "Il kernel ha fermato il programma per una chiamata non consentita o per troppe chiamate.\r\n",
+  "APPS_MISSING": "App non installata.\r\n",
+  "APPS_STORAGE": "È necessario un volume LumaFS cifrato.\r\n",
+  "APPS_INVALID": "Pacchetto dell'app non valido.\r\n",
+  "APPS_EXIT": "Codice di uscita ",
+  "APPS_HELP": "App | elenca | NOME [ARG ...] | rimuovi NOME | esci\r\n",
+  "APPS_PROMPT": "App > ",
+  "APPS_INVALID_INPUT": "Testo troppo lungo o con caratteri non validi.\r\n"
+}

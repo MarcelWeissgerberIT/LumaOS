@@ -32,7 +32,7 @@ allow 18     Änderung einmal anwenden
 deny 17      Übergabe ablehnen (analog für 18)
 stop atlas   Raum stoppen und offenen Auftrag abbrechen
 audit        Letzte 64 Ereignisse
-lang en|de   Englisch oder Deutsch wählen
+lang de      Sprache wechseln (en, de, zh, fr, it, fi)
 help         Befehle anzeigen" };
     (language_changed) => { "Sprache auf Deutsch gestellt." };
 

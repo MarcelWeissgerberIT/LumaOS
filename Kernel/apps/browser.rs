@@ -114,8 +114,9 @@ fn measure(p: u64, n: u64) -> u64 {
     let mut i = 0u64;
     let mut width = 0u64;
     while i < n {
-        width = width + widths::advance(byte(p + i));
-        i = i + 1;
+        let ch = utf8::decode(p + i, n - i);
+        width = width + widths::advance(ch.code);
+        i = i + ch.len;
     }
     width
 }
@@ -123,11 +124,12 @@ fn fit(p: u64, n: u64, area: u64) -> u64 {
     let mut i = 0u64;
     let mut width = 0u64;
     while i < n && i < TEXT_BYTES {
-        width = width + widths::advance(byte(p + i));
-        if width > area {
+        let ch = utf8::decode(p + i, n - i);
+        width = width + widths::advance(ch.code);
+        if width > area || i + ch.len > TEXT_BYTES {
             break;
         }
-        i = i + 1;
+        i = i + ch.len;
     }
     i
 }
@@ -135,11 +137,12 @@ fn from_end(p: u64, end: u64, area: u64) -> u64 {
     let mut i = end;
     let mut width = 0u64;
     while i > 0 && end - i < TEXT_BYTES {
-        width = width + widths::advance(byte(p + i - 1));
-        if width > area {
+        let prev = utf8::previous(p, i);
+        width = width + widths::advance(utf8::decode(p + prev, i - prev).code);
+        if width > area || end - prev > TEXT_BYTES {
             break;
         }
-        i = i - 1;
+        i = prev;
     }
     i
 }
@@ -175,7 +178,7 @@ impl Layout {
             let y = TOP + line * STEP;
             let fixed = self.style & css::PRE != 0;
             let pixels = if fixed {
-                n * 12
+                utf8::fixed_width(ui.s + LINE_BUF, n)
             } else {
                 measure(ui.s + LINE_BUF, n)
             };
@@ -253,9 +256,11 @@ impl Layout {
         if self.style & css::HIDDEN != 0 {
             return;
         }
+        let size = encoded_size(c);
         if self.style & css::PRE != 0 {
             if c == 10 {
                 self.emit(ui, self.n);
+                self.used = 0;
                 self.n = 0;
                 self.word = 0;
                 return;
@@ -263,11 +268,13 @@ impl Layout {
             if c == 13 {
                 return;
             }
-            if self.n >= div(self.width, 12) {
+            let step = 12 * utf8::cells(c);
+            if self.used + step > self.width || self.n + size > TEXT_BYTES {
                 self.flush(ui);
             }
-            put(ui.s + LINE_BUF + self.n, if c < 32 { 32 } else { c });
-            self.n = self.n + 1;
+            encode(ui.s + LINE_BUF + self.n, if c < 32 { 32 } else { c });
+            self.n = self.n + size;
+            self.used = self.used + step;
             return;
         }
         if space(c) {
@@ -277,7 +284,8 @@ impl Layout {
         let visible = if c != 127 { c } else { 63 };
         let advance = widths::advance(visible);
         if self.gap
-            && (self.n + 1 >= TEXT_BYTES || self.used + widths::advance(32) + advance > self.width)
+            && (self.n + 1 + size > TEXT_BYTES
+                || self.used + widths::advance(32) + advance > self.width)
         {
             self.flush(ui);
         }
@@ -288,40 +296,67 @@ impl Layout {
             self.used = self.used + widths::advance(32);
             self.gap = false;
         }
-        if self.n >= TEXT_BYTES || self.used + advance > self.width {
+        if self.n + size > TEXT_BYTES || self.used + advance > self.width {
             if self.word > 0 {
                 self.emit(ui, self.word - 1);
                 self.n = self.n - self.word;
                 copy(ui.s + LINE_BUF, ui.s + LINE_BUF + self.word, self.n);
                 self.used = measure(ui.s + LINE_BUF, self.n);
                 self.word = 0;
-            } else {
+            }
+            if self.n + size > TEXT_BYTES || self.used + advance > self.width {
                 self.flush(ui);
             }
         }
-        put(ui.s + LINE_BUF + self.n, visible);
+        encode(ui.s + LINE_BUF + self.n, visible);
         self.used = self.used + advance;
-        self.n = self.n + 1;
+        self.n = self.n + size;
     }
 }
-fn decode(c: u64, p: u64, end: u64) -> u64 {
+// The HTML parser handles entities as scalars. A display record carries UTF-8 bytes.
+fn encoded_size(c: u64) -> u64 {
     if c < 128 {
-        return c;
+        1
+    } else if c < 2048 {
+        2
+    } else if c < 65536 {
+        3
+    } else {
+        4
     }
-    if c == 195 && p + 1 < end {
-        let q = byte(p + 1);
-        if q >= 128 && q < 192 {
-            return 256
-                + match q + 64 {
-                    196 | 214 | 220 | 223 | 228 | 246 | 252 => q + 64,
-                    _ => 63,
-                };
+}
+fn encode(p: u64, c: u64) {
+    if c < 128 {
+        put(p, c);
+        return;
+    }
+    let mut i = encoded_size(c) - 1;
+    let mut bits = c;
+    let lead = if i == 1 {
+        192u64
+    } else if i == 2 {
+        224u64
+    } else {
+        240u64
+    };
+    while i > 0 {
+        put(p + i, 128 | (bits & 63));
+        bits = bits >> 6;
+        i = i - 1;
+    }
+    put(p, lead | bits);
+}
+fn next_text(p: u64, end: u64) -> utf8::Scalar {
+    if byte(p) == 38 {
+        let e = entity(p, end);
+        if e != 0 {
+            return utf8::Scalar {
+                code: e & 255,
+                len: 1 + (e >> 8),
+            };
         }
     }
-    if c < 192 {
-        return 0;
-    }
-    63
+    utf8::decode(p, end - p)
 }
 fn entity(p: u64, end: u64) -> u64 {
     let mut i = p + 1;
@@ -608,18 +643,9 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             continue;
         }
         if hide == 0 && mode != 2 {
-            if c == 38 {
-                let e = entity(p, end);
-                if e != 0 {
-                    c = e & 255;
-                    p = p + (e >> 8);
-                }
-            }
-            if c > 127 && byte(p) != 59 {
-                let v = decode(c, p, end);
-                p = p + (v >> 8);
-                c = v & 255;
-            }
+            let ch = next_text(p, end);
+            c = ch.code;
+            p = p + ch.len - 1;
             if c != 0 {
                 line.push(ui, c);
             }

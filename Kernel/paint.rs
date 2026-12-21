@@ -535,7 +535,7 @@ pub const LARGE: u64 = 256;
 pub const DETAIL: u64 = 512;
 pub const BOLD: u64 = 768;
 fn face(c: u64, style: u64) -> u64 {
-    let p = typeface::face(c + style);
+    let p = typeface::face(if c < 256 { c + style } else { 63 + style });
     if p == 0 && c != 32 {
         typeface::face(63 + style)
     } else {
@@ -572,7 +572,79 @@ fn ink(x: u64, y: u64, p: u64, color: u64, span: u64) {
         row = row + 1;
     }
 }
-// The editor and text browser retain the cell width for caret positioning.
+fn wide_step(style: u64) -> u64 {
+    if style == LARGE {
+        26
+    } else {
+        17
+    }
+}
+fn wide(x: u64, y: u64, c: u64, color: u64, style: u64) {
+    let p = crate::unifont::find(c);
+    if p == 0 {
+        let fallback = face(63, style);
+        ink(x, y - 3, fallback, color, advance(fallback, style));
+        return;
+    }
+    if style == LARGE {
+        // A 24 px title covers a 16 px bitmap at 3:2. Sample the four
+        // quadrants of each output pixel on a 48 px grid for even strokes.
+        let mut row = 0u64;
+        while row < 24 {
+            let mut col = 0u64;
+            while col < 24 {
+                let mut coverage = 0u64;
+                let mut k = 0u64;
+                while k < 4 {
+                    let at = p + 2 * div(row * 2 + (k >> 1), 3);
+                    let bits = unsafe { (byte(at) << 8) | byte(at + 1) };
+                    if bits & (32768 >> div(col * 2 + (k & 1), 3)) != 0 {
+                        coverage = coverage + 1;
+                    }
+                    k = k + 1;
+                }
+                if coverage > 0 {
+                    blend(x + col, y + row - 2, color, (coverage * 255 + 2) >> 2);
+                }
+                col = col + 1;
+            }
+            row = row + 1;
+        }
+        return;
+    }
+    let mut row = 0u64;
+    while row < 16 {
+        let at = p + 2 * row;
+        let bits = unsafe { (byte(at) << 8) | byte(at + 1) };
+        let mut col = 0u64;
+        while col < 16 {
+            if bits & (32768 >> col) != 0 {
+                blend(x + col, y + row - 2, color, 255);
+                if style == BOLD {
+                    blend(x + col + 1, y + row - 2, color, 96);
+                }
+            }
+            col = col + 1;
+        }
+        row = row + 1;
+    }
+}
+pub fn fixed(mut x: u64, y: u64, p: u64, n: u64, color: u64, avail: u64) {
+    if crate::utf8::fixed_width(p, n) > avail {
+        return;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let ch = crate::utf8::decode(p + i, n - i);
+        if ch.code >= 256 {
+            wide(x + 4, y, ch.code, color, REGULAR);
+        } else {
+            letter(x, y, ch.code, color, 2);
+        }
+        x = x + 12 * crate::utf8::cells(ch.code);
+        i = i + ch.len;
+    }
+}
 pub fn letter(x: u64, y: u64, c: u64, color: u64, _scale: u64) {
     let p = face(c, REGULAR);
     let w = advance(p, REGULAR);
@@ -586,12 +658,16 @@ pub fn measure(p: u64, n: u64, style: u64) -> u64 {
     let mut i = 0u64;
     let mut w = 0u64;
     while i < n {
-        let c = unsafe { byte(p + i) };
-        if c == 0 {
+        let ch = crate::utf8::decode(p + i, n - i);
+        if ch.code == 0 {
             break;
         }
-        w = w + advance(face(c, style), style);
-        i = i + 1;
+        w = w + if ch.code >= 256 {
+            wide_step(style)
+        } else {
+            advance(face(ch.code, style), style)
+        };
+        i = i + ch.len;
     }
     w
 }
@@ -601,21 +677,26 @@ pub fn words(x: u64, y: u64, p: u64, n: u64, color: u64, big: bool) {
 pub fn styled(mut x: u64, y: u64, p: u64, n: u64, color: u64, style: u64) {
     let mut i = 0u64;
     while i < n {
-        let c = unsafe { byte(p + i) };
-        if c == 0 {
+        let ch = crate::utf8::decode(p + i, n - i);
+        if ch.code == 0 {
             break;
         }
-        let glyph = face(c, style);
-        let step = advance(glyph, style);
-        ink(
-            x,
-            y - if style == LARGE { 5 } else { 3 },
-            glyph,
-            color,
-            step,
-        );
-        x = x + step;
-        i = i + 1;
+        if ch.code >= 256 {
+            wide(x, y, ch.code, color, style);
+            x = x + wide_step(style);
+        } else {
+            let glyph = face(ch.code, style);
+            let step = advance(glyph, style);
+            ink(
+                x,
+                y - if style == LARGE { 5 } else { 3 },
+                glyph,
+                color,
+                step,
+            );
+            x = x + step;
+        }
+        i = i + ch.len;
     }
 }
 pub fn text(x: u64, y: u64, p: u64, color: u64, s: u64) {

@@ -1,0 +1,15 @@
+{
+  "TITLE": "LumaOS 0.9   /   Apple Silicon ABI",
+  "EARLY_START": "内核早期启动",
+  "SIMULATED_CPU": "模拟测试，未使用 Apple 芯片",
+  "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
+  "START_EL2": "启动 EL2",
+  "START_EL1": "启动 EL1",
+  "MEMORY_PROTECTION": "内核 EL1   MMU 16 KiB   栈保护",
+  "MEMORY": "内存",
+  "MEMORY_UNIT": "MiB     ADT",
+  "NODE_COUNT": "个节点",
+  "IPC": "IPC   1024 条消息    FIFO 正常",
+  "WIFI": "Wi-Fi",
+  "SERVICES": "EL0   2 个服务运行中    运行时间"
+}

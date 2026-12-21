@@ -110,7 +110,7 @@ pub const PROJ_DIALOG: u64 = 39;
 // Fixed local UI elements only. The guest cannot supply addresses.
 pub const WELCOME: u64 = 208;
 pub const APPEARANCE: u64 = 216;
-pub const LANGUAGE: u64 = 224; // 0 English, 1 German
+pub const LANGUAGE: u64 = 224; // Index in locales/registry.json
 pub const APP_DATA: u64 = 0x80080000;
 pub const CHANGE_STYLE: u64 = 40;
 pub const CHANGE_LANGUAGE: u64 = 41;

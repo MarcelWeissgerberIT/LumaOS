@@ -11,7 +11,7 @@ from test_system import require
 
 
 def dialog(uart):
-    ask(uart, 'lang fr', 'Type lang en or lang de')
+    ask(uart, 'lang xx', 'Type lang followed by')
     ask(uart, 'What is a kernel?', 'The kernel manages memory, processes and devices.')
     ask(uart, 'Create a project Aurora', 'Project created', 'Project is active.')
     ask(uart, 'Please use project Aurora', 'Active project', '1 entry', 'Plan.txt')

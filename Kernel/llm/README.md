@@ -1,6 +1,6 @@
 # LumaOS · Local language models in EL0
 
-**English is the default.** Try `What is a kernel?` in the Luma console. Type `lang de` and ask `Was ist ein Kernel?`. Use `lang en` to switch back. Each request gets a fresh process with read-only access to the selected weights. A queued draft or goal keeps the language used when you submitted it. Loading a local GGUF file overrides both built-in models until the guest restarts.
+**English is the default.** The German interface uses the German model. The other five interface languages share the English model for free-form generation. Try `What is a kernel?` in the Luma console. Type `lang de` and ask `Was ist ein Kernel?`. Use `lang en` to switch back. Each request gets a fresh process with read-only access to the selected weights. A queued draft or goal keeps the language used when you submitted it. Loading a local GGUF file overrides both built-in models until the guest restarts.
 
 | Built-in model | Training set | Parameters | Vocabulary | File size |
 | --- | --- | ---: | ---: | ---: |
@@ -13,7 +13,7 @@ To reproduce the weights and compare the Rust decoder with a separate Python imp
 
 ## Lokale Sprachmodelle
 
-Ohne Modellpfad verwendet LumaOS je nach aktiver Sprache das englische oder deutsche Modell. In der Luma-Konsole schalten `lang de` und `lang en` die Sprache um. Bereits eingereichte Entwürfe und Ziele behalten ihre Sprache. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
+Ohne Modellpfad verwendet LumaOS für `de` das deutsche Modell und für `en`, `zh`, `fr`, `it` und `fi` das englische. In der Luma-Konsole schalten `lang de` und `lang en` die Sprache um. Bereits eingereichte Entwürfe und Ziele behalten ihre Sprache. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
 
 ## Externes Modell starten
 

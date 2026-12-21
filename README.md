@@ -19,16 +19,18 @@ sh build.sh
 python3 -B desktop.py
 ```
 
-1. Choose **English** or **Deutsch** in the terminal. The launcher suggests your primary system language if supported. English is the default for an unconfigured guest and the fallback for missing translations.
+1. Choose one of the six languages in the terminal. Use **English** for these examples. The launcher suggests your primary system language if supported. English is the default for an unconfigured guest and the fallback for missing translations.
 2. Set a new passphrase for the encrypted LumaFS disk. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
 3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.txt`.
 4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
 
 ### Change the language
 
-Press **F3**, open [Language](Desktop/LumaOS-0.9.5-Language.png) and select **English** or **Deutsch**. The language changes immediately. You can also use **E** and **D** on that tab. Existing files, chat history and open documents retain their contents. The desktop keyboard layout remains German QWERTZ.
+Press **F3**, open [Language](Desktop/LumaOS-0.9.5-Language.png) and click **English**, **Deutsch**, **[简体中文](Desktop/LumaOS-0.9.5-ZH.png)**, **Français**, **Italiano** or **Suomi**. The desktop switches immediately. Existing files, chat history and open documents retain their contents.
 
-To use the terminal, close the desktop VM first and run `python3 -B launch.py` from `Kernel`. Enter `lang de` or `lang en` at the `Luma >` prompt. The launcher remembers the choice next to the VM disk. For a one-time startup override, pass `--language en`, `--language de` or `--language auto` to either launcher.
+All [six packs](Kernel/locales/README.md) are embedded. The desktop keeps its German QWERTZ layout. Chinese uses simplified characters and English commands. LumaOS has no Chinese input method. The app search accepts English names in every language.
+
+To use the terminal, close the desktop VM and run `python3 -B launch.py` from `Kernel`. At the `Luma >` prompt, enter `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. The launcher saves the choice beside the VM disk. For a single launch, use `--language fr` with any supported code or `--language auto` for host detection.
 
 | English | Deutsch |
 |---|---|
@@ -40,7 +42,7 @@ To use the terminal, close the desktop VM first and run `python3 -B launch.py` f
 | `read result 1` | `lies Treffer 1` |
 | `help` · `exit` | `hilfe` · `ende` |
 
-The [two embedded models](Kernel/llm/README.md) answer a small set of questions about computing. They can give wrong answers, especially outside their training topics. Luma handles commands with a separate planner. A queued task keeps the language it started with. To use a compatible local GGUF v3 file, add `--model /path/to/model.gguf` at startup. The chosen GGUF determines which languages it can generate.
+The [two embedded models](Kernel/llm/README.md) answer a small set of questions about computing. Free-form questions use the German model in German and the English model in all other languages. Both have a limited vocabulary. Luma handles commands with a separate planner. A queued task keeps the language it started with. To use a compatible local GGUF v3 file, add `--model /path/to/model.gguf` at startup. The chosen GGUF determines which languages it can generate.
 
 ## What runs today
 
@@ -59,6 +61,7 @@ Run these checks in `Kernel`. The language tests use temporary disks and require
 python3 -B verify.py --boot
 python3 -B test_locales.py
 python3 -B test_languages.py
+python3 -B test_packs.py
 python3 -B test_agent_languages.py
 python3 -B desktop.py --check
 ```

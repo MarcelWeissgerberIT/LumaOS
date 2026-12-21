@@ -198,23 +198,41 @@ fn snippet(out: &mut Text, index: u64, tmp: u64) -> bool {
     add!(out, messages::LINE_MARKER.ptr());
     out.number(val(record + 16));
     out.push(10);
-    let mut from = if hit > first + 12 { hit - 12 } else { first };
     let cap = limit - out.n;
-    if from + cap > stop && stop > first + cap {
-        from = stop - cap;
+    let mut from = first;
+    if stop - first > cap && hit - first > 12 {
+        from = hit - 12;
+        if stop - from < cap {
+            from = stop - cap;
+        }
     }
     if from > first {
         add!(out, messages::ELLIPSIS.ptr());
     }
-    let mut len = stop - from;
-    let cut = len > limit - out.n;
-    if cut {
-        len = limit - out.n - 3;
-    }
+    let cut = stop - from > limit - out.n;
+    let budget = if cut {
+        limit - out.n - messages::ELLIPSIS.len()
+    } else {
+        stop - from
+    };
+    // Read up to three lookahead bytes so neither edge splits a scalar.
+    let len = if stop - from > budget + 3 {
+        budget + 3
+    } else {
+        stop - from
+    };
     if fs::read_at(id, tmp, len, from) != len {
         return false;
     }
-    out.bytes(tmp, len);
+    let skip = if from == first {
+        0u64
+    } else {
+        skip_partial(tmp, len)
+    };
+    out.bytes(
+        tmp + skip,
+        crate::utf8::prefix(tmp + skip, len - skip, budget - skip),
+    );
     if cut {
         add!(out, messages::ELLIPSIS.ptr());
     }

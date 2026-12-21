@@ -6,7 +6,9 @@ import os
 from pathlib import Path
 import re
 import shutil
+import struct
 import subprocess
+import sys
 import tempfile
 import unittest
 
@@ -19,11 +21,16 @@ ROOT = texts.ROOT.parent
 
 class CatalogTests(unittest.TestCase):
     def test_targets_and_references(self):
+        def fields(value):
+            return sorted(re.findall(rb'\{[^{}]*\}', value))
+
         domains = {name for domains in texts.TARGETS.values() for name in domains}
-        paths = sorted(texts.ROOT.glob('*.json')) + sorted((texts.ROOT / 'en').glob('*.json'))
+        paths = sorted(texts.ROOT / (name + '.json') for name in texts.FIXED) + sorted((texts.ROOT / 'en').glob('*.json'))
         domains.add('launcher')
-        self.assertEqual({p.name for p in (texts.ROOT / 'en').glob('*.json')},
-                         {p.name for p in (texts.ROOT / 'de').glob('*.json')})
+        expected = {p.name for p in (texts.ROOT / 'en').glob('*.json')}
+        self.assertEqual(selection.LANGUAGES, ('en', 'de', 'zh', 'fr', 'it', 'fi'))
+        for code in selection.LANGUAGES:
+            self.assertEqual(expected, {p.name for p in (texts.ROOT / code).glob('*.json')}, code)
         self.assertEqual({p.stem for p in paths}, domains)
         aliases = {'agent': 'messages', 'files': 'labels', 'phrases': 'lexicon', 'storage': 'names'}
         used = set()
@@ -35,8 +42,12 @@ class CatalogTests(unittest.TestCase):
             if path.stem not in texts.FIXED:
                 # The renderer supports incomplete translations, but published
                 # catalogs must match the complete reference language.
-                self.assertEqual(texts.catalog(path).keys(),
-                                 texts.catalog(texts.ROOT / 'de' / path.name).keys(), path.name)
+                reference = texts.catalog(path)
+                for code in selection.LANGUAGES:
+                    locale = texts.catalog(texts.ROOT / code / path.name)
+                    self.assertEqual(reference.keys(), locale.keys(), (code, path.name))
+                    for key, value in locale.items():
+                        self.assertEqual(fields(reference[key]), fields(value), (code, path, key))
             if path.stem == 'launcher':
                 continue
             module = aliases.get(path.stem, path.stem)
@@ -48,12 +59,26 @@ class CatalogTests(unittest.TestCase):
             self.assertGreater(count, 0)
             self.assertEqual(data.count(b'_LEN: u64') + data.count(b': super::entry::Entry = '), count)
 
+    def test_display_coverage(self):
+        desktop = ROOT.parent / 'Desktop'
+        subprocess.run([sys.executable, '-B', str(desktop / 'cjk.py'), '--check'], check=True)
+        latin = {int(code) for code in re.findall(r'^ +([0-9]+) => b"', (ROOT / 'typeface.rs').read_text(), re.M)}
+        chars = {c for row in texts.LANGUAGES for c in row['name']}
+        for domain in (*texts.DISPLAY, 'agent'):
+            for table in texts.translations(texts.ROOT, domain).values():
+                for label in table.values():
+                    chars.update(label.decode('utf-8'))
+        for c in sorted(chars):
+            if 32 < ord(c) < 256:
+                for style in (0, 256, 512, 768):
+                    self.assertIn(ord(c) + style, latin, (c, style))
+
     def test_invalid_input(self):
         with tempfile.TemporaryDirectory() as name:
             path = Path(name) / 'desktop.json'
             for raw in ('[]', '{}', '{"K":1}', '{"K":""}', '{"K":"a","K":"b"}',
                         '{"a":"x"}', '{"X_LEN":"x"}', '{"X_RAW":"x"}', '{"K":"a\\u0000b"}',
-                        '{"K":"\\u001b[0m"}', '{"K":"λ"}', '{"K":{"counted":"x"}}',
+                        '{"K":"\\u001b[0m"}', '{"K":"\\u202e"}', '{"K":{"counted":"x"}}',
                         json.dumps({'TITLE': 'a' * 105})):
                 with self.subTest(raw=raw):
                     path.write_text(raw, encoding='utf-8')
@@ -61,7 +86,7 @@ class CatalogTests(unittest.TestCase):
                         texts.catalog(path)
 
     def test_encoding_and_lengths(self):
-        self.assertEqual(texts.encode('desktop', 'NAME', 'Öffnen'), b'\xd6ffnen')
+        self.assertEqual(texts.encode('desktop', 'NAME', 'Öffnen'), b'\xc3\x96ffnen')
         self.assertEqual(texts.encode('web', 'HELP_HTML', 'Öffnen'), b'\xc3\x96ffnen')
         self.assertEqual(texts.encode('shell', 'OK', 'OK\r\n'), b'OK\r\n')
         with self.assertRaises(ValueError):
@@ -73,15 +98,22 @@ class CatalogTests(unittest.TestCase):
             (root / 'en').mkdir()
             (root / 'de').mkdir()
             (root / 'en/shell.json').write_text('{"PRINT":"x","HELP":"help"}')
-            fallback, _ = texts.render(['shell'], root)
-            self.assertIn(b'en_len: 1', fallback)
-            self.assertIn(b'de_len: 1', fallback)
+            fallback = texts.translations(root, 'shell')
+            self.assertEqual(list(fallback), list(selection.LANGUAGES))
+            self.assertTrue(all(values['PRINT'] == b'x' for values in fallback.values()))
             path = root / 'de/shell.json'
             path.write_text('{"PRINT":"ä\\n"}', encoding='utf-8')
+            tables = texts.translations(root, 'shell')
+            self.assertEqual(tables['de']['HELP'], b'help')
+            values = [table['PRINT'] for table in tables.values()]
+            packed = texts.pack(values)
             data, _ = texts.render(['shell'], root)
-            self.assertIn(b'de: b"\\xc3\\xa4\\x0a\\x00"', data)
-            self.assertIn(b'de_len: 3', data)
-            self.assertEqual(texts.load_pair(root, 'shell')[1]['HELP'], b'help')
+            self.assertIn(texts.literal(packed).encode(), data)
+            self.assertEqual(len(packed), 4 * len(values) + 2 + 4)
+            for i, wanted in enumerate(values):
+                at, length = struct.unpack_from('<HH', packed, i * 4)
+                self.assertEqual(packed[at:at+length+1], wanted + b'\0')
+            self.assertEqual(values[1], b'\xc3\xa4\n')
             path.write_text('{"UNKNOWN":"xy"}')
             with self.assertRaisesRegex(ValueError, 'unknown keys'):
                 texts.render(['shell'], root)
@@ -113,6 +145,8 @@ class CatalogTests(unittest.TestCase):
     def test_detection(self):
         with patch.object(selection.sys, 'platform', 'linux'):
             for tag, language in [('de_CH.UTF-8', 'de'), ('de-AT', 'de'), ('en_DE', 'en'),
+                                  ('zh-Hans-CN', 'zh'), ('zh_CN.UTF-8', 'zh'),
+                                  ('fr_CA', 'fr'), ('it_IT', 'it'), ('fi_FI', 'fi'),
                                   ('es_ES', 'en'), ('C', 'en')]:
                 with patch.dict(os.environ, {'LANG': tag}, clear=True):
                     self.assertEqual(selection.detected(), language)
@@ -134,10 +168,15 @@ class CatalogTests(unittest.TestCase):
             self.assertEqual(selection.saved(disk), 'de')
             self.assertEqual(events.filter(events.prefix + b'0\x1f'), b'')
             self.assertEqual(selection.saved(disk), 'en')
+            for i, language in enumerate(selection.LANGUAGES):
+                frame = events.prefix + str(i).encode('ascii') + b'\x1f'
+                self.assertEqual(events.filter(frame), b'')
+                self.assertEqual(selection.saved(disk), language)
 
     def test_launcher_help(self):
-        for opts, expected in (([], 'CLI_LAUNCH'), (['--language', 'de'], 'CLI_LAUNCH')):
-            language = 'de' if opts else 'en'
+        for language in selection.LANGUAGES:
+            opts = [] if language == 'en' else ['--language', language]
+            expected = 'CLI_LAUNCH'
             output = io.StringIO()
             with patch.object(selection, 'saved', side_effect=AssertionError('help read disk')), \
                     contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as exit_code:
@@ -160,7 +199,7 @@ class CatalogTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as name:
             tmp = Path(name)
             for filename in ('locales/compile.py', 'locales/de/shell.json', 'locales/en/shell.json',
-                             'locales/entry.rs', 'linux/locale.rs', 'lang.rs',
+                             'locales/entry.rs', 'locales/registry.json', 'linux/locale.rs', 'lang.rs',
                              'linux/shell/main.rs', 'linux/shell/run.rs', 'linux/shell/git.rs',
                              'linux/shell/build.sh', 'linux/shell/start.S'):
                 dest = tmp / filename

@@ -553,7 +553,7 @@ def cli_parser(description, language, factory, **kwargs):
                                      formatter_class=Formatter, **kwargs)
     parser.add_argument('-h', '--help', action=Help, nargs=0, default=argparse.SUPPRESS,
                         help=words['CLI_HELP'])
-    parser.add_argument('--language', choices=('en', 'de', 'auto'), help=words['CLI_LANGUAGE'])
+    parser.add_argument('--language', choices=selection.LANGUAGES + ('auto',), help=words['CLI_LANGUAGE'])
     return parser, words
 
 

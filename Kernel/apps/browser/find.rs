@@ -67,13 +67,13 @@ pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64, fixed: bool) -> bool {
         let p = ui.s + LINE_BUF;
         ui.panel(
             x + if fixed {
-                offset * 12
+                utf8::fixed_width(p, offset)
             } else {
                 measure(p, offset)
             },
             y - 3,
             if fixed {
-                len * 12
+                utf8::fixed_width(p + offset, len)
             } else {
                 measure(p + offset, len)
             },

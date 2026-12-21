@@ -11,6 +11,7 @@ import tempfile
 import app_launch
 import boot
 import launch
+from locales import compile as texts
 
 ROOT = Path(__file__).resolve().parent
 SAMPLES = ROOT / 'build/linux'
@@ -87,6 +88,10 @@ def run(tmp):
     require(cli('--run-app', 'echo', '--version') == (0, '--version\n', ''), 'App-Option')
     require(cli('--run-app', 'summe', '18446744073709551615', '1') ==
             (3, '', 'Summe oder Zahl zu gross fuer u64\n'), 'Überlauf und stderr')
+    for language in ('zh', 'fr', 'it', 'fi'):
+        wanted = texts.catalog(texts.ROOT / language / 'summe.json')['OVERFLOW'].decode()
+        require(cli('--language', language, '--run-app', 'summe', '18446744073709551615', '1') ==
+                (3, '', wanted), 'ELF locale ' + language)
     require(cli('--run-app', 'probe', 'ok') == (42, 'ABCD\\x1b!\n', ''), 'Writev und ESC')
     print('APP INSTALL PASS | ARM64 ELF, restart, argv, BSS, stderr, status, no overwrite, W^X')
 
@@ -98,6 +103,14 @@ def run(tmp):
                 uart.until(b'READY h help')
                 uart.send(b'i')
                 uart.until(b'FREE FRAMES=0x7dfc')
+                uart.send(b'ZA')
+                uart.until(b'LANG zh')
+                uart.until('应用 > '.encode())
+                uart.send(b'summe 18446744073709551615 1\r')
+                reply = uart.until('应用 > '.encode())
+                require('超出' in reply.decode('utf-8'), 'UTF-8 in app console')
+                uart.send(b'exit\rD')
+                uart.until(b'LANG de')
                 uart.send(b'A')
                 uart.until(b'Apps > ')
                 for arg, expected in [('t', b'Zeitlimit'), ('s', b'Kernel gestoppt'),

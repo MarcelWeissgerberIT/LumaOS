@@ -133,13 +133,30 @@ def result(uart):
         raise ValueError('Fehler in der Programmausgabe.')
     # Programmausgabe ist kein Steuerprotokoll. Kein ESC oder fremder
     # Steuerbefehl darf die Darstellung des Hostterminals ändern.
+    def display(fd, raw):
+        # Escape malformed bytes, terminal controls and direction overrides.
+        text = raw.decode('utf-8', 'surrogateescape')
+        target = sys.stdout if fd == 49 else sys.stderr
+        for char in text:
+            if char in '\t\n' or char.isprintable():
+                target.write(char)
+            else:
+                for byte in char.encode('utf-8', 'surrogateescape'):
+                    target.write(f'\\x{byte:02x}')
+
+    channel = None
+    raw = bytearray()
     for i in range(0, len(data), 3):
         fd = data[i]
         if fd not in (49, 50):
             raise ValueError('Unbekannter Ausgabekanal.')
-        c = int(data[i+1:i+3], 16)
-        text = chr(c) if c in (9, 10) or 32 <= c < 127 else f'\\x{c:02x}'
-        (sys.stdout if fd == 49 else sys.stderr).write(text)
+        if channel != fd and raw:
+            display(channel, raw)
+            raw.clear()
+        channel = fd
+        raw.append(int(data[i+1:i+3], 16))
+    if raw:
+        display(channel, raw)
     if status > 255:
         raise ValueError(REASONS.get(status, 'Programmaufruf nicht möglich.'))
     return status

@@ -1,44 +1,57 @@
 // Each terminal process and WebAssembly instance has its own language.
 use std::cell::Cell;
 thread_local! {
-    static GERMAN: Cell<bool> = const { Cell::new(false) };
+    static CURRENT: Cell<&'static str> = const { Cell::new("en") };
 }
 
-pub fn german() -> bool {
-    GERMAN.get()
+pub fn current() -> &'static str {
+    CURRENT.get()
 }
 
-pub fn set_german(value: bool) {
-    GERMAN.set(value);
+// Keep each format string literal so rustc checks its named placeholders.
+macro_rules! render {
+    ($lang:ident, $id:ident, ()) => { crate::language::$lang::text!($id) };
+    ($lang:ident, $id:ident, ($($args:tt)+)) => {
+        format!(crate::language::$lang::text!($id), $($args)+)
+    };
 }
 
-pub(crate) mod en {
-    include!("locales/en.inc");
-    pub(crate) use text;
+macro_rules! catalogs {
+    ($($lang:ident),+) => {
+        $(
+            pub(crate) mod $lang {
+                include!(concat!("locales/", stringify!($lang), ".inc"));
+                pub(crate) use text;
+            }
+        )+
+
+        pub fn set(code: &str) -> bool {
+            match code {
+                $(stringify!($lang) => CURRENT.set(stringify!($lang)),)+
+                _ => return false,
+            }
+            true
+        }
+
+        macro_rules! translated {
+            ($id:ident, $args:tt) => {
+                match crate::language::current() {
+                    $(stringify!($lang) => render!($lang, $id, $args),)+
+                    _ => unreachable!(),
+                }
+            };
+        }
+    };
 }
 
-pub(crate) mod de {
-    include!("locales/de.inc");
-    pub(crate) use text;
-}
+catalogs!(en, de, zh, fr, it, fi);
 
 macro_rules! text {
     ($id:ident) => {
-        if crate::language::german() {
-            crate::language::de::text!($id)
-        } else {
-            crate::language::en::text!($id)
-        }
+        translated!($id, ())
     };
 }
 
-// Keep both format strings as literals so rustc checks each placeholder.
 macro_rules! format_text {
-    ($id:ident, $($args:tt)*) => {
-        if crate::language::german() {
-            format!(crate::language::de::text!($id), $($args)*)
-        } else {
-            format!(crate::language::en::text!($id), $($args)*)
-        }
-    };
+    ($id:ident, $($args:tt)+) => { translated!($id, ($($args)+)) };
 }

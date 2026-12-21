@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA Notes\r\n",
+  "INTENT_SYSTEM": "LUMA Système\r\n",
+  "INTENT_HELP": "LUMA Aide\r\n",
+  "INTENT_FILES": "LUMA Fichiers\r\n",
+  "INTENT_UNKNOWN": "LUMA Aucune suggestion\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "Tapez liste, NOM [ARG ...], supprimer NOM ou quitter.\r\n",
+  "APPS_MEMORY": "Mémoire insuffisante.\r\n",
+  "APPS_TIMEOUT": "Délai dépassé.\r\n",
+  "APPS_EXCEPTION": "Exception dans le programme. Environnement isolé fermé.\r\n",
+  "APPS_STOPPED": "Le noyau a arrêté le programme après un appel interdit ou un excès d'appels.\r\n",
+  "APPS_MISSING": "Application non installée.\r\n",
+  "APPS_STORAGE": "Un volume LumaFS chiffré est nécessaire.\r\n",
+  "APPS_INVALID": "Paquet d'application invalide.\r\n",
+  "APPS_EXIT": "Code de sortie ",
+  "APPS_HELP": "Apps | liste | NOM [ARG ...] | supprimer NOM | quitter\r\n",
+  "APPS_PROMPT": "Apps > ",
+  "APPS_INVALID_INPUT": "Saisie trop longue ou caractères non autorisés.\r\n"
+}

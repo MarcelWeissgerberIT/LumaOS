@@ -14,7 +14,7 @@ Der geplante Katalog nimmt ausschließlich quelloffene Anwendungen auf. Für jed
 
 ## Meldungen und Beschriftungen
 
-Schreibe neue Kommentare und Bezeichner auf Englisch. Lege neue Texte in den englischen und deutschen [Sprachdateien](Kernel/locales/README.de.md) ab und verwende im Rust-Code benannte Schlüssel. Die drei Meldungen zum Suchen, Lesen und Öffnen einer Datei findest du beispielsweise im [Shell-Katalog](Kernel/locales/de/shell.json). Prüfe die Änderung im Verzeichnis `Kernel` mit `python3 -B test_locales.py` und dem Bedienablauf, der die Meldung auslöst.
+Schreibe neue Kommentare und Bezeichner auf Englisch. Lege neue Texte in den [Sprachdateien](Kernel/locales/README.de.md) aller sechs Sprachen ab und verwende im Rust-Code benannte Schlüssel. Die drei Meldungen zum Suchen, Lesen und Öffnen einer Datei findest du beispielsweise im [Shell-Katalog](Kernel/locales/de/shell.json). Prüfe die Änderung im Verzeichnis `Kernel` mit `python3 -B test_locales.py`, `python3 -B test_packs.py` und dem Bedienablauf, der die Meldung auslöst.
 
 ## Änderungen prüfen
 

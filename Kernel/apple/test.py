@@ -293,21 +293,26 @@ def check(wlan_properties,mapper_properties,profile=None):
 def expected_frame(f, el, depth, seconds=0):
     """Unabhängige Rasterisierung der erwarteten Anzeige samt Zeilenfüllung."""
     import re
+    import unicodedata
     root = Path(__file__).resolve().parents[1]
     def data(source):
         pairs = re.findall(r'(\d+) => (0x[0-9a-f]+|0)', (root/source).read_text('utf-8'))
         return {int(i): int(value, 0) for i, value in pairs}
     font = data('font.rs')
+    han = {}
+    for line in (root.parent/'Desktop/fonts/han.hex').read_text('ascii').splitlines():
+        code, bitmap = line.split(':')
+        han[int(code, 16)] = struct.unpack('>16H', bytes.fromhex(bitmap))
     mark = data('mark.rs')
     pitch = f['pitch']
     frame = bytearray(pitch * f['height'])
-    def fill(x, y, width, height, rgb):
+    def fill(x, y, width, height, rgb, scale=2):
         if depth == 30:
             r, g, b = rgb.to_bytes(3, 'big')
             rgb = r * 2**22 + g * 2**12 + b * 4
-        line = rgb.to_bytes(4, 'little') * (2 * width)
-        for scanline in range(82 + 2*y, 82 + 2*(y+height)):
-            pos = scanline * pitch + (96 + 2*x)*4
+        line = rgb.to_bytes(4, 'little') * (scale * width)
+        for scanline in range(82 + scale*y, 82 + scale*(y+height)):
+            pos = scanline * pitch + (96 + scale*x)*4
             frame[pos:pos+len(line)] = line
     light, mint, muted = 0xf3f7f6, 0x7de2bb, 0xb3c6c8
     fill(-6, -6, 316, 170, 0x10232b)
@@ -321,22 +326,45 @@ def expected_frame(f, el, depth, seconds=0):
             fill(x, y, 1, 1, int.from_bytes(color, 'big'))
     mib = 131072 if f['high'] else 128
     code = os.environ.get('LUMA_LANG', 'en')
-    labels = json.loads((Path(__file__).resolve().parents[1] / 'locales' / code / 'boot.json').read_text('utf-8'))
+    labels = json.loads((root / 'locales' / code / 'boot.json').read_text('utf-8'))
+    def pad(value, width):
+        for char in value:
+            require(ord(char) in font or char in 'äéöü' or ord(char) in han,
+                    f'{code}: missing boot glyph for {char!r}')
+        used = sum(2 if ord(char) in han else 1 for char in value)
+        require(used <= width, f'{code}: {value!r} takes {used} cells, expected at most {width}')
+        return value + ' ' * (width-used)
+    pad(labels['EARLY_START'], 43)
     lines = [(6, 2, labels['TITLE'], mint),
              (6, 16, labels['SIMULATED_CPU'], muted),
              (0, 44, labels['DEVICE_TREE'], light),
-             (0, 61, f'{labels[f"START_EL{el}"]:<12}{labels["MEMORY_PROTECTION"]}', light),
-             (0, 78, f'{labels["MEMORY"]:<6}{mib:<8}{labels["MEMORY_UNIT"]:<13}13     {labels["NODE_COUNT"]}', light),
+             (0, 61, pad(labels[f'START_EL{el}'], 12) + labels['MEMORY_PROTECTION'], light),
+             (0, 78, pad(labels['MEMORY'], 6) + f'{mib:<8}' + pad(labels['MEMORY_UNIT'], 13)
+              + '13     ' + labels['NODE_COUNT'], light),
              (0, 95, labels['IPC'], light),
-             (0, 112, f'{labels["WIFI"]:<6}N1 CENTAURI-ALPHA / RADIO OFFLINE', muted),
-             (0, 143, f'{labels["SERVICES"]:<35}{(seconds//3600)%100:02}:{seconds//60%60:02}:{seconds%60:02}', mint)]
+             (0, 112, pad(labels['WIFI'], 6) + 'N1 CENTAURI-ALPHA / RADIO OFFLINE', muted),
+             (0, 143, pad(labels['SERVICES'], 35)
+              + f'{(seconds//3600)%100:02}:{seconds//60%60:02}:{seconds%60:02}', mint)]
     for start, row, line, color in lines:
-        for index, character in enumerate(line):
-            shape = font[ord(character)].to_bytes(7, 'big')
+        pad(line, 49-start)
+        column = start
+        for character in line:
+            if ord(character) in han:
+                for y, dots in enumerate(han[ord(character)]):
+                    for x in range(16):
+                        if dots & (0x8000 >> x):
+                            fill(column*12+4+x, row*2+y, 1, 1, color, scale=1)
+                column += 2
+                continue
+            base, *marks = unicodedata.normalize('NFD', character)
+            shape = bytearray(font[ord(base)].to_bytes(7, 'big'))
+            for accent in marks:
+                shape[:2] = {'\u0308': (10, 0), '\u0301': (2, 4)}[accent]
             for y, dots in enumerate(shape):
                 for x in range(5):
                     if dots & (16 >> x):
-                        fill((index + start)*6+x, row+y, 1, 1, color)
+                        fill(column*6+x, row+y, 1, 1, color)
+            column += 1
     return bytes(frame)
 
 

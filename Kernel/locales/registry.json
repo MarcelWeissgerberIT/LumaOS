@@ -1,0 +1,8 @@
+[
+  {"code":"en", "name":"English", "key":"E"},
+  {"code":"de", "name":"Deutsch", "key":"D"},
+  {"code":"zh", "name":"简体中文", "key":"Z"},
+  {"code":"fr", "name":"Français", "key":"F"},
+  {"code":"it", "name":"Italiano", "key":"I"},
+  {"code":"fi", "name":"Suomi", "key":"S"}
+]

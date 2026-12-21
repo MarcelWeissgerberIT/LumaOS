@@ -4,6 +4,7 @@ import json
 from pathlib import Path
 import re
 import tempfile
+import struct
 
 ROOT = Path(__file__).resolve().parent
 # Each binary can be built independently. Only referenced constants reach the linker.
@@ -17,9 +18,9 @@ TARGETS = {
 # Fixed test vectors, versioned protocol bytes and on-disk names must never change with the UI language.
 FIXED = ('fixtures', 'storage', 'wire')
 # A translation never selects a pointer convention or character encoding.
-# Desktop fonts use one byte per character. HTML and terminal text use UTF-8.
+# All user interfaces consume UTF-8. Command parsers match ASCII bytes.
 DISPLAY = ('desktop', 'web', 'files')
-ASCII = ('agent', 'boot', 'commands', 'fixtures', 'phrases', 'storage', 'wire')
+ASCII = ('commands', 'fixtures', 'phrases', 'storage', 'wire')
 
 
 def unique(pairs):
@@ -36,13 +37,9 @@ def encode(domain, key, value):
         raise ValueError('expected nonempty text')
     if any((ord(c) < 32 and c not in '\r\n\t') or 127 <= ord(c) <= 159 for c in value):
         raise ValueError('embedded NUL or control character')
-    if domain in ASCII:
-        encoding = 'ascii'
-    elif domain in DISPLAY and not key.endswith('_HTML'):
-        encoding = 'latin-1'
-    else:
-        encoding = 'utf-8'
-    data = value.encode(encoding)
+    if any(0x202a <= ord(c) <= 0x202e or 0x2066 <= ord(c) <= 0x2069 for c in value):
+        raise ValueError('bidirectional control character')
+    data = value.encode('ascii' if domain in ASCII else 'utf-8')
     # Match the byte limits of app_abi.rs, the agent and the command buffers.
     if domain in DISPLAY:
         limit = 8192 if domain == 'web' and key.endswith('_HTML') else 104
@@ -76,16 +73,55 @@ def catalog(path):
         raise ValueError(f'{path}: {exc}') from exc
 
 
-def load_pair(root, name):
-    """English defines the schema. Missing translations fall back key by key."""
+def registry():
+    records = json.loads((ROOT / 'registry.json').read_text('utf-8'), object_pairs_hook=unique)
+    if not 2 <= len(records) <= 10 or [row['code'] for row in records[:2]] != ['en', 'de']:
+        raise ValueError('Boot IDs 0 and 1 belong to English and German')
+    for row in records:
+        if not re.fullmatch('[a-z]{2}', row['code']) or not re.fullmatch('[A-Z]', row['key']):
+            raise ValueError('Invalid language code or shortcut')
+        if row['key'] == 'A':
+            raise ValueError('The monitor reserves A for apps')
+        encode('desktop', 'NAME', row['name'])
+    for field in ('code', 'key'):
+        if len({r[field] for r in records}) != len(records):
+            raise ValueError(f'Duplicate {field}')
+    return records
+
+
+LANGUAGES = registry()
+
+
+def translations(root, name):
+    """English defines the schema. Missing languages and keys fall back to English."""
     filename = name + '.json'
     english = catalog(root / 'en' / filename)
-    path = root / 'de' / filename
-    german = catalog(path) if path.is_file() else {}
-    extra = german.keys() - english.keys()
-    if extra:
-        raise ValueError(f'{path}: unknown keys {sorted(extra)}')
-    return english, {**english, **german}
+    result = {'en': english}
+    for record in LANGUAGES[1:]:
+        code = record['code']
+        path = root / code / filename
+        items = catalog(path) if path.is_file() else {}
+        extra = items.keys() - english.keys()
+        if extra:
+            raise ValueError(f'{path}: unknown keys {sorted(extra)}')
+        result[code] = {**english, **items}
+    return result
+
+
+def pack(values):
+    # Identical messages and fallback translations share the same bytes.
+    header = bytearray()
+    strings = bytearray()
+    offsets = {}
+    base = 4 * len(values)
+    for value in values:
+        if value not in offsets:
+            offsets[value] = base + len(strings)
+            strings.extend(value + bytes(1))
+        if base + len(strings) > 65535:
+            raise ValueError('catalog entry exceeds 16-bit offsets')
+        header.extend(struct.pack('<HH', offsets[value], len(value)))
+    return bytes(header + strings)
 
 
 def literal(data):
@@ -93,19 +129,36 @@ def literal(data):
     return 'b"' + ''.join(f'\\x{byte:02x}' for byte in data) + '"'
 
 
+def lookups():
+    lines = [f'pub const COUNT: u64 = {len(LANGUAGES)};']
+    for method in ('code', 'environment', 'name', 'key', 'shortcut'):
+        lines.append(f'pub fn {method}(id: u64) -> u64 {{ match id {{')
+        for index, row in enumerate(LANGUAGES):
+            if method == 'code':
+                result = int.from_bytes(row['code'].encode('ascii'), 'little')
+            elif method == 'key':
+                result = ord(row['key'].lower())
+            else:
+                value = {'environment': 'LUMA_LANG=' + row['code'], 'name': row['name'],
+                         'shortcut': row['key']}[method]
+                result = literal(value.encode('utf-8') + bytes(1)) + ' as *const _ as u64'
+            lines.append(f'    {index} => {result},')
+        lines.extend(['    _ => 0,', '} }'])
+    return lines
+
+
 def render(domains, root=ROOT, apple_language='en'):
     lines = ['// Generated by locales/compile.py. Edit the JSON sources.']
     if any(name not in FIXED and name != 'boot' for name in domains):
-        lines += ['#[path = "../../locales/entry.rs"]', 'pub mod entry;']
+        lines += ['#[path = "../../locales/entry.rs"]', 'pub mod entry;'] + lookups()
     count = 0
     for name in domains:
         fixed = name in FIXED or name == 'boot'
         if name in FIXED:
             items = catalog(root / (name + '.json'))
         else:
-            items, german = load_pair(root, name)
-            if name == 'boot' and apple_language == 'de':
-                items = german
+            packs = translations(root, name)
+            items = packs[apple_language if name == 'boot' else 'en']
         lines.append(f'pub mod {name} {{')
         for key, data in sorted(items.items()):
             if fixed:
@@ -115,11 +168,10 @@ def render(domains, root=ROOT, apple_language='en'):
                     f'    pub const {key}_LEN: u64 = {len(data)};',
                 ]
             else:
-                other = german[key]
+                data = pack([table[key] for table in packs.values()])
                 lines += [
                     f'    pub const {key}: super::entry::Entry = super::entry::Entry {{',
-                    f'        en: {literal(data + bytes(1))} as *const _ as *const u8, en_len: {len(data)},',
-                    f'        de: {literal(other + bytes(1))} as *const _ as *const u8, de_len: {len(other)},',
+                    f'        data: {literal(data)} as *const _ as *const u8,',
                     '    };',
                 ]
         count += len(items)
@@ -130,7 +182,7 @@ def render(domains, root=ROOT, apple_language='en'):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('target', choices=TARGETS)
-    parser.add_argument('--apple-language', choices=('en', 'de'), default='en')
+    parser.add_argument('--apple-language', choices=[row['code'] for row in LANGUAGES], default='en')
     args = parser.parse_args()
     try:
         data, _ = render(TARGETS[args.target], apple_language=args.apple_language)

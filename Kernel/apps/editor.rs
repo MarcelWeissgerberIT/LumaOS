@@ -81,24 +81,28 @@ impl Editor {
         self.goal = 0;
         self.edge = false;
         if key == 140 && self.pos > 0 {
-            self.pos = self.pos - 1;
+            self.pos = utf8::previous(self.data, self.pos);
             return false;
         }
         if key == 142 && self.pos < self.len {
-            self.pos = self.pos + 1;
+            self.pos = self.pos + utf8::decode(self.data + self.pos, self.len - self.pos).len;
             return false;
         }
         if (key == 8 && self.pos > 0) || (key == 127 && self.pos < self.len) {
             if key == 8 {
-                self.pos = self.pos - 1;
+                self.pos = utf8::previous(self.data, self.pos);
             }
             let mut j = self.pos;
-            self.len = self.len - 1;
+            let size = utf8::decode(self.data + j, self.len - j).len;
+            self.len = self.len - size;
             while j < self.len {
-                put(self.data + j, self.get(j + 1));
+                put(self.data + j, self.get(j + size));
                 j = j + 1;
             }
-            put(self.data + self.len, 0);
+            while j < self.len + size {
+                put(self.data + j, 0);
+                j = j + 1;
+            }
         } else if (key == 13 || (key >= 32 && key < 127)) && self.len < self.limit {
             let mut j = self.len;
             while j > self.pos {
@@ -118,8 +122,9 @@ impl Editor {
         let mut i = from;
         let mut pixels = 0u64;
         while i < end {
-            pixels = pixels + widths::advance(self.get(i));
-            i = i + 1;
+            let ch = utf8::decode(self.data + i, end - i);
+            pixels = pixels + widths::advance(ch.code);
+            i = i + ch.len;
         }
         pixels
     }
@@ -129,7 +134,8 @@ impl Editor {
         let mut pixels = 0u64;
         let mut gap = from;
         while i < self.len {
-            let c = self.get(i);
+            let ch = utf8::decode(self.data + i, self.len - i);
+            let c = ch.code;
             if c == 10 {
                 break;
             }
@@ -146,7 +152,7 @@ impl Editor {
                 }
                 return Line { end: i, next: i };
             }
-            i = i + 1;
+            i = i + ch.len;
         }
         Line {
             end: i,
@@ -176,12 +182,13 @@ impl Editor {
                 let mut i = from;
                 let mut px = 0u64;
                 while i < line.end {
-                    let step = widths::advance(self.get(i));
+                    let ch = utf8::decode(self.data + i, line.end - i);
+                    let step = widths::advance(ch.code);
                     if 2 * x < 2 * px + step {
                         break;
                     }
                     px = px + step;
-                    i = i + 1;
+                    i = i + ch.len;
                 }
                 self.pos = i;
                 self.edge = i == line.next;
@@ -221,7 +228,7 @@ impl Editor {
                 let mut px = x;
                 // A long line may require multiple drawing commands.
                 while from < line.end {
-                    let n = min(TEXT_BYTES, line.end - from);
+                    let n = utf8::prefix(self.data + from, line.end - from, TEXT_BYTES);
                     ui.words(CAPTION, px, py, WHITE, self.data + from, n, 0);
                     if from + n < line.end {
                         px = px + self.span(from, from + n);

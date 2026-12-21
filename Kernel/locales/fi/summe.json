@@ -1,0 +1,4 @@
+{
+  "INVALID_ARGUMENT": "summe hyväksyy vain etumerkittömät kymmenjärjestelmän kokonaisluvut\n",
+  "OVERFLOW": "Summa tai luku ylittää u64-tyypin enimmäisarvon\n"
+}

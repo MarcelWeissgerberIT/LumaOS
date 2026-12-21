@@ -44,7 +44,10 @@ fn lower(c: u64) -> u64 {
     }
 }
 fn key_matches(id: u64, query: u64) -> bool {
-    let mut p = name(id);
+    // Keep an ASCII alias for keyboards without a matching input method.
+    prefix(name(id), query) || prefix(app_name(id).ptr_for(0) as u64, query)
+}
+fn prefix(mut p: u64, query: u64) -> bool {
     let mut i = 0u64;
     let mut q = query;
     while i < 8 && q != 0 {

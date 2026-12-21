@@ -97,10 +97,7 @@ impl Console {
         let words: Vec<&str> = input.split_ascii_whitespace().collect();
         match words.as_slice() {
             ["help"] => text!(command_help).into(),
-            ["lang", choice @ ("en" | "de")] => {
-                crate::language::set_german(*choice == "de");
-                text!(language_changed).into()
-            }
+            ["lang", choice] if crate::language::set(choice) => text!(language_changed).into(),
             ["app", "status"] => self.studio.summary(),
             ["app", ..] => {
                 let old = self.studio.state();
@@ -149,7 +146,7 @@ impl Console {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::language::{de, en::expected};
+    use crate::language::{self, en::expected};
     #[test]
     fn private_fields_not_logged() {
         let mut c = Console::new();
@@ -186,34 +183,45 @@ mod tests {
     }
     #[test]
     fn language_switch_keeps_the_current_session() {
-        let mut c = Console::new();
-        assert!(!crate::language::german());
-        c.execute("allow 17");
-        c.execute("app new Builds");
-        c.execute("app preview");
-        c.execute("app add");
-        c.execute("diagnose");
-        let events = c.audit();
-        c.execute("lang de");
-        assert!(crate::language::german());
-        assert_eq!(events, c.audit());
-        assert!(c.status().contains(de::text!(sample_issue)));
-        assert_eq!(c.state.pending(), Some(18));
-        assert!(c.execute("app status").starts_with("Builds\n1\n"));
-        assert!(c
-            .execute("send 23")
-            .starts_with(de::expected::TRANSFER_BLOCKED));
-        c.execute("preview");
-        assert!(c.execute("send 23").contains(de::expected::RESTORED_REPLY));
-        c.execute("deny 18");
-        assert!(c.audit().contains(de::expected::WRITE_DENIED));
-        assert!(c.status().contains(de::expected::STATUS_UNCHANGED));
-        c.execute("lang unknown");
-        assert!(crate::language::german());
-        c.execute("lang en");
-        assert!(c.status().contains(expected::STATUS_UNCHANGED));
-        assert!(c.status().contains(expected::RESTORED_REPLY));
-        assert!(!c.status().contains(de::text!(sample_issue)));
+        macro_rules! check_locale {
+            ($code:ident) => {{
+                use language::$code::{expected as local, text as label};
+                let mut c = Console::new();
+                assert_eq!(language::current(), "en");
+                c.execute("allow 17");
+                c.execute("app new Builds");
+                c.execute("app preview");
+                c.execute("app add");
+                c.execute("diagnose");
+                let events = c.audit();
+                assert_eq!(
+                    c.execute(concat!("lang ", stringify!($code))),
+                    label!(language_changed)
+                );
+                assert_eq!(language::current(), stringify!($code));
+                assert_eq!(events, c.audit());
+                assert!(c.status().contains(label!(sample_issue)));
+                assert_eq!(c.state.pending(), Some(18));
+                assert!(c.execute("app status").starts_with("Builds\n1\n"));
+                assert!(c.execute("send 23").starts_with(local::TRANSFER_BLOCKED));
+                c.execute("preview");
+                assert!(c.execute("send 23").contains(local::RESTORED_REPLY));
+                c.execute("deny 18");
+                assert!(c.audit().contains(local::WRITE_DENIED));
+                assert!(c.status().contains(local::STATUS_UNCHANGED));
+                c.execute("lang unknown");
+                assert_eq!(language::current(), stringify!($code));
+                c.execute("lang en");
+                assert!(c.status().contains(expected::STATUS_UNCHANGED));
+                assert!(c.status().contains(expected::RESTORED_REPLY));
+                assert!(!c.status().contains(label!(sample_issue)));
+            }};
+        }
+        check_locale!(de);
+        check_locale!(zh);
+        check_locale!(fr);
+        check_locale!(it);
+        check_locale!(fi);
     }
     #[test]
     fn bounded_events() {

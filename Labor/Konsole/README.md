@@ -4,7 +4,7 @@ English · [Deutsch](README.de.md)
 
 Open [Agentenkonsole.html](../../Agentenkonsole.html) locally in a browser with JavaScript and WebAssembly enabled. This offline demo runs on the development machine. Its graphical views and embedded terminal share a Rust state machine. You can also build a separate terminal program with the same logic. Neither program is linked into the kernel.
 
-English is the default. Choose **Deutsch** in the browser header or type `lang de` in either terminal. Use `lang en` to switch back. Switching languages keeps pending requests, app counters and the current diagnosis. Past terminal output and log entries stay in their original language. **Restart** clears the demo session and keeps the selected language. Reopening the file starts a fresh English session.
+Choose a language in the browser header or use either terminal. The commands are `lang en` (English, the default), `lang de` (German), `lang zh` (Simplified Chinese), `lang fr` (French), `lang it` (Italian) and `lang fi` (Finnish). Switching languages keeps pending requests, app counters and the current diagnosis. Past terminal output and log entries stay in their original language. **Restart** clears the demo session and keeps the selected language. Reopening the file starts a fresh English session.
 
 ## Try it
 
@@ -14,15 +14,17 @@ English is the default. Choose **Deutsch** in the browser header or type `lang d
 | Project | `inspect 17`, `allow 17`, `inspect 18`, then `allow 18` or `deny 18`. Cancel with `stop atlas`. |
 | Browser | View a sample file, a local guide and the app studio. The file version reflects your decision on the proposed change. |
 | App studio | `app new Builds`, `app preview`, `app add`, `app install`, `app open`, `app add`, `app close`, `app open`, `app remove`. |
-| Terminal | `status`, `audit`, `help`, `lang de`, `lang en`. The native terminal also accepts `exit`. |
+| Terminal | `status`, `audit`, `help`. The native terminal also accepts `exit`. |
 
 All roles, substitutions and scenarios use fictional sample data. The demo has no inference, host control, web requests or automatic personal data detection. Its log keeps up to 64 events in memory. It provides no tamper protection or security boundary.
 
 ## Edit the catalogs
 
-The terminal and WebAssembly share [locales/en.inc](locales/en.inc) and [locales/de.inc](locales/de.inc). Rust validates the named placeholders in both languages at build time. Keep command spellings unchanged in help text.
+The terminal and WebAssembly share one `<code>.inc` file per language in [locales](locales/). Rust validates the named placeholders in all six languages at build time. Keep command spellings unchanged in help text.
 
-Browser labels are in [locales/web.en.json](locales/web.en.json) and [locales/web.de.json](locales/web.de.json). Missing German labels fall back to English when the page is packaged. Preserve the order and dimensions of state arrays. Keep system headings and messages on one line each because the UI reads `system` and `app status` line by line.
+Browser labels are in `locales/web.<code>.json`. Missing labels fall back to English when the page is packaged. Preserve the order and dimensions of state arrays. Keep system headings and messages on one line each because the UI reads `system` and `app status` line by line.
+
+To add another language, use [en.inc](locales/en.inc) and [web.en.json](locales/web.en.json) as templates. Register the two-letter language code in `catalogs!` in [language.rs](language.rs) and add its native display name to `LANGUAGES` in [pack.py](pack.py). Include the new code in the `check_locale!` test in [console.rs](console.rs) and update the `lang` examples in every help text.
 
 ## Build and test
 

@@ -24,6 +24,10 @@ mod ipc;
 mod mark;
 #[path = "../phys.rs"]
 pub mod phys;
+#[path = "../unifont.rs"]
+pub mod unifont;
+#[path = "../utf8.rs"]
+pub mod utf8;
 mod memory {
     pub use crate::phys::{read, write};
 }

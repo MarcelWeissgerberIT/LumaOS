@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA 笔记\r\n",
+  "INTENT_SYSTEM": "LUMA 系统\r\n",
+  "INTENT_HELP": "LUMA 帮助\r\n",
+  "INTENT_FILES": "LUMA 文件\r\n",
+  "INTENT_UNKNOWN": "LUMA 暂无建议\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "请输入 list、NAME [ARG ...]、remove NAME 或 exit\r\n",
+  "APPS_MEMORY": "内存不足。\r\n",
+  "APPS_TIMEOUT": "运行超时。\r\n",
+  "APPS_EXCEPTION": "程序异常，隔离环境已关闭。\r\n",
+  "APPS_STOPPED": "程序发起了未获准的调用或调用次数过多，内核已将其停止。\r\n",
+  "APPS_MISSING": "应用尚未安装。\r\n",
+  "APPS_STORAGE": "需要加密的 LumaFS 卷。\r\n",
+  "APPS_INVALID": "应用包无效。\r\n",
+  "APPS_EXIT": "退出码 ",
+  "APPS_HELP": "应用 | list | NAME [ARG ...] | remove NAME | exit\r\n",
+  "APPS_PROMPT": "应用 > ",
+  "APPS_INVALID_INPUT": "输入过长或含有无效字符。\r\n"
+}

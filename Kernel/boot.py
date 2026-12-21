@@ -10,6 +10,7 @@ import struct
 import subprocess
 import time
 
+from locales.selection import LANGUAGES
 from volume import KERNEL, emulator
 
 GIB = 1 << 30
@@ -65,10 +66,10 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
                     raise ValueError('GGUF während des Öffnens verändert.')
                 dst.write(data)
             extra += blob(8 * GIB + aligned, last)
-    if language not in ('en', 'de'):
+    if language not in LANGUAGES:
         raise ValueError('Unsupported LumaOS language')
-    if language == 'de':
-        extra += flag(0xc300d048, 1)
+    if language != 'en':
+        extra += flag(0xc300d048, LANGUAGES.index(language))
     if cores not in (0, 1, 4):
         raise ValueError('Für den Decoder sind ein oder vier Kerne möglich.')
     if cores:

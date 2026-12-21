@@ -6,7 +6,7 @@ Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.
 
 ## Deinen Arbeitsplatz einrichten
 
-Öffne mit **F3** die Einstellungen. Unter **Language** oder **Sprache** kannst du [English](LumaOS-0.9.5-Language.png) oder [Deutsch](LumaOS-0.9.5-Sprache.png) wählen. Auf dieser Seite funktionieren auch die Tasten **E** und **D**. Der Desktop, die App-Suche und Luma wechseln sofort die Sprache. Geöffnete Webseiten behalten ihren Inhalt bis zum Neuladen. Für diese Anleitung wähle Deutsch.
+Öffne mit **F3** die Einstellungen und wähle den dritten Reiter **[Sprache](LumaOS-0.9.5-Sprache.png)**. Du kannst [English](LumaOS-0.9.5-Language.png) (**E**), Deutsch (**D**), [简体中文](LumaOS-0.9.5-ZH.png) (**Z**), Français (**F**), Italiano (**I**) oder Suomi (**S**) wählen. Die Sprache wechselt sofort. Geöffnete Webseiten behalten ihren Inhalt bis zum Neuladen. Für diese Anleitung wähle Deutsch. Auch englische App-Namen funktionieren bei der Suche.
 
 - Mit **Strg+Leertaste** oder einem Klick oben links auf **LumaOS** öffnest du die [App-Suche](LumaOS-0.9.5-Suche.png). Tippe den Anfang eines App-Namens. Mit **↑**, **↓** oder **Tab** wechselst du den Treffer. **Enter** öffnet die App, **Esc** schließt die Suche. Die App darunter bekommt die Suchanfrage nicht.
 - Zeige unten auf ein App-Symbol, um den Namen und das Tastenkürzel zu sehen. Der weiße Strich markiert die aktive App. Ein Punkt kennzeichnet weitere offene Fenster auf der aktuellen Arbeitsfläche. Oben wechselst du zwischen **Studio**, **Code** und **Modelle**.
@@ -20,10 +20,11 @@ Der [Renderer](../Kernel/paint.rs) filtert beim Start und beim Wechsel die Lands
 
 Die beiden Hintergründe [Abendblau](Abendblau.png) und [Morgenlicht](Morgenlicht.png), die [Luma-Illustration](Luma-Licht.png) und die [sechs App-Symbole](App-Symbole.png) stammen aus Higgsfield. [appfarben.py](appfarben.py) erzeugt aus dem Symbolblatt die 56 × 56 Pixel großen Texturen. Für kleine einfarbige Zeichen gibt es weiterhin [Masken](symbole.py) aus dem [ursprünglichen Entwurf](LumaOS-Desktop.png). Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
 
-Die [eigene Schrift](schrift.py) hat 108 Zeichen in vier Varianten für Titel, Fließtext, Hervorhebungen und Details. Der Editor nutzt die tatsächlichen Zeichenbreiten auch für Umbrüche, Mausklicks und die Einfügemarke. Aus dem Projektordner kannst du die eingebetteten Daten prüfen.
+Die [eigene Schrift](schrift.py) hat 139 Zeichen in vier Varianten für Titel, Fließtext, Hervorhebungen und Details. Für die chinesische Oberfläche sind die benötigten Zeichen als [Schriftdaten](fonts/README.md) eingebettet. Der Editor nutzt die tatsächlichen Zeichenbreiten auch für Umbrüche, Mausklicks und die Einfügemarke. Aus dem Projektordner kannst du die eingebetteten Daten prüfen.
 
 ```sh
 python3 -B Desktop/schrift.py --check
+python3 -B Desktop/cjk.py --check
 python3 -B Desktop/appfarben.py --check
 python3 -B Desktop/symbole.py --check
 ```
@@ -43,7 +44,7 @@ Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen
 3. Text eingeben und **Strg+S** oder **Speichern** wählen. Warten, bis **Gespeichert** erscheint. Nach einem Neustart öffnet **F2** die feste Notiz.
 4. Über **F4** eigene Ordner und Dateien auf dem [LumaFS-Laufwerk](../Kernel/LumaFS.md) verwalten. Das verschlüsselte Laufwerk übernimmt beim ersten Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie. Das Original bleibt im Klartext auf dem Host.
 
-Der Desktop verwendet die deutsche QWERTZ-Belegung. Die Oberfläche zeigt deutsche Umlaute an. Bei der Texteingabe erscheinen sie als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor verarbeitet ASCII. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
+Der Desktop verwendet die deutsche QWERTZ-Belegung. Die Oberfläche zeigt deutsche Umlaute an. Bei der Texteingabe erscheinen sie als `ae`, `oe` und `ue`, das scharfe S als `ss`. Der Editor liest UTF-8 und bewegt die Einfügemarke über ganze Unicode-Zeichen. Die Tastatureingabe bleibt auf ASCII begrenzt. Es gibt keine chinesische Eingabemethode. Eine Textdatei umfasst bis zu 4.096 Bytes einschließlich Zeilenumbrüchen. Pfeiltasten und Mausklick positionieren die Einfügemarke. Luma akzeptiert für Fragen bis zu 128 Zeichen und für App-Vorschläge bis zu 64.
 
 ## Systemagent und eigene Modelle
 

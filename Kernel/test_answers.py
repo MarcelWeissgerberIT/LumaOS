@@ -151,7 +151,7 @@ def build(tmp, port):
         'build.sh', 'build_program.sh', 'virt.ld', 'program.ld', 'virt.S', 'cpu.S', 'user.S',
         'weights.inc', 'intent.inc', 'intent_weights.inc', 'ipc.inc', 'llm/model.bin', 'llm/model-en.bin', 'locales/entry.rs',
         'linux/shell/build.sh', 'linux/shell/start.S', 'locales/compile.py')]
-    for folder in ('locales', 'locales/en', 'locales/de'):
+    for folder in ('locales', *('locales/' + code for code in launch.selection.LANGUAGES)):
         source = ROOT / folder
         require(source.resolve() == source, 'Verlinktes Quellverzeichnis.')
         files.extend(source.glob('*.json'))

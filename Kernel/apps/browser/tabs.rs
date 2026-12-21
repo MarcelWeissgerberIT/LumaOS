@@ -135,28 +135,24 @@ pub(super) fn title(ui: &App, mut start: u64, end: u64) {
     let mut n = 0u64;
     let mut gap = false;
     while start < end && n < 48 {
-        let mut c = byte(start);
-        if c == 38 {
-            let e = entity(start, end);
-            if e != 0 {
-                start = start + (e >> 8);
-                c = e & 255;
-            }
-        }
-        let ch = decode(c, start, end);
-        start = start + 1 + (ch >> 8);
-        c = ch & 255;
+        let ch = next_text(start, end);
+        start = start + ch.len;
+        let c = ch.code;
         if c <= 32 {
             gap = n > 0;
             continue;
         }
-        if gap && n < 47 {
+        let size = encoded_size(c);
+        if n + size > 48 || (gap && n + size == 48) {
+            break;
+        }
+        if gap {
             put(ui.s + TITLE + n, 32);
             n = n + 1;
             gap = false;
         }
-        put(ui.s + TITLE + n, c);
-        n = n + 1;
+        encode(ui.s + TITLE + n, c);
+        n = n + size;
     }
     set(ui.s + TITLE_LEN, n);
 }

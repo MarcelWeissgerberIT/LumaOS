@@ -1,0 +1,4 @@
+{
+  "INVALID_ARGUMENT": "summe richiede numeri decimali senza segno\n",
+  "OVERFLOW": "La somma o il numero supera il limite di u64\n"
+}

@@ -1,0 +1,4 @@
+{
+  "INVALID_ARGUMENT": "summe 需要无符号十进制整数\n",
+  "OVERFLOW": "总和或数字超出了 u64 的范围\n"
+}

@@ -1,0 +1,4 @@
+{
+  "INVALID_ARGUMENT": "summe attend des nombres décimaux non signés\n",
+  "OVERFLOW": "Somme ou nombre trop grand pour le type u64\n"
+}

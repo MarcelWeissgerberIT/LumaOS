@@ -1,5 +1,5 @@
 // Shared by the terminal and WebAssembly. Literal templates let Rust
-// check the named arguments of both catalogs at compile time.
+// check the named arguments of all catalogs at compile time.
 macro_rules! text {
     // Terminal
     (terminal_prompt) => { "nord › " };
@@ -32,7 +32,7 @@ allow 18      Apply the change once
 deny 17       Deny sharing (or deny 18 to block the write)
 stop atlas    Stop the sandbox and cancel the pending task
 audit         Show the last 64 events
-lang en|de    Switch to English or German
+lang en       Switch language (en, de, zh, fr, it, fi)
 help          Show commands" };
     (language_changed) => { "Language set to English." };
 

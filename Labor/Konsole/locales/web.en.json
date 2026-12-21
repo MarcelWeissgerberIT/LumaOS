@@ -171,5 +171,10 @@
   "greeting": "LumaOS · Local simulation · Project Nord · Type help for commands",
   "blocked": "WebAssembly is blocked in this view",
   "unavailable": "Unavailable",
-  "useBrowser": "Open this file in a current browser or use the native terminal demo."
+  "useBrowser": "Open this file in a current browser or use the native terminal demo.",
+  "browserTab": "Browser",
+  "terminalTab": "Terminal",
+  "internet": "Internet",
+  "statusLabel": "Status",
+  "appLabel": "App"
 }

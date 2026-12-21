@@ -7,6 +7,14 @@ import re
 import sys
 
 ROOT = Path(__file__).resolve().parent
+LANGUAGES = {
+    'en': 'English',
+    'de': 'Deutsch',
+    'zh': '简体中文',
+    'fr': 'Français',
+    'it': 'Italiano',
+    'fi': 'Suomi',
+}
 
 
 def check_shape(value, reference, key):
@@ -23,13 +31,18 @@ def check_shape(value, reference, key):
 def pack(wasm):
     src = (ROOT / 'konsole.html').read_text(encoding='utf-8')
     catalogs = {}
-    for language in ('en', 'de'):
+    options = []
+    for language, name in LANGUAGES.items():
+        tag = 'zh-Hans' if language == 'zh' else language
+        options.append(f'<option value="{language}" lang="{tag}">{html.escape(name)}</option>')
         path = ROOT / 'locales' / f'web.{language}.json'
         catalog = json.loads(path.read_text(encoding='utf-8'))
         fallback = catalogs.get('en', catalog)
         for key, value in catalog.items():
             check_shape(value, fallback[key], key)
         catalogs[language] = {**fallback, **catalog}
+
+    src = src.replace('%%LANGUAGES%%', '\n'.join(options))
 
     # The initial HTML also works while WebAssembly is loading or disabled.
     def translated(match):

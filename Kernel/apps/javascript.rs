@@ -222,16 +222,17 @@ pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
             if value != UNSET {
                 let mut j = 0u64;
                 while j < size(value) {
-                    line.push(ui, byte((value & MASK) + j));
-                    j = j + 1;
+                    let ch = utf8::decode((value & MASK) + j, size(value) - j);
+                    line.push(ui, ch.code);
+                    j = j + ch.len;
                 }
             } else if button {
                 let mut j = p;
                 let end = get(node + 16);
                 while j < end {
-                    let e = if byte(j) == 38 { entity(j, end) } else { 0u64 };
-                    line.push(ui, if e != 0 { e & 255 } else { byte(j) });
-                    j = j + 1 + (e >> 8);
+                    let ch = next_text(j, end);
+                    line.push(ui, ch.code);
+                    j = j + ch.len;
                 }
             }
             if button {

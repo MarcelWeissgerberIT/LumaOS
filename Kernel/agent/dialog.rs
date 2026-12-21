@@ -107,6 +107,13 @@ fn text(p: u64, n: u64) -> bool {
     }
     true
 }
+fn skip_partial(p: u64, n: u64) -> u64 {
+    let mut skip = 0u64;
+    while skip < 3 && skip < n && (get(p + skip) & 192) == 128 {
+        skip = skip + 1;
+    }
+    skip
+}
 fn preview(out: &mut Text, id: u64, from: u64, tmp: u64) {
     save(FILE, 0);
     if !readable(id) || !relative(out, id, 0) {
@@ -119,18 +126,24 @@ fn preview(out: &mut Text, id: u64, from: u64, tmp: u64) {
         add!(out, messages::PREVIEW_END.ptr());
         return;
     }
-    let n = if len - from > 160 { 160u64 } else { len - from };
+    let n = if len - from > 163 { 163u64 } else { len - from };
     if fs::read_at(id, tmp, n, from) != n || !text(tmp, n) {
         add!(out, messages::PREVIEW_UNREADABLE.ptr());
         return;
     }
+    let skip = if from == 0 {
+        0u64
+    } else {
+        skip_partial(tmp, n)
+    };
+    let shown = crate::utf8::prefix(tmp + skip, n - skip, 160);
     add!(out, messages::PREVIEW_BYTE.ptr());
-    out.number(from + 1);
+    out.number(from + skip + 1);
     out.push(10);
-    out.bytes(tmp, n);
-    if from + n < len {
+    out.bytes(tmp + skip, shown);
+    if from + skip + shown < len {
         save(FILE, id);
-        save(OFFSET, from + n);
+        save(OFFSET, from + skip + shown);
         add!(out, messages::PREVIEW_CONTINUE.ptr());
     }
 }

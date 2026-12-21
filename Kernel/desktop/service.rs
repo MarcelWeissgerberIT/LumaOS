@@ -113,12 +113,8 @@ impl Window {
                 let avail = self.w - x - 4;
                 match header & 65535 {
                     LABEL => {
-                        if arg <= TEXT_BYTES && arg * 12 <= avail {
-                            let mut j = 0u64;
-                            while j < arg {
-                                letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
-                                j = j + 1;
-                            }
+                        if arg <= TEXT_BYTES {
+                            fixed(left, top, at + 24, arg, c, avail);
                         }
                     }
                     CAPTION | CENTER | HEADING => {
@@ -133,13 +129,8 @@ impl Window {
                                 }
                             } else if pixels <= avail {
                                 words(left, top, at + 24, n, c, big);
-                            } else if header & 65535 != CENTER && n * 12 <= avail {
-                                // Use fixed-width glyphs to keep very long lines visible.
-                                let mut j = 0u64;
-                                while j < n {
-                                    letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
-                                    j = j + 1;
-                                }
+                            } else {
+                                fixed(left, top, at + 24, n, c, avail);
                             }
                         }
                     }
@@ -478,8 +469,8 @@ impl Desktop {
         if id == SYSTEM_APP
             && op == CHANGE_LANGUAGE
             && n == 0
-            && arg <= 1
-            && (ev == CLICK || (ev == KEY && ((a == 101 && arg == 0) || (a == 100 && arg == 1))))
+            && arg < crate::text::COUNT
+            && (ev == CLICK || (ev == KEY && a == crate::text::key(arg)))
         {
             crate::set_language(arg);
             say!(b"WM LANGUAGE id=\0");

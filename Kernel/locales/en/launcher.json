@@ -22,7 +22,7 @@
   "CLI_FOLDER": "FOLDER",
   "CLI_DEVICE": "DEVICE",
   "CLI_WORD": "WORD",
-  "CLI_LANGUAGE": "Choose English (en), German (de) or the detected host language (auto). Place this option before --help to change the help language.",
+  "CLI_LANGUAGE": "Choose en, de, zh, fr, it, fi or the detected host language (auto). Place this option before --help to change the help language.",
   "CLI_TERMINAL": "Open Luma in the terminal",
   "CLI_MONITOR": "Open the kernel monitor directly",
   "CLI_MODEL": "Load a local GGUF v3 model for the EL0 decoder",

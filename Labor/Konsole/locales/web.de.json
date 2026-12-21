@@ -171,5 +171,10 @@
   "greeting": "LumaOS · Lokale Simulation · Projekt Nord · help zeigt die Befehle",
   "blocked": "WebAssembly ist in dieser Ansicht gesperrt",
   "unavailable": "Nicht verfügbar",
-  "useBrowser": "Öffne diese Datei in einem aktuellen Browser oder verwende die native Terminaldemo."
+  "useBrowser": "Öffne diese Datei in einem aktuellen Browser oder verwende die native Terminaldemo.",
+  "browserTab": "Browser",
+  "terminalTab": "Terminal",
+  "internet": "Internet",
+  "statusLabel": "Status",
+  "appLabel": "App"
 }

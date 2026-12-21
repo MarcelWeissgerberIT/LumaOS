@@ -10,14 +10,16 @@ pub mod abi;
 pub mod lang;
 #[path = "../build/text/apps.inc"]
 pub mod text;
+#[path = "../utf8.rs"]
+pub mod utf8;
 use crate::text::desktop;
 use abi::*;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};
 }
-fn german() -> bool {
-    get(APP_DATA + LANGUAGE) == 1
+fn language_id() -> u64 {
+    get(APP_DATA + LANGUAGE)
 }
 fn get(a: u64) -> u64 {
     let v: u64;
@@ -118,7 +120,7 @@ impl App {
         self.words(LABEL, x, y, c, p, len, 0);
     }
     fn words(&self, kind: u64, x: u64, y: u64, c: u64, p: u64, len: u64, w: u64) {
-        let size = min(len, TEXT_BYTES);
+        let size = utf8::prefix(p, len, TEXT_BYTES);
         if size == 0 {
             return;
         }
@@ -171,14 +173,15 @@ impl App {
             let mut gap = i;
             let mut used = 0u64;
             while j < n && j - i < TEXT_BYTES && byte(p + j) != 10 {
-                used = used + widths::advance(byte(p + j));
-                if used > self.w - 2 * x {
+                let ch = utf8::decode(p + j, n - j);
+                used = used + widths::advance(ch.code);
+                if used > self.w - 2 * x || j - i + ch.len > TEXT_BYTES {
                     break;
                 }
                 if byte(p + j) == 32 {
                     gap = j;
                 }
-                j = j + 1;
+                j = j + ch.len;
             }
             if j < n && byte(p + j) != 10 && byte(p + j) != 32 && gap > i {
                 j = gap;
@@ -585,54 +588,43 @@ fn language_options(ui: &App) {
         ui.title(26, 126, WHITE, desktop::SYSTEM_LANGUAGE.addr());
         ui.small(27, 159, SOFT, desktop::LANGUAGE_HINT.addr());
     }
-    let active = get(ui.d + LANGUAGE);
+    // Names and shortcuts stay recognizable when the current language is unfamiliar.
+    let w = (ui.w - 60) >> 1;
     let mut i = 0u64;
-    while i < 2 {
-        let y = 186 + 72 * i;
-        if ui.hit(24, y, ui.w - 48, 62) || ui.key(if i == 0 { 101 } else { 100 }) {
+    while i < text::COUNT {
+        let col = div(i, 3);
+        let x = 24 + col * (w + 12);
+        let y = 188 + (i - 3 * col) * 62;
+        if ui.hit(x, y, w, 52) || ui.key(text::key(i)) {
             ui.request(CHANGE_LANGUAGE, i, 0);
             return;
         }
         if ui.ev == DRAW {
-            let chosen = active == i;
+            let chosen = language_id() == i;
             let accent = if chosen { MINT } else { WHITE };
-            ui.control(
-                24,
-                y,
-                ui.w - 48,
-                62,
-                15,
-                if chosen { 0xe4f6f1 } else { INK },
+            ui.control(x, y, w, 52, 14, if chosen { 0xe4f6f1 } else { INK });
+            ui.panel(
+                x + 15,
+                y + 17,
+                18,
+                18,
+                9,
+                if chosen { MINT } else { 0x879aab },
             );
-            ui.panel(42, y + 21, 20, 20, 10, if chosen { MINT } else { 0x879aab });
-            ui.panel(44, y + 23, 16, 16, 8, INK);
+            ui.panel(x + 17, y + 19, 14, 14, 7, INK);
             if chosen {
-                ui.panel(47, y + 26, 10, 10, 5, MINT);
-                ui.small(ui.w - 150, y + 25, MINT, desktop::ACTIVE.addr());
+                ui.panel(x + 20, y + 22, 8, 8, 4, MINT);
             }
-            // Both languages keep their native names so a user can always switch back.
-            ui.strong(
-                78,
-                y + 24,
-                accent,
-                if i == 0 {
-                    desktop::LANGUAGE_ENGLISH.addr()
-                } else {
-                    desktop::LANGUAGE_GERMAN.addr()
-                },
+            ui.strong(x + 44, y + 19, accent, text::name(i));
+            ui.panel(
+                x + w - 45,
+                y + 13,
+                30,
+                26,
+                8,
+                if chosen { INK } else { LIT },
             );
-            ui.panel(ui.w - 74, y + 17, 32, 28, 8, if chosen { INK } else { LIT });
-            ui.center(
-                ui.w - 74,
-                y + 24,
-                32,
-                accent,
-                if i == 0 {
-                    desktop::ENGLISH_SHORTCUT.addr()
-                } else {
-                    desktop::GERMAN_SHORTCUT.addr()
-                },
-            );
+            ui.center(x + w - 45, y + 20, 30, accent, text::shortcut(i));
         }
         i = i + 1;
     }

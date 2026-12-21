@@ -116,15 +116,18 @@ struct Desktop {
     clip: u64,
     source: u64,
 }
-fn name(id: u64) -> u64 {
+fn app_name(id: u64) -> crate::text::entry::Entry {
     match id {
-        NOTES => desktop::APP_NOTES.addr(),
-        SYSTEM_APP => desktop::APP_SYSTEM.addr(),
-        HELP => desktop::APP_HELP.addr(),
-        FILES => desktop::APP_FILES.addr(),
-        WEB => desktop::APP_WEB.addr(),
-        _ => desktop::APP_LUMA.addr(),
+        NOTES => desktop::APP_NOTES,
+        SYSTEM_APP => desktop::APP_SYSTEM,
+        HELP => desktop::APP_HELP,
+        FILES => desktop::APP_FILES,
+        WEB => desktop::APP_WEB,
+        _ => desktop::APP_LUMA,
     }
+}
+fn name(id: u64) -> u64 {
+    app_name(id).addr()
 }
 fn dock(i: u64) -> u64 {
     match i {

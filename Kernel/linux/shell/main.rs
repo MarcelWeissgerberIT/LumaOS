@@ -10,7 +10,7 @@ mod locale;
 #[path = "../../build/text/shell.inc"]
 pub mod text;
 use crate::text::shell;
-use locale::german;
+use locale::language_id;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};

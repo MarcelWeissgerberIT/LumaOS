@@ -205,7 +205,8 @@ fn output(machine: bool) {
             if line {
                 crate::newline();
             } else {
-                out(if c >= 32 && c < 127 { c } else { 63 });
+                i = i + crate::uart_character(OUT + i, len - i, 63);
+                continue;
             }
         }
         i = i + 1;

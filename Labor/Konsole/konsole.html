@@ -90,10 +90,9 @@ footer{justify-content:space-between;padding:15px 3px;flex-wrap:wrap;gap:6px}
 <main>
 <header>
 <div><h1 data-text="headline"></h1><p class="dim" data-text="subtitle"></p></div>
-<nav data-aria="view"><button id="systemBtn" aria-pressed="true" data-text="systemAgent"></button><button id="guiBtn" aria-pressed="false" data-text="project"></button><button id="filesBtn" aria-pressed="false">Browser</button><button id="termBtn" aria-pressed="false">Terminal</button></nav>
+<nav data-aria="view"><button id="systemBtn" aria-pressed="true" data-text="systemAgent"></button><button id="guiBtn" aria-pressed="false" data-text="project"></button><button id="filesBtn" aria-pressed="false" data-text="browserTab"></button><button id="termBtn" aria-pressed="false" data-text="terminalTab"></button></nav>
 <select id="language" data-aria="language" disabled>
-<option value="en" lang="en">English</option>
-<option value="de" lang="de">Deutsch</option>
+%%LANGUAGES%%
 </select>
 <button id="reset" data-text="restart"></button>
 </header>
@@ -138,7 +137,7 @@ footer{justify-content:space-between;padding:15px 3px;flex-wrap:wrap;gap:6px}
 <div class="unit"><div><strong data-text="systemAgent"></strong><small id="running" data-text="ready"></small></div><button id="stopSys" data-text="stop"></button></div>
 <div class="unit"><div><strong data-text="model"></strong><small data-text="sandbox"></small></div></div>
 <div class="unit"><div><strong data-text="management"></strong><small data-text="approvals"></small></div></div>
-<div class="unit"><div><strong>Internet</strong><small data-text="offline"></small></div></div>
+<div class="unit"><div><strong data-text="internet"></strong><small data-text="offline"></small></div></div>
 <p class="dim" style="margin-top:20px" data-text="transferPolicy"></p>
 </aside>
 <div class="content">
@@ -190,11 +189,11 @@ const rooms=[["atlas", "Atlas"], ["coder", "Coder"], ["iris", "Iris"], ["reviewe
 const catalogs=%%CATALOGS%%;
 let t=catalogs.en;
 function applyLanguage(){
- const lang=api.german()?"de":"en";
+ const lang=decoder.decode(new Uint8Array(api.memory.buffer,api.language_code(),2));
+ $("language").value=lang;
  if(t===catalogs[lang])return;
  t=catalogs[lang];
- document.documentElement.lang=lang;
- $("language").value=lang;
+ document.documentElement.lang=$("language").selectedOptions[0].lang;
  for(const el of document.querySelectorAll("[data-text]"))el.textContent=t[el.dataset.text];
  for(const el of document.querySelectorAll("[data-aria]"))el.setAttribute("aria-label",t[el.dataset.aria]);
  $("appReply").textContent="";
@@ -226,7 +225,7 @@ function drawSystem(){
  for(const block of blocks){
   const [name,value]=block.split("\n");
   const part=document.createElement("article"), label=document.createElement("h3"), desc=document.createElement("p");
-  label.textContent=value?name:"Status"; desc.textContent=value||name;part.append(label,desc);$("sysText").append(part);
+  label.textContent=value?name:t.statusLabel; desc.textContent=value||name;part.append(label,desc);$("sysText").append(part);
  }
 }
 let locationTab="files";
@@ -234,12 +233,12 @@ function choosePlace(place){
  locationTab=place;
  for(const id of ["files","web","studio"])$(id+"Tab").setAttribute("aria-pressed",String(place===id));
  $("filePane").hidden=place!=="files";$("studioPane").hidden=place!=="studio";$("webPane").hidden=place!=="web";
- $("origin").textContent=({files:t.localProject,web:"Web · handbuch.example",studio:t.localApps})[place];
+ $("origin").textContent=({files:t.localProject,web:t.manual+" · handbuch.example",studio:t.localApps})[place];
 }
 function drawFiles(){
  const state=api.app_state(), [name,count]=exec("app status").split("\n");
  $("fileContent").textContent=api.phase()===2?"v13   const CACHE_MIB: usize = 256;":"v12   const CACHE_MIB: usize = 512;";
- $("launchTab").hidden=state!==3&&state!==4;$("launchTab").textContent="App · "+name;
+ $("launchTab").hidden=state!==3&&state!==4;$("launchTab").textContent=t.appLabel+" · "+name;
  $("appHeading").textContent=state===0?t.buildApp:name;
  $("appDesc").textContent=[
   t.appCreate,
@@ -320,10 +319,10 @@ function terminal(active,show="project"){
  else {$("log").scrollTop=$("log").scrollHeight}
 }
 function start(){
- api=new WebAssembly.Instance(mod,{}).exports;
- if(t===catalogs.de)exec("lang de");
+ if(api)api.reset();
+ else api=new WebAssembly.Instance(mod,{}).exports;
+ applyLanguage();
  $("language").disabled=false;
- $("language").value=api.german()?"de":"en";
  $("appName").value="Builds";$("appReply").textContent="";locationTab="files";
  $("history").replaceChildren();$("entry").value="";
  historyLine("", t.greeting);

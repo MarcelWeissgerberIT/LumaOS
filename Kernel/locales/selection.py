@@ -10,8 +10,14 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent
-LANGUAGES = ('en', 'de')
+REGISTRY = json.loads((ROOT / 'registry.json').read_text('utf-8'))
+LANGUAGES = tuple(item['code'] for item in REGISTRY)
 COOKIE = 0xc300d050
+
+
+def supported(tag):
+    language = re.split(r'[-_.@]', tag.lower(), 1)[0]
+    return language if language in LANGUAGES else 'en'
 
 
 def detected():
@@ -23,13 +29,13 @@ def detected():
                 timeout=2, stderr=subprocess.DEVNULL, text=True)
             match = re.search(r'(?m)^\s*"?([a-zA-Z]{2,3})(?=[-_",\s]|$)', values)
             if match:
-                return 'de' if match[1].lower() == 'de' else 'en'
+                return supported(match[1])
         except (OSError, UnicodeError, subprocess.SubprocessError):
             pass
     for key in ('LC_ALL', 'LC_MESSAGES', 'LANG'):
         value = os.environ.get(key)
         if value:
-            return 'de' if re.match(r'^de(?:[-_.@]|$)', value.lower()) else 'en'
+            return supported(value)
     return 'en'
 
 
@@ -45,7 +51,7 @@ def saved(disk):
             value = src.read(4)
     except FileNotFoundError:
         return None
-    return {b'en\n': 'en', b'de\n': 'de'}.get(value)
+    return next((code for code in LANGUAGES if value == code.encode('ascii') + b'\n'), None)
 
 
 def save(disk, language):
@@ -68,20 +74,25 @@ def choose(disk, requested=None, interactive=False):
     if stored or not interactive:
         return stored or 'en'
     suggestion = detected()
-    print('\nLumaOS    Language / Sprache\n\n  1   English\n  2   Deutsch\n')
+    print('\nLumaOS    Language / Sprache / 语言 / Langue / Lingua / Kieli\n')
+    for index, row in enumerate(REGISTRY, 1):
+        print(f"  {index}   {row['name']}  ({row['code']})")
     while True:
-        reply = input(f'English (en) / Deutsch (de)  [{suggestion}]  ').strip().lower()
-        choice = {'1': 'en', '2': 'de', '': suggestion}.get(reply, reply)
-        if choice in LANGUAGES:
-            return choice
+        reply = input(f'\n1–{len(REGISTRY)}  [{suggestion}]  ').strip().lower()
+        if not reply:
+            return suggestion
+        if reply in LANGUAGES:
+            return reply
+        if reply in tuple(str(i) for i in range(1, len(REGISTRY) + 1)):
+            return LANGUAGES[int(reply) - 1]
 
 
 def messages(language):
     def load(code):
         return json.loads((ROOT / code / 'launcher.json').read_text('utf-8'))
     values = load('en')
-    if language == 'de' and (ROOT / 'de/launcher.json').is_file():
-        values.update(load('de'))
+    if language in LANGUAGES[1:] and (ROOT / language / 'launcher.json').is_file():
+        values.update(load(language))
     return values
 
 
@@ -112,7 +123,8 @@ class Updates:
             if len(data) < size + 2 and self.prefix.startswith(data[:size]):
                 self.pending = data
                 break
-            if data.startswith(self.prefix) and data[size:size+2] in (b'0\x1f', b'1\x1f'):
+            if (data.startswith(self.prefix) and 48 <= data[size] < 48 + len(LANGUAGES)
+                    and data[size+1] == 31):
                 save(self.disk, LANGUAGES[data[size] - 48])
                 data = data[size+2:]
             else:

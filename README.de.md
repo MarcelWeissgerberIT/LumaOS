@@ -16,7 +16,11 @@ LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im 
 
 ## Sprache wählen
 
-Beim ersten interaktiven Start schlägt LumaOS die Sprache des Entwicklungsrechners vor. Wähle **Deutsch** für die folgenden Beispiele. Englisch ist die Standardsprache des Kernels und die Rückfallsprache bei fehlenden Übersetzungen. Die Wahl lässt sich jederzeit unter **F3 → Sprache** oder in Lumas Terminal mit `lang de` und `lang en` ändern. Die Änderung gilt sofort und bleibt für den nächsten Start gespeichert. Die Tastaturbelegung bleibt QWERTZ. Für einen einzelnen Start gibt es `--language de`, `--language en` und `--language auto`.
+LumaOS enthält sechs [Sprachpakete](Kernel/locales/README.de.md). Beim ersten interaktiven Start schlägt es die Sprache des Entwicklungsrechners vor. Wähle **Deutsch** für die folgenden Beispiele. Englisch ist die Standardsprache des Kernels und die Rückfallsprache bei fehlenden Übersetzungen.
+
+Unter **F3 → Sprache** stehen **English**, **Deutsch**, **[简体中文](Desktop/LumaOS-0.9.5-ZH.png)**, **Français**, **Italiano** und **Suomi** zur Wahl. In Lumas Terminal funktionieren `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` und `lang fi`. Die Änderung gilt sofort und bleibt für den nächsten Start gespeichert. Für einen einzelnen Start verwende zum Beispiel `--language fr` oder `--language auto`.
+
+Die Tastaturbelegung bleibt QWERTZ. Die chinesische Oberfläche zeigt vereinfachte Schriftzeichen und erwartet englische Befehle. Eine chinesische Eingabemethode fehlt bisher. Bei der App-Suche funktionieren englische Namen in jeder Sprache.
 
 ![Sprachwahl im laufenden Gast](Desktop/LumaOS-0.9.5-Sprache.png)
 
@@ -110,7 +114,7 @@ python3 -B demo_apps.py
 
 ## Eigene Gewichte laden
 
-Ohne Modellpfad verwendet LumaOS je nach Sprache das kleine englische Modell mit 54.240 oder das deutsche mit 65.760 Parametern. Beide sind auf wenige Themen beschränkt. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
+Ohne Modellpfad verwendet LumaOS bei deutscher Oberfläche das deutsche Modell mit 65.760 Parametern. Für die anderen fünf Sprachen wird bei freien Fragen das englische Modell mit 54.240 Parametern verwendet. Beide sind auf wenige Themen beschränkt. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
 
 ```sh
 python3 -B desktop.py --model /pfad/zum/modell.gguf --tokens 8
@@ -161,6 +165,7 @@ python3 -B test_agent.py --fixture build/test.gguf
 python3 -B test_agent_plan.py --desktop --fixture build/test.gguf
 python3 -B test_agent_dialog.py --desktop
 python3 -B test_languages.py
+python3 -B test_packs.py
 python3 -B test_agent_languages.py
 python3 -B test_javascript.py
 python3 -B test_https.py
@@ -191,6 +196,6 @@ Weitere Entwürfe behandeln [Speicher und Threading](Speicher-und-Threading.md),
 
 ## Mitwirken
 
-Die englischen und deutschen Texte für Shell, Desktop, Browser und Agent stehen in [Sprachdateien](Kernel/locales/README.de.md). Über die Namen wie `shell::SEARCH_FAILED` greift der Rust-Code auf die beim Bauen eingebetteten Meldungen zu.
+Die Texte der sechs Sprachen für Shell, Desktop, Browser und Agent stehen in [Sprachdateien](Kernel/locales/README.de.md). Über die Namen wie `shell::SEARCH_FAILED` greift der Rust-Code auf die beim Bauen eingebetteten Meldungen zu.
 
 Der aktuelle eigene Programmcode steht unter [GNU GPL Version 3](LICENSE) (`GPL-3.0-only`). Für Beiträge, künftige Netzwerkdienste und den offiziellen App-Katalog gelten die [Projektrichtlinien](CONTRIBUTING.de.md). Die Herkunft der Desktopgrafik ist [separat dokumentiert](Desktop/README.md).

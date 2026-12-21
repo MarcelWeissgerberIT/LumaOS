@@ -31,7 +31,7 @@ def terminal(disk, password):
         answer(uart, 'What is a kernel?', 'The kernel manages memory')
         answer(uart, 'create a project Aurora', 'Project is active.')
         answer(uart, 'What about questions?', 'Open questions')
-        answer(uart, 'lang fr', 'Type lang en or lang de')
+        answer(uart, 'lang xx', 'Type lang followed by')
         require(selection.saved(disk) is None, 'Invalid preference committed')
         answer(uart, 'lang de', 'Deutsch ist jetzt aktiv.')
         answer(uart, 'zeige das Projekt', 'Aurora')

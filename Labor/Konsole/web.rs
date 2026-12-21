@@ -13,14 +13,28 @@ struct Web {
     input: String,
     output: String,
 }
-thread_local! {
-    static DATA:RefCell<Web> = RefCell::new(Web {
-        app:console::Console::new(),input:String::new(),output:String::new()
-    });
+impl Web {
+    fn new() -> Self {
+        Self {
+            app: console::Console::new(),
+            input: String::new(),
+            output: String::new(),
+        }
+    }
 }
+thread_local! {
+    static DATA: RefCell<Web> = RefCell::new(Web::new());
+}
+
+// Two-byte ISO 639-1 code from the active catalog, valid for the instance lifetime.
 #[unsafe(no_mangle)]
-pub extern "C" fn german() -> bool {
-    language::german()
+pub extern "C" fn language_code() -> *const u8 {
+    language::current().as_ptr()
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn reset() {
+    DATA.set(Web::new());
 }
 
 #[unsafe(no_mangle)]

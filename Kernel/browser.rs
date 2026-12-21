@@ -217,11 +217,7 @@ fn render(proc: &mut Program, page: &Page) {
         {
             let mut j = 0u64;
             while j < n {
-                let c = get(cmd + 24 + j);
-                unsafe {
-                    crate::uart_byte(if c >= 32 && c < 127 { c } else { 46 });
-                }
-                j = j + 1;
+                j = j + crate::uart_character(cmd + 24 + j, n - j, 46);
             }
             crate::newline();
         }

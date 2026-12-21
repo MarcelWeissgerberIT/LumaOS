@@ -1,6 +1,19 @@
 //! Use the existing boot framebuffer without probing the DCP or GPU.
 use crate::phys::{byte, read};
 use crate::text::boot;
+use crate::{unifont, utf8};
+
+// Lowercase vowels leave their top two rows available for accents.
+fn latin(c: u64) -> u64 {
+    match c {
+        228 => crate::font::glyph(97) | 0x0a000000000000,
+        233 => crate::font::glyph(101) | 0x02040000000000,
+        246 => crate::font::glyph(111) | 0x0a000000000000,
+        252 => crate::font::glyph(117) | 0x0a000000000000,
+        _ => crate::font::glyph(c),
+    }
+}
+
 pub struct Video {
     pub pa: u64,
     pub depth: u64,
@@ -65,23 +78,48 @@ impl Video {
     fn text(&self, at: u64, row: u64, s: u64, color: u64, scale: u64) {
         let ox = (self.width - 304 * scale) >> 1;
         let oy = (self.height - 158 * scale) >> 1;
-        let mut k = 0u64;
-        while k < 49 {
-            let c = unsafe { byte(s + k) };
-            if c == 0 {
+        // All callers provide NUL-terminated strings. Bound input in bytes
+        // separately from the visible width in cells.
+        let mut end = s;
+        while end < s + 49 * 4 && unsafe { byte(end) } != 0 {
+            end = end + 1;
+        }
+        let mut pos = s;
+        let mut column = at;
+        while pos < end {
+            let ch = utf8::decode(pos, end - pos);
+            let cells = utf8::cells(ch.code);
+            if column + cells > 49 {
                 break;
             }
-            let bits = crate::font::glyph(c);
+            // A 16x16 glyph at half the pixel scale fits two 6x8 cells.
+            let wide = if cells == 2 {
+                unifont::find(ch.code)
+            } else {
+                0
+            };
+            let step = if wide != 0 { scale >> 1 } else { scale };
+            let offset = if wide != 0 { 2 } else { 0 };
+            let left = ox + (column * 6 + offset) * scale;
+            let width = if wide != 0 { 16u64 } else { 5 };
+            let height = if wide != 0 { 16u64 } else { 7 };
+            let bits = latin(ch.code);
             let mut y = 0u64;
-            while y < 7 {
+            while y < height {
+                let dots = if wide != 0 {
+                    let p = wide + 2 * y;
+                    unsafe { (byte(p) << 8) | byte(p + 1) }
+                } else {
+                    bits >> ((6 - y) * 8)
+                };
                 let mut x = 0u64;
-                while x < 5 {
-                    if (bits >> ((6 - y) * 8 + (4 - x))) & 1 != 0 {
+                while x < width {
+                    if (dots >> (width - 1 - x)) & 1 != 0 {
                         self.rect(
-                            ox + ((at + k) * 6 + x) * scale,
-                            oy + (row + y) * scale,
-                            scale,
-                            scale,
+                            left + x * step,
+                            oy + row * scale + y * step,
+                            step,
+                            step,
                             color,
                         );
                     }
@@ -89,7 +127,8 @@ impl Video {
                 }
                 y = y + 1;
             }
-            k = k + 1;
+            pos = pos + ch.len;
+            column = column + cells;
         }
     }
     pub fn clock(&self, text: u64) {

@@ -21,7 +21,7 @@ _start:
 
 // Locale of this process, initialized from the Linux environment.
 .bss
-.global __luma_de
-.hidden __luma_de
-__luma_de:
+.global __luma_language
+.hidden __luma_language
+__luma_language:
     .skip 1

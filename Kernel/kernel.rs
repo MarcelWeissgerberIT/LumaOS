@@ -7,6 +7,8 @@
 pub mod lang;
 #[path = "build/text/kernel.inc"]
 pub mod text;
+pub mod unifont;
+pub mod utf8;
 use crate::text::console;
 
 // Use the assembler syntax built into rustc.
@@ -31,20 +33,17 @@ macro_rules! say {
 // only by EL1. A raw boot and unknown values both select English.
 const LANGUAGE_WORD: u64 = 0xc300d048;
 
-fn german() -> bool {
-    unsafe { memory::read(LANGUAGE_WORD) == 1 }
-}
-
 fn language_id() -> u64 {
-    if german() {
-        1
+    let id = unsafe { memory::read(LANGUAGE_WORD) };
+    if id < text::COUNT {
+        id
     } else {
         0
     }
 }
 
 fn set_language(id: u64) {
-    if id <= 1 {
+    if id < text::COUNT {
         unsafe {
             memory::write(LANGUAGE_WORD, id);
             // The optional launcher listens for preferences on this boot only.
@@ -75,6 +74,24 @@ fn hex(value: u64) {
         }
         width = width - 4;
     }
+}
+// Render one complete character from untrusted app output, never a control sequence.
+fn uart_character(p: u64, n: u64, replacement: u64) -> u64 {
+    let ch = utf8::decode(p, n);
+    unsafe {
+        if !utf8::printable(ch.code) {
+            uart_byte(replacement);
+        } else if ch.len == 1 {
+            uart_byte(ch.code);
+        } else {
+            let mut i = 0u64;
+            while i < ch.len {
+                uart_byte(memory::byte(p + i));
+                i = i + 1;
+            }
+        }
+    }
+    ch.len
 }
 fn newline() {
     say!(b"\r\n\0");
@@ -168,16 +185,21 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
     help();
     loop {
         let c = agent::wait_key(frames, kernel);
+        if c >= 65 && c <= 90 {
+            let mut id = 0u64;
+            while id < text::COUNT && text::key(id) != c + 32 {
+                id = id + 1;
+            }
+            if id < text::COUNT {
+                set_language(id);
+                say!(b"LANG \0");
+                language_code(id);
+                newline();
+                continue;
+            }
+        }
         match c {
             104 => help(),
-            69 => {
-                set_language(0);
-                say!(b"LANG en\r\n\0");
-            }
-            68 => {
-                set_language(1);
-                say!(b"LANG de\r\n\0");
-            }
             65 => linux::console(frames, kernel),
             110 => language::stats(),
             102 => browser::console(frames, kernel),
@@ -252,8 +274,26 @@ fn result(ok: bool) {
         say!(b"DENIED\r\n\0");
     }
 }
+fn language_code(id: u64) {
+    let code = text::code(id);
+    unsafe {
+        uart_byte(code & 255);
+        uart_byte(code >> 8);
+    }
+}
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | A apps | E en | D de | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | A apps\0");
+    let mut id = 0u64;
+    while id < text::COUNT {
+        say!(b" | \0");
+        unsafe {
+            uart_byte(text::key(id) - 32);
+            uart_byte(32);
+        }
+        language_code(id);
+        id = id + 1;
+    }
+    say!(b" | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
 }
 

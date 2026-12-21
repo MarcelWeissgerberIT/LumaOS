@@ -6,7 +6,7 @@ Describe what the user sees, how to reproduce it and which test covers the chang
 
 ## Messages and translations
 
-Give each user-facing string a descriptive English key. Put its wording in the [English and German catalogs](Kernel/locales/README.md). For example, `say!(shell::SEARCH_FAILED.ptr())` uses [en/shell.json](Kernel/locales/en/shell.json) or [de/shell.json](Kernel/locales/de/shell.json). Include both translations when submitting a new key. Check both versions in the affected window or terminal.
+Give each user-facing string a descriptive English key. Put its wording in the [language catalogs](Kernel/locales/README.md). For example, `say!(shell::SEARCH_FAILED.ptr())` uses [en/shell.json](Kernel/locales/en/shell.json) or [de/shell.json](Kernel/locales/de/shell.json). Include the wording for all six languages when submitting a new key. Check the affected window or terminal, including the smallest available window size.
 
 ## Testing
 
@@ -14,7 +14,7 @@ From `Kernel`, run `sh build.sh` and `python3 -B verify.py --boot`. Choose the a
 
 | Area | Checks |
 |---|---|
-| Languages | `python3 -B test_locales.py`, `python3 -B test_languages.py` and `python3 -B test_agent_languages.py` |
+| Languages | `python3 -B test_locales.py`, `python3 -B test_languages.py`, `python3 -B test_packs.py` and `python3 -B test_agent_languages.py` |
 | Desktop | `python3 -B desktop.py --check` |
 | LumaFS | `python3 -B test_volume.py` and `python3 -B test_persistence.py` |
 | App suggestions | `python3 -B intent_check.py` |

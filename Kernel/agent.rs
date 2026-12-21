@@ -111,16 +111,29 @@ impl Text {
     fn bytes(&mut self, p: u64, n: u64) {
         let mut i = 0u64;
         while i < n && self.n < 256 {
-            self.push(get(p + i));
-            i = i + 1;
+            let ch = crate::utf8::decode(p + i, n - i);
+            if ch.len == 1 || !crate::utf8::printable(ch.code) {
+                self.push(ch.code);
+            } else {
+                if self.n + ch.len > 256 {
+                    break;
+                }
+                let mut j = 0u64;
+                while j < ch.len {
+                    set(self.p + self.n, get(p + i + j));
+                    self.n = self.n + 1;
+                    j = j + 1;
+                }
+            }
+            i = i + ch.len;
         }
     }
     fn label(&mut self, p: u64) {
-        let mut i = 0u64;
-        while get(p + i) != 0 && self.n < 256 {
-            self.push(get(p + i));
-            i = i + 1;
+        let mut n = 0u64;
+        while n < 256 && get(p + n) != 0 {
+            n = n + 1;
         }
+        self.bytes(p, n);
     }
     fn number(&mut self, x: u64) {
         let q = div(x, 10);
@@ -186,7 +199,7 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
     }
     if action == INSPECT && path.id != 0 && !fs::is_dir(path.id) {
         let size = fs::size(path.id);
-        let len = if size > 160 { 160u64 } else { size };
+        let len = if size > 163 { 163u64 } else { size };
         let got = if fs::encrypted() {
             fs::read_at(path.id, tmp, len, 0)
         } else {
@@ -200,8 +213,9 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
         add!(out, messages::FIELD_SEPARATOR.ptr());
         out.number(size);
         add!(out, messages::FILE_SIZE_BYTES.ptr());
-        out.bytes(tmp, len);
-        if len < size {
+        let shown = crate::utf8::prefix(tmp, len, 160);
+        out.bytes(tmp, shown);
+        if shown < size {
             add!(out, messages::ELLIPSIS.ptr());
         }
         return;
@@ -427,14 +441,18 @@ fn select_language(input: u64, n: u64) -> bool {
     while at < n && get(input + at) == 32 {
         at = at + 1;
     }
-    if at + 2 == n && same(input + at, b"en" as *const _ as u64, 2) {
-        crate::set_language(0);
-    } else if at + 2 == n && same(input + at, b"de" as *const _ as u64, 2) {
-        crate::set_language(1);
-    } else {
+    let mut id = 0u64;
+    if at + 2 == n {
+        let code = fold(get(input + at)) | (fold(get(input + at + 1)) << 8);
+        while id < crate::text::COUNT && crate::text::code(id) != code {
+            id = id + 1;
+        }
+    }
+    if at + 2 != n || id == crate::text::COUNT {
         say!(messages::LANGUAGE_USAGE.ptr());
         return true;
     }
+    crate::set_language(id);
     say!(messages::LANGUAGE_CHANGED.ptr());
     true
 }

@@ -18,6 +18,8 @@ python3 -B test.py
 python3 -B wlan/check.py
 ```
 
+Der Statusbildschirm verwendet beim Build eine der [sechs Sprachen](../locales/README.de.md). Englisch ist voreingestellt. Für vereinfachtes Chinesisch verwende `LUMA_LANG=zh sh build.sh` und prüfe das Abbild mit `LUMA_LANG=zh python3 -B test.py`.
+
 Der [Build](build.sh) schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das eigenständige Abbild. `apple.elf` dient der Linkprüfung. `Start.png` entsteht aus den unveränderten RGB-Werten des im Gast beschriebenen 32-Bit-Bildspeichers. Die Tests laufen ohne Netzwerkkarte, Laufwerke, fremde Firmware oder Änderungen der Startkonfiguration des Hosts.
 
 ## Was zur Laufzeit geschieht

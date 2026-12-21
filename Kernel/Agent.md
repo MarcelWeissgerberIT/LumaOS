@@ -1,6 +1,6 @@
 # Luma · System agent
 
-Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, type `lang en` or `lang de`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
+Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, use `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
 
 | Action | English | Deutsch |
 | --- | --- | --- |
@@ -18,13 +18,20 @@ Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in 
 | Show commands | `help` | `hilfe` |
 | End this session | `exit` | `ende` |
 
-The [planner](apps/planner.rs) recognizes commands in the selected language. Use up to 128 printable ASCII characters per request. Search scans local text files. Commands embedded in files or [model answers](llm/README.md) cannot trigger actions. Project notes accept `.txt` and `.md` files. The `take note` command writes inside the active project, while `note` takes a path from the root of your volume.
+| Language | Create a project | Find a line | Open the result |
+|---|---|---|---|
+| 简体中文 | `create a project Han` | `search for questions` | `read result 1` |
+| Français | `creer un projet Aube` | `chercher questions` | `lire le resultat 1` |
+| Italiano | `crea un progetto Alba` | `cerca domande` | `leggi risultato 1` |
+| Suomi | `luo projekti Aamu` | `etsi kysymykset` | `lue tulos 1` |
 
-After a build, run `python3 -B test_agent_languages.py` from `Kernel` to exercise both languages, project boundaries and queued work on a temporary encrypted disk.
+The [planner](apps/planner.rs) recognizes commands in the selected language. Chinese has English commands and Chinese replies. Omit accents when typing commands. Free-form questions use the German model for `de` and the English model otherwise, unless a GGUF model was selected. Use up to 128 printable ASCII characters per request. Search scans local text files. Commands embedded in files or [model answers](llm/README.md) cannot trigger actions. Project notes accept `.txt` and `.md` files. The `take note` command writes inside the active project, while `note` takes a path from the root of your volume.
+
+After a build, run `python3 -B test_agent_languages.py` and `python3 -B test_packs.py` from `Kernel` to exercise the six languages, project boundaries and queued work on a temporary encrypted disk.
 
 ## Systemagent auf Deutsch
 
-Im Terminal wählst du in Luma mit `lang de` Deutsch oder mit `lang en` Englisch. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
+Im Terminal wählst du in Luma mit `lang de` Deutsch. Weitere [Sprachcodes](locales/README.de.md) sind `en`, `zh`, `fr`, `it` und `fi`. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
 
 **F5** öffnet den Agenten im Desktop. Die Texteingabe verarbeitet bis zu 128 druckbare ASCII-Zeichen. Die Schaltfläche **Senden** und die Eingabetaste senden den Auftrag. Mit **Neue Frage** kehrt man zur Startansicht zurück. Nach einer Antwort beginnt direktes Tippen eine neue Eingabe. Ein Klick in die alte Frage erlaubt Änderungen. In der Luma-App zeigt **F8** den aktuellen Systemstatus.
 

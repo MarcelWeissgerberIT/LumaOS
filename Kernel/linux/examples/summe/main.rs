@@ -11,7 +11,7 @@ mod locale;
 #[path = "../../../build/text/summe.inc"]
 pub mod text;
 use crate::text::summe;
-use locale::german;
+use locale::language_id;
 
 extern "C" {
     fn div10(n: u64) -> u64;
