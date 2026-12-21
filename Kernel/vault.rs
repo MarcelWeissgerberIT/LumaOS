@@ -61,7 +61,7 @@ const SECOND: u64 = 0x400000;
 
 // Kernel-only metadata follows each format's block index. Older volumes
 // initialized this space to zero. The first 2 KiB hold 256 node lifetimes,
-// the next 4 KiB belong to Lumafly. No directory entry maps these bytes.
+// the next 4 KiB belong to LumaFLY. No directory entry maps these bytes.
 const LIVES: u64 = 256 * 8;
 const FLY_BYTES: u64 = 4096;
 const PRIVATE_BYTES: u64 = LIVES + FLY_BYTES;

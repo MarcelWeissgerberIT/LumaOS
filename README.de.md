@@ -4,7 +4,7 @@
 
 [English](README.md) · Deutsch
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [Lumafly](Kernel/Lumafly.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Erinnerungen anlegen und Projekte automatisch sichern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Erinnerungen anlegen und Projekte automatisch sichern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
@@ -40,11 +40,15 @@ python3 desktop.py
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren zeigt `zeige das Projekt` wieder Aurora. Bei deaktiviertem Projektverlauf zuerst `arbeite mit Aurora` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
 
-### Lumafly ausprobieren
+### LumaFLY ausprobieren
 
-Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe werktags die Tickets` ein. Lumafly kann dich dann montags bis freitags um 08:30 Uhr erinnern. Mit `fly warum` siehst du, wie es die Uhrzeit gewählt hat. Die Erinnerung erfordert keinen Zugriff auf dein Ticketsystem.
+<img src="Desktop/LumaFLY-Icon.png" alt="LumaFLY" width="76" height="76">
 
-Mit **Strg+T** öffnest du [Aufgaben](Desktop/Lumafly.png) und [Gedächtnis](Desktop/Lumafly-Gedaechtnis.png). Verlauf und KI-Lernen sind standardmäßig eingeschaltet. `fly lernen aus` beendet das Lernen und pausiert erkannte Routinen. Die [Lumafly-Anleitung](Kernel/Lumafly.md#deutsch) erklärt, wie du Vorlieben verwaltest und lokale Sicherungen planst.
+Ein Klick auf den Kolibri neben Luma öffnet LumaFLY direkt. Mit dem Stern kehrst du in deinen Chat zurück.
+
+Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe werktags die Tickets` ein. LumaFLY kann dich dann montags bis freitags um 08:30 Uhr erinnern. Mit `fly warum` siehst du, wie es die Uhrzeit gewählt hat. Die Erinnerung erfordert keinen Zugriff auf dein Ticketsystem.
+
+Mit **Strg+T** öffnest du [Aufgaben](Desktop/LumaFLY.png) und [Gedächtnis](Desktop/LumaFLY-Gedaechtnis.png). Verlauf und KI-Lernen sind standardmäßig eingeschaltet. `fly lernen aus` beendet das Lernen und pausiert erkannte Routinen. Die [LumaFLY-Anleitung](Kernel/LumaFLY.md#deutsch) erklärt, wie du Vorlieben verwaltest und lokale Sicherungen planst.
 
 ### Desktop in 0.9.5
 

@@ -1,4 +1,4 @@
-//! Lumafly holds a private 4 KiB page on the encrypted volume. Only CPU 0
+//! LumaFLY holds a private 4 KiB page on the encrypted volume. Only CPU 0
 //! mutates it. The Luma window receives a bounded projection, never the page.
 //! Only direct user input and completed reminders can register typed tasks.
 use super::*;

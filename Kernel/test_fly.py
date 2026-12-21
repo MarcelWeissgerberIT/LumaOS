@@ -1,4 +1,4 @@
-"""Lumafly on real ARM64. Only the boot clock and temporary disk are supplied by the test."""
+"""LumaFLY on real ARM64. Only the boot clock and temporary disk are supplied by the test."""
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from pathlib import Path
@@ -46,9 +46,14 @@ def ask(uart, command, *wanted):
 def memory(disk, password):
     table = texts.translations(texts.ROOT, 'fly')
     with guest(disk, password) as u:
-        ask(u, 'Lumafly', 'Personal assistant')
+        # New and legacy spellings share one assistant and the existing short commands.
+        for alias in ('LumaFLY', 'lUmaFLy', 'Lumafly', 'fly'):
+            ask(u, alias, 'LumaFLY  /  Personal assistant')
         ask(u, 'my name is Ada.', 'Remembered')
         ask(u, 'who am i?', 'name = Ada')
+        ask(u, 'LUMAfLy, who am i?', 'name = Ada')
+        ask(u, 'lumafly memory name', 'name = Ada')
+        ask(u, 'fly memory name', 'name = Ada')
         ask(u, 'remember drink Tea', 'Remembered')
         ask(u, 'what is my drink?', 'drink = Tea')
         ask(u, 'fly remember DRINK Coffee', 'updated')
@@ -85,7 +90,7 @@ def memory(disk, password):
             for n in range(1,4):
                 ask(u, 'fly cancel ' + str(n), lang['TASK_CANCELLED'])
             if code == 'de':
-                ask(u, 'Lumafly, erinnere mich in 1 Stunde an den Einkauf', 'Geplant', 'In 1h')
+                ask(u, 'LumaFLY, erinnere mich in 1 Stunde an den Einkauf', 'Geplant', 'In 1h')
                 ask(u, 'Erinnere mich in 20 Minuten an die Post', 'Geplant', 'In 20m')
                 ask(u, 'Was steht heute an?', '10:00 an den Einkauf', '09:20 an die Post')
                 ask(u, 'fly entferne 1', 'entfernt')
@@ -131,7 +136,7 @@ def schedule(disk, password):
         ask(u, 'fly every 366d bad', 'short description')
         ask(u, 'fly backup 1h ../Orbit', 'small local')
         ask(u, 'fly in 5s fly forget all', '1 Scheduled', 'fly forget all')
-        u.until(b'Lumafly  /  Due tasks', 15)
+        u.until(b'LumaFLY  /  Due tasks', 15)
         u.until(PROMPT)
         ask(u, 'fly agenda 1', 'Due fly forget all')
         ask(u, 'fly memory language', 'Rust')

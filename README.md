@@ -4,7 +4,7 @@
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
-LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [Lumafly](Kernel/Lumafly.md#english) uses a local language model to recognize preferences and routines. It can set reminders and back up a project automatically.
+LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can set reminders and back up a project automatically.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -24,11 +24,15 @@ python3 -B desktop.py
 3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.txt`.
 4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
 
-### Try Lumafly
+### Try LumaFLY
 
-In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. Lumafly can use your saved start time to schedule a Monday-to-Friday reminder. Type `fly why` to check how it chose the time. This example creates a reminder without accessing your inbox.
+<img src="Desktop/LumaFLY-Icon.png" alt="LumaFLY" width="76" height="76">
 
-Press **Ctrl+T** to review [Tasks](Desktop/Lumafly.png) and [Memory](Desktop/Lumafly-Gedaechtnis.png). History and AI learning are on by default. `fly learn off` stops learning and pauses learned routines. The [Lumafly guide](Kernel/Lumafly.md#english) explains how to manage preferences and schedule local backups.
+Click the hummingbird beside Luma in the dock to open LumaFLY. Click the star to return to your chat.
+
+In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. LumaFLY can use your saved start time to schedule a Monday-to-Friday reminder. Type `fly why` to check how it chose the time. This example creates a reminder without accessing your inbox.
+
+Press **Ctrl+T** to review [Tasks](Desktop/LumaFLY.png) and [Memory](Desktop/LumaFLY-Gedaechtnis.png). History and AI learning are on by default. `fly learn off` stops learning and pauses learned routines. The [LumaFLY guide](Kernel/LumaFLY.md#english) explains how to manage preferences and schedule local backups.
 
 ### Change the language
 

@@ -1,4 +1,4 @@
-"""Verify Lumafly on disposable encrypted volumes through the real desktop and console."""
+"""Verify LumaFLY on disposable encrypted volumes through the real desktop and console."""
 from contextlib import contextmanager
 import mmap
 from pathlib import Path
@@ -103,7 +103,7 @@ def test_storage(tmp):
         ask(uart, 'fly backup 1d Orbit', 'Orbit')
         ask(uart, 'fly every 1w ' + reminder, reminder)
         ask(uart, 'list', '1 entry', 'Orbit/')
-        for name in ('Lumafly', 'LUMA.SYS', '../Lumafly'):
+        for name in ('LumaFLY', 'LUMA.SYS', '../LumaFLY'):
             ask(uart, 'read ' + name, 'Item not found')
     check_disk(disk, False, fact, reminder)
     with console(disk, password) as uart:

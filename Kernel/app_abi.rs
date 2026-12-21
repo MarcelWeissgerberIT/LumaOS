@@ -87,6 +87,8 @@ pub const BUSY: u64 = 168;
 
 // Window ID 6 is independent of the decoder process ID.
 pub const WEB: u64 = 6;
+// Drawing resource only. LumaFLY shares the Luma EL0 instance.
+pub const FLY_ICON: u64 = 7;
 pub const WEB_PROCESS: u64 = 10;
 pub const FETCH: u64 = 14;
 pub const NETWORK: u64 = 176;

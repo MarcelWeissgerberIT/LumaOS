@@ -18,7 +18,7 @@ Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.
 
 Der [Renderer](../Kernel/paint.rs) filtert beim Start und beim Wechsel die Landschaft auf einem Raster und interpoliert sie auf Bildschirmgröße. Die Fenster beziehen ihren Glaseffekt ausschließlich aus dem Hintergrund. So kann der Inhalt anderer Fenster nicht durch eine Glasfläche sichtbar werden. Leseflächen für Dateien, Webseiten und Eingaben bleiben deckend.
 
-Die beiden Hintergründe [Abendblau](Abendblau.png) und [Morgenlicht](Morgenlicht.png), die [Luma-Illustration](Luma-Licht.png) und die [sechs App-Symbole](App-Symbole.png) stammen aus Higgsfield. [appfarben.py](appfarben.py) erzeugt aus dem Symbolblatt die 56 × 56 Pixel großen Texturen. Für kleine einfarbige Zeichen gibt es weiterhin [Masken](symbole.py) aus dem [ursprünglichen Entwurf](LumaOS-Desktop.png). Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
+Die beiden Hintergründe [Abendblau](Abendblau.png) und [Morgenlicht](Morgenlicht.png), die [Luma-Illustration](Luma-Licht.png), die [sechs App-Symbole](App-Symbole.png) und der [Kolibri für LumaFLY](LumaFLY-Icon.png) stammen aus Higgsfield. [appfarben.py](appfarben.py) erzeugt aus dem Symbolblatt und der einzelnen Kolibri-Grafik die 56 × 56 Pixel großen Texturen. Für kleine einfarbige Zeichen gibt es weiterhin [Masken](symbole.py) aus dem [ursprünglichen Entwurf](LumaOS-Desktop.png). Die Code-Lizenz im Hauptverzeichnis bezieht sich auf Programmcode. Die Higgsfield-Grafiken sind gesonderte Entwürfe.
 
 Die [eigene Schrift](schrift.py) hat 139 Zeichen in vier Varianten für Titel, Fließtext, Hervorhebungen und Details. Für die chinesische Oberfläche sind die benötigten Zeichen als [Schriftdaten](fonts/README.md) eingebettet. Der Editor nutzt die tatsächlichen Zeichenbreiten auch für Umbrüche, Mausklicks und die Einfügemarke. Aus dem Projektordner kannst du die eingebetteten Daten prüfen.
 
@@ -58,19 +58,23 @@ Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffn
 
 ![Textfortsetzung mit TinyLlama Q4_0 im ARM64-Gast. Die Dateiansicht zeigt eine importierte Datei mit 12 MiB.](LumaOS-0.6-GGUF.png)
 
-## Lumafly
+## LumaFLY
 
-Öffne Luma mit **F5** und drücke **Strg+T**. Unter **Aufgaben** kannst du mit **+ Erinnerung** eine einmalige Erinnerung anlegen. Für eine tägliche Erinnerung von Montag bis Freitag wähle **+ Routine**, gib `Plan.txt lesen` ein und stelle **Mo-Fr** und `09:00` ein. Klicke auf **Speichern**. Sobald die Erinnerung fällig ist, öffne sie und wähle **Erledigt**.
+<img src="LumaFLY-Icon.png" alt="Silberner Kolibri mit türkisfarbenen Flügeln" width="104" height="104">
 
-![Zeitplan von Lumafly im LumaOS-Desktop](Lumafly.png)
+Der Kolibri ist mit Recraft V4.1 in Higgsfield entstanden. Ein Klick auf das zweite Symbol der App-Leiste öffnet LumaFLY direkt. Ein weiterer Klick lässt den gewählten Reiter und laufende Eingaben unverändert. Mit dem Stern links daneben kehrst du in den Luma-Chat zurück. Beide Ansichten laufen im selben Schutzraum. Die rote Zahl am Kolibri zeigt an, wie viele Aufgaben Aufmerksamkeit brauchen.
 
-Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Verlauf** steuerst du, ob Lumafly sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
+Alternativ öffnest du Luma mit **F5** und drückst **Strg+T**. Unter **Aufgaben** kannst du mit **+ Erinnerung** eine einmalige Erinnerung anlegen. Für eine tägliche Erinnerung von Montag bis Freitag wähle **+ Routine**, gib `Plan.txt lesen` ein und stelle **Mo-Fr** und `09:00` ein. Klicke auf **Speichern**. Sobald die Erinnerung fällig ist, öffne sie und wähle **Erledigt**.
 
-**KI-Lernen** steuert die Erkennung von Vorlieben und Routinen durch die lokalen Sprachmodelle. Automatisch erkannte Einträge tragen den Hinweis **Lokal erkannt**. Wenn du das Lernen oder den Verlauf ausschaltest, pausiert Lumafly die erkannten Routinen. Unter **Aufgaben** kannst du sie einzeln fortsetzen.
+![Zeitplan von LumaFLY im LumaOS-Desktop](LumaFLY.png)
 
-![Gespeicherte Informationen und Einstellungen für das Gedächtnis](Lumafly-Gedaechtnis.png)
+Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Verlauf** steuerst du, ob LumaFLY sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
 
-Mit **Strg+T** kehrst du zu Luma zurück. Der [Lumafly-Leitfaden](../Kernel/Lumafly.md#deutsch) erklärt auch wiederkehrende Sicherungen und die Befehle im Terminal.
+**KI-Lernen** steuert die Erkennung von Vorlieben und Routinen durch die lokalen Sprachmodelle. Automatisch erkannte Einträge tragen den Hinweis **Lokal erkannt**. Wenn du das Lernen oder den Verlauf ausschaltest, pausiert LumaFLY die erkannten Routinen. Unter **Aufgaben** kannst du sie einzeln fortsetzen.
+
+![Gespeicherte Informationen und Einstellungen für das Gedächtnis](LumaFLY-Gedaechtnis.png)
+
+Mit **Strg+T** kehrst du zu Luma zurück. Der [LumaFLY-Leitfaden](../Kernel/LumaFLY.md#deutsch) erklärt auch wiederkehrende Sicherungen und die Befehle im Terminal.
 
 ## Aufgaben und Web
 
@@ -96,7 +100,7 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 | F10 | Die aktuelle Agentenaufgabe beenden |
 | F12 | Das serielle WLAN-Modul abmelden |
 | F1 bis F5 | Hilfe, Notizen, System, Dateien oder Luma öffnen |
-| Strg+T in Luma | Zwischen Gespräch und Lumafly wechseln |
+| Strg+T in Luma | Zwischen Gespräch und LumaFLY wechseln |
 | F6 oder Klick auf eine Arbeitsfläche | Zwischen Studio, Code und Modelle wechseln |
 
 Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es dorthin. Fensterpositionen, Stapelreihenfolge und ungespeicherte Eingaben bleiben bis zum Ende der Sitzung im RAM.

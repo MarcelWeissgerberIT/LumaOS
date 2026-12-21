@@ -1,4 +1,4 @@
-"""Reproduce the Lumafly transformer and cross-check its eight labels."""
+"""Reproduce the LumaFLY transformer and cross-check its eight labels."""
 import argparse
 from pathlib import Path
 import platform

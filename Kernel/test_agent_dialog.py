@@ -131,7 +131,7 @@ def graphical(tmp, disk, password):
             # Die Dateiliste liegt rechts und die Luma-Eingabe links.
             event(lambda: vm.click(184, 255), 'WM OPEN id=0x5')
             event(lambda: vm.click(902, 160), 'WM OPEN id=0x4')
-            for x, app in [(645, 1), (715, 6), (785, 2), (855, 3), (575, 4), (505, 5)]:
+            for x, app in [(680, 1), (750, 6), (820, 2), (890, 3), (610, 4), (470, 5)]:
                 event(lambda: vm.click(x, 720), f'WM OPEN id={app:#x}')
             # Die Suche darf Tastendrücke nicht an die aktive App weiterreichen.
             event(lambda: vm.key('spc', 'ctrl'), 'WM SEARCH')

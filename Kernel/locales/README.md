@@ -54,7 +54,7 @@ Its value in [en/shell.json](en/shell.json) is
 | [files.json](en/files.json) | File manager and dialogs |
 | [web.json](en/web.json) | Browser, tabs and local HTML |
 | [agent.json](en/agent.json) | Agent replies, jobs and project templates |
-| [fly.json](en/fly.json) | [Lumafly](../Lumafly.md) commands, memory and scheduling. English commands such as `fly agenda` work in all six languages alongside localized commands. |
+| [fly.json](en/fly.json) | [LumaFLY](../LumaFLY.md) commands, memory and scheduling. English commands such as `fly agenda` work in all six languages alongside localized commands. |
 | [phrases.json](en/phrases.json) | Planner grammar and kernel checks |
 | [console.json](en/console.json) | Terminal messages and suggestions |
 | [commands.json](en/commands.json) | Interactive app console commands |

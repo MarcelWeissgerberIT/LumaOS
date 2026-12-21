@@ -70,7 +70,7 @@ def catalog(path):
                 raise ValueError(f'{key}: {exc}') from exc
         if path.stem == 'storage':
             if result.get('FLY_TEMPLATE') != b'Fly-000':
-                raise ValueError('Invalid Lumafly backup namespace')
+                raise ValueError('Invalid LumaFLY backup namespace')
             if not result.get('SNAPSHOT_TEMPLATE', b'').endswith(b'000'):
                 raise ValueError('snapshot template needs a three-digit suffix')
             if result.get('APPS_PREFIX') != result.get('APPS_DIR', b'') + b'/':

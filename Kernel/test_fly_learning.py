@@ -27,7 +27,7 @@ def preferences(disk, password):
             ask(u, question + '?', 'editor = ' + example)
         ask(u, 'My favorite editor is Helix.', 'editor = Helix')
         ask(u, 'What is my favorite editor?', 'editor = Helix')
-        ask(u, 'fly why', 'Lumafly LM', 'editor = Helix')
+        ask(u, 'fly why', 'LumaFLY LM', 'editor = Helix')
         ask(u, 'I usually code in Rust', 'language = Rust')
         ask(u, 'My favorite drink is Tea', 'drink = Tea')
         ask(u, 'fly forget editor', 'skip this item')
@@ -57,11 +57,11 @@ def preferences(disk, password):
         ask(u, 'fly memory language', 'Rust')
         ask(u, 'fly memory start', '08:30')
         ask(u, 'fly why', 'start = 08:30')
-        ask(u, 'fly learn local', 'Lumafly LM only')
+        ask(u, 'fly learn local', 'LumaFLY LM only')
     with guest(disk, password) as u:
         ask(u, 'fly memory editor', 'UserChoice')
         ask(u, 'fly why', 'start = 08:30')
-        ask(u, 'fly learn', 'Lumafly LM')
+        ask(u, 'fly learn', 'LumaFLY LM')
         ask(u, 'fly learn gguf', 'consults GGUF')
         ask(u, 'lang de')
         ask(u, 'Ich programmiere am liebsten in Rust', 'language = Rust')
@@ -78,7 +78,7 @@ def preferences(disk, password):
         ask(u, 'Ich sichere jeden Tag um 17:00 Aurora', 'schon geplant')
         ask(u, 'Ich pruefe werktags um 09:00 die Tickets', '2 Geplant', 'Mo bis Fr 09:00')
         ask(u, 'Ich lese jeden Tag meine Mails', '3 Geplant', '10:15')
-        ask(u, 'fly warum', 'Lumafly LM', 'Arbeitsbeginn')
+        ask(u, 'fly warum', 'LumaFLY LM', 'Arbeitsbeginn')
         ask(u, 'fly daily 11:00 Manual', '4 Geplant')
         ask(u, 'lang en')
     with guest(disk, password, FRIDAY + 2 * DAY + 7200) as u:
@@ -124,7 +124,7 @@ def pattern(disk, password):
                 ask(u, 'fly why', 'Nothing learned')
             else:
                 ask(u, 'fly done 3', '3 Scheduled Check mail', 'Daily 09:10')
-                ask(u, 'fly why', 'Lumafly LM', 'three one-off reminders')
+                ask(u, 'fly why', 'LumaFLY LM', 'three one-off reminders')
     with guest(disk, password, FRIDAY + 3*DAY + 660) as u:
         ask(u, 'fly agenda 3', 'Due Check mail', 'Daily 09:10')
         ask(u, 'fly done 3', 'Scheduled', 'Runs 2')
@@ -147,13 +147,13 @@ def second_opinion(disk, password, model, expected):
                 result = u.until(PROMPT, 645)
                 if expected == 'accept':
                     require(b'editor = Helix' in result, 'Expected a positive vote')
-                    ask(u, 'fly why', 'Lumafly LM + GGUF')
+                    ask(u, 'fly why', 'LumaFLY LM + GGUF')
                 else:
                     require(b'Nothing saved' in result, 'Expected abstention or rejection')
                     ask(u, 'fly memory editor', 'No matching')
-                ask(u, 'fly learn local', 'Lumafly LM only')
+                ask(u, 'fly learn local', 'LumaFLY LM only')
                 ask(u, 'I usually code in Rust', 'language = Rust')
-                require('GGUF' not in ask(u, 'fly why', 'Lumafly LM'), 'Unexpected external review')
+                require('GGUF' not in ask(u, 'fly why', 'LumaFLY LM'), 'Unexpected external review')
                 u.send(b'exit\ri')
                 u.until(b'FREE FRAMES=0x7dfc', 10)
     print('GGUF VOTE PASS |', expected, '| isolated verdict, all frames returned')

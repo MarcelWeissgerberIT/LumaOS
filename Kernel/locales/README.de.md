@@ -54,7 +54,7 @@ In [de/shell.json](de/shell.json) steht dazu der deutsche Text.
 | [files.json](de/files.json) | Dateiverwaltung und Dialoge |
 | [web.json](de/web.json) | Browser, Tabs und lokale HTML-Seiten |
 | [agent.json](de/agent.json) | Antworten des Agenten, Aufträge und Projektvorlagen |
-| [fly.json](de/fly.json) | Befehle, Gedächtnis und Aufgabenplanung von [Lumafly](../Lumafly.md#deutsch). Englische Befehle wie `fly agenda` funktionieren in allen sechs Sprachen zusätzlich zu den übersetzten Befehlen. |
+| [fly.json](de/fly.json) | Befehle, Gedächtnis und Aufgabenplanung von [LumaFLY](../LumaFLY.md#deutsch). Englische Befehle wie `fly agenda` funktionieren in allen sechs Sprachen zusätzlich zu den übersetzten Befehlen. |
 | [phrases.json](de/phrases.json) | Sprachregeln für den Planer und die Prüfung durch den Kernel |
 | [console.json](de/console.json) | Terminalmeldungen und Vorschläge |
 | [commands.json](de/commands.json) | Befehle der interaktiven App-Konsole |

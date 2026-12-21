@@ -166,7 +166,7 @@ impl Window {
                             && size <= avail
                             && y + size <= self.h - 6
                             && icon >= 1
-                            && icon <= WEB
+                            && (icon <= WEB || icon == FLY_ICON)
                         {
                             tile(left, top, size, icon);
                         }

@@ -126,7 +126,7 @@ def ppm_rgb(png: Path, width=WIDTH, height=HEIGHT) -> bytes:
         data = src.read(_MAX_FILE + 1)
     if len(data) > _MAX_FILE:
         raise ValueError('Desktop-PNG überschreitet das Limit von 32 MiB')
-    if (width, height) not in ((WIDTH, HEIGHT), (1344, 756), (1248, 832)):
+    if (width, height) not in ((WIDTH, HEIGHT), (1344, 756), (1248, 832), (1024, 1024)):
         raise ValueError('Unbekannte Texturgröße')
     return _decode(data, width, height)
 

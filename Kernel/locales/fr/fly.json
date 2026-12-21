@@ -26,9 +26,9 @@
   "VERB_IS": "est",
   "VERB_NAME": "nom",
   "VERB_WHO": "qui suis je",
-  "INTRO": "Lumafly  /  Assistant personnel",
-  "LOCKED": "Pour utiliser Lumafly, déverrouillez un volume LumaFS chiffré.",
-  "ERROR": "Lumafly n'a pas pu enregistrer la modification. Vérifiez le volume.",
+  "INTRO": "LumaFLY  /  Assistant personnel",
+  "LOCKED": "Pour utiliser LumaFLY, déverrouillez un volume LumaFS chiffré.",
+  "ERROR": "LumaFLY n'a pas pu enregistrer la modification. Vérifiez le volume.",
   "HELP": "fly retenir CLE VALEUR / fly memoire CLE\nfly projet / fly agenda / fly auto non\nfly dans 10m TEXTE / fly chaque 1w TEXTE\nfly jour 09:00 TEXTE / fly lunven 09:00 TEXTE\nfly sauvegarder 1d CHEMIN / fly fait 1\nfly pause 1 / fly reprendre 1 / fly annuler 1",
   "MEMORY_HINT": "fly retenir CLE VALEUR  /  fly oublier CLE\nfly memoire 2  /  fly chercher MOT",
   "KEY_HINT": "Commencez la clé par une lettre. Limite de 16 caractères (lettres, chiffres, - ou _). La valeur accepte jusqu'à 80 caractères.",
@@ -70,8 +70,8 @@
   "WEEKDAYS": "Du lundi au vendredi",
   "NEXT": "Dans",
   "MORE": "Suite",
-  "CHECK": "Tapez fly pour ouvrir Lumafly ou fly aide pour afficher l'aide.",
-  "NOTICE": "Lumafly  /  Tâches à faire",
+  "CHECK": "Tapez fly pour ouvrir LumaFLY ou fly aide pour afficher l'aide.",
+  "NOTICE": "LumaFLY  /  Tâches à faire",
   "VERB_TODAY": "aujourdhui",
   "VERB_BRIEF": "quel est le programme du jour",
   "VERB_REMIND_IN": "rappelle moi dans",
@@ -116,6 +116,6 @@
   "OBS_QUERY_LANGUAGE": "quel est mon langage de programmation prefere|quel est mon langage prefere|dans quel langage est ce que je programme|je programme en quel langage",
   "OBS_QUERY_DRINK": "quelle est ma boisson preferee|quelle est ma boisson favorite|quelle boisson est ce que je prefere|je prefere boire quoi",
   "OBS_QUERY_START": "a quelle heure commence ma journee|quand commence ma journee|a quelle heure commence ma journee de travail|a quelle heure est ce que je commence a travailler|je commence a quelle heure",
-  "LEARN_LOCAL": "Lumafly LM seul. Aucun second avis GGUF.",
-  "LEARN_GGUF": "Lumafly LM consulte GGUF si le modèle est chargé. Cela peut prendre plus de temps."
+  "LEARN_LOCAL": "LumaFLY LM seul. Aucun second avis GGUF.",
+  "LEARN_GGUF": "LumaFLY LM consulte GGUF si le modèle est chargé. Cela peut prendre plus de temps."
 }

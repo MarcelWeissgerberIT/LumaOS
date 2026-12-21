@@ -157,7 +157,7 @@ def test(args, tmp, disk):
         vm.wait('WM OPEN id=0x3', 5)
         check('APP STOP' not in vm.log(), 'Ein EL0-Fenster ist ausgefallen')
         print('DESKTOP PASS | local text, suggestion, drag, resize, snap, maximize, restore, focus, workspaces')
-        vm.click(575, 720)
+        vm.click(610, 720)
         vm.wait('WM OPEN id=0x4', 5)
         vm.click(529, 259)  # + Ordner
         vm.type('Projekte')

@@ -1,4 +1,4 @@
-"""Drive the real Lumafly dashboard, then inspect the saved records after a cold boot."""
+"""Drive the real LumaFLY dashboard, then inspect the saved records after a cold boot."""
 from pathlib import Path
 import secrets
 import tempfile
@@ -27,13 +27,49 @@ def exercise(vm):
         count = vm.log().count('WM AGENT op=0x2a')
         vm.key('ret')
         time.sleep(.15)
-        require(vm.log().count('WM AGENT op=0x2a') == count, 'Invalid fields sent to Lumafly')
+        require(vm.log().count('WM AGENT op=0x2a') == count, 'Invalid fields sent to LumaFLY')
 
     # Preserve both the last question and the displayed reply under the dashboard.
     vm.type('status')
     desktop.expect_event(vm, lambda: vm.key('ret'), 'WM AGENT op=0x15')
     time.sleep(.25)
-    original = desktop.crop(desktop.capture(vm), 174, 231, 470, 215)
+    frame = desktop.capture(vm)
+    original = desktop.crop(frame, 174, 231, 470, 215)
+
+    def check_chat():
+        deadline = time.monotonic() + 5
+        while original != desktop.crop(desktop.capture(vm), 174, 231, 470, 215):
+            require(time.monotonic() < deadline, 'LumaFLY lost the chat on return')
+            time.sleep(.05)
+
+    # Sample the unhovered bird before its 48px dock tile enlarges.
+    # Require the blue background, silver wing and turquoise plumage.
+    tile = desktop.crop(frame, 520, 697, 40, 40)
+    pixels = list(zip(tile[::3], tile[1::3], tile[2::3]))
+    require(sum(r < 45 and g < 95 and b > g + 35 for r, g, b in pixels) > 400
+            and sum(min(r, g, b) > 155 for r, g, b in pixels) > 80
+            and sum(g > 165 and b > 165 and r + 45 < g for r, g, b in pixels) > 25,
+            'Missing LumaFLY bird in the dock')
+
+    def check_tab(left):
+        deadline = time.monotonic() + 5
+        while True:
+            tab = desktop.crop(desktop.capture(vm), 133 + left, 129 + 67, 117, 36)
+            if tab.count(bytes.fromhex('006e65')) > 1500:
+                return
+            require(time.monotonic() < deadline, 'Expected active LumaFLY tab')
+            time.sleep(.05)
+
+    # Both launchers use Luma's existing window. A second bird click must
+    # leave the panel interactive, so switch from Tasks to Memory afterwards.
+    desktop.expect_event(vm, lambda: vm.click(540, 720), 'WM OPEN id=0x5')
+    check_tab(247)
+    desktop.expect_event(vm, lambda: vm.click(540, 720), 'WM OPEN id=0x5')
+    click(425, 82)
+    vm._move(904, 531)
+    check_tab(368)
+    desktop.expect_event(vm, lambda: vm.click(470, 720), 'WM OPEN id=0x5')
+    check_chat()
     click(516, 73)
     click(425, 82)   # Memory
     # The longest supported key and value must fit in one command.
@@ -87,10 +123,7 @@ def exercise(vm):
     blocked_enter()  # A blank path cannot request a backup of the active project.
     vm.key('esc')
     vm.key('t', 'ctrl')
-    deadline = time.monotonic() + 5
-    while original != desktop.crop(desktop.capture(vm), 174, 231, 470, 215):
-        require(time.monotonic() < deadline, 'Lumafly lost the chat on return')
-        time.sleep(.05)
+    check_chat()
     # A partial prompt is also preserved across a shortcut round trip.
     vm.type('stat')
     vm.key('t', 'ctrl')
@@ -181,7 +214,7 @@ def run(tmp, disk, password):
             for cmd, state in ((b'fly auto\r', 'AUTO_ON'), (b'fly learn\r', 'LEARN_OFF')):
                 uart.send(cmd)
                 require(messages[state] in uart.until(b'Luma > '), 'Incorrect setting after restart')
-    print('LUMAFLY DESKTOP PASS | memory, removal, pause, chat, learned badges, controls, restart')
+    print('LUMAFLY DESKTOP PASS | bird dock, retained chat, memory, removal, pause, learned badges, controls, restart')
 
 
 if __name__ == '__main__':

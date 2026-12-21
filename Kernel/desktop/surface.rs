@@ -3,7 +3,16 @@
 //! an application window.
 use super::*;
 
-pub(super) const APPS_X: u64 = 470;
+pub(super) const APPS_X: u64 = (WIDTH - PITCH * DOCK_COUNT) >> 1;
+pub(super) const DOCK_COUNT: u64 = WEB + 1;
+pub(super) const FLY_INDEX: u64 = 1;
+pub(super) fn dock_target(index: u64) -> u64 {
+    if index == FLY_INDEX {
+        LUMA
+    } else {
+        dock(if index > FLY_INDEX { index - 1 } else { index })
+    }
+}
 pub(super) const APPS_Y: u64 = 684;
 pub(super) const PITCH: u64 = 70;
 pub(super) const TABS_X: u64 = 515;
@@ -253,7 +262,7 @@ impl Desktop {
         if self.search {
             return 40 + self.search_index();
         }
-        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 70) {
+        if inside(x, y, APPS_X, APPS_Y, PITCH * DOCK_COUNT, 70) {
             return 1 + div(x - APPS_X, PITCH);
         }
         if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
@@ -348,12 +357,13 @@ impl Desktop {
         let hot = self.hover();
         let front = self.front();
         let y = APPS_Y;
-        let w = PITCH * WEB;
+        let w = PITCH * DOCK_COUNT;
         shadow(APPS_X - 10, y, w + 20, 72, 25);
         glass(APPS_X - 10, y, w + 20, 72, 25, 0xe4f6fb, 100);
         let mut i = 0u64;
-        while i < WEB {
-            let id = dock(i);
+        while i < DOCK_COUNT {
+            let id = dock_target(i);
+            let fly = i == FLY_INDEX;
             let win = self.window(id);
             let left = APPS_X + i * PITCH;
             let over = hot == i + 1;
@@ -363,18 +373,29 @@ impl Desktop {
             if over {
                 shadow(left + 35 - 66, y - 48, 132, 34, 14);
                 glass(left + 35 - 66, y - 48, 132, 34, 14, 0x122933, 226);
-                centered_style(left + 35 - 66, y - 37, 94, name(id), INK, BOLD);
-                centered_style(left + 35 + 24, y - 36, 36, shortcut(id), 0xc7e4ea, DETAIL);
+                if fly {
+                    centered_style(
+                        left + 35 - 66,
+                        y - 37,
+                        132,
+                        desktop::FLY_NAME.addr(),
+                        INK,
+                        BOLD,
+                    );
+                } else {
+                    centered_style(left + 35 - 66, y - 37, 94, name(id), INK, BOLD);
+                    centered_style(left + 35 + 24, y - 36, 36, shortcut(id), 0xc7e4ea, DETAIL);
+                }
             }
-            tile(tx, ty, size, id);
-            if id == LUMA {
+            tile(tx, ty, size, if fly { FLY_ICON } else { id });
+            if fly {
                 let due = crate::agent::fly_due();
                 if due > 0 {
                     panel(tx + size - 15, ty - 3, 21, 21, 10, 0xb64031);
                     number(tx + size - 11, ty + 1, due, INK);
                 }
             }
-            if win.order != 0 && win.desk == self.desk {
+            if win.order != 0 && win.desk == self.desk && (id != LUMA || self.luma_index() == i) {
                 let w = if id == front { 18 } else { 5 };
                 panel(
                     left + ((PITCH - w) >> 1),

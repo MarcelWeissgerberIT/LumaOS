@@ -26,9 +26,9 @@
   "VERB_IS": "ist",
   "VERB_NAME": "name",
   "VERB_WHO": "wer bin ich",
-  "INTRO": "Lumafly  /  Persönlicher Assistent",
-  "LOCKED": "Lumafly braucht ein entsperrtes, verschlüsseltes LumaFS.",
-  "ERROR": "Lumafly konnte die Änderung nicht speichern. Prüfe das Laufwerk.",
+  "INTRO": "LumaFLY  /  Persönlicher Assistent",
+  "LOCKED": "LumaFLY braucht ein entsperrtes, verschlüsseltes LumaFS.",
+  "ERROR": "LumaFLY konnte die Änderung nicht speichern. Prüfe das Laufwerk.",
   "HELP": "fly merke KEY WERT / fly wissen KEY\nfly projekt / fly plan / fly auto aus\nfly in 10m TEXT / fly alle 1w TEXT\nfly taeglich 09:00 TEXT / fly werktags 09:00 TEXT\nfly sichere 1d PFAD / fly erledigt 1\nfly pause 1 / fly weiter 1 / fly entferne 1",
   "MEMORY_HINT": "fly merke KEY WERT  /  fly vergiss KEY\nfly wissen 2  /  fly suche WORT",
   "KEY_HINT": "Beginne den Namen mit einem Buchstaben. Bis zu 16 Buchstaben, Ziffern, - oder _ und bis zu 80 Zeichen als Wert.",
@@ -70,8 +70,8 @@
   "WEEKDAYS": "Mo bis Fr",
   "NEXT": "In",
   "MORE": "Mehr",
-  "CHECK": "Öffne Lumafly mit fly oder gib fly hilfe ein.",
-  "NOTICE": "Lumafly  /  Fällige Aufgaben",
+  "CHECK": "Öffne LumaFLY mit fly oder gib fly hilfe ein.",
+  "NOTICE": "LumaFLY  /  Fällige Aufgaben",
   "VERB_TODAY": "heute",
   "VERB_BRIEF": "was steht heute an",
   "VERB_REMIND_IN": "erinnere mich in",
@@ -116,6 +116,6 @@
   "OBS_QUERY_LANGUAGE": "was ist meine lieblingsprogrammiersprache|was ist meine bevorzugte programmiersprache|in welcher sprache programmiere ich|in welcher sprache programmiere ich am liebsten|welche programmiersprache nutze ich|was ist meine lieblingssprache",
   "OBS_QUERY_DRINK": "was ist mein lieblingsgetraenk|was trinke ich am liebsten|was ist mein bevorzugtes getraenk|was trinke ich gerne|was trinke ich meistens",
   "OBS_QUERY_START": "wann beginnt mein arbeitstag|wann fange ich an|wann beginne ich zu arbeiten|wann ist mein arbeitsbeginn|wann fange ich mit der arbeit an|wann starte ich meinen arbeitstag|wann beginnt meine arbeit|wann arbeite ich",
-  "LEARN_LOCAL": "Nur Lumafly LM. Keine zweite Einschätzung durch GGUF.",
-  "LEARN_GGUF": "Lumafly LM fragt auch ein geladenes GGUF-Modell. Das kann länger dauern."
+  "LEARN_LOCAL": "Nur LumaFLY LM. Keine zweite Einschätzung durch GGUF.",
+  "LEARN_GGUF": "LumaFLY LM fragt auch ein geladenes GGUF-Modell. Das kann länger dauern."
 }

@@ -102,7 +102,7 @@ pub(super) fn explain(out: &mut Text) {
         return;
     }
     let flags = source(slot);
-    add!(out, b"Lumafly LM\0");
+    add!(out, b"LumaFLY LM\0");
     if flags & GGUF != 0 {
         add!(out, b" + GGUF\0");
     }
@@ -132,9 +132,9 @@ pub(super) fn settings(out: &mut Text, arg: Span) {
         });
         out.line();
         if val(ONLY_SMALL) == 1 {
-            add!(out, b"Lumafly LM\0");
+            add!(out, b"LumaFLY LM\0");
         } else if program::gguf() != 0 {
-            add!(out, b"Lumafly LM + GGUF\0");
+            add!(out, b"LumaFLY LM + GGUF\0");
         }
         if val(ONLY_SMALL) == 1 || program::gguf() != 0 {
             out.line();

@@ -1,6 +1,6 @@
 # Luma · System agent
 
-Press **Ctrl+T** in Luma or type `fly` in the console to open [Lumafly](Lumafly.md#english). Use [Tasks](../Desktop/Lumafly.png) for reminders and scheduled backups. [Memory](../Desktop/Lumafly-Gedaechtnis.png) lets you review saved details and control automatic memory. By default, Lumafly resumes the last project after a restart if the same folder still exists.
+Press **Ctrl+T** in Luma or type `fly` in the console to open [LumaFLY](LumaFLY.md#english). Use [Tasks](../Desktop/LumaFLY.png) for reminders and scheduled backups. [Memory](../Desktop/LumaFLY-Gedaechtnis.png) lets you review saved details and control automatic memory. By default, LumaFLY resumes the last project after a restart if the same folder still exists.
 
 Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, use `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
 
@@ -31,11 +31,11 @@ The [planner](apps/planner.rs) recognizes commands in the selected language. Chi
 
 After a build, run `python3 -B test_agent_languages.py` and `python3 -B test_packs.py` from `Kernel` to exercise the six languages, project boundaries and queued work on a temporary encrypted disk.
 
-The Lumafly tests cover [learning and automatic execution](test_fly_learning.py), [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py) and [desktop controls](test_fly_desktop.py).
+The LumaFLY tests cover [learning and automatic execution](test_fly_learning.py), [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py) and [desktop controls](test_fly_desktop.py).
 
 ## Systemagent auf Deutsch
 
-Mit **Strg+T** in Luma oder `fly` im Terminal öffnest du [Lumafly](Lumafly.md#deutsch). Unter [Aufgaben](../Desktop/Lumafly.png) planst du Erinnerungen und Sicherungen. Im [Gedächtnis](../Desktop/Lumafly-Gedaechtnis.png) verwaltest du gespeicherte Informationen.
+Mit **Strg+T** in Luma oder `fly` im Terminal öffnest du [LumaFLY](LumaFLY.md#deutsch). Unter [Aufgaben](../Desktop/LumaFLY.png) planst du Erinnerungen und Sicherungen. Im [Gedächtnis](../Desktop/LumaFLY-Gedaechtnis.png) verwaltest du gespeicherte Informationen.
 
 Im Terminal wählst du in Luma mit `lang de` Deutsch. Weitere [Sprachcodes](locales/README.de.md) sind `en`, `zh`, `fr`, `it` und `fi`. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
 
@@ -45,7 +45,7 @@ Im Ordner `Kernel` öffnet `sh Start.command` den Agenten im Terminal. Wer berei
 
 ## Eine Frage zum eigenen Projekt stellen
 
-Ein neues Projekt wird beim Anlegen aktiv. Ist Aurora schon vorhanden, genügt `oeffne Projekt Aurora`. Lumafly merkt sich standardmäßig die vier zuletzt gewählten Projektordner im Stamm des Laufwerks. Beim Start wählt es das letzte Projekt wieder aus, sofern Name und Identität des Ordners noch stimmen. Mit `fly auto aus` löschst du den Projektverlauf und schaltest das automatische Merken aus.
+Ein neues Projekt wird beim Anlegen aktiv. Ist Aurora schon vorhanden, genügt `oeffne Projekt Aurora`. LumaFLY merkt sich standardmäßig die vier zuletzt gewählten Projektordner im Stamm des Laufwerks. Beim Start wählt es das letzte Projekt wieder aus, sofern Name und Identität des Ordners noch stimmen. Mit `fly auto aus` löschst du den Projektverlauf und schaltest das automatische Merken aus.
 
 Auf dem Desktop gegebenenfalls mit **F5** zur Luma-App zurückkehren. Die Befehle verwenden ASCII, beispielsweise `oe` für `ö`.
 
@@ -71,8 +71,8 @@ Die Suche zeigt `Betrieb.txt Z1` und einen Auszug. `Z1` bezeichnet die erste Zei
 | `erneut suchen` | Wiederholt die letzte lokale Suche, beispielsweise nach einer Änderung. |
 | `erstelle eine Notiz Idee.txt Prototyp testen` | Legt eine neue Projektdatei an. Erlaubt sind `.txt` und `.md`. Der Pfad darf keine Leerzeichen enthalten. |
 | `sichere dieses Projekt` | Startet eine lokale Einzelkopie nach den unten beschriebenen Regeln für `+kopie`. |
-| `vergiss Projekt` | Löscht die Projektauswahl, die Suchbegriffe, die Leseposition und den in Lumafly gespeicherten Projektverlauf. Dateien und Aufgaben bleiben erhalten. |
-| `ende` | Beendet die Sitzung und löscht die flüchtige Projektauswahl, Suchbegriffe und Leseposition. Lumafly behält den gespeicherten Verlauf für den nächsten Start. |
+| `vergiss Projekt` | Löscht die Projektauswahl, die Suchbegriffe, die Leseposition und den in LumaFLY gespeicherten Projektverlauf. Dateien und Aufgaben bleiben erhalten. |
+| `ende` | Beendet die Sitzung und löscht die flüchtige Projektauswahl, Suchbegriffe und Leseposition. LumaFLY behält den gespeicherten Verlauf für den nächsten Start. |
 
 Der [Dialogdienst](agent/dialog.rs) prüft den ausgewählten Ordner bei jeder Anfrage erneut. Bei einem fehlgeschlagenen Wechsel wird die alte Auswahl verworfen. Nach gespeicherten Änderungen im Projekt werden frühere Lesepositionen und Treffer ungültig. Eine Suche im Projekt löst weder einen Modellaufruf noch eine Netzverbindung aus. Der Inhalt einer Datei kann einen Befehl enthalten. Luma zeigt ihn als Text an.
 
@@ -131,7 +131,7 @@ Das lokale Sprachmodell erhält die eingegebene Frage und liefert ausschließlic
 
 ## Selbstständig weiterarbeiten
 
-Luma kann jeweils ein Ziel, eine Wache oder einen Entwurf bearbeiten. Der [Zeitplan von Lumafly](Lumafly.md#deutsch) hat daneben acht eigene Aufgabenplätze und bleibt beim Ausschalten erhalten.
+Luma kann jeweils ein Ziel, eine Wache oder einen Entwurf bearbeiten. Der [Zeitplan von LumaFLY](LumaFLY.md#deutsch) hat daneben acht eigene Aufgabenplätze und bleibt beim Ausschalten erhalten.
 
 Die [Auftragssteuerung](agent/jobs.rs) arbeitet auf CPU 0, auch bei ausgeblendetem Fenster oder nach `ende` im Monitor. Die Prüfung erfolgt etwa zweimal pro Sekunde, solange die Oberfläche Eingaben verarbeitet oder wartet. Während einer laufenden Modellberechnung, eines Netzabrufs oder eines längeren Monitorversuchs kann sie sich verzögern. Der Auftrag selbst endet beim Ausschalten. Die gespeicherten Dateien bleiben erhalten.
 
@@ -161,7 +161,7 @@ Der [Auftragstest](test_agent.py) prüft neue und unveränderte Teilbäume, Name
 
 ## Wer führt was aus?
 
-1. Die Luma-App oder die serielle Konsole gibt den Auftrag an den [Systemdienst](agent.rs). Der Dienst prüft direkte Eingaben zuerst auf [Lumafly-Befehle](agent/lumafly.rs). Andere Eingaben kopiert er in den privaten Speicher eines kurzlebigen [EL0-Planers](apps/planner.rs) mit ASID 136.
+1. Die Luma-App oder die serielle Konsole gibt den Auftrag an den [Systemdienst](agent.rs). Der Dienst prüft direkte Eingaben zuerst auf [LumaFLY-Befehle](agent/lumafly.rs). Andere Eingaben kopiert er in den privaten Speicher eines kurzlebigen [EL0-Planers](apps/planner.rs) mit ASID 136.
 2. Der Planer erkennt die unterstützten Aufträge in der ausgewählten Sprache anhand fester Regeln. Bei Projektfragen gleicht der Kernel die [Formulierung](agent/phrases.rs) und die Argumentgrenze noch einmal mit der Originaleingabe ab. Er liefert eine Aktionsnummer, eine Textposition und bei Bedarf ein Fensterziel. Nach der Rückkehr löst der Kernel den Adressraum auf und überprüft das Ergebnis. Dateipfade werden anhand der ursprünglichen Eingabe im Kernel aufgelöst.
 3. Der Dienst verarbeitet direkte Aktionen sofort und übernimmt Ziel, Wache oder Entwurf in den Arbeitsspeicher. Er kann neue Einträge erzeugen und lesen. Löschen und Überschreiben gehören zur Dateien-App und zum Editor. Die Luma-App selbst ist Teil der vertrauenswürdigen Eingabekette. Für frei installierbare Anwendungen ist diese Schnittstelle nicht freigegeben.
 4. Freie Anfragen gehen an den [Sprachdecoder](llm/README.md) in einem anderen EL0-Prozess. Die Antwort dient als Text für die Anzeige oder für die ausdrücklich angeforderte Entwurfs- oder Projektdatei. Auch der Inhalt einer gelesenen Datei wird nie als Auftrag erneut verarbeitet. Der Agent besitzt keinen Netzaufruf. Er kann den Browser öffnen, dabei aber keine Adresse übergeben oder bestätigen.

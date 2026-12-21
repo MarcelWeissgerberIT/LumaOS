@@ -296,6 +296,16 @@ impl Desktop {
             _ => self.dispatch(f, KEY, k, 0, frames, kernel),
         }
     }
+    fn luma_index(&self) -> u64 {
+        if !self.agent.failed
+            && unsafe { crate::memory::read(self.agent.proc.page(0) + MODAL) } != 0
+        {
+            FLY_INDEX
+        } else {
+            0
+        }
+    }
+
     fn click(&mut self, frames: &mut Frames, kernel: u64) {
         let x = self.mx;
         let y = self.my;
@@ -316,9 +326,15 @@ impl Desktop {
             self.toggle_search();
             return;
         }
-        if inside(x, y, APPS_X, APPS_Y, PITCH * WEB, 70) {
-            let id = dock(div(x - APPS_X, PITCH));
+        if inside(x, y, APPS_X, APPS_Y, PITCH * DOCK_COUNT, 70) {
+            let index = div(x - APPS_X, PITCH);
+            let id = dock_target(index);
             self.raise(id);
+            // Both launcher entries share a session. Only switch modes when
+            // needed, so clicking twice preserves the selected tab or draft.
+            if id == LUMA && self.luma_index() != index {
+                self.dispatch(LUMA, KEY, 20, 0, frames, kernel);
+            }
             return;
         }
         let mut z = 0u64;

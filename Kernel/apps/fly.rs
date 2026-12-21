@@ -1,4 +1,4 @@
-//! Lumafly is a view in the Luma process, not another privileged service.
+//! LumaFLY is a view in the Luma process, not another privileged service.
 //! The kernel publishes a bounded summary for this app. A click forms the
 //! same explicit request as the console. No fact value is ever executed.
 use super::*;
@@ -234,7 +234,16 @@ fn pill(ui: &App, x: u64, y: u64, w: u64, label: u64, selected: bool) {
     ui.center(x, y + 11, w, if selected { INK } else { PEACH }, label);
 }
 fn header(ui: &App, tab: u64) {
-    ui.title(26, 74, WHITE, desktop::FLY_NAME.addr());
+    let room = ui.w >= 590;
+    if room {
+        ui.icon(24, 65, 40, FLY_ICON);
+    }
+    ui.title(
+        if room { 76 } else { 26 },
+        74,
+        WHITE,
+        desktop::FLY_NAME.addr(),
+    );
     ui.panel(ui.w - 377, 63, 246, 44, 16, 0xd3e4e6);
     pill(
         ui,
@@ -257,7 +266,7 @@ fn header(ui: &App, tab: u64) {
 fn placeholder(ui: &App, memory: bool, available: bool) {
     let y = (ui.h >> 1) - 9;
     ui.panel(24, 163, ui.w - 48, ui.h - 253, 18, 0xf6fbfb);
-    ui.icon((ui.w >> 1) - 26, y - 28, 52, LUMA);
+    ui.icon((ui.w >> 1) - 26, y - 28, 52, FLY_ICON);
     ui.center(
         30,
         y + 49,
@@ -435,7 +444,7 @@ fn list(ui: &App, memory: bool) {
                         cy - 17,
                         34,
                         if memory {
-                            LUMA
+                            FLY_ICON
                         } else if get(p + 24) == 2 {
                             FILES
                         } else {
@@ -592,7 +601,7 @@ fn detail(ui: &App, memory: bool) {
             154,
             42,
             if memory {
-                LUMA
+                FLY_ICON
             } else if backup {
                 FILES
             } else {
@@ -1005,7 +1014,7 @@ fn receipt(ui: &App) {
         back(ui);
     } else if ui.ev == DRAW {
         ui.panel(24, 132, ui.w - 48, ui.h - 222, 18, INK);
-        ui.record(EMBLEM, 42, 151, PEACH, LUMA);
+        ui.icon(42, 151, 24, FLY_ICON);
         ui.strong(76, 157, PEACH, desktop::FLY_NAME.addr());
         if n > 0 && n <= 256 {
             ui.wrap(44, 204, ui.d + 16384, n, div(ui.h - 302, 22));
@@ -1039,7 +1048,7 @@ pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bo
         if ui.ev == DRAW {
             ui.control(x, y, 147, 32, 14, if due > 0 { WARM } else { PEACH });
             let color = if due > 0 { GOLD } else { INK };
-            ui.record(EMBLEM, x + 10, y + 4, color, LUMA);
+            ui.icon(x + 7, y + 3, 26, FLY_ICON);
             ui.strong(x + 41, y + 9, color, desktop::FLY_NAME.addr());
             if due > 0 {
                 ui.num(x + 122, y + 10, color, due);

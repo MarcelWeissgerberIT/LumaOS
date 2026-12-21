@@ -26,9 +26,9 @@
   "VERB_IS": "on",
   "VERB_NAME": "nimi",
   "VERB_WHO": "kuka olen",
-  "INTRO": "Lumafly  /  Oma avustaja",
-  "LOCKED": "Avaa salatun LumaFS-taltion lukitus, jotta voit käyttää Lumaflyta.",
-  "ERROR": "Lumafly ei voinut tallentaa muutosta. Tarkista taltio.",
+  "INTRO": "LumaFLY  /  Oma avustaja",
+  "LOCKED": "Avaa salatun LumaFS-taltion lukitus, jotta voit käyttää LumaFLY-avustajaa.",
+  "ERROR": "LumaFLY ei voinut tallentaa muutosta. Tarkista taltio.",
   "HELP": "fly muista nimi Ari / fly muisti nimi\nfly projekti / fly tehtavat / fly auto pois\nfly ajasta 10m Tee / fly toista 1w Jooga\nfly paivittain 09:00 Ulos / fly arkisin 09:00 Peli\nfly varmuuskopioi 1d POLKU / fly valmis 1\nfly tauko 1 / fly jatka 1 / fly peru 1",
   "MEMORY_HINT": "fly muista AVAIN ARVO  /  fly unohda AVAIN\nfly muisti 2  /  fly etsi SANA",
   "KEY_HINT": "Aloita avain kirjaimella. Käytä enintään 16 merkkiä (kirjaimia, numeroita, - tai _). Arvossa voi olla enintään 80 merkkiä.",
@@ -70,8 +70,8 @@
   "WEEKDAYS": "Maanantaista perjantaihin",
   "NEXT": "Jäljellä",
   "MORE": "Lisää",
-  "CHECK": "Avaa Lumafly komennolla fly tai katso ohje komennolla fly ohje.",
-  "NOTICE": "Lumafly  /  Ajankohtaiset tehtävät",
+  "CHECK": "Avaa LumaFLY komennolla fly tai katso ohje komennolla fly ohje.",
+  "NOTICE": "LumaFLY  /  Ajankohtaiset tehtävät",
   "VERB_TODAY": "tanaan",
   "VERB_BRIEF": "mita on tanaan",
   "VERB_REMIND_IN": "muistuta",
@@ -116,6 +116,6 @@
   "OBS_QUERY_LANGUAGE": "mika on suosikkiohjelmointikieleni|mika on lempiohjelmointikieleni|mita ohjelmointikielta kaytan|milla kielella ohjelmoin",
   "OBS_QUERY_DRINK": "mika on lempijuomani|mika on suosikkijuomani|mika on minun lempijuomani|mita juon mieluiten|mita juon yleensa",
   "OBS_QUERY_START": "milloin aloitan tyot|moneltako aloitan tyot|milloin tyopaivani alkaa|moneltako tyopaivani alkaa|mihin aikaan aloitan tyot",
-  "LEARN_LOCAL": "Vain Lumafly LM. Ei GGUF-mallin arviota.",
-  "LEARN_GGUF": "Lumafly LM kysyy myös ladatun GGUF-mallin arviota. Se voi kestää kauemmin."
+  "LEARN_LOCAL": "Vain LumaFLY LM. Ei GGUF-mallin arviota.",
+  "LEARN_GGUF": "LumaFLY LM kysyy myös ladatun GGUF-mallin arviota. Se voi kestää kauemmin."
 }
