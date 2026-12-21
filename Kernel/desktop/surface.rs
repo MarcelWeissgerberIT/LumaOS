@@ -367,6 +367,13 @@ impl Desktop {
                 centered_style(left + 35 + 24, y - 36, 36, shortcut(id), 0xc7e4ea, DETAIL);
             }
             tile(tx, ty, size, id);
+            if id == LUMA {
+                let due = crate::agent::fly_due();
+                if due > 0 {
+                    panel(tx + size - 15, ty - 3, 21, 21, 10, 0xb64031);
+                    number(tx + size - 11, ty + 1, due, INK);
+                }
+            }
             if win.order != 0 && win.desk == self.desk {
                 let w = if id == front { 18 } else { 5 };
                 panel(

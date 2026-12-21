@@ -26,6 +26,13 @@ def blob(at, path):
     return ['-device', f'loader,file={path},addr={at:#x},force-raw=on']
 
 
+def wall_clock():
+    """A read-only boot sample. The guest advances it with its own ARM counter."""
+    stamp = int(time.time())
+    local = time.localtime(stamp)
+    return stamp, local.tm_gmtoff
+
+
 def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False, language='en'):
     if not kernel.is_file():
         raise ValueError('Kernel fehlt. Zuerst sh build.sh ausführen.')
@@ -66,6 +73,9 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
                     raise ValueError('GGUF während des Öffnens verändert.')
                 dst.write(data)
             extra += blob(8 * GIB + aligned, last)
+    stamp, offset = wall_clock()
+    if 946684800 <= stamp < 253402300800 and -50400 <= offset <= 50400:
+        extra += flag(0xc300d058, stamp) + flag(0xc300d060, 50400 + offset)
     if language not in LANGUAGES:
         raise ValueError('Unsupported LumaOS language')
     if language != 'en':

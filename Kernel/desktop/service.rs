@@ -281,6 +281,7 @@ impl Desktop {
             );
         }
         if id == LUMA {
+            agent::fly_view(self.agent.proc.page(0));
             set(self.agent.proc.page(0) + JOB, agent::job());
             set(self.agent.proc.page(0) + PROGRESS, agent::progress());
             set(self.agent.proc.page(0) + IS_GGUF, crate::program::gguf());

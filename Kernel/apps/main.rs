@@ -197,6 +197,7 @@ impl App {
 }
 mod editor;
 mod files;
+mod fly;
 mod planner;
 mod widths;
 use editor::Editor;
@@ -322,6 +323,9 @@ fn assistant(ui: &App) {
     let empty = e.len == 0 && get(result) == 0 && choice == 0;
     let cell = div(ui.w - 84, 3);
     let answering = get(result) > 0 || choice != 0 || get(ui.d + BUSY) != 0;
+    if fly::update(ui, empty, answering, active) {
+        return;
+    }
     let line = if answering {
         if active {
             118u64

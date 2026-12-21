@@ -12,6 +12,20 @@ Passt ein Programmpaket einschließlich 32-Byte-Kopf nicht in die 120-MiB-Dateig
 
 Das neue Format trägt die Gastkennung `LVAULT07`. Frühere LumaOS-Versionen können es nicht öffnen. Nach Entfernen der App bleibt das erweiterte Laufwerk bestehen. **Der normale Dateiexport schreibt Klartext**, bei `Programme/codex.lx` einschließlich des Paketkopfes. Die App selbst sieht nur ihr [flüchtiges privates Verzeichnis](linux/README.md).
 
+## Lokales Gedächtnis von Lumafly
+
+Der [Kernel](vault.rs) speichert für Lumafly eine Seite mit 4096 Bytes in den verschlüsselten und authentisierten Metadaten von LumaFS. Sie hat keinen Dateipfad. Die Dateisuche, die Projektshell und der normale Dateiexport erreichen diese Seite daher nicht. Auf einem neuen Laufwerk oder beim ersten Öffnen eines früheren Abbilds ist sie leer. Auf dem klassischen exFAT-Profil ist diese Funktion deaktiviert.
+
+| Bereich innerhalb einer Metadatengeneration | LVAULT06 | LVAULT07 |
+|---|---|---|
+| Erstes Byte nach der Blockzuordnung | `0x144800` | `0x184800` |
+| Zähler für Datei- und Ordner-IDs, 2048 Bytes | `0x146800` | `0x186800` |
+| Lumafly, 4096 Bytes | `0x147000` | `0x187000` |
+
+Beim Löschen erhöht der [Dateibaum](fs/tree.rs) den Zähler der freigegebenen ID in derselben Transaktion. So lässt sich auch nach einem Neustart erkennen, wenn ein neuer Ordner den Namen und die ID eines gelöschten Projekts übernommen hat. Umbenennen und Verschieben erhalten den Zähler. Beim Vergrößern des Laufwerks verschiebt der Kernel die Zähler und die Lumafly-Seite vor der Erweiterung der Blockzuordnung. Die Seite endet unmittelbar vor dem reservierten Bereich für die Codex-Anmeldung.
+
+Die Änderungen verwenden denselben Wechsel der Metadatengeneration wie Schreibvorgänge an Dateien. Ein vollständiges Backup schließt den gespeicherten Zustand von Lumafly ein. Nach dem Vergessen eines Eintrags können ältere Generationen und Sicherungskopien ihn weiterhin verschlüsselt enthalten. Verwende für Änderungen an solchen Abbildern einen Kernel mit Lumafly-Unterstützung. Ältere Kernel führen die Zähler beim Löschen nicht fort und können die Seite beim Vergrößern verwerfen.
+
 ## Codex-Anmeldung
 
 Ab 0.9.3 nutzt der [Sitzungsstarter](linux/Codex.md) bei `LVAULT07` die letzten 32 KiB der authentisierten Metadaten ab Offset `0x188000`. Der Blockindex endet bei `0x184800`. Hinter Kennung und Länge stehen höchstens 32.752 Bytes für eine einzige Identität. Dieser Bereich ist keinem regulären Dateipfad zugeordnet. Ein App-Export enthält keine dort gespeicherte Anmeldung. Ein vollständiges Abbild oder Backup enthält sie verschlüsselt.

@@ -115,3 +115,4 @@ pub const APP_DATA: u64 = 0x80080000;
 pub const CHANGE_STYLE: u64 = 40;
 pub const CHANGE_LANGUAGE: u64 = 41;
 pub const LANDSCAPE: u64 = 12;
+pub const LUMAFLY: u64 = 42;

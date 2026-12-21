@@ -24,6 +24,8 @@ const PLAIN: u64 = 0xd040_0000;
 // Both formats store payloads in the same sectors. The larger block
 // index still fits between the two metadata sets.
 const LARGE_MAGIC: u64 = 0x3730544c5541564c; // LVAULT07
+const META06: u64 = 0x150000;
+const META07: u64 = 0x190000;
 pub fn size() -> u64 {
     if get(CONTROL + 80) == 1 {
         512 << 20
@@ -40,9 +42,9 @@ pub fn max_file() -> u64 {
 }
 fn meta_len() -> u64 {
     if get(HEADER) == LARGE_MAGIC {
-        0x190000
+        META07
     } else {
-        0x150000
+        META06
     }
 }
 const MAP: u64 = PLAIN + PREFIX - NOTE;
@@ -56,6 +58,31 @@ pub const STAGE: u64 = 0xd180_0000;
 const MAX: u64 = 0xffff_ffff_ffff_ffff;
 const FIRST: u64 = 0x200000;
 const SECOND: u64 = 0x400000;
+
+// Kernel-only metadata follows each format's block index. Older volumes
+// initialized this space to zero. The first 2 KiB hold 256 node lifetimes,
+// the next 4 KiB belong to Lumafly. No directory entry maps these bytes.
+const LIVES: u64 = 256 * 8;
+const FLY_BYTES: u64 = 4096;
+const PRIVATE_BYTES: u64 = LIVES + FLY_BYTES;
+const PRIVATE06: u64 = PLAIN + 0x146800;
+const PRIVATE07: u64 = PLAIN + 0x186800;
+fn private_base() -> u64 {
+    // On growth the RAM layout uses the destination size before the first
+    // transaction swaps the old authenticated header for a new one.
+    if size() == SIZE {
+        PRIVATE06
+    } else {
+        PRIVATE07
+    }
+}
+fn private_fits() -> bool {
+    MAP + ((SIZE - DATA) >> 16) * 64 <= PRIVATE06
+        && PRIVATE06 + PRIVATE_BYTES <= PLAIN + META06
+        && MAP + blocks_count() * 64 <= private_base()
+        && PRIVATE07 + PRIVATE_BYTES <= IDENTITY
+        && IDENTITY + 32768 <= PLAIN + META07
+}
 
 fn get(p: u64) -> u64 {
     unsafe { read(p) }
@@ -130,7 +157,7 @@ pub fn wipe() {
     clear(KEY, 56);
     if mode() {
         clear(BUF, BUFFER_SIZE);
-        clear(PLAIN, 0x190000);
+        clear(PLAIN, META07);
         clear(CACHE + NOTE, PREFIX - NOTE);
     }
 }
@@ -241,7 +268,7 @@ fn initialize(dev: u64, template: u64) -> bool {
     if !check(dev, 0, 0, size()) {
         return false;
     }
-    clear(PLAIN, 0x190000);
+    clear(PLAIN, META07);
     clear(CACHE + INDEX, PREFIX - INDEX);
     let import = importing();
     if import {
@@ -270,7 +297,8 @@ pub fn mount(dev: u64, template: u64) -> bool {
     copy(KEY, CONTROL + 8, 48);
     clear(CONTROL + 8, 48);
     set(SEQ, 1);
-    if zeros(KEY, 32)
+    if !private_fits()
+        || zeros(KEY, 32)
         || zeros(RANDOM, 16)
         || get(CONTROL + 56) > 1
         || !storage::io(dev, IN, 0, SECTOR, HEADER)
@@ -304,8 +332,15 @@ pub fn mount(dev: u64, template: u64) -> bool {
         return false;
     }
     if growing {
-        let keep = PREFIX - NOTE + ((SIZE - DATA) >> 16) * 64;
-        clear(PLAIN + keep, 0x190000 - keep);
+        // The extra block entries occupy the old private region. Relocate
+        // the authenticated bytes before zeroing all newly allocated space.
+        let keep = MAP + ((SIZE - DATA) >> 16) * 64;
+        copy(PRIVATE07, PRIVATE06, PRIVATE_BYTES);
+        clear(keep, PRIVATE07 - keep);
+        clear(
+            PRIVATE07 + PRIVATE_BYTES,
+            PLAIN + META07 - PRIVATE07 - PRIVATE_BYTES,
+        );
     }
     // Accidental reuse of a session value must never trigger fresh
     // encryption with the counter state from the previous boot.
@@ -332,6 +367,45 @@ pub fn mount(dev: u64, template: u64) -> bool {
 #[path = "vault/blocks.rs"]
 mod blocks;
 pub use self::blocks::{available, blocks_for, erase, load, patch, store};
+
+pub fn lifetime(id: u64) -> u64 {
+    if id == 0 || id >= 256 || !lumafs::encrypted() {
+        return 0;
+    }
+    get(private_base() + id * 8)
+}
+
+// Called only inside the removal transaction. Reusing the same name and
+// ID must never rebind an old assistant task to a different directory.
+pub fn retire(id: u64) -> bool {
+    if id == 0 || id >= 256 || !lumafs::encrypted() {
+        return false;
+    }
+    let slot = private_base() + id * 8;
+    let current = get(slot);
+    if current == MAX {
+        return false;
+    }
+    set(slot, current + 1);
+    true
+}
+
+// The caller supplies one complete kernel-owned page. Empty volumes return
+// an all-zero page. The assistant owns the record format and validation.
+pub fn load_fly(dst: u64) -> bool {
+    if dst == 0 || dst > MAX - FLY_BYTES || !lumafs::encrypted() {
+        return false;
+    }
+    copy(dst, private_base() + LIVES, FLY_BYTES);
+    true
+}
+pub fn store_fly(src: u64) -> bool {
+    if src == 0 || src > MAX - FLY_BYTES || !lumafs::encrypted() || !storage::begin() {
+        return false;
+    }
+    copy(private_base() + LIVES, src, FLY_BYTES);
+    storage::commit(false)
+}
 
 // LVAULT07 reserves 32 KiB after the block index for CLI identity.
 // No LumaFS path refers to this part of the authenticated metadata.

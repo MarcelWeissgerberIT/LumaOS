@@ -4,7 +4,7 @@
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
-LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Its desktop and terminal share a local assistant called Luma. You can create a project, search its files, follow a result back to a line of text and switch languages while you work.
+LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [Lumafly](Kernel/Lumafly.md#english) remembers your projects, manages reminders and schedules local backups.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -23,6 +23,12 @@ python3 -B desktop.py
 2. Set a new passphrase for the encrypted LumaFS disk. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
 3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.txt`.
 4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
+
+### Try Lumafly
+
+In Luma, enter `fly weekdays 09:00 Review Plan.txt`. Press **Ctrl+T** to see the reminder under [Tasks](Desktop/Lumafly.png). The schedule runs while the guest desktop or console is active.
+
+By default, Lumafly remembers your four most recent projects and resumes the last one if the same folder still exists. Open [Memory](Desktop/Lumafly-Gedaechtnis.png) to review saved details or turn off automatic memory. Turning it off clears your project history.
 
 ### Change the language
 
@@ -63,6 +69,9 @@ python3 -B test_locales.py
 python3 -B test_languages.py
 python3 -B test_packs.py
 python3 -B test_agent_languages.py
+python3 -B test_fly.py
+python3 -B test_fly_storage.py
+python3 -B test_fly_desktop.py
 python3 -B desktop.py --check
 ```
 

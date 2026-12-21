@@ -1,4 +1,4 @@
-//! Volatile project context on CPU 0. Only preview files under the
+//! Live project context on CPU 0. Only preview files under the
 //! selected root. Search results are data, never commands.
 use super::phrases as words;
 use super::*;
@@ -47,6 +47,7 @@ pub(super) fn select(id: u64) {
     save(LIFE, fs::generation(id));
     save(REV, fs::revision(id));
     save(LEN_ROOT, fs::name(id, FOLDER, 15));
+    lumafly::remember_project(id, FOLDER, val(LEN_ROOT));
 }
 fn choose(p: u64, n: u64) -> bool {
     clear();
@@ -59,6 +60,13 @@ fn choose(p: u64, n: u64) -> bool {
     }
     select(id);
     true
+}
+pub(super) fn current() -> u64 {
+    if checked() {
+        val(ROOT)
+    } else {
+        0
+    }
 }
 fn checked() -> bool {
     let id = val(ROOT);
@@ -196,6 +204,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     let mut size = n - at;
     if kind == words::FORGET {
         clear();
+        lumafly::forget_project();
         add!(out, messages::PROJECT_FORGOTTEN.ptr());
         return;
     }

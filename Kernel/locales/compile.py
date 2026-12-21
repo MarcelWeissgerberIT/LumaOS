@@ -13,7 +13,7 @@ TARGETS = {
     'summe': ('summe',),
     'apple': ('boot',),
     'apps': ('desktop', 'files', 'web', 'phrases'),
-    'kernel': ('console', 'commands', 'agent', 'phrases', 'desktop', 'web', 'fixtures', 'storage', 'wire'),
+    'kernel': ('console', 'commands', 'agent', 'fly', 'phrases', 'desktop', 'web', 'fixtures', 'storage', 'wire'),
 }
 # Fixed test vectors, versioned protocol bytes and on-disk names must never change with the UI language.
 FIXED = ('fixtures', 'storage', 'wire')
@@ -39,12 +39,14 @@ def encode(domain, key, value):
         raise ValueError('embedded NUL or control character')
     if any(0x202a <= ord(c) <= 0x202e or 0x2066 <= ord(c) <= 0x2069 for c in value):
         raise ValueError('bidirectional control character')
+    if domain == 'fly' and key.startswith('VERB_') and not re.fullmatch('[a-z]+( [a-z]+)*', value):
+        raise ValueError('Expected lowercase ASCII command words')
     data = value.encode('ascii' if domain in ASCII else 'utf-8')
     # Match the byte limits of app_abi.rs, the agent and the command buffers.
     if domain in DISPLAY:
         limit = 8192 if domain == 'web' and key.endswith('_HTML') else 104
     else:
-        limit = {'agent': 256, 'phrases': 128, 'commands': 133, 'wire': 133, 'storage': 15}.get(domain)
+        limit = {'agent': 256, 'fly': 256, 'phrases': 128, 'commands': 133, 'wire': 133, 'storage': 15}.get(domain)
     if limit is not None and len(data) > limit:
         raise ValueError(f'{len(data)} bytes exceed the limit of {limit}')
     return data
@@ -64,6 +66,8 @@ def catalog(path):
             except ValueError as exc:
                 raise ValueError(f'{key}: {exc}') from exc
         if path.stem == 'storage':
+            if result.get('FLY_TEMPLATE') != b'Fly-000':
+                raise ValueError('Invalid Lumafly backup namespace')
             if not result.get('SNAPSHOT_TEMPLATE', b'').endswith(b'000'):
                 raise ValueError('snapshot template needs a three-digit suffix')
             if result.get('APPS_PREFIX') != result.get('APPS_DIR', b'') + b'/':

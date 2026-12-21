@@ -285,8 +285,8 @@ impl Desktop {
             }
             9 => self.raise(self.after(0)),
             27 => {
-                if f == FILES
-                    && unsafe { crate::memory::read(self.files.proc.page(0) + MODAL) } != 0
+                if (f == FILES || f == LUMA)
+                    && unsafe { crate::memory::read(self.window(f).proc.page(0) + MODAL) } != 0
                 {
                     self.dispatch(f, KEY, k, 0, frames, kernel);
                 } else {

@@ -153,8 +153,19 @@ fn token_byte(p: u64) -> u64 {
 }
 mod dialog;
 mod jobs;
+mod lumafly;
+pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
-pub use self::jobs::{job, progress, stop, tick};
+pub use self::jobs::{job, progress, stop};
+pub fn start_fly() {
+    lumafly::init();
+    lumafly::tick();
+}
+pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
+    let a = jobs::tick(frames, kernel);
+    let b = lumafly::tick();
+    a || b
+}
 pub struct Answer {
     pub n: u64,
     pub kind: u64,
@@ -319,6 +330,15 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     if n == 0 || n > 128 {
         return bad;
     }
+    // Only the two direct user input paths enter the personal assistant.
+    // No model, file reader or scheduled job submits generated commands here.
+    if lumafly::command(&mut out, input, n) {
+        return Answer {
+            n: out.n,
+            kind: LUMAFLY,
+            target: 0,
+        };
+    }
     let before = frames.free;
     let mut proc = Program::create(frames, kernel, PLANNER);
     let data = proc.page(0);
@@ -460,12 +480,13 @@ fn select_language(input: u64, n: u64) -> bool {
 pub fn console(frames: &mut Frames, kernel: u64) {
     let buf = frames.need(SYSTEM);
     say!(messages::CONSOLE_WELCOME.ptr());
+    lumafly::greet(buf + 256);
     loop {
         say!(messages::CONSOLE_PROMPT.ptr());
         let mut n = 0u64;
         let mut invalid = false;
         loop {
-            let c = wait_key(frames, kernel);
+            let c = wait_input(frames, kernel, n == 0);
             if c == 10 || c == 13 {
                 break;
             }
@@ -520,8 +541,14 @@ pub fn console(frames: &mut Frames, kernel: u64) {
 // CPU 0 runs due jobs while waiting for input. Timer interrupts wake
 // the core even when no new keys arrive.
 pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
+    wait_input(frames, kernel, false)
+}
+fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
     loop {
         tick(frames, kernel);
+        if notify {
+            lumafly::notify();
+        }
         // Process short UART bursts without waiting a timer tick per byte.
         let mut budget = 32u64;
         while budget > 0 {

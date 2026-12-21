@@ -172,6 +172,7 @@ pub extern "C" fn kernel_main() -> ! {
     program::test(&mut frames, kernel);
     language::test(&mut frames, kernel);
     linux::batch(&mut frames, kernel);
+    agent::start_fly();
     if gui {
         desktop::run(&mut frames, kernel);
     }

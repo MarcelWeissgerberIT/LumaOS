@@ -64,7 +64,7 @@ class CatalogTests(unittest.TestCase):
         subprocess.run([sys.executable, '-B', str(desktop / 'cjk.py'), '--check'], check=True)
         latin = {int(code) for code in re.findall(r'^ +([0-9]+) => b"', (ROOT / 'typeface.rs').read_text(), re.M)}
         chars = {c for row in texts.LANGUAGES for c in row['name']}
-        for domain in (*texts.DISPLAY, 'agent'):
+        for domain in (*texts.DISPLAY, 'agent', 'fly'):
             for table in texts.translations(texts.ROOT, domain).values():
                 for label in table.values():
                     chars.update(label.decode('utf-8'))

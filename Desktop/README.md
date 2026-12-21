@@ -58,6 +58,18 @@ Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffn
 
 ![Textfortsetzung mit TinyLlama Q4_0 im ARM64-Gast. Die Dateiansicht zeigt eine importierte Datei mit 12 MiB.](LumaOS-0.6-GGUF.png)
 
+## Lumafly
+
+Öffne Luma mit **F5** und drücke **Strg+T**. Unter **Aufgaben** kannst du mit **+ Erinnerung** eine einmalige Erinnerung anlegen. Für eine tägliche Erinnerung von Montag bis Freitag wähle **+ Routine**, gib `Plan.txt lesen` ein und stelle **Mo-Fr** und `09:00` ein. Klicke auf **Speichern**. Sobald die Erinnerung fällig ist, öffne sie und wähle **Erledigt**.
+
+![Zeitplan von Lumafly im LumaOS-Desktop](Lumafly.png)
+
+Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Automatisch merken** steuerst du, ob Lumafly sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
+
+![Gespeicherte Informationen und Einstellungen für das Gedächtnis](Lumafly-Gedaechtnis.png)
+
+Mit **Strg+T** kehrst du zu Luma zurück. Der [Lumafly-Leitfaden](../Kernel/Lumafly.md#deutsch) erklärt auch wiederkehrende Sicherungen und die Befehle im Terminal.
+
 ## Aufgaben und Web
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.
@@ -82,6 +94,7 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 | F10 | Die aktuelle Agentenaufgabe beenden |
 | F12 | Das serielle WLAN-Modul abmelden |
 | F1 bis F5 | Hilfe, Notizen, System, Dateien oder Luma öffnen |
+| Strg+T in Luma | Zwischen Gespräch und Lumafly wechseln |
 | F6 oder Klick auf eine Arbeitsfläche | Zwischen Studio, Code und Modelle wechseln |
 
 Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es dorthin. Fensterpositionen, Stapelreihenfolge und ungespeicherte Eingaben bleiben bis zum Ende der Sitzung im RAM.

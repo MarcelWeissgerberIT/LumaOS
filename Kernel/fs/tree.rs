@@ -386,8 +386,8 @@ fn render() {
     }
     sums(TABLE, END - TABLE, EXT + 8, true);
 }
-// Volatile per-node change counters track only committed transactions.
-// Deleting and reusing an ID starts a new lifetime.
+// Revisions track changes during this session. On an encrypted volume
+// node lifetimes survive reboot. Classic exFAT keeps them in RAM.
 const CHANGE: u64 = 0xce00_1000;
 const LIFE: u64 = 0xce00_2000;
 pub fn revision(id: u64) -> u64 {
@@ -400,6 +400,8 @@ pub fn revision(id: u64) -> u64 {
 pub fn generation(id: u64) -> u64 {
     if id >= LIMIT {
         0
+    } else if encrypted() {
+        vault::lifetime(id)
     } else {
         unsafe { read(LIFE + id * 8) }
     }
@@ -496,6 +498,11 @@ pub fn remove(id: u64) -> bool {
     if !storage::online() || id == ROOT || kind(id) == 0 || count(id) != 0 || !storage::begin() {
         return false;
     }
+    // Retire the ID in the same commit that frees the directory slot.
+    let durable = encrypted();
+    if durable && !vault::retire(id) {
+        return false;
+    }
     let old = up(id);
     if kind(id) == LARGE {
         vault::erase(id);
@@ -505,8 +512,10 @@ pub fn remove(id: u64) -> bool {
     if !finish(old) {
         return false;
     }
-    unsafe {
-        write(LIFE + id * 8, generation(id) + 1);
+    if !durable {
+        unsafe {
+            write(LIFE + id * 8, generation(id) + 1);
+        }
     }
     true
 }

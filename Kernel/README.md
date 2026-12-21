@@ -48,6 +48,7 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 ![Der LumaOS-Desktop mit Arbeitsflächen und App-Leiste](../Desktop/LumaOS-0.9.5.png)
 
 - **Apps finden.** Klicke oben links auf **LumaOS** oder drücke **Strg+Leertaste**. Tippe `we` und drücke **Enter**, um den [Browser](Browser.md) zu öffnen. In der unteren App-Leiste zeigt der Mauszeiger über einem Symbol den Namen und die Funktionstaste der App.
+- **[Lumafly](Lumafly.md#deutsch) öffnen.** Drücke **F5** und dann **Strg+T**. Unter [Aufgaben](../Desktop/Lumafly.png) planst du Erinnerungen und Sicherungen. Im [Gedächtnis](../Desktop/Lumafly-Gedaechtnis.png) kannst du Einträge prüfen oder löschen.
 - **Fenster anordnen.** Ziehe ein Fenster an der Titelleiste bis zum linken oder rechten Bildschirmrand und lass los. Es nimmt die jeweilige Hälfte ein. Mit **F11** wechselst du zwischen der bisherigen Größe und dem maximierten Fenster.
 - **Arbeitsfläche wechseln.** Wähle oben **Studio**, **Code** oder **Modelle**. **F6** wechselt zur nächsten Arbeitsfläche. In der App-Leiste markiert ein Strich das aktive Fenster. Punkte kennzeichnen weitere geöffnete Fenster der aktuellen Arbeitsfläche.
 - **Darstellung anpassen.** Öffne über die Uhr oder **F3** die App **System**. Unter **Darstellung** kannst du für die laufende Sitzung zwischen **Morgenlicht** und **Abendblau** wählen und den **Glaseffekt** ein- oder ausschalten. **Mein Gerät** zeigt unter anderem den freien Speicher und den Netzwerkstatus.
@@ -119,7 +120,9 @@ Für Bedienelemente mit dem Zeichenauftrag `CONTROL` prüft der Dienst, ob der M
 | Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
 | Web | Interne Seiten laden, HTML der Datei-App lesen und auf Eingabe HTTP oder [HTTPS](HTTPS.md) abrufen und [Inline-JavaScript](JavaScript.md) nach F7 ausführen |
 
-Der [Agentendienst](agent.rs) erstellt für jeden Auftrag einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
+Der [Agentendienst](agent.rs) prüft direkte Eingaben zuerst auf [Lumafly-Befehle](agent/lumafly.rs). Gedächtnis und [Zeitplan](agent/fly_plan.rs) liegen auf dem verschlüsselten LumaFS. Die Desktop-App erhält nur die Daten für die Anzeige. Der Zeitplan unterstützt bis zu acht Aufgaben und führt keine Shell-Befehle aus.
+
+Für andere Aufträge erstellt der Dienst einen eigenen [Planer](apps/planner.rs) mit ASID 136. Der Prozess erhält einen begrenzten Eingabetext, gibt eine Aktionsnummer und zugehörige Felder zurück und wird beendet. Dateisystem und Fenster verwaltet der Dienst mit den dafür vorgesehenen Schnittstellen. Bei einer freien Frage startet er stattdessen die Textgenerierung in einem weiteren Adressraum. Die beiden Programme teilen keine beschreibbaren Seiten.
 
 Der [Decoder](llm/main.rs) erhält pro Anfrage die ASID 133. Unter den eingebetteten Programmen wird FP/SIMD nur für diesen Prozess freigeschaltet. Externe ARM64-Programme erhalten einen eigenen FP/SIMD-Kontext. Die Register werden beim Übergang bereinigt. Der Kernel überprüft die Länge und die Zeichen der erzeugten Antwort, entfernt die Abbildungen und gibt die privaten Seiten zurück.
 
@@ -174,6 +177,9 @@ python3 desktop.py --check
 python3 test_system.py
 python3 test_agent_plan.py --desktop
 python3 test_agent_dialog.py --desktop
+python3 -B test_fly.py
+python3 -B test_fly_storage.py
+python3 -B test_fly_desktop.py
 python3 test_browser.py
 python3 test_javascript.py
 python3 test_https.py

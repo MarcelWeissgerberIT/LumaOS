@@ -4,7 +4,7 @@
 
 [English](README.md) · Deutsch
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [Lumafly](Kernel/Lumafly.md#deutsch) merkt sich deine Projekte, erinnert dich an Termine und plant lokale Sicherungen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
@@ -38,7 +38,13 @@ python3 desktop.py
 1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
 2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
-4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren zeigt `zeige das Projekt` wieder Aurora. Bei deaktiviertem Projektverlauf zuerst `arbeite mit Aurora` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+
+### Lumafly ausprobieren
+
+Gib in Luma `fly werktags 09:00 Plan.txt lesen` ein. Mit **Strg+T** auf dem Desktop oder `fly plan` im Terminal siehst du die Erinnerung unter [Aufgaben](Desktop/Lumafly.png). Der Zeitplan läuft, solange der Desktop oder die Konsole im Gast aktiv ist.
+
+Lumafly merkt sich standardmäßig die vier zuletzt gewählten Projekte. Beim Start wählt es das letzte Projekt wieder aus, sofern es noch derselbe Ordner ist. Unter [Gedächtnis](Desktop/Lumafly-Gedaechtnis.png) kannst du gespeicherte Einträge prüfen oder das automatische Merken ausschalten. Dabei wird der Projektverlauf gelöscht.
 
 ### Desktop in 0.9.5
 
@@ -104,7 +110,7 @@ python3 -B demo_apps.py
 ### Neu in 0.9
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
-- **[Systemagent](Kernel/Agent.md)** · Luma merkt sich das aktive Projekt bis zum Sitzungsende, sucht lokal nach Textstellen und bezieht Folgefragen auf vorherige Ergebnisse. Die Suche und Auftragsplanung folgen festen Regeln. Für freie Fragen nutzt Luma das lokale Modell.
+- **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Suche und Auftragsplanung folgen festen Regeln. Für freie Fragen nutzt Luma das lokale Modell.
 - **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
 - **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
@@ -167,6 +173,9 @@ python3 -B test_agent_dialog.py --desktop
 python3 -B test_languages.py
 python3 -B test_packs.py
 python3 -B test_agent_languages.py
+python3 -B test_fly.py
+python3 -B test_fly_storage.py
+python3 -B test_fly_desktop.py
 python3 -B test_javascript.py
 python3 -B test_https.py
 python3 -B test_network.py

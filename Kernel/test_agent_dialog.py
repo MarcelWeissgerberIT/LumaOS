@@ -165,7 +165,11 @@ def terminal(tmp, disk, password, gui_result=False):
                 first(uart)
             if gui_result:
                 ask(uart, 'lies Aurora/Fenster.txt', 'Desktopbeleg')
-            ask(uart, 'zeige das Projekt', 'Projekt waehlen')
+            if new:
+                # The last explicit 'vergiss Projekt' in first() cleared automatic resumption.
+                ask(uart, 'zeige das Projekt', 'Projekt waehlen')
+            else:
+                ask(uart, 'zeige das Projekt', 'Aktives Projekt', 'Aurora')
             ask(uart, 'Was steht zu Kernel im Projekt Aurora?', '4 Treffer')
             uart.send(b'ende\ri')
             uart.until(b'FREE FRAMES=0x7dfc', 10)
