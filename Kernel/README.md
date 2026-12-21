@@ -1,6 +1,10 @@
-# LumaOS 0.9.5 · ARM64-Kernel
+# LumaOS 0.9.6 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
+
+## Den Ziel-Mac prüfen
+
+Mit `sh apple/check/build.sh` und einem stabilen Rust-Compiler baust du [LumaCheck](apple/check/README.md#deutsch). `./build/check/LumaCheck --lang de --brief` zeigt die Modellkennung, den Chip und die Platine des lokalen Macs. `--luma-only` prüft zusätzlich den Datenträger und die APFS-Rollen. Der Status 3 bedeutet, dass der Betrieb als einziges System noch nicht möglich ist. Der Prüfer hat keine Installationsfunktion. Kernel und Prüfer verwenden dasselbe [Hardwareprofil](apple/profile.rs).
 
 ## Zweites Startziel für Apple Silicon
 

@@ -1,4 +1,8 @@
-# LumaOS 0.9 auf Apple Silicon
+# LumaOS 0.9.6 auf Apple Silicon
+
+## Den Test-Mac ohne USB-Stick prüfen
+
+[LumaCheck](check/README.md#deutsch) läuft unter macOS direkt auf dem Zielgerät. `--brief` liefert die kurze Modellübersicht, `--luma-only` bewertet den eigenständigen Betrieb und die vorhandenen APFS-Rollen. Der [Startkern und der Prüfer](profile.rs) teilen die Kennungen und die Grenzwerte für den Arbeitsspeicher. Zusätzlich zu Modell, Zieltyp und Plattform müssen Chip-ID und Board-ID im Knoten `chosen` als zwei exakt vier Byte lange Werte vorliegen. Diese Bedingung gilt auch ohne WLAN-Knoten. Die Prüfung im Startkern erfolgt vor dem Zugriff auf den Bildspeicher.
 
 ## Stand des Ports
 
@@ -53,7 +57,7 @@ Beim dritten Lauf beschreibt der Testbaum ein 128-GiB-Fenster ab 1 TiB. QEMU hin
 
 Beim Start werden acht erwartete Ausnahmefälle geprüft. Sie betreffen den Kernelstatus, Schreibschutz des Codes, Stackgrenze, Ausführen von Daten, unzulässigen Systemaufruf, FP-Zugriff, fremde Daten und direkten Zugriff auf den Bildspeicher. Die Prüfung kontrolliert Fehlerklasse und bei Speicherfehlern zusätzlich Adresse und Fehlergrund. Während der Laufzeit müssen Register, Stackwert, lokaler Threadzeiger und IPC-Zähler nach jedem Wechsel zum jeweiligen Dienst passen. Die hohe Ladeadresse wurde über mindestens drei Aktualisierungen einschließlich des vollständigen Zeitfelds geprüft. In einem zusätzlichen Lauf mit `run(fixture(high=True, depth=32, slide=0x800000), el=2, seconds=61)` stimmten alle 62 aufgenommenen Bildspeicher mit `expected_frame` überein, einschließlich des Übergangs von `00:00:59` auf `00:01:00`.
 
-25 fehlerhafte Übergaben sowie die zwei für dieses Speicherprofil ungeeigneten virtuellen CPUs Cortex-A53 und Cortex-A72 wurden ohne Bildschirmschreibzugriff abgewiesen. Zwei mehrdeutige WLAN-Zuordnungen wurden gesondert erkannt. Der WLAN-Test prüft weitere 33 Fälle. Die zusätzliche Anzeige „Test ohne Apple-CPU“ bestimmt der Gast aus der Herstellerkennung in `MIDR_EL1`.
+49 fehlerhafte Übergaben sowie die zwei für dieses Speicherprofil ungeeigneten virtuellen CPUs Cortex-A53 und Cortex-A72 wurden ohne Bildschirmschreibzugriff abgewiesen. 22 dieser Gegenproben betreffen Chip und Platine mit und ohne WLAN. Zwei mehrdeutige WLAN-Zuordnungen wurden gesondert erkannt. Der WLAN-Test prüft weitere 33 Fälle. Die zusätzliche Anzeige „Test ohne Apple-CPU“ bestimmt der Gast aus der Herstellerkennung in `MIDR_EL1`.
 
 Der Apple-Pfad umfasst noch keine bestätigte iBoot-Annahme, Apple-spezifische CPU-Initialisierung, Interruptsteuerung über AIC, Mehrkernaktivierung, frei ladbare Anwendungen, Tastatur, Grafiktreiber, Laufwerke oder Funkdatenübertragung. Der vollständige [virtuelle Kernel](../README.md) bleibt ein eigenes Ziel. Die Existenz des Mach-O und die QEMU-Prüfungen belegen keine Freigabe für eine Änderung der Startpolitik oder einen Neustart dieses Macs.
 

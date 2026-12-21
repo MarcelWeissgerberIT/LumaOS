@@ -33,6 +33,7 @@ mod memory {
 }
 mod adt;
 mod mmu;
+mod profile;
 mod screen;
 mod service;
 mod wlan;
@@ -113,10 +114,7 @@ fn mailbox(p: u64) {
     }
     ipc::finish(p, 2);
 }
-const LIMIT: u64 = 1u64 << 42;
-fn aligned(p: u64) -> bool {
-    p & 16383 == 0
-}
+use profile::{aligned, LIMIT};
 fn inside(base: u64, n: u64, start: u64, stop: u64) -> bool {
     base >= start && base <= stop && n > 0 && n <= stop - base
 }
@@ -176,9 +174,7 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     }
     let base = adt::number(tree.chosen, b"dram-base\0" as *const _ as u64);
     let size = adt::number(tree.chosen, b"dram-size\0" as *const _ as u64);
-    if !aligned(base)
-        || !aligned(size)
-        || !inside(base, size, 0, LIMIT)
+    if !profile::dram(base, size)
         || !inside(phys, ram, base, base + size)
         || !adt::covered(
             tree.map,

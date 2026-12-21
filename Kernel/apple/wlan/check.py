@@ -76,7 +76,9 @@ def path_tests():
     for section, key, value in invalid:
         profile = board.port_fixture()
         profile[section][key] = value
-        if board.check(WLAN, MAPPER, profile) != 4:
+        if section == 'chosen':
+            board.reject_profile(board.fixture(WLAN, MAPPER, profile=profile), f'{section}/{key}')
+        elif board.check(WLAN, MAPPER, profile) != 4:
             raise RuntimeError(f'Unexpected handoff for {section}/{key}')
     print(f'N1 PATH PASS | {len(invalid)} rejections | no handoff')
 

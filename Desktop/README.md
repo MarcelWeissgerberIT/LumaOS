@@ -1,8 +1,8 @@
-# LumaOS 0.9.5 · Desktop
+# LumaOS 0.9.6 · Desktop
 
 ![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.5.png)
 
-Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.html](Vergleich.html) im heruntergeladenen Desktop-Ordner auf dem Entwicklungsrechner. Dort kannst du für den Startbildschirm, ein Projekt und den Browser die Trennlinie zwischen dem vorigen und dem aktuellen Stand verschieben. Die weiteren Ansichten zeigen die App-Suche, das Dateiraster und die Darstellung.
+Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.html](Vergleich.html) im heruntergeladenen Desktop-Ordner auf dem Entwicklungsrechner. Dort kannst du für den Startbildschirm, ein Projekt und den Browser die Trennlinie zwischen den Versionen 0.9 und 0.9.5 verschieben. Die weiteren Ansichten zeigen die App-Suche, das Dateiraster und die Darstellung.
 
 ## Deinen Arbeitsplatz einrichten
 

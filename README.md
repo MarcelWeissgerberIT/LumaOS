@@ -1,10 +1,12 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.5
+# LumaOS 0.9.6
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
+
+**New in 0.9.6** · [Download LumaCheck for macOS](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) and run `./LumaCheck --brief` on your target Mac. [LumaCheck](Kernel/apple/check/README.md) compares its hardware with the Apple kernel profile and inspects APFS storage. `./LumaCheck --luma-only` explains what still prevents standalone deployment. This release cannot install or replace macOS. Leave the existing system in place.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 

@@ -281,8 +281,8 @@ impl Path {
         let board = cell(field!(chosen, b"board-id\0"));
         let chip = cell(field!(chosen, b"chip-id\0"));
         if self.duplicate
-            || board != 6
-            || chip != 0x6050
+            || board != crate::profile::BOARD
+            || chip != crate::profile::CHIP
             || !enabled(self.io)
             || !enabled(self.pci)
             || !enabled(self.bridge)

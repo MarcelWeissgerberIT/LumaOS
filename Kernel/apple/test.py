@@ -82,6 +82,10 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30,
             'BootArgs':struct.pack('<QQ',args,0x4000)}
     if case=='profile':
         root['model']=b'Mac17,11\0'
+    if case=='other-target':
+        root['target-type']=b'K116a\0'
+    if case=='other-platform':
+        root['platform-name']=b't6040'+bytes(27)
     if case=='map':
         memory['BootArgs']=struct.pack('<QQ',args+0x4000,0x4000)
     if case=='range':
@@ -106,7 +110,8 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30,
         endpoints.append(node(wlan))
     devices.append(node(active['host'], node(active['port'], *endpoints)))
     devices.append(node(active['dart'], *mappers))
-    adt=node(root,node(chosen,node(memory)),node(active['io'],*devices))
+    children = [] if case=='no-wlan' else [node(active['io'],*devices)]
+    adt=node(root,node(chosen,node(memory)),*children)
     if case=='count':
         adt=struct.pack('<I',0xffffffff)+adt[4:]
     if case=='truncated':
@@ -290,6 +295,24 @@ def check(wlan_properties,mapper_properties,profile=None):
     return r['wlan']
 
 
+def reject_profile(f, label):
+    r = run(f)
+    require(r['code'] == 5 and not any(r['pixels']) and not any(r['handoff']),
+            f'{label} {r["status"]}')
+
+
+def invalid_ids():
+    valid = port_fixture()['chosen']
+    for key, cell in valid.items():
+        yield 'missing '+key, {k:v for k,v in valid.items() if k != key}
+        yield 'short '+key, {**valid, key:cell[:3]}
+        yield 'long '+key, {**valid, key:cell+b'\0'}
+        yield 'duplicate '+key, {**valid, key.encode():cell}
+        other = 0x6040 if key == 'chip-id' else 7
+        yield 'other '+key, {**valid, key:struct.pack('<I', other)}
+    yield 'swapped', {'board-id':valid['chip-id'], 'chip-id':valid['board-id']}
+
+
 def expected_frame(f, el, depth, seconds=0):
     """Unabhängige Rasterisierung der erwarteten Anzeige samt Zeilenfüllung."""
     import re
@@ -410,9 +433,20 @@ def main():
         r = run(fixture(case=case))
         require(r['code'] == 0 and r['wlan'] == 4, case)
     print('APPLE WLAN PASS | ambiguous node and mapper rejected')
+    r = run(fixture(case='no-wlan'))
+    require(r['code'] == 0 and r['wlan'] == 0 and any(r['pixels']) and not any(r['handoff']),
+            f'without WLAN {r["status"]}')
+    rejected = 0
+    for label, ids in invalid_ids():
+        profile = port_fixture()
+        profile['chosen'] = ids
+        for case in ('valid', 'no-wlan'):
+            reject_profile(fixture(profile=profile, case=case), f'{case} {label}')
+            rejected += 1
+    print(f'APPLE PROFILE PASS | {rejected} invalid board/chip pairs with and without WLAN')
     groups = {1: ['null'], 2: ['revision'], 3: ['base', 'size'], 4: ['virt', 'outside'],
               5: ['name', 'deep', 'length', 'length-bit24', 'count', 'tail', 'truncated',
-                  'profile', 'profile-tail', 'duplicate'],
+                  'profile', 'profile-tail', 'duplicate', 'other-target', 'other-platform'],
               6: ['map', 'range'],
               7: ['stride', 'geometry', 'depth', 'overlap', 'no_video', 'video_ram', 'video_end']}
     for code, cases in groups.items():
@@ -422,7 +456,7 @@ def main():
     for cpu in ('cortex-a53', 'cortex-a72'):
         r = run(fixture(), cpu=cpu)
         require(r['code'] == 9 and not any(r['pixels']), f'{cpu} missing 16K/42-bit support')
-    print(f'APPLE NEGATIVE PASS | {sum(map(len, groups.values()))} invalid handoffs '
+    print(f'APPLE NEGATIVE PASS | {rejected + sum(map(len, groups.values()))} invalid handoffs '
           '| 2 incompatible CPUs | no framebuffer writes')
 
 

@@ -193,6 +193,22 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(events.filter(frame), b'')
                 self.assertEqual(selection.saved(disk), language)
 
+    def test_release_labels(self):
+        source = (ROOT / 'kernel.rs').read_text('utf-8')
+        banner = re.search(r'LumaOS (\d+\.\d+\.\d+) \| AArch64 EL1', source)
+        self.assertIsNotNone(banner)
+        version = banner[1]
+        checker = (ROOT / 'apple/check/main.rs').read_text('utf-8')
+        self.assertIn(f'const VERSION: &str = "{version}";', checker)
+        for language in selection.LANGUAGES:
+            with self.subTest(language=language):
+                folder = texts.ROOT / language
+                label = f'LumaOS {version}'.encode()
+                self.assertEqual(texts.catalog(folder / 'desktop.json')['OS_VERSION'], label)
+                self.assertTrue(texts.catalog(folder / 'boot.json')['TITLE'].startswith(label + b' '))
+                for key in ('CLI_LAUNCH', 'CLI_DESKTOP'):
+                    self.assertIn(version, selection.messages(language)[key])
+
     def test_launcher_help(self):
         for language in selection.LANGUAGES:
             opts = [] if language == 'en' else ['--language', language]

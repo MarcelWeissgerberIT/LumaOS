@@ -83,6 +83,10 @@ fn string(node: u64, key: u64, text: u64) -> bool {
     }
     true
 }
+fn profile_cell(node: u64, key: u64, expected: u64) -> bool {
+    let p = property(node, key);
+    length(p) == 4 && cell(value(p)) == expected
+}
 pub fn number(node: u64, key: u64) -> u64 {
     let p = property(node, key);
     if length(p) != 8 {
@@ -243,15 +247,27 @@ impl Tree {
         if !string(
             start,
             b"model\0" as *const _ as u64,
-            b"Mac17,10\0" as *const _ as u64,
+            crate::profile::MODEL as *const _ as u64,
         ) || !string(
             start,
             b"target-type\0" as *const _ as u64,
-            b"K116c\0" as *const _ as u64,
+            crate::profile::TARGET as *const _ as u64,
         ) || !string(
             start,
             b"platform-name\0" as *const _ as u64,
-            b"t6050\0" as *const _ as u64,
+            crate::profile::PLATFORM as *const _ as u64,
+        ) {
+            return false;
+        }
+        // Validate the handoff even when there is no WLAN subtree.
+        if !profile_cell(
+            self.chosen,
+            b"chip-id\0" as *const _ as u64,
+            crate::profile::CHIP,
+        ) || !profile_cell(
+            self.chosen,
+            b"board-id\0" as *const _ as u64,
+            crate::profile::BOARD,
         ) {
             return false;
         }

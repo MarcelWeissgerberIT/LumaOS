@@ -1,5 +1,5 @@
 {
-  "TITLE": "LumaOS 0.9   /   Apple Silicon ABI",
+  "TITLE": "LumaOS 0.9.6   /   Apple Silicon ABI",
   "EARLY_START": "内核早期启动",
   "SIMULATED_CPU": "模拟测试，未使用 Apple 芯片",
   "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",

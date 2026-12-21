@@ -1,10 +1,12 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.5
+# LumaOS 0.9.6
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+
+**Neu in 0.9.6** · Lade [LumaCheck für macOS](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) auf den Test-Mac und starte `./LumaCheck --lang de --brief`. [LumaCheck](Kernel/apple/check/README.md#deutsch) vergleicht die Hardware mit dem Apple-Startprofil und prüft auf Wunsch die APFS-Volumes. `./LumaCheck --lang de --luma-only` zeigt, was für LumaOS als einziges Betriebssystem noch fehlt. Diese Version kann macOS nicht ersetzen. Lass die vorhandene Installation bestehen.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 

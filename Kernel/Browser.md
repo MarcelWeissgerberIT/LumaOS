@@ -1,4 +1,4 @@
-# Web · Der Browser in LumaOS 0.9.5
+# Web · Der Browser in LumaOS 0.9.6
 
 Drücke **F9** oder wähle **Web** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `we` und **Enter**. In Luma kannst du auch `oeffne Web` eingeben.
 
