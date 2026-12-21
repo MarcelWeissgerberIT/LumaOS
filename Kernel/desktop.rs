@@ -1,6 +1,8 @@
 //! The window manager controls geometry, focus and display in EL1.
 //! Each app handles events and generates drawing commands in EL0.
 mod control;
+pub(crate) mod login;
+mod login_view;
 mod recovery;
 mod script;
 mod service;
@@ -298,6 +300,13 @@ impl Desktop {
         say!(b"WM SPACE id=\0");
         crate::hex(desk);
         crate::newline();
+    }
+    fn secure(&mut self) {
+        self.down = false;
+        self.drag = NONE;
+        self.resizing = false;
+        self.control.clear();
+        login::lock();
     }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
         if k == 27 && self.control.armed() {
@@ -693,16 +702,22 @@ fn local_minute() -> u64 {
 pub fn idle() {
     let before = crate::pulse::now();
     unsafe {
-        asm!("mrs x9, cntfrq_el0","lsr x9,x9,#8","msr cntp_tval_el0,x9",
-             "mov x9,#1","msr cntp_ctl_el0,x9","isb","wfi",
-             "mov x9,#2","msr cntp_ctl_el0,x9","isb",
-             "mov w9,#0x40000000","str w9,[{0}]","dsb sy",
-             in(reg)0x08000280u64,out("x9") _,options(nostack));
+        extern "C" {
+            fn timer_idle(ticks: u64);
+        }
+        let hz: u64;
+        asm!("mrs {},cntfrq_el0",out(reg)hz,options(nostack));
+        timer_idle(hz >> 8);
     }
     crate::pulse_cpu::idle(before);
 }
 pub fn run(frames: &mut Frames, kernel: u64) -> ! {
-    let count = input::init();
+    let session = login::active();
+    let count = if session {
+        login::devices()
+    } else {
+        input::init()
+    };
     let mut ui = Desktop {
         control: Control::empty(),
         notes: Window::new(frames, kernel, NOTES, 628, 164, 644, 468),
@@ -748,7 +763,15 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     let mut refreshed = crate::pulse::now();
     let mut skipped = false;
     let period = crate::pulse::hz();
+    let mut activity = refreshed;
     loop {
+        if session && crate::pulse::now() - activity >= period * login::IDLE_SECONDS {
+            ui.secure();
+            activity = crate::pulse::now();
+            ui.draw(frames.free);
+            pointer(ui.mx, ui.my, true);
+            continue;
+        }
         let mut n = 0u64;
         let mut dirty = crate::agent::tick(frames, kernel);
         if ui.control.expire() {
@@ -768,6 +791,15 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
             let e = input::poll();
             if e == 0 {
                 break;
+            }
+            if session {
+                if e == login::LOCK || (!ui.down && login::lock_button(e)) {
+                    ui.secure();
+                    activity = crate::pulse::now();
+                    dirty = true;
+                    break;
+                }
+                activity = crate::pulse::now();
             }
             if e >> 63 != 0 {
                 if ui.pointer_event(e, frames, kernel) {

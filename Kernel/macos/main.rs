@@ -1,0 +1,151 @@
+//! Finder entry point. QEMU owns the window and the guest owns login.
+use std::env;
+use std::fs::File;
+use std::io::Read;
+use std::path::{Path, PathBuf};
+use std::process::{Command, ExitCode, Stdio};
+
+const PYTHON_FLAGS: [&str; 3] = ["-E", "-s", "-B"];
+
+fn tool(key: &str, paths: &[&str]) -> Result<PathBuf, String> {
+    let path = match env::var_os(key) {
+        Some(value) => PathBuf::from(value),
+        None => paths
+            .iter()
+            .map(PathBuf::from)
+            .find(|p| p.is_file())
+            .unwrap_or_default(),
+    };
+    if path.is_absolute() && path.is_file() {
+        Ok(path)
+    } else {
+        Err(format!(
+            "Missing {key}. Expected an executable at {}",
+            paths.join(" or ")
+        ))
+    }
+}
+
+fn probe(command: &mut Command, marker: &str, reason: &str) -> Result<(), String> {
+    match command.stdin(Stdio::null()).output() {
+        Ok(result)
+            if result.status.success()
+                && String::from_utf8_lossy(&result.stdout).contains(marker) =>
+        {
+            Ok(())
+        }
+        _ => Err(reason.into()),
+    }
+}
+
+fn run(kernel: &Path, check: bool) -> Result<(), String> {
+    for file in [
+        "desktop.py",
+        "locales/registry.json",
+        "../Desktop/Morgenlicht.png",
+        "../Desktop/Abendblau.png",
+        "../Desktop/Luma-Licht.png",
+    ] {
+        if !kernel.join(file).is_file() {
+            return Err(format!("Incomplete LumaOS.app. Missing {file}"));
+        }
+    }
+    let mut header = [0; 20];
+    if File::open(kernel.join("build/kernel.elf"))
+        .and_then(|mut file| file.read_exact(&mut header))
+        .is_err()
+        || !header.starts_with(b"\x7fELF\x02\x01\x01")
+        || header[16..] != [2, 0, 183, 0]
+    {
+        return Err("Missing or invalid ARM64 kernel executable".into());
+    }
+    let qemu = tool(
+        "QEMU",
+        &[
+            "/opt/homebrew/bin/qemu-system-aarch64",
+            "/usr/local/bin/qemu-system-aarch64",
+        ],
+    )?;
+    let python = tool(
+        "LUMA_PYTHON",
+        &[
+            "/opt/homebrew/bin/python3",
+            "/usr/local/bin/python3",
+            "/usr/bin/python3",
+        ],
+    )?;
+    probe(
+        Command::new(&qemu).args(["-display", "none", "-cpu", "help"]),
+        "cortex-a72",
+        "QEMU with ARM64 CPU support is required",
+    )?;
+    probe(
+        Command::new(&python)
+            .args(PYTHON_FLAGS)
+            .args(["-c", "import sys; print(sys.version_info >= (3, 9))"]),
+        "True",
+        "Python 3.9 or later is required",
+    )?;
+    let mut desktop = Command::new(&python);
+    desktop
+        .current_dir(kernel)
+        .env("QEMU", &qemu)
+        .stdin(Stdio::null())
+        .args(PYTHON_FLAGS)
+        .arg(kernel.join("desktop.py"));
+    if check {
+        // desktop.py --check boots a test VM. Only validate imports here.
+        probe(
+            desktop.arg("--help"),
+            "--windowed",
+            "Cannot load the bundled desktop",
+        )?;
+        println!(
+            "LumaOS.app OK\nPython {}\nQEMU {}",
+            python.display(),
+            qemu.display()
+        );
+        return Ok(());
+    }
+    match desktop.status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(status) => Err(format!("Desktop stopped with {status}")),
+        Err(error) => Err(format!("Cannot start desktop.py ({error})")),
+    }
+}
+
+fn main() -> ExitCode {
+    let mut args = env::args_os().skip(1);
+    let check = match (args.next(), args.next()) {
+        (None, None) => false,
+        (Some(arg), None) if arg.to_string_lossy().starts_with("-psn_") => false,
+        (Some(arg), None) if arg == "--check" => true,
+        (Some(arg), None) if arg == "--help" || arg == "-h" => {
+            println!("LumaOS [--check | --help]\n--check verifies the local tools and resources without starting the guest.");
+            return ExitCode::SUCCESS;
+        }
+        _ => {
+            eprintln!("Usage: LumaOS [--check | --help]");
+            return ExitCode::from(2);
+        }
+    };
+    let Ok(exe) = env::current_exe() else {
+        return ExitCode::FAILURE;
+    };
+    let Some(contents) = exe.ancestors().nth(2) else {
+        return ExitCode::FAILURE;
+    };
+    let kernel = contents.join("Resources/Kernel");
+    if let Err(message) = run(&kernel, check) {
+        eprintln!("LumaOS  {message}");
+        let guide = kernel.join("macos/README.md");
+        if !check
+            && env::var_os("LUMA_NO_GUIDE").as_deref() != Some("1".as_ref())
+            && guide.is_file()
+        {
+            let _ = Command::new("/usr/bin/open").arg("-t").arg(guide).status();
+        }
+        return ExitCode::FAILURE;
+    }
+    ExitCode::SUCCESS
+}

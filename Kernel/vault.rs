@@ -1,6 +1,7 @@
 //! LumaFS 0.6 and 0.7. Encrypted guest drive with two metadata sets.
 //! One sector selects the new generation after FLUSH. The authentication
 //! tag protects the selection and all metadata.
+use crate::desktop::login;
 use crate::lumafs::NOTE;
 use crate::memory::{byte, put, read, write};
 use crate::storage::{CACHE, IN, INDEX, OUT, PREFIX};
@@ -327,6 +328,9 @@ fn initialize(dev: u64, template: u64) -> bool {
     } else if !lumafs::prepare_disk(template, PLAIN, true) {
         return false;
     }
+    if login::active() || login::terminal_setup() {
+        save_account();
+    }
     if !commit(dev) {
         return false;
     }
@@ -353,11 +357,30 @@ pub fn mount(dev: u64, template: u64) -> bool {
     {
         return false;
     }
-    if zeros(HEADER, SECTOR) {
+    let blank = zeros(HEADER, SECTOR);
+    if login::terminal_setup() && !blank {
+        return false;
+    }
+    if login::active() {
+        if blank as u64 != login::creating() as u64 {
+            return false;
+        }
+        // The graphical launcher sent salt + fresh randomness instead of
+        // a key. Only the guest handles keyboard input and derives KEY.
+        login::begin(KEY);
+        clear(KEY, 32);
+    }
+    if blank {
+        if login::active() {
+            login::create(KEY);
+        }
         if !initialize(dev, template) {
             return false;
         }
         lumadb::empty();
+        if login::active() {
+            login::accepted();
+        }
         return true;
     }
     // Only an explicitly enlarged working image may use an older header
@@ -376,17 +399,27 @@ pub fn mount(dev: u64, template: u64) -> bool {
     {
         return false;
     }
-    copy(PLAIN, CIPHER, meta_len());
-    if !crypto::open(
-        KEY,
-        HEADER + 16,
-        HEADER,
-        496,
-        PLAIN,
-        meta_len(),
-        HEADER + 496,
-    ) {
-        return false;
+    loop {
+        if login::active() {
+            login::attempt(KEY, false);
+        }
+        copy(PLAIN, CIPHER, meta_len());
+        if crypto::open(
+            KEY,
+            HEADER + 16,
+            HEADER,
+            496,
+            PLAIN,
+            meta_len(),
+            HEADER + 496,
+        ) {
+            break;
+        }
+        if !login::active() {
+            return false;
+        }
+        clear(KEY, 32);
+        login::denied();
     }
     set(EXTENDED, get(TAIL));
     if growing {
@@ -433,6 +466,24 @@ pub fn mount(dev: u64, template: u64) -> bool {
             return false;
         }
     }
+    if login::active() {
+        let record = script_slot(0);
+        if zeros(record, SCRIPT_RECORD) {
+            // First graphical sign-in to a pre-account volume. The existing
+            // passphrase was already verified by the authenticated mount.
+            login::choose_name();
+            if !unchanged(dev) {
+                return false;
+            }
+            save_account();
+            if !commit(dev) {
+                return false;
+            }
+        } else if get(record) != ACCOUNT || !login::load_name(record + 8) {
+            return false;
+        }
+        login::accepted();
+    }
     if size() == SIZE {
         say!(b"STORAGE OPEN LumaFS06 encrypted=on disk=256MiB\r\n\0");
     } else {
@@ -476,6 +527,28 @@ pub fn retire(id: u64) -> bool {
 // Zero is the absence of a saved state. A nonzero payload is an opaque
 // tagged scalar, never a pointer. Bind it to the node lifetime and the
 // first 16 bytes of the SHA-256 digest of the saved Markdown document.
+// File IDs start at 1. Slot zero moves with the encrypted records during
+// upgrades and is never part of a user file or an assistant record.
+const ACCOUNT: u64 = 0x3152455355414d4c;
+fn save_account() {
+    let record = script_slot(0);
+    set(record, ACCOUNT);
+    copy(record + 8, login::name(), 24);
+}
+
+pub fn session_matches(candidate: u64) -> bool {
+    if !lumafs::encrypted() || !storage::online() || zeros(KEY, 32) {
+        return false;
+    }
+    let mut diff = 0u64;
+    let mut offset = 0u64;
+    while offset < 32 {
+        diff = diff | (get(KEY + offset) ^ get(candidate + offset));
+        offset = offset + 8;
+    }
+    diff == 0
+}
+
 fn script_slot(id: u64) -> u64 {
     private_base() - SCRIPT_BYTES + id * SCRIPT_RECORD
 }
@@ -502,6 +575,9 @@ pub fn load_snapshot(id: u64, dst: u64) -> bool {
 }
 // Only called inside a file creation or app state transaction.
 pub fn stage_script(id: u64, digest: u64, payload: u64, values: u64) {
+    if id == 0 || id >= 256 {
+        return;
+    }
     let slot = script_slot(id);
     if values != 0 && get(EXTENDED) == 0 {
         clear(snapshot(0), EXTRA);

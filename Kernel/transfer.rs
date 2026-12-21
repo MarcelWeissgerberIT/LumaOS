@@ -9,17 +9,26 @@ const REQUEST: u64 = 0xc300e000;
 const BUF: u64 = 0xe0000000;
 const MAX: u64 = 120 * 1024 * 1024;
 pub fn unlock() {
-    // The launcher passes the 32 key bytes and session randomness through
+    // The launcher passes a 32-byte salt or key and session randomness through
     // an anonymous pipe, keeping them out of output and command arguments.
     if (unsafe { read(VAULT + 72) }) == 1 {
         crate::ensure((unsafe { read(VAULT) }) == 0x4c554d4156303601, 0xc10);
-        say!(b"KEY READY\r\n\0");
+        if crate::desktop::login::active() {
+            // Different handshake so older host tools can never mistake
+            // the public salt for a volume encryption key.
+            say!(b"SALT READY\r\n\0");
+        } else {
+            say!(b"KEY READY\r\n\0");
+        }
         let mut i = 0u64;
         while i < 48 {
             unsafe {
                 put(VAULT + 8 + i, crate::uart_get());
             }
             i = i + 1;
+        }
+        if crate::desktop::login::terminal_setup() {
+            crate::desktop::login::terminal_name();
         }
     }
 }
@@ -33,6 +42,9 @@ pub fn boot() {
             i = i + 8;
         }
         if !fs::encrypted() || !fs::persistent() {
+            if crate::desktop::login::active() {
+                crate::desktop::login::failed();
+            }
             say!(b"UNLOCK DENIED\r\n\0");
             unsafe {
                 crate::park();

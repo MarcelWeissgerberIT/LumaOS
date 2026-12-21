@@ -5,7 +5,7 @@ use super::*;
 #[path = "tls/cert.rs"]
 mod cert;
 #[path = "tls/hash.rs"]
-mod hash;
+pub(crate) mod hash;
 #[path = "tls/x25519.rs"]
 mod x25519;
 use hash::{expand, mac, sha};

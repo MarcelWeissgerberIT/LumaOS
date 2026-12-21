@@ -1,4 +1,4 @@
-// LumaOS. AArch64 EL1h auf QEMU virt, GICv2, ohne EL2/EL3.
+// LumaOS. AArch64 EL1h auf QEMU virt, GICv2 oder GICv3, ohne EL2/EL3.
 // Der Kontext und der Kernelstack bleiben zu jeder Zeit nur für EL1 zugänglich.
 // Die Geräteadressen müssen in EL1 als Device-Speicher erreichbar sein.
 .text
@@ -6,6 +6,9 @@
 .equ GICC, 0x4fe10000
 .equ TIMER_ID, 30
 .equ TIMER_BIT, (1 << TIMER_ID)
+.equ VTIMER_ID, 27
+.equ VTIMER_BIT, (1 << VTIMER_ID)
+.equ GICR_SGI, 0x4feb0000       // 0x080a0000 + SGI/PPI page via the EL1 alias
 
 // 16 Einträge zu je 128 Byte. Bei einem fatalen Fehler ist x3 der Index 0..15.
 .macro failed_slot number
@@ -46,6 +49,19 @@
 .type vectors_init, %function
 vectors_init:
     msr daifset, #0xf
+    // The launcher selects GICv3 for HVF. Access the boot word before
+    // enabling translation. TPIDR_EL1 holds this CPU's redistributor SGI
+    // page, or zero on GICv2. No EL0 page is consulted on interrupt entry.
+    mov x9, #0xd070
+    movk x9, #0xc300, lsl #16
+    ldr x9, [x9]
+    cmp x9, #3
+    mrs x10, mpidr_el1
+    and x10, x10, #0xff
+    mov x9, #GICR_SGI
+    add x9, x9, x10, lsl #17
+    csel x9, x9, xzr, eq
+    msr tpidr_el1, x9
     adr x9, .Lvectors
     msr vbar_el1, x9
     isb
@@ -71,7 +87,14 @@ vectors_init:
 .global timer_stop
 .type timer_stop, %function
 timer_stop:
+    mrs x10, tpidr_el1
+    cbnz x10, .Lvstop
     disarm
+    ret
+.Lvstop:
+    mov x9, #2
+    msr cntv_ctl_el0, x9
+    isb
     ret
 .size timer_stop, .-timer_stop
 
@@ -80,17 +103,23 @@ timer_stop:
 .type gic_init, %function
 gic_init:
     mov x10, #GICD
+    mrs x9, tpidr_el1
     mov w11, #1
-    str w11, [x10]             // GICD_CTLR
+    cbz x9, 1f
+    mov w11, #0x13             // GICv3 ARE and Group 1 forwarding
+1:  str w11, [x10]             // GICD_CTLR
     dsb sy
     isb
-    ret
+    // Login may sleep before the first EL0 task initializes its timer.
+    b timer_init
 .size gic_init, .-gic_init
 
 // GICC sowie die GICD-Register für PPIs sind pro CPU separat vorhanden.
 .global timer_init
 .type timer_init, %function
 timer_init:
+    mrs x10, tpidr_el1
+    cbnz x10, .Ltimer_v3
     disarm
     mov x10, #GICD
     mov x11, #GICC
@@ -109,7 +138,74 @@ timer_init:
     dsb sy
     isb
     ret
+.Ltimer_v3:
+    // HVF delivers the architectural virtual timer as PPI 27. The
+    // redistributor has a private 128 KiB frame per CPU on QEMU virt.
+    mov x9, #2
+    msr cntv_ctl_el0, x9
+    isb
+    sub x11, x10, #0x10000
+    ldr w12, [x11, #0x14]
+    bic w12, w12, #2
+    str w12, [x11, #0x14]
+    mov w13, #0x10000
+1:  ldr w12, [x11, #0x14]
+    tbz w12, #2, 2f
+    subs w13, w13, #1
+    b.ne 1b
+    brk #0x3001                // GICR_WAKER.ChildrenAsleep did not clear
+2:  mov w12, #VTIMER_BIT
+    str w12, [x10, #0x180]
+    dsb sy
+    str w12, [x10, #0x280]
+    ldr w13, [x10, #0x80]
+    orr w13, w13, w12
+    str w13, [x10, #0x80]
+    mov w13, #0x80
+    strb w13, [x10, #(0x400 + VTIMER_ID)]
+    str w12, [x10, #0x100]
+    dsb sy
+    mov x13, #1
+    msr icc_sre_el1, x13
+    isb
+    msr icc_ctlr_el1, xzr     // EOIR acknowledges and deactivates
+    mov x12, #0xff
+    msr icc_pmr_el1, x12
+    msr icc_igrpen1_el1, x13
+    isb
+    ret
 .size timer_init, .-timer_init
+
+// Called only in EL1 with IRQs masked. WFI wakes on a pending timer.
+.global timer_idle
+.type timer_idle, %function
+timer_idle:
+    mrs x10, tpidr_el1
+    cbnz x10, .Lidle_v3
+    msr cntp_tval_el0, x0
+    mov x9, #1
+    msr cntp_ctl_el0, x9
+    isb
+    wfi
+    disarm
+    mov x10, #GICD
+    mov w9, #TIMER_BIT
+    b .Lidle_clear
+.Lidle_v3:
+    msr cntv_tval_el0, x0
+    mov x9, #1
+    msr cntv_ctl_el0, x9
+    isb
+    wfi
+    mov x9, #2
+    msr cntv_ctl_el0, x9
+    isb
+    mov w9, #VTIMER_BIT
+.Lidle_clear:
+    str w9, [x10, #0x280]
+    dsb sy
+    ret
+.size timer_idle, .-timer_idle
 
 // EL1-Frame: x19..x30, Kontextadresse, TLS, TLS-RO, SP_EL0 und zwei
 // freie Slots für x0/x1 beim Rücksprung. SP_EL1 bleibt in EL0 unverändert.
@@ -144,9 +240,24 @@ run_user:
     clrex
 
     // Die Deadline in x1 bleibt auch nach SVC und Scheininterrupts unverändert.
+    mrs x3, tpidr_el1
+    cbnz x3, .Larm_v3
     msr cntp_cval_el0, x1
     mov x3, #1
     msr cntp_ctl_el0, x3
+    b .Larmed
+.Larm_v3:
+    // Deadlines come from CNTPCT. Convert remaining ticks to the virtual
+    // counter without assuming equal epochs, saturating expired deadlines.
+    mrs x3, cntpct_el0
+    subs x3, x1, x3
+    csel x3, x3, xzr, hs
+    mrs x4, cntvct_el0
+    add x3, x3, x4
+    msr cntv_cval_el0, x3
+    mov x3, #1
+    msr cntv_ctl_el0, x3
+.Larmed:
     isb
 
     ldp x2, x3, [x0, #16]
@@ -205,6 +316,8 @@ run_user:
 
     // IAR vor dem Abschalten des Timerpegels lesen. Ein synchroner
     // Eintritt darf eine nebenläufig eintreffende IRQ nicht quittieren.
+    mrs x14, tpidr_el1
+    cbnz x14, .Lack_v3
     cbz x1, .Ldisable
     mov x10, #GICC
     ldr w11, [x10, #0x0c]      // GICC_IAR samt Quell-CPU für EOI behalten
@@ -213,19 +326,35 @@ run_user:
     mov x12, #GICD
     mov w13, #TIMER_BIT
     str w13, [x12, #0x280]     // veraltetes Pending bei gleichzeitigem SVC löschen
+    mov w15, #TIMER_ID
+    b .Lack_done
+.Lack_v3:
+    cbz x1, 1f
+    mrs x11, icc_iar1_el1
+1:  mov x9, #2
+    msr cntv_ctl_el0, x9
+    isb
+    mov w13, #VTIMER_BIT
+    str w13, [x14, #0x280]
+    mov w15, #VTIMER_ID
+.Lack_done:
     dsb sy
     mov x0, x1
     cbz x1, .Lreturn
     and w12, w11, #0x3ff
-    cmp w12, #TIMER_ID
+    cmp w12, w15
     cinc x0, x0, ne            // 1 für den Timer, 2 für jede andere IRQ
     cmp w12, #1020
     b.lo .Leoi
     mov x0, #3                // spurious IRQ: kein EOI, kein Prozessfehler
     b .Lreturn
 .Leoi:
+    cbnz x14, 1f
     str w11, [x10, #0x10]      // GICC_EOIR
-    dsb sy
+    b 2f
+1:  msr icc_eoir1_el1, x11
+    isb
+2:  dsb sy
 .Lreturn:
     ldr x9, [sp, #104]
     msr tpidr_el0, x9

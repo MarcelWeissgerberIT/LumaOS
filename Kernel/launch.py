@@ -26,7 +26,16 @@ from locales import selection
 import app_launch
 from volume import KERNEL, ROOT, SIZE
 
-DISK = ROOT / 'data' / 'LumaFS-0.6.img'
+def data_directory(root):
+    # A Finder bundle can be read-only or move between launches. Keep
+    # updates, the data volume and its language preference independent.
+    if (root.parent.name == 'Resources' and root.parent.parent.name == 'Contents'
+            and root.parent.parent.parent.suffix == '.app'):
+        return Path.home() / 'Library' / 'Application Support' / 'LumaOS'
+    return root / 'data'
+
+
+DISK = data_directory(ROOT) / 'LumaFS-0.6.img'
 HEADER = 4096
 VAULT = 256 << 20
 LARGE_VAULT = 512 << 20
@@ -56,9 +65,26 @@ def ask(new, language='en'):
         raise ValueError('Zum Entsperren bitte in einem interaktiven Terminal starten.')
     prompt = words['NEW_PASSWORD'] if new else words['PASSWORD']
     phrase = getpass.getpass(prompt + '  ')
+    if new and (len(phrase) < 15 or len(phrase.encode('utf-8')) > 96):
+        raise ValueError(account_labels(language)['LOGIN_SIZE'])
     if new and phrase != getpass.getpass(words['REPEAT'] + '  '):
         raise ValueError(words['MISMATCH'])
     return phrase
+
+
+def account_labels(language):
+    return json.loads((selection.ROOT / language / 'desktop.json').read_text('utf-8'))
+
+
+def account_name(language):
+    if not sys.stdin.isatty():
+        raise ValueError('Account setup requires an interactive terminal.')
+    labels = account_labels(language)
+    while True:
+        print(labels['LOGIN_NAME_HINT'])
+        name = input(labels['LOGIN_NAME'] + '  ')
+        if re.fullmatch(r'[A-Za-z0-9_-]{3,20}', name):
+            return name.encode('ascii')
 
 
 def host_file(path, size=None):
@@ -71,7 +97,7 @@ def host_file(path, size=None):
 
 
 @contextlib.contextmanager
-def volume(path, password=ask, large=False, language='en', *, expand=False):
+def volume(path, password=ask, large=False, language='en', *, expand=False, guest_login=False):
     """Erst nach erfolgreichem Gaststart bekommt eine neue Datei ihren Namen."""
     words = selection.messages(language)
     path = path.absolute()
@@ -139,7 +165,9 @@ def volume(path, password=ask, large=False, language='en', *, expand=False):
                 stream.truncate(target + HEADER)
                 stream.flush()
                 os.fsync(stream.fileno())
-        key = derive(ask(new, language) if password is ask else password(new), salt)
+        # Interactive desktops receive only the public salt. The Rust guest
+        # asks for the password and derives the volume key in private memory.
+        key = salt if guest_login else derive(ask(new, language) if password is ask else password(new), salt)
 
         def publish():
             if not (new or growing):
@@ -203,11 +231,24 @@ def import_previous(folder):
     return []
 
 
-def graphics(tmp):
+def render_graphics(tmp):
     import pixels
     (tmp / 'screen.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop' / 'Morgenlicht.png'))
     (tmp / 'luma.raw').write_bytes(pixels.ppm_rgb(ROOT.parent / 'Desktop/Luma-Licht.png', 1344, 756))
     (tmp / 'evening.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop/Abendblau.png'))
+
+
+def graphics(tmp):
+    # Finder packages contain the same decoded frames as a source launch.
+    # Only use them from the signed bundle, never a shared writable cache.
+    if data_directory(ROOT) == ROOT / 'data':
+        render_graphics(tmp)
+    else:
+        tmp = ROOT / 'build' / 'frames'
+        for name, size in [('screen', 2720*1530*4), ('evening', 2720*1530*4), ('luma', 1344*756*3)]:
+            path = tmp / (name + '.raw')
+            if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+                raise ValueError(f'Invalid desktop frame in LumaOS.app ({name})')
     now = time.localtime()
     return (['-device', 'ramfb', '-device', 'virtio-keyboard-device', '-device', 'virtio-tablet-device']
             + boot.blob(0xc5000000, tmp / 'evening.raw') + boot.flag(0xc300d040, 1)
@@ -398,10 +439,14 @@ def seed_tls(uart):
 
 
 @contextlib.contextmanager
-def running(args, tmp, key, wifi=None, tls=False, stderr=None):
+def running(args, tmp, key, wifi=None, tls=False, stderr=None, *, guest_login=False, enroll=None):
     # Schlüssel und frische 128 Zufallsbits über eine anonyme Pipe.
     # Auf der Kommandozeile stehen nur Modus, Adressen und Dateinamen.
     args = args + boot.flag(0xc300c048, 1) + ['-serial', 'stdio']
+    if enroll is not None:
+        if guest_login or not re.fullmatch(rb'[A-Za-z0-9_-]{3,20}', enroll):
+            raise ValueError('Invalid terminal account')
+        args += boot.flag(0xc300d078, 3)
     # Eigener Vorrat für AT_RANDOM und getrandom. Der Gast entnimmt
     # jedes Byte höchstens einmal. Kein Schlüsselmaterial aus LumaFS.
     entropy = tmp / 'app.random'
@@ -417,11 +462,22 @@ def running(args, tmp, key, wifi=None, tls=False, stderr=None):
     proc = subprocess.Popen(args, cwd=tmp, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=stderr)
     try:
         uart = boot.Uart(proc)
-        uart.until(b'KEY READY\r\n')
+        uart.until(b'SALT READY\r\n' if guest_login else b'KEY READY\r\n')
         uart.send(key + secrets.token_bytes(16))
+        if enroll is not None:
+            uart.until(b'ACCOUNT READY\r\n')
+            uart.send(enroll.ljust(20, b'\0'))
         # A large encrypted log is verified before the unlock response.
         expanded = boot.flag(DB_FLAG, 1)[1] in args
-        uart.until(b'UNLOCK PASS\r\n', 300 if expanded else 120)
+        # Account setup is user-paced. Bound unattended launches only.
+        try:
+            uart.until(b'UNLOCK PASS\r\n', None if guest_login else (300 if expanded else 120))
+        except boot.GuestClosed:
+            # Closing the window during enrollment cancels the private
+            # working image. Do not send Finder users to troubleshooting.
+            if guest_login and proc.wait(timeout=5) == 0:
+                raise SystemExit(0)
+            raise
         if tls:
             seed_tls(uart)
         if wifi is not None:
@@ -493,14 +549,18 @@ def start(opts, disk=DISK, password=ask):
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
     ordinary = not (installing or moving or cmd is not None)
-    prompt = ordinary and password is ask and sys.stdin.isatty()
+    guest_login = ordinary and not opts.terminal and password is ask
+    prompt = ordinary and not guest_login and password is ask and sys.stdin.isatty()
     language = selection.choose(disk, opts.language, prompt)
+    if guest_login and not opts.language and not selection.saved(disk):
+        language = selection.detected()
     words = selection.messages(language)
     updates = selection.Updates(disk) if ordinary else None
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
         args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores,
-                            network=network, language=language)
+                            network=network, language=language,
+                            accel=opts.accel or ('auto' if guest_login else 'tcg'))
         if updates:
             args += boot.flag(selection.COOKIE, updates.cookie)
         if tls:
@@ -517,8 +577,25 @@ def start(opts, disk=DISK, password=ask):
             args += ['-display', 'none']
         else:
             args += graphics(tmp)
+            if guest_login:
+                args += ['-name', 'LumaOS']
+                if not opts.windowed:
+                    args += ['-full-screen']
         large = installing and (tmp / 'input.elf').stat().st_size + 32 > MAX_FILE
-        with volume(disk, password, large, language, expand=ordinary) as (actual, key, new, publish):
+        enroll = None
+
+        def terminal_password(new):
+            nonlocal enroll
+            if new:
+                enroll = account_name(language)
+            return ask(new, language)
+
+        if not guest_login and password is ask:
+            password = terminal_password
+        with volume(disk, password, large, language, expand=ordinary,
+                    guest_login=guest_login) as (actual, key, new, publish):
+            if guest_login:
+                args += boot.flag(0xc300d078, 2 if new else 1)
             if large and not new and actual != disk.absolute():
                 args += boot.flag(0xc300c058, 1)
             if new and cmd is not None:
@@ -530,7 +607,8 @@ def start(opts, disk=DISK, password=ask):
             if opts.mac_wifi:
                 args += mac_wifi()
             diagnostics = app_launch.diagnostics(tmp) if installing or cmd is not None else contextlib.nullcontext()
-            with diagnostics as log, running(args + drive(actual), tmp, key, opts.wifi_serial, tls, log) as uart:
+            with diagnostics as log, running(args + drive(actual), tmp, key, opts.wifi_serial, tls, log,
+                                            guest_login=guest_login, enroll=enroll) as uart:
                 if installing:
                     app_launch.check_install(uart)
                     publish()
@@ -552,7 +630,7 @@ def start(opts, disk=DISK, password=ask):
                 uart.until(b'READY ')
                 publish()
                 uart.updates = updates
-                if prompt and not opts.language and not selection.saved(disk):
+                if (guest_login or prompt) and not opts.language and not selection.saved(disk):
                     selection.save(disk, language)
                 print(words['UNLOCKED'] + '  ' + str(disk), flush=True)
                 if network or opts.wifi_serial:
@@ -606,6 +684,8 @@ def options(terminal=False, *, desktop=False, language='en'):
     p, words = cli_parser('CLI_DESKTOP' if desktop else 'CLI_LAUNCH', language,
                           lambda code: options(terminal, desktop=desktop, language=code))
     p.set_defaults(terminal=terminal)
+    p.add_argument('--accel', choices=('auto', 'hvf', 'tcg'), help=words['CLI_ACCEL'])
+    p.add_argument('--windowed', action='store_true', help=words['CLI_WINDOWED'])
     p.add_argument('--terminal', action='store_true', help=words['CLI_TERMINAL'])
     p.add_argument('--monitor', action='store_true', help=words['CLI_MONITOR'])
     p.add_argument('--model', type=Path, metavar=words['CLI_FILE'], help=words['CLI_MODEL'])

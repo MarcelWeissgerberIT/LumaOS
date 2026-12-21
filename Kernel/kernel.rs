@@ -141,6 +141,7 @@ mod virtio;
 mod wifi;
 #[macro_use]
 mod paint;
+mod account_kdf;
 mod desktop;
 mod exfat;
 mod ipc;
@@ -166,7 +167,11 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.9.8 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    if unsafe { memory::read(0xc300d070) } == 3 {
+        say!(b"LumaOS 0.9.8 | AArch64 EL1 | virt GICv3 | 4 CPUs\r\n\0");
+    } else {
+        say!(b"LumaOS 0.9.8 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    }
     let dtb = pulse_dtb::capacity();
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
@@ -184,6 +189,10 @@ pub extern "C" fn kernel_main() -> ! {
     let gui = display::init(&mut frames);
     pulse_ram::init(ram, gui);
     smp::init(kernel);
+    ensure(
+        desktop::login::valid_boot(gui, vault::mode() && unsafe { memory::read(0xc300c048) } == 1),
+        0xc22,
+    );
     transfer::unlock();
     lumafs::init();
     transfer::boot();

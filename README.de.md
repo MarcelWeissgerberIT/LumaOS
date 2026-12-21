@@ -6,6 +6,8 @@
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8-desktop.1)** · Öffne die experimentelle Mac-App im Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+
 **[RAM-Startsystem für das M4 Air](Kernel/apple/RAM-System.md#deutsch)** · Das separate Apple-Abbild lädt in QEMU sein erstes Rust-Programm von einem 32-MiB-LumaFS. Kaltstart und Installation auf dem Air stehen noch aus.
 
 **[Experimentelle Vorabversion 0.9.8](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8)** · Der [Apple-Startkern](Kernel/apple/README.md) prüft die CPU des 13-Zoll-MacBook Air M4 (`Mac16,12`) und empfängt Tastaturdaten über einen vorbereiteten DockChannel. Der [Bildschirm des Tastaturtests](Kernel/apple/Keyboard-QEMU.png) stammt aus QEMU mit synthetischen Eingaben. **Start und Tastatureingabe auf dem echten Air sind noch ungeprüft. Behalte macOS und die Wiederherstellungsvolumes bei.** [Offene Hardwaretests für das M4 Air](Kernel/apple/Hardwaretests-0.9.8.md#deutsch)
@@ -28,7 +30,7 @@ Probiere [LumaDB 1.2](Kernel/LumaDB.md#deutsch) mit `db put Atlas.status Entwurf
 
 ## Sprache wählen
 
-LumaOS enthält sechs [Sprachpakete](Kernel/locales/README.de.md). Beim ersten interaktiven Start schlägt es die Sprache des Entwicklungsrechners vor. Wähle **Deutsch** für die folgenden Beispiele. Englisch ist die Standardsprache des Kernels und die Rückfallsprache bei fehlenden Übersetzungen.
+LumaOS enthält sechs [Sprachpakete](Kernel/locales/README.de.md). Der Desktop übernimmt beim ersten Start die erkannte Sprache des Entwicklungsrechners. Das Terminal schlägt sie zur Auswahl vor. Wähle **Deutsch** für die folgenden Beispiele. Englisch ist die Standardsprache des Kernels und die Rückfallsprache bei fehlenden Übersetzungen.
 
 Unter **F3 → Sprache** stehen **English**, **Deutsch**, **[简体中文](Desktop/LumaOS-0.9.5-ZH.png)**, **Français**, **Italiano** und **Suomi** zur Wahl. In Lumas Terminal funktionieren `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` und `lang fi`. Die Änderung gilt sofort und bleibt für den nächsten Start gespeichert. Für einen einzelnen Start verwende zum Beispiel `--language fr` oder `--language auto`.
 
@@ -49,7 +51,7 @@ sh build.sh
 python3 desktop.py
 ```
 
-1. Im Terminal die bisherige **Passphrase** eingeben oder für ein neues LumaFS-Laufwerk eine festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
+1. Im LumaOS-Fenster einen Namen und ein **Passwort** mit mindestens 15 Zeichen festlegen. Bestehende Laufwerke mit der bisherigen Passphrase öffnen und einmalig einen Namen ergänzen. Es gibt keine Rücksetzfunktion.
 2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.md` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren zeigt `zeige das Projekt` wieder Aurora. Bei deaktiviertem Projektverlauf zuerst `arbeite mit Aurora` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.

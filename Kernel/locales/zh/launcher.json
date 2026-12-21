@@ -49,5 +49,7 @@
   "CLI_SHARE": "共享只读文本文件。使用 ask 或 edit 时会将文件全文发送给 OpenAI。",
   "CLI_WRITE": "允许 shell、agent 或 edit 提议修改。与 --project 一同使用时，请指定相对项目目录的路径。",
   "CLI_PROJECT": "预览后向 shell 或 agent 共享项目目录树",
-  "CLI_GIT": "配合 --project 使用，额外允许读取 Git 状态、分支、提交 ID 和索引中的文本"
+  "CLI_GIT": "配合 --project 使用，额外允许读取 Git 状态、分支、提交 ID 和索引中的文本",
+  "CLI_ACCEL": "选择加速方式。在支持的 Mac 上，桌面自动使用 HVF。",
+  "CLI_WINDOWED": "以窗口模式启动桌面。"
 }

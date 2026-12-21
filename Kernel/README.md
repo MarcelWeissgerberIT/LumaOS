@@ -16,7 +16,7 @@ Der [Apple-Startkern](apple/README.md) nutzt den gemeinsamen Speicherzugriff, IP
 
 ## Start
 
-Das Ziel ist `virt,gic-version=2` mit vier CPUs und standardmäßig 12 GiB virtuellem Gast-RAM. Bei großen GGUF-Dateien erhöht der Starter den Arbeitsspeicher auf bis zu 19 GiB. Desktop und Terminal teilen das verschlüsselte LumaFS-Laufwerk. Die reinen Boot- und Mehrkerntests kommen ohne Laufwerk aus. Beide Modi starten standardmäßig offline. Für Tests bietet der Starter [VirtIO-Ethernet](Netzwerk.md), den optionalen Start über [Mac-WLAN](Mac-WLAN.md) oder einen [seriellen WLAN-Adapter](wifi/README.md) an. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
+Der [Desktop mit Anmeldung](Accounts.md#deutsch) nutzt auf Apple Silicon nach erfolgreicher Prüfung HVF mit GICv3. Als Rückfall und für das Terminal verwendet der Starter TCG mit GICv2. Das virtuelle Board hat vier CPUs und standardmäßig 12 GiB virtuellen Gast-RAM. Bei großen GGUF-Dateien erhöht der Starter den Arbeitsspeicher auf bis zu 19 GiB. Desktop und Terminal teilen das verschlüsselte LumaFS-Laufwerk. Die reinen Boot- und Mehrkerntests kommen ohne Laufwerk aus. Beide Modi starten standardmäßig offline. Für Tests bietet der Starter [VirtIO-Ethernet](Netzwerk.md), den optionalen Start über [Mac-WLAN](Mac-WLAN.md) oder einen [seriellen WLAN-Adapter](wifi/README.md) an. Das ELF wird direkt geladen. Die Tests laufen mit [mehrfädiger TCG-Emulation](https://www.qemu.org/docs/master/devel/multi-thread-tcg.html) auf Cortex-A53 und Cortex-A72. Die virtuelle CPU-Ausführung ist kein Benchmark für reale Zielgeräte.
 
 **Vor dem ersten regulären Start mit LumaDB 1.2 die VM beenden und `data/LumaFS-0.6.img` vollständig sichern.** Desktop und Terminal stellen bestehende 256- und 512-MiB-Abbilder automatisch um. Nach dem erfolgreichen Start ersetzt die geprüfte Arbeitskopie das bisherige Abbild. Ältere Kernel benötigen die Sicherung. Der [Leitfaden zur Umstellung](LumaDB-Volumes.md#deutsch) erklärt den Speicherbedarf auf dem Host.
 
@@ -34,7 +34,7 @@ Clang assembliert den eigenen AArch64-Code. rust-lld verbindet ausschließlich `
 
 ## Sprachen
 
-Englisch ist die Standardsprache des Kernels. Das Startprogramm schlägt beim ersten interaktiven Start die lokal erkannte Sprache vor. Für die Beispiele hier wähle Deutsch. Mit **F3 → Sprache** oder mit `lang` und einem Sprachcode in Lumas Terminal änderst du die gespeicherte Wahl. Im Kernelmonitor funktionieren die Großbuchstaben aus derselben Tabelle.
+Englisch ist die Standardsprache des Kernels. Der Desktop übernimmt beim ersten Start die lokal erkannte Sprache. Im Terminal lässt sich der Vorschlag bestätigen oder ändern. Für die Beispiele hier wähle Deutsch. Mit **F3 → Sprache** oder mit `lang` und einem Sprachcode in Lumas Terminal änderst du die gespeicherte Wahl. Im Kernelmonitor funktionieren die Großbuchstaben aus derselben Tabelle.
 
 | Sprache | Taste | Luma |
 |---|---|---|
@@ -93,7 +93,7 @@ Mit `python3 -B demo_codex.py --fetch --console` lässt sich die separat bezogen
 
 ## Die Konsole
 
-`sh Start.command` startet den [Systemagenten](Agent.md). Bei der ersten Verwendung fragt der Starter zweimal nach der neuen Passphrase. Später wird sie zum Entsperren abgefragt. Am Prompt `Luma >` zeigt `hilfe` die verfügbaren Aufträge und `ende` öffnet den Kernelmonitor. Für einen direkten Einstieg in den Monitor `python3 -B launch.py --monitor` verwenden. Der [Starter](launch.py) läuft auf dem Entwicklungsrechner. Die Dateiverschlüsselung, die Agentenfunktionen und die Modellausführung laufen im Gast.
+`sh Start.command` startet den [Systemagenten](Agent.md). Für ein neues Laufwerk fragt der Starter nach einem Benutzernamen und zweimal nach der neuen Passphrase. Später wird sie zum Entsperren abgefragt. Am Prompt `Luma >` zeigt `hilfe` die verfügbaren Aufträge und `ende` öffnet den Kernelmonitor. Für einen direkten Einstieg in den Monitor `python3 -B launch.py --monitor` verwenden. Der [Starter](launch.py) läuft auf dem Entwicklungsrechner. Die Dateiverschlüsselung, die Agentenfunktionen und die Modellausführung laufen im Gast.
 
 Der Start erzeugt neun erwartete `FAULT`-Zeilen für allgemeine Prozessprüfungen und vier `MODEL FAULT`-Zeilen für den Modellbereich. Erst `READY` zeigt den erfolgreichen Abschluss an. Im seriellen Modus versteht das Hauptmenü einzelne Tasten ohne Eingabetaste. Der Agent, der Decoder, die App-Suche und der Browser haben eine eigene Zeileneingabe. `FAIL`, `FATAL` und `USER ERROR` sind Diagnosemeldungen für unerwartete Fehler.
 

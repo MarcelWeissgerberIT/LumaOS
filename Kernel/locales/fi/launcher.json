@@ -49,5 +49,7 @@
   "CLI_SHARE": "Jaa tekstitiedosto luettavaksi. Komennot ask ja edit lähettävät koko sisällön OpenAI:lle.",
   "CLI_WRITE": "Salli komentojen shell, agent ja edit ehdottaa muutoksia. Jos käytät valintaa --project, anna polku projektin juuresta alkaen.",
   "CLI_PROJECT": "Jaa projektin hakemistopuu esikatselun jälkeen komennolle shell tai agent",
-  "CLI_GIT": "Salli valinnan --project yhteydessä myös Gitin tilan, haaran, muutostunnisteiden ja indeksoidun tekstin lukeminen"
+  "CLI_GIT": "Salli valinnan --project yhteydessä myös Gitin tilan, haaran, muutostunnisteiden ja indeksoidun tekstin lukeminen",
+  "CLI_ACCEL": "Valitse kiihdytys. Työpöytä käyttää tuetuissa Maceissa automaattisesti HVF-kiihdytystä.",
+  "CLI_WINDOWED": "Avaa työpöytä ikkunassa."
 }

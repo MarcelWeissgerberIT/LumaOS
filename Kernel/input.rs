@@ -7,6 +7,16 @@ use crate::virtio;
 
 const COUNT: u64 = 0xc2800000;
 const TURN: u64 = COUNT + 8;
+const LOGIN: u64 = COUNT + 16;
+
+// Preserve Unicode in credential fields. Apps still receive their existing
+// console transliterations. The mode cannot be set by an EL0 app.
+pub fn login(enabled: bool) {
+    unsafe {
+        write(LOGIN, enabled as u64);
+    }
+}
+
 const N: u64 = 64;
 const DEVICES: u64 = 4;
 const DATA: u64 = 0x3000;
@@ -89,6 +99,7 @@ pub fn init() -> u64 {
         count = count + 1;
     }
     unsafe {
+        write(LOGIN, 0);
         write(COUNT, count);
         write(TURN, 0);
     }
@@ -116,6 +127,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         29 => 4,
         97 => 8,
         100 => 32,
+        56 => 64,
         _ => 0u64,
     };
     if mask != 0 {
@@ -145,6 +157,10 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
     }
     let shift = bits & 3 != 0;
     let caps = bits & 16 != 0;
+    let secure = unsafe { read(LOGIN) == 1 };
+    if secure && bits & 96 != 0 && code == 38 {
+        return b'@' as u64; // German Mac Option+L
+    }
     if bits & 32 != 0 {
         return match code {
             8 => b'{' as u64,
@@ -157,6 +173,27 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
             86 => b'|' as u64,
             _ => 0,
         };
+    }
+
+    if secure && bits & 12 == 0 {
+        // Mark Latin-1 codepoints to keep them distinct from internal
+        // shortcut values. The login form serializes them as UTF-8.
+        if code == 12 && !shift {
+            return 256 + 223;
+        }
+        let lower = match code {
+            26 => 252u64,
+            39 => 246,
+            40 => 228,
+            _ => 0,
+        };
+        if lower != 0 {
+            return if (caps && !shift) || (!caps && shift) {
+                256 + lower - 32
+            } else {
+                256 + lower
+            };
+        }
     }
 
     // German layout. The ASCII console represents special letters as ae, oe, ue and ss.
@@ -177,6 +214,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         if bits & 12 != 0 {
             return match letter {
                 115 => 19, // Save
+                108 if shift && crate::desktop::login::active() => crate::desktop::login::LOCK,
                 108 => 12, // Address bar
                 116 => 20, // New tab
                 119 => 23, // Close tab
@@ -323,7 +361,12 @@ fn next(q: u64) -> u64 {
             break;
         }
         if item >> 32 == 8 {
-            result = decode(at, unsafe { read(q + DATA + id * 8) });
+            let slot = q + DATA + id * 8;
+            let raw = unsafe { read(slot) };
+            unsafe {
+                write(slot, 0);
+            }
+            result = decode(at, raw);
         }
         virtio::submit(q, id, N);
         count = count + 1;

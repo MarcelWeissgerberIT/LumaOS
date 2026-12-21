@@ -15,7 +15,7 @@ All six languages are built into the desktop and Luma console. Press **F3**, ope
 | [it](it/) | Italiano | I | `lang it` |
 | [fi](fi/) | Suomi | S | `lang fi` |
 
-On the first interactive launch, the [launcher](selection.py) suggests the primary macOS or POSIX language. Confirm with Enter, or type the number or code of another language. After unlocking the disk, the launcher saves the code in a separate `.language` file beside the VM disk. Desktop and Luma console changes update this preference. The kernel defaults to English.
+On first launch the desktop uses the detected macOS or POSIX language. The interactive terminal [launcher](selection.py) suggests this language. Confirm with Enter, or type the number or code of another language. After unlocking the disk, the launcher saves the code in a separate `.language` file beside the VM disk. Desktop and Luma console changes update this preference. The kernel defaults to English.
 
 Run all commands below from `Kernel/`. For a single launch, pass a language code or `auto` to detect the host language again. Close the first VM before starting another on the same disk.
 

@@ -49,5 +49,7 @@
   "CLI_SHARE": "Textdatei zum Lesen freigeben. Bei ask und edit geht der ganze Text an OpenAI.",
   "CLI_WRITE": "Für shell, agent und edit Änderungsvorschläge erlauben. Bei --project den Pfad relativ zum Projekt angeben.",
   "CLI_PROJECT": "Für shell oder agent den Projektbaum nach Vorschau freigeben",
-  "CLI_GIT": "Mit --project auch Git-Status, Branch, Commit-IDs und Indextexte zulassen"
+  "CLI_GIT": "Mit --project auch Git-Status, Branch, Commit-IDs und Indextexte zulassen",
+  "CLI_ACCEL": "Beschleunigung auswählen. Der Desktop nutzt auf kompatiblen Macs automatisch HVF.",
+  "CLI_WINDOWED": "Desktop in einem Fenster öffnen."
 }

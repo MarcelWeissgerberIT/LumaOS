@@ -49,5 +49,7 @@
   "CLI_SHARE": "Partager un fichier texte en lecture seule. Avec ask ou edit, le texte complet est transmis à OpenAI.",
   "CLI_WRITE": "Autoriser shell, agent ou edit à proposer des modifications. Avec --project, utilisez un chemin relatif au projet.",
   "CLI_PROJECT": "Partager l’arborescence du projet avec shell ou agent après aperçu",
-  "CLI_GIT": "Avec --project, autoriser aussi l’accès à l’état Git, à la branche, aux identifiants de commit et aux textes de l’index"
+  "CLI_GIT": "Avec --project, autoriser aussi l’accès à l’état Git, à la branche, aux identifiants de commit et aux textes de l’index",
+  "CLI_ACCEL": "Choisir l’accélération. Le bureau utilise automatiquement HVF sur les Mac compatibles.",
+  "CLI_WINDOWED": "Ouvrir le bureau dans une fenêtre."
 }

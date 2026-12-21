@@ -1,0 +1,143 @@
+"""Exercise the built Finder executable with a private home and no windows."""
+from contextlib import contextmanager
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import signal
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from types import SimpleNamespace
+
+ROOT = Path(__file__).resolve().parents[1]
+APP = ROOT / 'build/macos/LumaOS.app'
+DATA = Path('Library/Application Support/LumaOS')
+
+
+def require(ok, message):
+    if not ok:
+        raise RuntimeError(message)
+
+
+def qemu(args):
+    """Keep the real launcher's UART handshake. Add a private QMP socket for keys."""
+    binary = os.environ['LUMA_TEST_QEMU']
+    if '-kernel' in args:
+        tmp = Path(os.environ['TMPDIR'])
+        require('-full-screen' in args and '-display' not in args, 'Expected full-screen desktop')
+        require('-netdev' not in args and args[args.index('-nic') + 1] == 'none', 'Expected offline guest')
+        require(args.count('-blockdev') == 1, 'Expected a single disposable drive')
+        image = json.loads(args[args.index('-blockdev') + 1])['file']['filename']
+        require(Path(image).resolve().parent == Path.home() / DATA, 'Unexpected volume path')
+        require(Path(args[args.index('-kernel') + 1]).resolve() ==
+                tmp / 'LumaOS.app/Contents/Resources/Kernel/build/kernel.elf', 'Wrong kernel')
+        args.remove('-full-screen')
+        i = args.index('-serial')
+        require(args[i + 1] == 'stdio', 'Missing guest login handshake')
+        args[i:i+2] = ['-chardev', f'stdio,id=uart,signal=off,logfile={tmp}/uart.log',
+                       '-serial', 'chardev:uart']
+        args += ['-display', 'none', '-qmp', f'unix:{tmp}/qmp.sock,server=on,wait=off']
+    require(args[args.index('-display') + 1] == 'none', 'Refusing a graphical QEMU launch')
+    os.execv(binary, [binary, *args])
+
+
+@contextmanager
+def session(exe, env, tmp):
+    from guest import Guest
+    address = tmp / 'qmp.sock'
+    address.unlink(missing_ok=True)
+    vm = Guest([], tmp)
+    vm.uart.write_bytes(b'')
+    app = subprocess.Popen([exe], cwd=tmp, env=env, stdin=subprocess.DEVNULL,
+                           stdout=subprocess.DEVNULL, start_new_session=True)
+    try:
+        with socket.socket(socket.AF_UNIX) as channel:
+            end = time.monotonic() + 45
+            while True:
+                try:
+                    channel.connect(str(address))
+                    break
+                except (FileNotFoundError, ConnectionRefusedError):
+                    require(app.poll() is None and time.monotonic() < end, 'No QMP from Finder bundle')
+                    time.sleep(.05)
+            # Guest normally uses child stdio for QMP. The app already owns
+            # those pipes, so use the two directions of one local socket.
+            channel.setblocking(False)
+            vm.proc = SimpleNamespace(stdin=channel, stdout=channel, poll=app.poll)
+            vm.sequence, vm.pending = 0, b''
+            vm._qmp('qmp_capabilities')
+            vm.wait('SALT READY')
+            yield vm
+            vm._qmp('quit')
+        require(app.wait(timeout=15) == 0, 'Finder launcher failed')
+    finally:
+        if app.poll() is None:
+            os.killpg(app.pid, signal.SIGKILL)
+            app.wait(timeout=5)
+
+
+def run(tmp):
+    sys.path.insert(0, str(ROOT))
+    home = tmp / 'Home'
+    home.mkdir()
+    app = tmp / 'LumaOS.app'
+    shutil.copytree(APP, app, symlinks=True)
+    exe = app / 'Contents/MacOS/LumaOS'
+    require(b'LUMA_NO_GUIDE' in exe.read_bytes(), 'Rebuild the launcher before testing')
+    verify = ['/usr/bin/codesign', '--verify', '--strict', str(app)]
+    subprocess.run(verify, check=True)
+    real = shutil.which(os.environ.get('QEMU') or 'qemu-system-aarch64')
+    require(real, 'Set QEMU to the ARM64 emulator executable')
+    wrapper = tmp / 'qemu'
+    wrapper.write_text('#!/bin/sh\nexec "$LUMA_PYTHON" -I -B "$LUMA_TEST_SCRIPT" --qemu "$@"\n')
+    wrapper.chmod(0o700)
+    env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(tmp),
+               PATH='/usr/bin:/bin:/usr/sbin:/sbin', LUMA_NO_GUIDE='1', QEMU=str(wrapper),
+               LUMA_PYTHON=sys.executable, LUMA_TEST_SCRIPT=str(Path(__file__).resolve()),
+               LUMA_TEST_QEMU=str(Path(real).resolve()))
+    subprocess.run([exe, '--check'], cwd=tmp, env=env, check=True, timeout=30)
+    disk = home / DATA / 'LumaFS-0.6.img'
+    require(not disk.exists(), '--check created a volume')
+    with session(exe, env, tmp) as vm:
+        vm.wait('ACCOUNT NAME')
+    require(not disk.exists() and not list(disk.parent.glob('.luma06-*')),
+            'Cancellation left a volume behind')
+    print('BUNDLE CANCEL PASS | clean quit at account name, no volume')
+    password = secrets.token_hex(10)
+    for new in (True, False):
+        with session(exe, env, tmp) as vm:
+            if new:
+                vm.wait('ACCOUNT NAME')
+                vm.type('river\n')
+                vm.wait('ACCOUNT PASSWORD')
+                vm.type(password + '\n')
+                vm.wait('ACCOUNT REPEAT')
+            else:
+                vm.wait('ACCOUNT AUTH')
+                require('ACCOUNT NAME' not in vm.log(), 'Second launch lost the account')
+            vm.type(password + '\n')
+            vm.wait('ACCOUNT OPEN', 120)
+            vm.wait('UNLOCK PASS', 120)
+            vm.wait('READY desktop devices=0x2', 120)
+            vm.key('p', 'ctrl')
+            vm.wait('WM PULSE')
+            require(password not in vm.log(), 'Test passphrase in UART')
+        require(disk.is_file() and disk.with_suffix('.language').is_file(), 'Missing persistent user data')
+        if new:
+            before = disk.stat()
+        else:
+            require(os.path.samestat(before, disk.stat()), 'Drive replaced on second launch')
+    require(not (app / 'Contents/Resources/Kernel/data').exists(), 'Bundle contains mutable data')
+    subprocess.run(verify, check=True)
+    print('BUNDLE PASS | signed app, full-screen request, private home, account, reboot, Pulse')
+
+
+if __name__ == '__main__':
+    if sys.argv[1:2] == ['--qemu']:
+        qemu(sys.argv[2:])
+    with tempfile.TemporaryDirectory(prefix='luma-bundle-', dir='/tmp') as folder:
+        run(Path(folder).resolve())

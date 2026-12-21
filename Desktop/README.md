@@ -41,7 +41,7 @@ Die [Vektorgrafik](LumaOS.svg) stammt aus Higgsfield, erstellt mit Recraft V4.1 
 
 ## Erster Start
 
-Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. Im Terminal die Passphrase für [LumaFS](../Kernel/LumaFS.md) festlegen oder das vorhandene Laufwerk entsperren. Die Passphrase lässt sich nicht zurücksetzen.
+Im Verzeichnis `Kernel` erst `sh build.sh`, dann `python3 desktop.py` ausführen. Im LumaOS-Fenster ein [lokales Konto](../Kernel/Accounts.md#deutsch) mit Passwort für [LumaFS](../Kernel/LumaFS.md) anlegen oder das vorhandene Laufwerk entsperren. **Strg+Umschalt+L** öffnet den [Sperrbildschirm](Lockscreen.png). Die Passphrase lässt sich nicht zurücksetzen.
 
 1. **Was ist ein Kernel?** eintippen und Enter drücken. Das [Sprachmodell](../Kernel/llm/README.md) erzeugt die Antwort im Gast. Für die nächste Frage direkt weiterschreiben. **Neue Frage** zeigt wieder den Schnellstart.
 2. **Schreib eine Notiz** eingeben. **F7** oder **App finden** fragt den [Klassifikator](../Kernel/Intent.md) nach einer passenden App. Noch einmal F7 oder **App öffnen** öffnet die vorgeschlagene Anwendung.

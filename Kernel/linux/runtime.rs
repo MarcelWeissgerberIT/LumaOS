@@ -45,6 +45,7 @@ const DENIED: u64 = 260;
 extern "C" {
     static mut __program_asids: u64;
     fn timer_init();
+    fn timer_idle(ticks: u64);
     fn timer_stop();
     fn run_user(ctx: u64, deadline: u64) -> u64;
 }
@@ -91,9 +92,7 @@ pub(super) fn now() -> u64 {
 pub(super) fn idle(ticks: u64) {
     let start = now();
     unsafe {
-        asm!("msr cntp_tval_el0, {}", "msr cntp_ctl_el0, {}", "isb", "wfi",
-            in(reg)ticks,in(reg)1u64,options(nostack));
-        timer_init();
+        timer_idle(ticks);
     }
     crate::pulse_cpu::idle(start);
 }

@@ -270,6 +270,9 @@ impl Desktop {
         }
     }
     pub(super) fn hover(&self) -> u64 {
+        if login::active() && inside(self.mx, self.my, 177, 10, 42, 42) {
+            return 16;
+        }
         let x = self.mx;
         let y = self.my;
         if self.search {
@@ -385,6 +388,15 @@ impl Desktop {
             i = i + 1;
         }
         let minute = local_minute();
+        if login::active() {
+            let hot_lock = inside(self.mx, self.my, 177, 10, 42, 42);
+            glass(177, 10, 42, 42, 21, 0x092536, if hot_lock { 224 } else { 158 });
+            // A closed shackle in the same profile as the top bar buttons.
+            panel(192, 20, 12, 14, 6, INK);
+            panel(194, 22, 8, 10, 4, 0x1e3e52);
+            panel(189, 28, 18, 13, 4, INK);
+            panel(196, 31, 4, 7, 2, 0x1e3e52);
+        }
         let net = crate::browser::network();
         let status = network_label(net);
         let left = status_left(status, minute);

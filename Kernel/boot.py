@@ -1,6 +1,7 @@
 """Startparameter und Testdialoge für das virtuelle ARM64-Board."""
 import json
 import os
+import platform
 import re
 from pathlib import Path
 import select
@@ -8,6 +9,7 @@ import stat
 import tempfile
 import struct
 import subprocess
+import sys
 import time
 
 from locales.selection import LANGUAGES
@@ -33,7 +35,27 @@ def wall_clock():
     return stamp, local.tm_gmtoff
 
 
-def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False, language='en'):
+def hvf_available(binary, ram=12288):
+    """Probe the actual four-CPU board, without booting code or attaching user data."""
+    if sys.platform != 'darwin' or platform.machine() != 'arm64':
+        return False
+    args = [binary, '-machine', 'virt,gic-version=3', '-accel', 'hvf',
+            '-cpu', 'host', '-smp', '4', '-m', str(ram), '-nodefaults', '-nic', 'none',
+            '-display', 'none', '-serial', 'none', '-monitor', 'none', '-S', '-qmp', 'stdio']
+    commands = b'{"execute":"qmp_capabilities","id":1}\n{"execute":"quit","id":2}\n'
+    try:
+        result = subprocess.run(args, input=commands, stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=5, check=True)
+        replies = [json.loads(line) for line in result.stdout.splitlines()]
+    except (OSError, ValueError, subprocess.SubprocessError):
+        return False
+    return all({'id': i, 'return': {}} in replies for i in (1, 2))
+
+
+def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False,
+            language='en', accel='tcg'):
+    if accel not in ('tcg', 'hvf', 'auto'):
+        raise ValueError('Unsupported accelerator. Choose auto, hvf or tcg.')
     if not kernel.is_file():
         raise ValueError('Kernel fehlt. Zuerst sh build.sh ausführen.')
     ram = 8192
@@ -96,9 +118,22 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
     # Some bare-metal ELF loaders omit the DTB if its padded image
     # would overlap the kernel. Pass the same MiB allocation as -m.
     extra += flag(0xc300d068, ram << 20)
-    return [emulator(), '-machine', 'virt,gic-version=2', '-cpu', cpu,
-            '-accel', 'tcg,thread=multi', '-m', str(ram), '-smp', '4',
+    binary = emulator()
+    board, backend = 'virt,gic-version=2', 'tcg,thread=multi'
+    if accel != 'tcg' and hvf_available(binary, ram):
+        # HVF needs GICv3 and the virtual timer. Keep the kernel and QEMU
+        # in sync: a QEMU-only fallback would leave the wrong IRQ interface.
+        board, backend, cpu = 'virt,gic-version=3', 'hvf', 'host'
+        extra += flag(0xc300d070, 3)
+    elif accel == 'hvf':
+        raise ValueError('HVF requires Apple Silicon and a working QEMU HVF/GICv3 backend.')
+    return [binary, '-machine', board, '-cpu', cpu,
+            '-accel', backend, '-m', str(ram), '-smp', '4',
             '-nodefaults', '-monitor', 'none', '-kernel', str(kernel)] + extra
+
+
+class GuestClosed(RuntimeError):
+    """The VM closed its serial output before the requested marker."""
 
 
 class Uart:
@@ -139,7 +174,7 @@ class Uart:
                 os.set_blocking(fd, True)
 
     def until(self, marker, seconds=60):
-        end = time.monotonic() + seconds
+        end = None if seconds is None else time.monotonic() + seconds
         while marker not in self.pending:
             if b'UNLOCK DENIED' in self.pending or b'TRANSFER DENIED' in self.pending:
                 raise ValueError('Gast hat den Vorgang abgewiesen. Kennwort und Laufwerk prüfen.')
@@ -149,10 +184,13 @@ class Uart:
             fault = re.search(rb'FAIL code=(0x[0-9a-f]+)\r?\n', self.pending)
             if fault:
                 raise ValueError('Kernel-Selbsttest fehlgeschlagen (' + fault[1].decode('ascii') + ').')
-            if not select.select([self.p.stdout], [], [], max(0, end - time.monotonic()))[0]:
+            wait = None if end is None else max(0, end - time.monotonic())
+            if not select.select([self.p.stdout], [], [], wait)[0]:
                 raise TimeoutError(f'Gast antwortet nicht vor {marker!r}')
             data = os.read(self.p.stdout.fileno(), 8192)
-            if not data or len(self.pending) > 1024 * 1024:
+            if not data:
+                raise GuestClosed(f'Unerwartetes Ende der seriellen Ausgabe vor {marker!r}')
+            if len(self.pending) > 1024 * 1024:
                 raise RuntimeError(f'Unerwartetes Ende der seriellen Ausgabe vor {marker!r}')
             self.pending += data
         line, _, self.pending = self.pending.partition(marker)

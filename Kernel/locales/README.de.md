@@ -15,7 +15,7 @@ Desktop und Luma-Konsole enthalten alle sechs Sprachen. Öffne mit **F3** die Ap
 | [it](it/) | Italiano | I | `lang it` |
 | [fi](fi/) | Suomi | S | `lang fi` |
 
-Beim ersten interaktiven Start schlägt das [Startprogramm](selection.py) die bevorzugte Sprache aus den macOS- oder POSIX-Einstellungen vor. Bestätige mit Enter oder gib die Nummer oder das Kürzel einer anderen Sprache ein. Nach dem Entsperren speichert das Startprogramm das Kürzel in einer eigenen `.language`-Datei neben dem VM-Laufwerk. Änderungen auf dem Desktop und in der Luma-Konsole aktualisieren diese Auswahl. Die Standardsprache des Kernels ist Englisch.
+Der Desktop übernimmt beim ersten Start die erkannte Sprache aus den macOS- oder POSIX-Einstellungen. Im interaktiven Terminal schlägt das [Startprogramm](selection.py) diese Sprache vor. Bestätige mit Enter oder gib die Nummer oder das Kürzel einer anderen Sprache ein. Nach dem Entsperren speichert das Startprogramm das Kürzel in einer eigenen `.language`-Datei neben dem VM-Laufwerk. Änderungen auf dem Desktop und in der Luma-Konsole aktualisieren diese Auswahl. Die Standardsprache des Kernels ist Englisch.
 
 Führe alle folgenden Befehle im Verzeichnis `Kernel/` aus. Für einen einzelnen Start kannst du ein Sprachkürzel angeben. Mit `auto` lässt du die Sprache des Entwicklungsrechners erneut erkennen. Beende die erste VM, bevor du eine weitere mit demselben Laufwerk startest.
 

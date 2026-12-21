@@ -14,6 +14,7 @@ mod link;
 mod tcp;
 #[path = "net/tls.rs"]
 mod tls;
+pub(crate) use tls::hash as sha256;
 
 // All addresses lie in non-executable EL1 memory.
 const BASE: u64 = 0xc800_0000;
