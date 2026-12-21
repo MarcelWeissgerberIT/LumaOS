@@ -2,6 +2,8 @@
 
 Press **Ctrl+T** in Luma or type `fly` in the console to open [LumaFLY](LumaFLY.md#english). Use [Tasks](../Desktop/LumaFLY.png) for reminders, scheduled backups and [work across apps](LumaFLY.md#work-across-apps). [Memory](../Desktop/LumaFLY-Gedaechtnis.png) lets you review saved details and control automatic memory. By default, LumaFLY resumes the last project after a restart if the same folder still exists.
 
+Ask LumaFLY to build a small app with `LumaFLY, create a status app Work`. In German, use `LumaFLY, erstelle eine Statusanzeige Arbeit`. [LumaScript](LumaScript.md#commands) stores the editable source in `Work.md`.
+
 Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, use `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
 
 | Action | English | Deutsch |

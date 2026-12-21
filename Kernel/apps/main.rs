@@ -8,6 +8,8 @@
 pub mod abi;
 #[path = "../lang.rs"]
 pub mod lang;
+#[path = "../script_abi.rs"]
+pub mod script_abi;
 #[path = "../build/text/apps.inc"]
 pub mod text;
 #[path = "../utf8.rs"]
@@ -870,9 +872,13 @@ fn help(ui: &App) {
     }
     ui.button(ui.w - 194, ui.h - 64, 170, desktop::OPEN_LUMA.addr(), true);
 }
+mod lumascript;
 #[no_mangle]
 pub extern "C" fn update(id: u64, data: u64) -> u64 {
     if id == PLANNER {
+        if get(data + EVENT) == script_abi::EVALUATE {
+            return lumascript::evaluate(data);
+        }
         return planner::plan(data);
     }
     let ui = App {

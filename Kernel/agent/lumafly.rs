@@ -8,6 +8,8 @@ use crate::vault::{clear, copy};
 mod learn;
 #[path = "fly_plan.rs"]
 mod plan;
+#[path = "fly_script.rs"]
+pub(super) mod script;
 
 const PAGE: u64 = 0xce00_4000;
 const MAGIC: u64 = 0x31594c46414d554c; // LUMAFLY1
@@ -223,6 +225,7 @@ fn valid() -> bool {
 }
 
 pub(super) fn init() {
+    script::reset();
     clear(PAGE, 8192);
     if !crate::vault::load_fly(PAGE) {
         return;
@@ -670,7 +673,8 @@ pub(super) fn command(
     out: &mut Text,
     p: u64,
     n: u64,
-    workspace: &mut u64,
+    result: &mut Answer,
+    gui: bool,
 ) -> bool {
     let mut input = Span { p, n }.after(0);
     if !input.printable() {
@@ -688,9 +692,12 @@ pub(super) fn command(
     }
     let prefixed_name = input.prefix(b"fly" as *const _ as u64, 3)
         || input.prefix(b"lumafly" as *const _ as u64, 7);
-    if available() && (prefixed_name || addressed) {
+    if prefixed_name || addressed {
         let direct = if prefixed_name { input.rest() } else { input };
-        if plan::workflow(frames, kernel, out, direct, workspace) {
+        if script::command(frames, kernel, out, direct, result, gui) {
+            return true;
+        }
+        if available() && plan::workflow(frames, kernel, out, direct, &mut result.target) {
             return true;
         }
     }

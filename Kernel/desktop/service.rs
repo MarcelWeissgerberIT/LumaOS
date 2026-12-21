@@ -3,6 +3,7 @@
 //! Apps cannot impersonate another app or pass a pointer.
 use super::*;
 use crate::memory::{byte, put, read, write};
+use crate::script_abi as ls;
 use crate::{agent, lumafs, tasks};
 fn val(a: u64) -> u64 {
     unsafe { read(a) }
@@ -678,7 +679,26 @@ impl Desktop {
                 say!(b" bytes=\0");
                 crate::hex(result.n);
                 crate::newline();
-                if result.kind == PROJECT && result.target != 0 {
+                if result.kind == ls::RESULT {
+                    if result.target == ls::PRESENT || result.target == ls::LIBRARY {
+                        agent::script_view(self.agent.proc.page(3), result.target);
+                        extra = result.target;
+                    } else if result.target == ls::RETRY || result.target == ls::STUDIO {
+                        extra = result.target;
+                    } else if result.target > ls::EDIT && result.target < ls::EDIT + 256 {
+                        let file = result.target - ls::EDIT;
+                        if !self.notes.failed
+                            && (self.document == file
+                                || (val(self.notes.proc.page(0) + UNSAVED) == 0 && self.load(file)))
+                        {
+                            self.raise(NOTES);
+                        } else {
+                            let kept = crate::text::fly::FLOW_KEPT;
+                            reply = kept.len();
+                            crate::vault::copy(self.agent.proc.page(4), kept.addr(), reply);
+                        }
+                    }
+                } else if result.kind == PROJECT && result.target != 0 {
                     self.folder = result.target;
                     self.pending_op = 0;
                     self.files.send(REPLY, 1, 1, false, frames.free);

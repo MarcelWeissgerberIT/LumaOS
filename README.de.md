@@ -60,6 +60,14 @@ Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe wer
 
 Mit **Strg+T** öffnest du [Aufgaben](Desktop/LumaFLY.png) und [Gedächtnis](Desktop/LumaFLY-Gedaechtnis.png). Verlauf und KI-Lernen sind standardmäßig eingeschaltet. `fly lernen aus` beendet das Lernen und pausiert erkannte Routinen. Die [LumaFLY-Anleitung](Kernel/LumaFLY.md#deutsch) erklärt, wie du Vorlieben verwaltest und lokale Sicherungen planst.
 
+### Mit LumaScript eine App erstellen
+
+Öffne **LumaFLY → Aufgaben → LumaScript** oder gib im deutschen Luma-Chat `LumaFLY, erstelle einen Zaehler Seiten 10` ein. Mit **Quelltext** kannst du das Ziel und die Schaltflächen in Notizen anpassen. Probiere den [Lesetracker](Kernel/scripts/Lesetag.md) oder die [Statusanzeige](Kernel/scripts/Desk.md) aus.
+
+![Lesetracker mit erreichtem Tagesziel neben seinem Markdown-Quelltext in Notizen](Desktop/LumaScript.png)
+
+Mit `fly script new Trinkpause reminder 25` erstellst du eine Erinnerung. Prüfe die Vorschau und wähle **Einplanen**, um sie zu aktivieren. Die [LumaScript-Anleitung](Kernel/LumaScript.md#deutsch) erklärt die Vorlagen, Datentypen, Befehle und Grenzen des lokalen Interpreters.
+
 ### Desktop in 0.9.5
 
 Drücke **Strg+Leertaste** und tippe `da`, um **Dateien** zu finden. **Enter** öffnet die App und **G** wechselt zwischen Liste und [Raster](Desktop/LumaOS-0.9.5-Raster.png). Ziehe ein Fenster an den linken oder rechten Bildschirmrand, um Platz für ein zweites zu machen. **F3** öffnet die Systemeinstellungen. Unter [Darstellung](Desktop/LumaOS-0.9.5-System.png) kannst du für die laufende Sitzung den Hintergrund und den Glaseffekt ändern.
@@ -194,6 +202,8 @@ python3 -B test_fly_desktop.py
 python3 -B test_markdown.py
 python3 -B test_markdown_desktop.py
 python3 -B test_markdown_storage.py
+python3 -B test_lumascript.py
+python3 -B test_script_desktop.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

@@ -80,6 +80,14 @@ Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speiche
 
 Mit **Strg+T** kehrst du zu Luma zurück. Der [LumaFLY-Leitfaden](../Kernel/LumaFLY.md#deutsch) erklärt auch wiederkehrende Sicherungen und die Befehle im Terminal.
 
+## Kleine Apps mit LumaScript
+
+Öffne beim Kolibri **Aufgaben → LumaScript** oder drücke in der Aufgabenliste **S**. Wähle eine Vorlage, gib den Dateinamen ohne Endung ein und klicke auf **Erstellen**. Im Chat kannst du auch `LumaFLY, erstelle eine Statusanzeige Arbeit` eingeben.
+
+![LumaScript mit vier Vorlagen und Zugang zu den gespeicherten Skripten](LumaScript-Studio.png)
+
+**Quelltext** öffnet die Markdown-Datei in Notizen. Speichere mit **Strg+S** und öffne die App erneut unter **Meine Skripte**. Für eine Erinnerung, einen Projektstand oder eine Übergabe zeigt LumaFLY eine [Vorschau](LumaScript-Zeitplan.png) an. Erst **Einplanen** legt die Aufgabe an. Die [Anleitung](../Kernel/LumaScript.md#deutsch) führt dich durch einen Lesetracker mit Tagesziel.
+
 ## Aufgaben und Web
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.

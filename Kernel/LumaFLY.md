@@ -8,6 +8,10 @@
 
 LumaFLY uses a local language model to recognize preferences and routines. It can reopen projects, schedule reminders and create local backups. Its memory and schedule travel with your unlocked, encrypted [LumaFS volume](LumaFS.md).
 
+### Create an app or automation
+
+Open **Tasks → LumaScript** or enter `fly script` on the desktop. LumaFLY creates editable Markdown documents from templates. Use **My scripts** to open one again. Check the preview before scheduling an automation. [Build a reading tracker and a break reminder](LumaScript.md#english).
+
 ### Try a reminder
 
 - **Desktop** · Click the [hummingbird](../Desktop/LumaFLY-Icon.png) beside Luma in the dock, or press **Ctrl+T** inside Luma. In **Tasks**, select **+ Reminder**. Enter `Review Plan.md`, set the delay to `1m` and choose **Save**. When it comes due, open the row and choose **Done**.
@@ -157,6 +161,10 @@ Each task creates up to four copies with available names starting at `Fly-001`. 
 ## Deutsch
 
 LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Projekte wieder öffnen, Erinnerungen planen und lokale Sicherungen erstellen. Gedächtnis und Zeitplan liegen auf dem entsperrten, verschlüsselten [LumaFS-Laufwerk](LumaFS.md).
+
+### Eine App oder Automatisierung erstellen
+
+Öffne **Aufgaben → LumaScript** oder gib auf dem Desktop `fly script` ein. LumaFLY erstellt aus Vorlagen bearbeitbare Markdown-Dokumente. Unter **Meine Skripte** kannst du sie erneut öffnen. Bei Automatisierungen prüfst du vor dem Einplanen die Vorschau. [Einen Lesetracker und eine Pausenerinnerung erstellen](LumaScript.md#deutsch).
 
 ### Eine Erinnerung ausprobieren
 

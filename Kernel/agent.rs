@@ -156,6 +156,7 @@ mod jobs;
 mod lumafly;
 #[path = "markdown_name.rs"]
 mod markdown_name;
+pub use self::lumafly::script::present as script_view;
 pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
 pub use self::jobs::{job, progress, stop};
@@ -369,13 +370,14 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     }
     // Only the two direct user input paths enter the personal assistant.
     // No model, file reader or scheduled job submits generated commands here.
-    let mut workspace = 0u64;
-    if lumafly::command(frames, kernel, &mut out, input, n, &mut workspace) {
-        return Answer {
-            n: out.n,
-            kind: LUMAFLY,
-            target: workspace,
-        };
+    let mut fly = Answer {
+        n: 0,
+        kind: LUMAFLY,
+        target: 0,
+    };
+    if lumafly::command(frames, kernel, &mut out, input, n, &mut fly, gui) {
+        fly.n = out.n;
+        return fly;
     }
     let before = frames.free;
     let mut proc = Program::create(frames, kernel, PLANNER);

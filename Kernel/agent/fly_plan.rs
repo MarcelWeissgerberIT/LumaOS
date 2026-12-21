@@ -182,13 +182,13 @@ pub(super) fn view(dst: u64) {
         i = i + 1;
     }
 }
-fn digits(out: &mut Text, n: u64) {
+pub(super) fn digits(out: &mut Text, n: u64) {
     if n < 10 {
         out.push(48);
     }
     out.number(n);
 }
-fn duration(out: &mut Text, n: u64) {
+pub(super) fn duration(out: &mut Text, n: u64) {
     if n >= DAY && rem(n, DAY) == 0 {
         out.number(div(n, DAY));
         out.push(100);
@@ -463,6 +463,78 @@ fn target(label: Span) -> u64 {
         path.id
     }
 }
+pub(super) fn script_project(name: Span) -> u64 {
+    flow::script_project(name)
+}
+
+// Store a normal typed task. Future runs never load or evaluate the script.
+pub(super) fn install(
+    out: &mut Text,
+    kind: u64,
+    seconds: u64,
+    action: u64,
+    label: Span,
+    root: u64,
+) {
+    use crate::script_abi as ls;
+    let now = clock();
+    if now == 0 {
+        out.msg(fly::CLOCK);
+        return;
+    }
+    let rule = if kind == ls::DAILY {
+        1u64
+    } else if kind == ls::WEEKDAYS {
+        2
+    } else {
+        0
+    };
+    let local = if rule == 0 { 0 } else { seconds };
+    let period = if rule != 0 {
+        DAY
+    } else if kind == ls::EVERY {
+        seconds
+    } else {
+        0
+    };
+    let when = if rule == 0 {
+        now + seconds
+    } else {
+        calendar(now, local, rule)
+    };
+    if action == ls::REMIND {
+        let mut i = 0u64;
+        while i < 8 {
+            let other = task(i);
+            if val(other) != 0
+                && val(other) != FINISHED
+                && val(other + KIND) == REMINDER
+                && val(other + INTERVAL) == period
+                && val(other + RULE) == rule
+                && val(other + LOCAL) == local
+                && title(other).eq(label)
+                && (period != 0 || val(other + DEADLINE) == when)
+            {
+                out.msg(fly::LEARN_AGAIN);
+                return;
+            }
+            i = i + 1;
+        }
+        register(out, false, rule, local, label, period, when, 0);
+    } else if action == ls::REVIEW || action == ls::HANDOFF {
+        flow::install(
+            out,
+            label,
+            root,
+            action == ls::HANDOFF,
+            rule,
+            local,
+            period,
+            when,
+        );
+    }
+}
+
 fn schedule(out: &mut Text, op: Span, arg: Span, spoken: bool) {
     let now = clock();
     if now == 0 {

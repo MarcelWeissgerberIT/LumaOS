@@ -42,6 +42,14 @@ In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. LumaF
 
 Press **Ctrl+T** to review [Tasks](Desktop/LumaFLY.png) and [Memory](Desktop/LumaFLY-Gedaechtnis.png). History and AI learning are on by default. `fly learn off` stops learning and pauses learned routines. The [LumaFLY guide](Kernel/LumaFLY.md#english) explains how to manage preferences and schedule local backups.
 
+### Create an app with LumaScript
+
+Open **LumaFLY → Tasks → LumaScript** or type `LumaFLY, create a counter Pages 10` in English. Edit the generated Markdown in Notes to change the goal and buttons. A [reading tracker](Kernel/scripts/Lesetag.md) and a [status app](Kernel/scripts/Desk.md) are ready to try.
+
+![A LumaScript reading tracker reaching 30 pages beside its source in Notes](Desktop/LumaScript.png)
+
+For a repeating reminder, type `fly script new Stretch reminder 25`. Check the preview and choose **Schedule** to activate it. The [LumaScript guide](Kernel/LumaScript.md#english) covers the templates, typed values, commands and limits of this local interpreter.
+
 ### Change the language
 
 Press **F3**, open [Language](Desktop/LumaOS-0.9.5-Language.png) and click **English**, **Deutsch**, **[简体中文](Desktop/LumaOS-0.9.5-ZH.png)**, **Français**, **Italiano** or **Suomi**. The desktop switches immediately. Existing files, chat history and open documents retain their contents.
@@ -88,6 +96,8 @@ python3 -B test_fly_desktop.py
 python3 -B test_markdown.py
 python3 -B test_markdown_desktop.py
 python3 -B test_markdown_storage.py
+python3 -B test_lumascript.py
+python3 -B test_script_desktop.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

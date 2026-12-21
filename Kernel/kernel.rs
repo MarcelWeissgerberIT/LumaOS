@@ -132,6 +132,7 @@ mod language;
 mod linux;
 mod net;
 mod program;
+pub mod script_abi;
 mod storage;
 mod transfer;
 mod vault;

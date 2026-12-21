@@ -53,6 +53,10 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 - **Arbeitsfläche wechseln.** Wähle oben **Studio**, **Code** oder **Modelle**. **F6** wechselt zur nächsten Arbeitsfläche. In der App-Leiste markiert ein Strich das aktive Fenster. Punkte kennzeichnen weitere geöffnete Fenster der aktuellen Arbeitsfläche.
 - **Darstellung anpassen.** Öffne über die Uhr oder **F3** die App **System**. Unter **Darstellung** kannst du für die laufende Sitzung zwischen **Morgenlicht** und **Abendblau** wählen und den **Glaseffekt** ein- oder ausschalten. **Mein Gerät** zeigt unter anderem den freien Speicher und den Netzwerkstatus.
 
+## LumaScript
+
+Unter **LumaFLY → Aufgaben → LumaScript** erstellst du [kleine Apps und Zeitpläne](LumaScript.md#deutsch) als Markdown-Dateien. Die Konsole versteht dieselben Vorlagen über `fly script`. Der [Interpreter](apps/lumascript.rs) prüft jedes Dokument in einem kurzlebigen EL0-Prozess. Der [Kernel](agent/fly_script.rs) prüft das Ergebnis und übergibt bestätigte Aktionen an den vorhandenen Zeitplaner. Mit `python3 -B test_lumascript.py` und `python3 -B test_script_desktop.py` prüfst du Konsole und Desktop im ARM64-Gast.
+
 ## Externe ARM64-Programme
 
 `python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, Modellanfragen, die eigene Rust-Shell `lsh` und die Übernahme freigegebener Textänderungen. Die Codex-Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.5](linux/Pruefprotokoll-0.9.5.txt) benennen Testumfang und Grenzen.

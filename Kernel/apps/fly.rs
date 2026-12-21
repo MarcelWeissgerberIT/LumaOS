@@ -2,6 +2,8 @@
 //! The kernel publishes a bounded summary for this app. A click forms the
 //! same explicit request as the console. No fact value is ever executed.
 use super::*;
+#[path = "script_studio.rs"]
+mod studio;
 
 const SUMMARY: u64 = 512;
 const TASKS: u64 = 576;
@@ -394,11 +396,17 @@ fn list(ui: &App, memory: bool) {
     let page = min(get(ui.s + PAGE), last);
     if !memory {
         let x = ui.w - if last > 0 { 304 } else { 174 };
+        if ui.hit(x - 138, 119, 130, 32) || ui.key(115) {
+            studio::open(ui);
+            return;
+        }
         if ui.hit(x, 119, 150, 32) {
             form(ui, FLOW);
             return;
         }
         if drawing {
+            ui.control(x - 138, 119, 130, 32, 12, INK);
+            ui.center(x - 138, 128, 130, PEACH, desktop::SCRIPT_NAME.addr());
             ui.control(x, 119, 150, 32, 12, INK);
             ui.center(x, 128, 150, PEACH, desktop::FLOW_NEW.addr());
         }
@@ -427,7 +435,11 @@ fn list(ui: &App, memory: bool) {
             text.separator();
             text.num(total);
         }
-        ui.words(STRONG, 27, 129, WHITE, text.p, text.n, 0);
+        if !memory && last > 0 {
+            caption(ui, 27, 129, ui.w - 473, text.p, text.n, WHITE);
+        } else {
+            ui.words(STRONG, 27, 129, WHITE, text.p, text.n, 0);
+        }
         if last > 0 {
             if page > 0 {
                 ui.control(ui.w - 144, 119, 38, 32, 10, INK);
@@ -1480,6 +1492,9 @@ fn receipt(ui: &App) {
 pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bool {
     let view = get(ui.s + VIEW);
     let due = get(ui.d + SUMMARY + 8);
+    if studio::handle(ui, view) {
+        return true;
+    }
     if view == 0 {
         let x = if answering && active {
             ui.w - 313

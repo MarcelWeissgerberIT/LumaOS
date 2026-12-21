@@ -261,6 +261,46 @@ struct Request {
     when: u64,
 }
 
+// LumaScript can schedule these two existing project operations only.
+// The project binding is checked when previewed, installed and executed.
+pub(super) fn script_project(name: Span) -> u64 {
+    if !project(name) {
+        return 0;
+    }
+    let id = child(0, name);
+    if id != 0 && fs::is_dir(id) {
+        id
+    } else {
+        0
+    }
+}
+
+pub(super) fn install(
+    out: &mut Text,
+    name: Span,
+    root: u64,
+    handoff: bool,
+    rule: u64,
+    local: u64,
+    period: u64,
+    when: u64,
+) {
+    if root == 0 || script_project(name) != root {
+        out.msg(fly::FLOW_PROJECT);
+        return;
+    }
+    let req = Request {
+        name,
+        goal: if handoff { HANDOFF } else { REVIEW },
+        delay: 0,
+        rule,
+        local,
+        period,
+        when,
+    };
+    req.schedule(out, root);
+}
+
 impl Request {
     fn parse(&mut self, mut args: Span, now: u64) -> bool {
         while args.n > 0 {
