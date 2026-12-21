@@ -14,13 +14,13 @@ Das neue Format trägt die Gastkennung `LVAULT07`. Frühere LumaOS-Versionen kö
 
 ## Lokales Gedächtnis von LumaFLY
 
-Der [Kernel](vault.rs) speichert für LumaFLY eine Seite mit 4096 Bytes in den verschlüsselten und authentisierten Metadaten von LumaFS. Sie hat keinen Dateipfad. Die Dateisuche, die Projektshell und der normale Dateiexport erreichen diese Seite daher nicht. Auf einem neuen Laufwerk oder beim ersten Öffnen eines früheren Abbilds ist sie leer. Auf dem klassischen exFAT-Profil ist diese Funktion deaktiviert.
+Der [Kernel](agent/fly_db.rs) speichert die 4096 Bytes von LumaFLY in einer privaten Transaktion von [LumaDB](LumaDB.md). Von älteren Laufwerken liest er die bisherige Seite in den Metadaten zunächst unverändert. Die erste Änderung überträgt die Seite in elf Einträge. Beim nächsten Speichern der Dateisystem-Metadaten wird die alte Seite durch eine Versionsmarkierung ersetzt. Die folgende Tabelle zeigt die Positionen der alten Seite und der weiterhin verwendeten Zähler. Die Seite hat keinen Dateipfad. Die Dateisuche, die Projektshell und der normale Dateiexport erreichen diese Seite daher nicht. Auf einem neuen Laufwerk ist sie leer. Auf dem klassischen exFAT-Profil ist diese Funktion deaktiviert.
 
 | Bereich innerhalb einer Metadatengeneration | LVAULT06 | LVAULT07 |
 |---|---|---|
 | LumaScript direkt nach der Blockzuordnung, 8192 Bytes | `0x144800` | `0x184800` |
 | Zähler für Datei- und Ordner-IDs, 2048 Bytes | `0x146800` | `0x186800` |
-| LumaFLY, 4096 Bytes | `0x147000` | `0x187000` |
+| LumaFLY vor LumaDB, 4096 Bytes | `0x147000` | `0x187000` |
 | Optionale Fensterzustände, 98.304 Bytes | `0x150000` | `0x190000` |
 
 Die [Lernerkennung](agent/fly_learn.rs) belegt bisher freie Felder derselben Seite. Dazu zählen die Schalter für Lernen und Modellwahl, die Herkunft automatisch erkannter Einträge und bis zu acht Vergleichswerte für ausgenommene Begriffe und Routinen. Eine erledigte Einzelerinnerung kann die lokale Minute des Termins für den Vergleich mit späteren Erinnerungen behalten. Das Abschalten des Lernens löscht diese Zeitmerkmale und pausiert erkannte Routinen. Die Vergleichswerte dienen nur dem Filtern und sind keine kryptografische Anonymisierung. Mit `fly lernen zuruecksetzen` entfernst du sie.
@@ -29,7 +29,7 @@ Die [Lernerkennung](agent/fly_learn.rs) belegt bisher freie Felder derselben Sei
 
 Beim Löschen erhöht der [Dateibaum](fs/tree.rs) den Zähler der freigegebenen ID in derselben Transaktion. So lässt sich auch nach einem Neustart erkennen, wenn ein neuer Ordner den Namen und die ID eines gelöschten Projekts übernommen hat. Umbenennen und Verschieben erhalten den Zähler. Beim Vergrößern des Laufwerks verschiebt der Kernel die Zähler und die LumaFLY-Seite vor der Erweiterung der Blockzuordnung. Die Seite endet unmittelbar vor dem reservierten Bereich für die Codex-Anmeldung.
 
-Die Änderungen verwenden denselben Wechsel der Metadatengeneration wie Schreibvorgänge an Dateien. Ein vollständiges Backup schließt den gespeicherten Zustand von LumaFLY ein. Nach dem Vergessen eines Eintrags können ältere Generationen und Sicherungskopien ihn weiterhin verschlüsselt enthalten. Verwende für Änderungen an solchen Abbildern einen Kernel mit LumaFLY-Unterstützung. Ältere Kernel führen die Zähler beim Löschen nicht fort und können die Seite beim Vergrößern verwerfen.
+Das LumaDB-Protokoll hat einen eigenen Bestätigungspunkt. Ein gemeinsam mit einer Aufgabe erzeugtes Dokument und der Aufgabenstatus werden getrennt gespeichert. Ein vollständiges Backup schließt den gespeicherten Zustand von LumaFLY ein. Nach dem Vergessen eines Eintrags können ältere Generationen und Sicherungskopien ihn weiterhin verschlüsselt enthalten. Verwende nach der Umstellung einen Kernel mit passender LumaDB-Unterstützung. Ältere Kernel führen die Zähler beim Löschen nicht fort und können die Seite beim Vergrößern verwerfen.
 
 ## App-Zustände von LumaScript
 
@@ -39,7 +39,7 @@ Der authentisierte Gastkopf enthält bei Byte 40 die little-endian kodierte Län
 
 Ein Formular und seine Tastenaktion speichern gemeinsam. **App erweitern** legt nach einer Vorschau eine eigene Markdown-Datei mit den zuletzt gespeicherten Werten in derselben Generation an. Eine gewöhnliche Dateikopie erhält nur den Quelltext.
 
-Eine [LumaScript-App](LumaScript.md#deutsch) setzt beim nächsten Öffnen dort fort, wo du aufgehört hast. Nach dem Drücken einer Taste speichert der [Kernel](agent/script_state.rs) den geänderten Wert in den verschlüsselten Metadaten von LumaFS, bevor er ihn anzeigt. Die Markdown-Datei bleibt unverändert. `fly script reset NAME` löscht den gespeicherten Zustand dieser App und öffnet sie wieder mit ihrem Anfangswert. Ein Zurücksetzen des LumaFLY-Gedächtnisses lässt deine Apps unverändert.
+Eine [LumaScript-App](LumaScript.md#deutsch) setzt beim nächsten Öffnen dort fort, wo du aufgehört hast. Nach dem Drücken einer Taste speichert der [Kernel](agent/script_state.rs) den geänderten Wert standardmäßig in den verschlüsselten Metadaten von LumaFS, bevor er ihn anzeigt. Fenster mit [`database local`](LumaDB-Apps.md#deutsch) speichern Änderungen in LumaDB. Die Markdown-Datei bleibt unverändert. `fly script reset NAME` löscht den gespeicherten Zustand dieser App und öffnet sie wieder mit ihrem Anfangswert. Ein Zurücksetzen des LumaFLY-Gedächtnisses lässt deine Apps unverändert.
 
 Mit `reset daily` zwischen `state` und `show` speichert LumaScript auch den lokalen Kalendertag der letzten Änderung. Beim ersten Öffnen nach Mitternacht beginnt die App wieder mit ihrem Anfangswert. Bleibt sie über Nacht offen, zählt der erste Tastendruck vom Anfangswert aus weiter. Hierfür verwendet der Kernel die beim Start ermittelte Zeitzone. Fehlt die Uhrzeit oder wurde das Datum zurückgestellt, bleibt der Wert erhalten. Dafür wird kein Platz im Aufgabenplaner benötigt.
 

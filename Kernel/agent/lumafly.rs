@@ -1,4 +1,4 @@
-//! LumaFLY holds a private 4 KiB page on the encrypted volume. Only CPU 0
+//! LumaFLY holds a private 4 KiB page backed by a LumaDB batch. Only CPU 0
 //! mutates it. The Luma window receives a bounded projection, never the page.
 //! Only direct user input and completed reminders can register typed tasks.
 use super::*;
@@ -6,6 +6,8 @@ use crate::text::{entry::Entry, fly};
 use crate::vault::{clear, copy};
 #[path = "fly_learn.rs"]
 mod learn;
+#[path = "fly_db.rs"]
+mod persistence;
 #[path = "fly_plan.rs"]
 mod plan;
 #[path = "fly_script.rs"]
@@ -35,7 +37,7 @@ fn available() -> bool {
     val(READY) == 1 && fs::encrypted()
 }
 fn save() -> bool {
-    if available() && crate::vault::store_fly(PAGE) {
+    if available() && persistence::save() {
         return true;
     }
     clear(PAGE, 8192);
@@ -227,13 +229,15 @@ fn valid() -> bool {
 pub(super) fn init() {
     script::reset();
     clear(PAGE, 8192);
-    if !crate::vault::load_fly(PAGE) {
+    if !persistence::load() {
+        clear(PAGE, 4096);
         return;
     }
     if val(PAGE) == 0 {
         let mut i = 0u64;
         while i < 4096 {
             if val(PAGE + i) != 0 {
+                clear(PAGE, 4096);
                 return;
             }
             i = i + 8;
@@ -703,7 +707,11 @@ pub(super) fn command(
     }
     if prefixed_name {
         if !available() {
-            out.msg(fly::LOCKED);
+            out.msg(if fs::encrypted() {
+                fly::MEMORY_UNAVAILABLE
+            } else {
+                fly::LOCKED
+            });
         } else if !plan::natural(out, input.rest()) {
             prefixed(frames, kernel, out, input.rest());
         }

@@ -28,6 +28,7 @@
   "VERB_WHO": "who am i",
   "INTRO": "LumaFLY  /  Personal assistant",
   "LOCKED": "LumaFLY needs an unlocked encrypted LumaFS volume.",
+  "MEMORY_UNAVAILABLE": "LumaFLY memory is unavailable. Check db stats.",
   "ERROR": "LumaFLY could not save this change. Check the volume.",
   "HELP": "fly remember KEY VALUE / fly memory KEY\nfly project / fly agenda\nfly in 10m TEXT / fly every 1w TEXT\nfly daily 09:00 TEXT / fly weekdays 09:00 TEXT\nfly backup 1d PATH / fly done 1\nfly pause 1 / fly resume 1 / fly cancel 1\nfly flow\nfly script",
   "MEMORY_HINT": "fly remember KEY VALUE  /  fly forget KEY\nfly memory 2  /  fly find WORD",

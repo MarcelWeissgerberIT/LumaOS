@@ -77,3 +77,19 @@ Run `python3 -B test_db_transactions.py` to check interrupted batches, persisten
 [Create a window backed by LumaDB](LumaDB-Apps.md) with `fly script new Tasks list db` or opt in with `database local`. App records are part of the same encrypted log. They have a separate direct index by file ID. Lifetime and source checks protect against accidental reuse. Public lookups, history, snapshots and lists cannot read these records. The record counter includes private writes. The key counter only counts live public keys. Losing both head sectors is beyond the recovery model. In particular, if both are zeroed, a short initial log can look like an unpublished first batch.
 
 Mit `database local` speichert ein LumaScript-Fenster seinen Zustand in LumaDB. Die [Anleitung mit Beispiel](LumaDB-Apps.md#deutsch) zeigt, wie man Formulare und Listen erstellt. Die öffentliche Schlüsselliste enthält keine App-Daten.
+
+## 0.4 · LumaFLY memory and change stream
+
+[LumaFLY](LumaFLY.md) persists its 4 KiB page in eleven private slots. The first accepted write imports the current page, including any previous LumaFS preferences, tasks and learning exclusions. Subsequent commits append only changed chunks as one batch. The next filesystem metadata commit retires the legacy page. Earlier records and backup images can retain forgotten data. Changes to documents and the assistant have separate commit points.
+
+```text
+db cursor
+db put Atlas.status Reviewed
+db changes
+```
+
+Save the output of `db cursor` before making changes and run that command to read just the newer events. Each poll yields up to four public mutations, in commit order, followed by the command to resume. A page may end inside an already committed batch. Empty polls leave your previous cursor usable. A cursor belongs to one volume and epoch. After compaction start again with `db changes` to enumerate the new baseline. Private entries cause gaps in sequence numbers. No names or values from those entries are returned.
+
+LumaFLY übernimmt Erinnerungen und Aufgaben beim ersten Speichern. Anschließend schreibt es nur die geänderten Teile. Mit `db cursor` erhältst du den Befehl für die nächste Abfrage. `db changes` zeigt bis zu vier öffentliche Änderungen pro Seite. Nach einer Verdichtung beginnst du erneut mit `db changes`.
+
+Run `python3 -B test_db_changes.py` and `python3 -B test_db_fly.py`. The latter accepts `--legacy-kernel /path/to/kernel.elf` to test importing a previous installation.

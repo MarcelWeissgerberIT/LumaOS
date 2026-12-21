@@ -21,7 +21,7 @@ HEADS = launch.HEADER + 0x1000
 RECORDS = launch.HEADER + 0x3000
 END = launch.HEADER + 0x200000
 SECTOR = 512
-LIMIT = 2032  # Records per bank. LumaDB 0.3 starts in the first bank.
+LIMIT = 2032  # Records per bank. LumaDB 0.4 starts in the first bank.
 
 
 def lines(uart, command, *expected):
@@ -30,7 +30,7 @@ def lines(uart, command, *expected):
 
 
 def stats(uart, keys, records):
-    reply = ask(uart, 'db stats', 'LumaDB 0.3').splitlines()
+    reply = ask(uart, 'db stats', 'LumaDB 0.4').splitlines()
     require(f'Keys {keys}' in reply and f'Records {records}/{LIMIT}' in reply,
             f'Expected {keys} live keys and {records} records, received {reply!r}')
 
@@ -56,8 +56,8 @@ def appended(disk, previous, sequence):
 def journal(disk, password):
     key = 'project.Atlas-phase_1'
     with guest(disk, password) as u:
-        ask(u, 'db', 'LumaDB 0.3', 'put', 'get', 'delete')
-        ask(u, 'db help', 'LumaDB 0.3')
+        ask(u, 'db', 'LumaDB 0.4', 'put', 'get', 'delete')
+        ask(u, 'db help', 'LumaDB 0.4')
         stats(u, 0, 0)
         lines(u, 'list', 'No matching keys.')
         before = image_prefix(disk)
@@ -107,7 +107,7 @@ def index(disk, password):
     with guest(disk, password) as u:
         for i, key in enumerate((a, b, c, d), 1):
             lines(u, f'put {key} Status-{i}', f'Saved #{i}')
-        ask(u, f'db delete {a} extra', 'LumaDB 0.3')
+        ask(u, f'db delete {a} extra', 'LumaDB 0.4')
         lines(u, f'get {a}', f'{a} = Status-1')
         lines(u, f'delete {a}', 'Deleted #5')
         lines(u, f'get {d}', f'{d} = Status-4')
@@ -170,7 +170,8 @@ def coexistence(disk, password, kernel):
     with patch.object(boot, 'machine', machine):
         with guest(disk, password) as u:
             ask(u, 'note Board.md Markdown data', 'Note saved')
-            ask(u, 'fly remember drink Jasmine', 'Remembered')
+            if kernel:
+                ask(u, 'fly remember drink Jasmine', 'Remembered')
             ask(u, 'fly script new Card form', 'Card.md')
             ask(u, 'fly script input Card 1 Linden', '1 Name Linden')
     before = image_prefix(disk)
@@ -180,14 +181,14 @@ def coexistence(disk, password, kernel):
         lines(u, 'put Board.md Database data', 'Saved #1')
         appended(disk, before, 1)
         ask(u, 'read Board.md', 'Markdown data')
-        ask(u, 'fly memory drink', 'Jasmine')
+        if kernel:
+            ask(u, 'fly memory drink', 'Jasmine')
         ask(u, 'fly script run Card', '1 Name Linden')
         lines(u, 'get Board.md', 'Board.md = Database data')
     before = image_prefix(disk)
     with guest(disk, password) as u:
         ask(u, 'fly script run Card', '1 Name Linden')
         ask(u, 'fly script input Card 2 Extra', '2 Note Extra')
-        ask(u, 'fly forget all', 'Tasks are unchanged')
     require(image_prefix(disk)[HEADS:END] == before[HEADS:END],
             'An unrelated LumaFS commit changed LumaDB')
     # This is the only mutation in the enlarged private copy. It must also

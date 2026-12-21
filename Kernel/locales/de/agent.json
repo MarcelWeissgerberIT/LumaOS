@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Die Aufgabenliste ist unvollständig.",
   "REPORT_FILES": "Projektinhalt",
   "NOTE_NAME_LIMIT": "Vor .md sind bis zu 12 Zeichen möglich.",
-  "DB_HELP": "LumaDB 0.3 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
+  "DB_HELP": "LumaDB 0.4 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact\ndb changes [EPOCH N] / cursor",
   "DB_SAVED": "Gespeichert",
   "DB_DELETED": "Gelöscht",
   "DB_KEYS": "Schlüssel",
@@ -148,5 +148,7 @@
   "DB_STAGED": "Vorgemerkt. Mit db commit speichern.",
   "DB_EPOCH": "Generation",
   "DB_COMPACTED": "Verdichtet.",
-  "DB_DONE": "Fertig."
+  "DB_DONE": "Fertig.",
+  "DB_CURSOR": "Position ungültig oder abgelaufen. Starte mit db changes neu.",
+  "DB_NO_CHANGES": "Keine Änderungen."
 }

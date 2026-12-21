@@ -243,6 +243,12 @@ pub fn commit(dev: u64) -> bool {
         return false;
     }
     copy(PLAIN, CACHE + NOTE, PREFIX - NOTE);
+    // Retire the pre-LumaDB assistant image lazily, inside a normal
+    // filesystem commit. Never resurrect it if the DB goes missing.
+    if lumadb::fly_present() {
+        clear(private_base() + LIVES, FLY_BYTES);
+        set(private_base() + LIVES, 0x32594c46414d554c);
+    }
     let next = if get(HEADER) == MAGIC || get(HEADER) == LARGE_MAGIC {
         1 - get(HEADER + 8)
     } else {
@@ -506,13 +512,6 @@ pub fn load_fly(dst: u64) -> bool {
     }
     copy(dst, private_base() + LIVES, FLY_BYTES);
     true
-}
-pub fn store_fly(src: u64) -> bool {
-    if src == 0 || src > MAX - FLY_BYTES || !lumafs::encrypted() || !storage::begin() {
-        return false;
-    }
-    copy(private_base() + LIVES, src, FLY_BYTES);
-    storage::commit(false)
 }
 
 // LVAULT07 reserves 32 KiB after the block index for CLI identity.

@@ -106,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 0.3\n\0");
+    add!(out, b"LumaDB 0.4\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -232,6 +232,66 @@ fn history(out: &mut Text, key: Word, page: u64) {
     }
 }
 
+fn decimal(w: Word) -> u64 {
+    let bad = 0xffffffffffffffffu64;
+    if w.n == 0 || w.n > 20 {
+        return bad;
+    }
+    let mut i = 0u64;
+    let mut num = 0u64;
+    while i < w.n {
+        let c = get(w.p + i);
+        if c < 48 || c > 57 || num > 1844674407370955161 || (num == 1844674407370955161 && c >= 53)
+        {
+            return bad;
+        }
+        num = num * 10 + (c - 48);
+        i = i + 1;
+    }
+    num
+}
+
+fn cursor(out: &mut Text, last: u64) {
+    add!(out, b"db changes \0");
+    out.number(db::epoch());
+    out.push(32);
+    out.number(last);
+}
+
+// Each reply includes a resumable position after at most four public
+// events. Consumers may poll the same position again on an empty page.
+fn changes(out: &mut Text, generation: Word, input: &mut Input) {
+    let mut last = 0u64;
+    if generation.n != 0 {
+        last = decimal(input.word());
+        if input.word().n != 0 || decimal(generation) != db::epoch() || last > db::count() {
+            add!(out, messages::DB_CURSOR.ptr());
+            return;
+        }
+    }
+    let mut shown = 0u64;
+    while last < db::count() && shown < 4 {
+        last = last + 1;
+        if db::public(last) {
+            out.push(35);
+            out.number(last);
+            if db::deleted(last) {
+                add!(out, b" delete \0");
+            } else {
+                add!(out, b" put \0");
+            }
+            out.bytes(db::key(last), db::key_len(last));
+            out.push(10);
+            shown = shown + 1;
+        }
+    }
+    if shown == 0 {
+        add!(out, messages::DB_NO_CHANGES.ptr());
+    } else {
+        cursor(out, last);
+    }
+}
+
 fn run(out: &mut Text, input: &mut Input) {
     let verb = input.word();
     if verb.n == 0 || is!(verb, b"help\0") {
@@ -276,6 +336,10 @@ fn run(out: &mut Text, input: &mut Input) {
         } else {
             error(out, code);
         }
+    } else if is!(verb, b"changes\0") {
+        changes(out, key, input);
+    } else if is!(verb, b"cursor\0") && key.n == 0 {
+        cursor(out, db::count());
     } else if is!(verb, b"list\0") {
         if is!(key, b"*\0") {
             key.n = 0;

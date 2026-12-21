@@ -28,6 +28,7 @@
   "VERB_WHO": "chi sono",
   "INTRO": "LumaFLY  /  Assistente personale",
   "LOCKED": "Per usare LumaFLY, sblocca un volume LumaFS cifrato.",
+  "MEMORY_UNAVAILABLE": "La memoria di LumaFLY non è disponibile. Verifica lo stato con db stats.",
   "ERROR": "LumaFLY non ha potuto salvare la modifica. Controlla il volume.",
   "HELP": "fly ricorda CHIAVE VALORE / fly memoria CHIAVE\nfly progetto / fly agenda / fly auto no\nfly tra 10m TESTO / fly ogni 1w TESTO\nfly giorno 09:00 TESTO / fly lunven 09:00 TESTO\nfly backup 1d PERCORSO / fly fatto 1\nfly flow\nfly script",
   "MEMORY_HINT": "fly ricorda CHIAVE VALORE  /  fly dimentica CHIAVE\nfly memoria 2  /  fly cerca PAROLA",

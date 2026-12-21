@@ -28,6 +28,7 @@
   "VERB_WHO": "wer bin ich",
   "INTRO": "LumaFLY  /  Persönlicher Assistent",
   "LOCKED": "LumaFLY braucht ein entsperrtes, verschlüsseltes LumaFS.",
+  "MEMORY_UNAVAILABLE": "LumaFLY kann nicht auf seine Erinnerungen zugreifen. Prüfe den Status mit db stats.",
   "ERROR": "LumaFLY konnte die Änderung nicht speichern. Prüfe das Laufwerk.",
   "HELP": "fly merke KEY WERT / fly wissen KEY\nfly projekt / fly plan\nfly in 10m TEXT / fly alle 1w TEXT\nfly taeglich 09:00 TEXT / fly werktags 09:00 TEXT\nfly sichere 1d PFAD / fly erledigt 1\nfly pause 1 / fly weiter 1 / fly entferne 1\nfly flow\nfly script",
   "MEMORY_HINT": "fly merke KEY WERT  /  fly vergiss KEY\nfly wissen 2  /  fly suche WORT",

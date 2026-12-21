@@ -22,6 +22,11 @@ pub const STAGED: u64 = 12;
 const PUT: u64 = 1;
 const DELETE: u64 = 2;
 const APP: u64 = 3;
+const FLY: u64 = 4;
+const FLY_INDEX: u64 = BASE + 0x5000;
+const FLY_BATCH: u64 = BASE + 0x6000;
+const FLY_COUNT: u64 = BASE + 80;
+const FLY_ACTIVE: u64 = BASE + 88;
 const APP_INDEX: u64 = BASE + 0x4000;
 const APP_BYTES: u64 = 392;
 const PAYLOAD: u64 = KEY_AT + 16;
@@ -229,6 +234,20 @@ fn publish(seq: u64) -> bool {
     let bytes = value_len(seq);
     let op = get(record(seq) + CONTROL_WORD) & 255;
     let id = get(record(seq) + CONTROL_WORD) >> 32;
+    if op == FLY {
+        if id == 0
+            || id > MAX_BATCH
+            || len != 0
+            || bytes == 0
+            || bytes > 384
+            || get(record(seq) + 72) != 0
+        {
+            return false;
+        }
+        set(FLY_INDEX + id * 8, seq);
+        set(COUNT, seq);
+        return true;
+    }
     if op == APP {
         if id == 0 || id >= 256 || len != 16 || (bytes != 0 && bytes != APP_BYTES) {
             return false;
@@ -268,6 +287,9 @@ fn publish(seq: u64) -> bool {
 
 fn retain(seq: u64) -> bool {
     let control = get(record(seq) + CONTROL_WORD);
+    if control & 255 == FLY {
+        return get(FLY_INDEX + (control >> 32) * 8) == seq;
+    }
     if control & 255 == APP {
         let id = control >> 32;
         return get(APP_INDEX + id * 8) == seq && get(record(seq) + 72) == lifetime(id);
@@ -410,4 +432,67 @@ pub fn put(k: u64, n: u64, v: u64, len: u64) -> u64 {
 }
 pub fn delete(k: u64, n: u64) -> u64 {
     change(DELETE, k, n, 0, 0)
+}
+
+// Private assistant transactions never alias the console batch.
+pub fn fly_present() -> bool {
+    status() == OK && !zeros(FLY_INDEX + 8, MAX_BATCH * 8)
+}
+pub fn fly_read(slot: u64, dst: u64) -> u64 {
+    if status() != OK || slot == 0 || slot > MAX_BATCH {
+        return 4096;
+    }
+    let seq = get(FLY_INDEX + slot * 8);
+    if seq == 0 {
+        return 0;
+    }
+    let n = value_len(seq);
+    copy(dst, record(seq) + PAYLOAD, n);
+    n
+}
+pub fn fly_abort() {
+    clear(FLY_BATCH, MAX_BATCH * SECTOR);
+    set(FLY_COUNT, 0);
+    set(FLY_ACTIVE, 0);
+}
+pub fn fly_begin() -> bool {
+    if status() != OK || get(FLY_ACTIVE) != 0 {
+        return false;
+    }
+    set(FLY_ACTIVE, 1);
+    true
+}
+pub fn fly_stage(slot: u64, src: u64, n: u64) -> bool {
+    let len = get(FLY_COUNT);
+    if status() != OK
+        || get(FLY_ACTIVE) == 0
+        || len >= MAX_BATCH
+        || slot == 0
+        || slot > MAX_BATCH
+        || n == 0
+        || n > 384
+    {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < len {
+        if get(FLY_BATCH + i * SECTOR + CONTROL_WORD) >> 32 == slot {
+            return false;
+        }
+        i = i + 1;
+    }
+    let p = FLY_BATCH + len * SECTOR;
+    clear(p, SECTOR);
+    set(p + CONTROL_WORD, FLY | (n << 16) | (slot << 32));
+    copy(p + PAYLOAD, src, n);
+    set(FLY_COUNT, len + 1);
+    true
+}
+pub fn fly_commit() -> bool {
+    let ok = status() == OK
+        && get(FLY_ACTIVE) != 0
+        && get(FLY_COUNT) > 0
+        && log::append(FLY_BATCH, get(FLY_COUNT)) == OK;
+    fly_abort();
+    ok
 }

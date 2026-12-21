@@ -28,6 +28,7 @@
   "VERB_WHO": "kuka olen",
   "INTRO": "LumaFLY  /  Oma avustaja",
   "LOCKED": "Avaa salatun LumaFS-taltion lukitus, jotta voit käyttää LumaFLY-avustajaa.",
+  "MEMORY_UNAVAILABLE": "LumaFLYn muisti ei ole käytettävissä. Tarkista tila komennolla db stats.",
   "ERROR": "LumaFLY ei voinut tallentaa muutosta. Tarkista taltio.",
   "HELP": "fly muista nimi Ari / fly muisti nimi\nfly projekti / fly tehtavat / fly auto pois\nfly ajasta 10m Tee / fly toista 1w Jooga\nfly paivittain 09:00 Ulos / fly arkisin 09:00 Peli\nfly varmuuskopioi 1d POLKU / fly valmis 1\nfly flow\nfly script",
   "MEMORY_HINT": "fly muista AVAIN ARVO  /  fly unohda AVAIN\nfly muisti 2  /  fly etsi SANA",
