@@ -57,6 +57,8 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 
 Unter **LumaFLY → Aufgaben → LumaScript** erstellst du [kleine Apps und Zeitpläne](LumaScript.md#deutsch) als Markdown-Dateien. Über **Mit KI erstellen** oder `fly script make NAME BESCHREIBUNG` plant das lokale Modell die App. Nach einem Neustart stellt LumaFS den gespeicherten [App-Zustand](LumaFS.md#app-zustände-von-lumascript) wieder her. Der [Interpreter](apps/lumascript.rs) prüft jedes Dokument in einem kurzlebigen EL0-Prozess. Der [Kernel](agent/fly_script.rs) prüft das Ergebnis und übergibt bestätigte Aktionen an den vorhandenen Zeitplaner. Die [Tests](LumaScript.md#examples-and-tests--beispiele-und-tests) prüfen Konsole, Desktop und Speicherung im ARM64-Gast.
 
+Das [Fenstermodul](desktop/script.rs) verwaltet zwei unabhängige EL0-Instanzen. Der [Renderer](apps/script_window.rs) sendet Feldwerte und nummerierte Aktionen an den [Kernel](agent/script_windows.rs). Die [App-Erweiterung](agent/script_extend.rs) validiert einen geänderten Markdown-Block und veröffentlicht die Kopie samt bisherigen Werten in einer LumaFS-Transaktion. Siehe [Formulare und Listen](LumaScript.md#fenster-öffnen-und-apps-erweitern).
+
 ## Externe ARM64-Programme
 
 `python3 -B codex.py` verbindet das Terminal mit der installierten CLI im Gast. Die [Sitzungsanleitung](linux/Codex.md) erklärt die Anmeldung, Modellanfragen, die eigene Rust-Shell `lsh` und die Übernahme freigegebener Textänderungen. Die Codex-Sitzung läuft in einer eigenen VM mit demselben LumaFS. Sie nutzt nach dem Laden zusätzlich den anfänglichen ELF-Transferpuffer für private Mappings. Die [Prüfergebnisse für 0.9.5](linux/Pruefprotokoll-0.9.5.txt) benennen Testumfang und Grenzen.

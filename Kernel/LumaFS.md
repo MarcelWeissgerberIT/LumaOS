@@ -21,6 +21,7 @@ Der [Kernel](vault.rs) speichert für LumaFLY eine Seite mit 4096 Bytes in den v
 | LumaScript direkt nach der Blockzuordnung, 8192 Bytes | `0x144800` | `0x184800` |
 | Zähler für Datei- und Ordner-IDs, 2048 Bytes | `0x146800` | `0x186800` |
 | LumaFLY, 4096 Bytes | `0x147000` | `0x187000` |
+| Optionale Fensterzustände, 98.304 Bytes | `0x150000` | `0x190000` |
 
 Die [Lernerkennung](agent/fly_learn.rs) belegt bisher freie Felder derselben Seite. Dazu zählen die Schalter für Lernen und Modellwahl, die Herkunft automatisch erkannter Einträge und bis zu acht Vergleichswerte für ausgenommene Begriffe und Routinen. Eine erledigte Einzelerinnerung kann die lokale Minute des Termins für den Vergleich mit späteren Erinnerungen behalten. Das Abschalten des Lernens löscht diese Zeitmerkmale und pausiert erkannte Routinen. Die Vergleichswerte dienen nur dem Filtern und sind keine kryptografische Anonymisierung. Mit `fly lernen zuruecksetzen` entfernst du sie.
 
@@ -32,17 +33,23 @@ Die Änderungen verwenden denselben Wechsel der Metadatengeneration wie Schreibv
 
 ## App-Zustände von LumaScript
 
+**Vor dem ersten Speichern eines Fensterzustands die VM beenden und das vollständige Abbild sichern.** Erst das Speichern von `window`-Daten oder das Bestätigen einer App-Erweiterung aktiviert den zusätzlichen Bereich. Frühere Kernel können das erweiterte Abbild danach auch nach dem Zurücksetzen der App nicht öffnen. Das Lesen und Prüfen alter Skripte und das Speichern klassischer `app`-Werte erhalten das bisherige Format.
+
+Der authentisierte Gastkopf enthält bei Byte 40 die little-endian kodierte Länge der Erweiterung, entweder 0 oder `0x18000`. Pro Datei-ID stehen 384 Byte für vier Werte und acht Listenzeilen zu je 32 Byte zur Verfügung. Beim Vergrößern des Laufwerks wird dieser Bereich vor dem Ausbau des Blockindex verschoben. Die [Tests](test_script_forms.py) prüfen auch ein früheres Abbild, die Vergrößerung und das erneute Öffnen.
+
+Ein Formular und seine Tastenaktion speichern gemeinsam. **App erweitern** legt nach einer Vorschau eine eigene Markdown-Datei mit den zuletzt gespeicherten Werten in derselben Generation an. Eine gewöhnliche Dateikopie erhält nur den Quelltext.
+
 Eine [LumaScript-App](LumaScript.md#deutsch) setzt beim nächsten Öffnen dort fort, wo du aufgehört hast. Nach dem Drücken einer Taste speichert der [Kernel](agent/script_state.rs) den geänderten Wert in den verschlüsselten Metadaten von LumaFS, bevor er ihn anzeigt. Die Markdown-Datei bleibt unverändert. `fly script reset NAME` löscht den gespeicherten Zustand dieser App und öffnet sie wieder mit ihrem Anfangswert. Ein Zurücksetzen des LumaFLY-Gedächtnisses lässt deine Apps unverändert.
 
 Mit `reset daily` zwischen `state` und `show` speichert LumaScript auch den lokalen Kalendertag der letzten Änderung. Beim ersten Öffnen nach Mitternacht beginnt die App wieder mit ihrem Anfangswert. Bleibt sie über Nacht offen, zählt der erste Tastendruck vom Anfangswert aus weiter. Hierfür verwendet der Kernel die beim Start ermittelte Zeitzone. Fehlt die Uhrzeit oder wurde das Datum zurückgestellt, bleibt der Wert erhalten. Dafür wird kein Platz im Aufgabenplaner benötigt.
 
-Jede Datei-ID hat einen reservierten Platz von 32 Bytes. Darin stehen eine Versionskennung, der Typ, der Zahlenwert oder die Nummer der gewählten Textoption, der Lebensdauerzähler und die ersten 16 Bytes des SHA-256-Prüfwerts des vollständigen Markdown-Dokuments. Beim erneuten Öffnen ermittelt der Interpreter Anzeige und Bedingung aus dem Skript. Ein Umbenennen erhält den Zustand. Bei abweichendem Dateiinhalt gilt der Anfangswert. Wird der identische Inhalt wiederhergestellt, bevor du den Zustand änderst oder zurücksetzt, passt der bisherige Eintrag wieder. Kopien beginnen unabhängig vom Original. Das Löschen einer Datei gibt ihren Zustand in derselben Transaktion frei.
+Jede Datei-ID hat einen reservierten Platz von 32 Bytes. Darin stehen eine Versionskennung, der Typ, der Zahlenwert oder die Nummer der gewählten Textoption, der Lebensdauerzähler und die ersten 16 Bytes des SHA-256-Prüfwerts des vollständigen Markdown-Dokuments. Beim erneuten Öffnen ermittelt der Interpreter Anzeige und Bedingung aus dem Skript. Ein Umbenennen erhält den Zustand. Bei abweichendem Dateiinhalt gilt der Anfangswert. Wird der identische Inhalt wiederhergestellt, bevor du den Zustand änderst oder zurücksetzt, passt der bisherige Eintrag wieder. Die Kopie und das Original entwickeln sich unabhängig weiter. Das Löschen einer Datei gibt ihren Zustand in derselben Transaktion frei.
 
 Auf älteren LumaFS-Laufwerken ist der reservierte Bereich leer. Beim Vergrößern übernimmt der Kernel die Tabelle zusammen mit den ID-Zählern und der LumaFLY-Seite. Verwende dafür einen Kernel mit Unterstützung für App-Zustände. Ein vollständiges Laufwerksabbild enthält auch die Zustände. Ein Export einzelner Markdown-Dateien enthält nur den Quelltext.
 
 ## Codex-Anmeldung
 
-Ab 0.9.3 nutzt der [Sitzungsstarter](linux/Codex.md) bei `LVAULT07` die letzten 32 KiB der authentisierten Metadaten ab Offset `0x188000`. Der Blockindex endet bei `0x184800`. Hinter Kennung und Länge stehen höchstens 32.752 Bytes für eine einzige Identität. Dieser Bereich ist keinem regulären Dateipfad zugeordnet. Ein App-Export enthält keine dort gespeicherte Anmeldung. Ein vollständiges Abbild oder Backup enthält sie verschlüsselt.
+Ab 0.9.3 nutzt der [Sitzungsstarter](linux/Codex.md) bei `LVAULT07` 32 KiB der authentisierten Basismetadaten ab Offset `0x188000`. Der Blockindex endet bei `0x184800`. Hinter Kennung und Länge stehen höchstens 32.752 Bytes für eine einzige Identität. Dieser Bereich ist keinem regulären Dateipfad zugeordnet. Ein App-Export enthält keine dort gespeicherte Anmeldung. Ein vollständiges Abbild oder Backup enthält sie verschlüsselt.
 
 Die lokale Shell erhält keinen Zugriff auf den Anmeldebereich. Im [Projektmodus](linux/Codex.md#projektshell) bekommt `lsh` ein eigenes temporäres verschlüsseltes Laufwerk. Das Projektabbild wird getrennt davon als temporäre Datei in den Gast geladen und anschließend vom Starter entfernt. Vorgeschlagene Texte bleiben zwischen Befehlen im RAM des Starters. `ask`, `edit` und `agent` verarbeiten Fragen und Antworten im Gast-RAM. Eine fehlende Anmeldedatei darf eine bestehende Identität nur bei einem ausdrücklichen `logout` löschen. Die bestätigte [Übernahme](linux/Codex.md#projektänderungen-prüfen) ersetzt die zuvor ausgewählte Datei auf dem Entwicklungsrechner.
 
@@ -106,7 +113,7 @@ Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät m
 | Gast-Offset | Inhalt |
 |---|---|
 | `0` | 512-Byte-Sektor mit `LVAULT06` oder `LVAULT07`, Auswahl A/B, Nonce und 16-Byte-Tag für die Metadaten |
-| `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` bzw. `0x190000` Bytes |
+| `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` bzw. `0x190000` Bytes plus optional `0x18000` Bytes |
 | `0x600000` bis zum Ende | Verschlüsselte Blöcke für große Dateien |
 
 Beim Öffnen prüft der [Kernel](vault.rs) zuerst die Authentifizierung des aktiven Metadatenbereichs einschließlich des ersten Sektors. Erst danach wertet er die enthaltenen Längen und Verweise aus. Der Bereich enthält den Verzeichnisindex, die Notiz, kleine Dateien und die Zuordnung aller großen Dateien. Jeder [Datenblock](vault/blocks.rs) hat einen eigenen Authentifizierungstag. Die Datei-ID, die logische Position und die physische Blocknummer werden mitgeprüft. Ein Datenblock wird beim Lesen geprüft. Mit `python3 launch.py --monitor` und der Taste `k` lässt sich zusätzlich eine Leseprüfung sämtlicher großer Dateien auslösen.

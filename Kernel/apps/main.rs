@@ -1,4 +1,4 @@
-//! LumaOS 0.9.5 shares a read-only program across six isolated instances.
+//! Desktop apps and script windows share a read-only program image.
 //! Apps have no direct access to the framebuffer, drive or input devices.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
@@ -873,6 +873,7 @@ fn help(ui: &App) {
     ui.button(ui.w - 194, ui.h - 64, 170, desktop::OPEN_LUMA.addr(), true);
 }
 mod lumascript;
+mod script_window;
 #[no_mangle]
 pub extern "C" fn update(id: u64, data: u64) -> u64 {
     if id == PLANNER {
@@ -898,6 +899,7 @@ pub extern "C" fn update(id: u64, data: u64) -> u64 {
     }
     match id {
         WEB_PROCESS => browser::update(&ui),
+        SCRIPT_A_PROCESS | SCRIPT_B_PROCESS => script_window::handle(&ui),
         NOTES => notes(&ui),
         SYSTEM_APP => info(&ui),
         HELP => help(&ui),

@@ -20,10 +20,13 @@ const LIBRARY: u64 = SESSION + 1024;
 
 pub(super) fn reset() {
     clear(SESSION, 4096);
+    windows::reset();
 }
 pub fn present(dst: u64, mode: u64) {
     clear(dst, 4096);
-    if mode == ls::LIBRARY {
+    if mode == ls::WINDOW || mode == ls::PREVIEW {
+        windows::present(dst, mode);
+    } else if mode == ls::LIBRARY {
         copy(dst, LIBRARY, ls::ITEMS + ls::MAX_ITEMS * ls::ITEM_SIZE);
     } else {
         copy(dst, SESSION, ls::BYTES);
@@ -79,6 +82,9 @@ fn label(p: u64, optional: bool) -> bool {
 fn valid(b: u64) -> bool {
     if !label(b + ls::TITLE, false) {
         return false;
+    }
+    if val(b + ls::KIND) == ls::RICH {
+        return windows::valid_panel(b);
     }
     if val(b + ls::KIND) == ls::APP {
         let count = val(b + ls::COUNT);
@@ -145,6 +151,9 @@ fn diagnostic(out: &mut Text, code: u64, line: u64, column: u64) {
         ls::E_ORDER => fly::LS_ORDER,
         ls::E_LABEL => fly::LS_LABEL,
         ls::E_SIZE => fly::LS_SIZE,
+        ls::E_FORM => fly::LS_FORM,
+        ls::E_FULL => fly::LS_FULL,
+        ls::E_ROW => fly::LS_ROW,
         _ => {
             out.msg(fly::LS_STOPPED);
             return;
@@ -168,6 +177,9 @@ fn diagnostic(out: &mut Text, code: u64, line: u64, column: u64) {
 
 #[path = "script_design.rs"]
 mod design;
+#[path = "script_windows.rs"]
+mod windows;
+pub use self::windows::{script_action, script_file};
 
 const COUNTER: u64 = 1;
 const REMINDER: u64 = 2;
@@ -176,6 +188,10 @@ const HANDOFF: u64 = 4;
 const STATUS_APP: u64 = 5;
 const DESIGN: u64 = 6;
 const EXTERNAL: u64 = 7;
+const LIST: u64 = 8;
+const FORM: u64 = 9;
+const FIELD: u64 = 10;
+const DETACH: u64 = 11;
 fn template(kind: Span) -> u64 {
     if word!(kind, b"counter\0") {
         COUNTER
@@ -187,6 +203,10 @@ fn template(kind: Span) -> u64 {
         HANDOFF
     } else if word!(kind, b"status\0") {
         STATUS_APP
+    } else if word!(kind, b"list\0") {
+        LIST
+    } else if word!(kind, b"form\0") {
+        FORM
     } else {
         0
     }
@@ -198,7 +218,15 @@ fn generate(text: &mut Text, name: Span, kind: u64, arg: Span) -> bool {
     add!(text, b"# \0");
     text.bytes(name.p, name.n);
     add!(text, b"\n\n\x60\x60\x60lumascript\n\0");
-    if kind == STATUS_APP {
+    if kind == LIST || kind == FORM || kind == FIELD {
+        if arg.n != 0 {
+            return false;
+        }
+        add!(text, b"window \"\0");
+        text.bytes(name.p, name.n);
+        add!(text, b"\"\n\0");
+        windows::controls(text, kind, 0);
+    } else if kind == STATUS_APP {
         if arg.n != 0 {
             return false;
         }
@@ -280,6 +308,10 @@ fn generate(text: &mut Text, name: Span, kind: u64, arg: Span) -> bool {
 fn describe(out: &mut Text, b: u64) {
     out.label(b + ls::TITLE);
     out.line();
+    if val(b + ls::KIND) == ls::RICH {
+        windows::describe_panel(out, b);
+        return;
+    }
     if val(b + ls::KIND) == ls::APP {
         out.label(b + ls::LABEL);
         out.space();
@@ -377,6 +409,11 @@ const EDIT: u64 = 4;
 const PRESS: u64 = 5;
 const START: u64 = 6;
 const RESET: u64 = 7;
+const INPUT: u64 = 8;
+const REMOVE: u64 = 9;
+const EXTEND: u64 = 10;
+const APPLY: u64 = 11;
+const ROWS: u64 = 12;
 struct Request {
     op: u64,
     name: Span,
@@ -470,6 +507,10 @@ impl Request {
             out.msg(fly::LS_STOPPED);
             return 0;
         }
+        if self.template == DETACH && val(b + ls::KIND) == ls::AUTOMATION {
+            out.msg(fly::LS_LIMIT);
+            return 0;
+        }
         if (op == PRESS || op == RESET) && !state::commit(id, b, op == RESET) {
             out.msg(fly::LS_SAVE_FAILED);
             return 0;
@@ -530,6 +571,10 @@ impl Request {
         put64(ROOT, root);
         put64(ROOT_LIFE, if root == 0 { 0 } else { fs::generation(root) });
         describe(out, b);
+        if val(b + ls::KIND) == ls::RICH || self.template == DETACH {
+            windows::stage(id, b);
+            return ls::WINDOW;
+        }
         ls::PRESENT
     }
 }
@@ -589,7 +634,7 @@ fn list(frames: &mut Frames, kernel: u64, out: &mut Text, page: u64) {
     while j < count && j < visible * 6 {
         let p = LIBRARY + ls::ITEMS + j * ls::ITEM_SIZE;
         out.line();
-        if val(p + 16) == ls::APP {
+        if val(p + 16) != ls::AUTOMATION {
             add!(out, b"app  \0");
         } else {
             add!(out, b"automation  \0");
@@ -633,6 +678,19 @@ pub(super) fn command(
             RESET
         } else if word!(cmd, b"run\0") {
             RUN
+        } else if word!(cmd, b"open\0") {
+            template_id = DETACH;
+            RUN
+        } else if word!(cmd, b"input\0") {
+            INPUT
+        } else if word!(cmd, b"remove\0") {
+            REMOVE
+        } else if word!(cmd, b"rows\0") {
+            ROWS
+        } else if word!(cmd, b"extend\0") {
+            EXTEND
+        } else if word!(cmd, b"apply\0") {
+            APPLY
         } else if word!(cmd, b"check\0") {
             CHECK
         } else if word!(cmd, b"edit\0") {
@@ -690,6 +748,12 @@ pub(super) fn command(
         template_id = template(args.word());
         args = args.rest();
     }
+    let before = frames.free;
+    if op >= INPUT || (op == PRESS && val(SESSION + ls::KIND) == ls::RICH) {
+        result.target = windows::command(frames, kernel, out, name, op, args);
+        crate::ensure(before == frames.free, 0xc05);
+        return true;
+    }
     let mut press = 0u64;
     if op == PRESS {
         press = args.number();
@@ -709,7 +773,6 @@ pub(super) fn command(
         press,
         gui,
     };
-    let before = frames.free;
     let mut proc = Program::create(frames, kernel, PLANNER);
     result.target = req.execute(out, &mut proc, frames, kernel);
     proc.destroy(frames);

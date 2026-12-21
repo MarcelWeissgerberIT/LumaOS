@@ -26,6 +26,12 @@ const PLAIN: u64 = 0xd040_0000;
 const LARGE_MAGIC: u64 = 0x3730544c5541564c; // LVAULT07
 const META06: u64 = 0x150000;
 const META07: u64 = 0x190000;
+// Authenticated optional tail. Old volumes retain their original format
+// until a window saves its first snapshot. Never trust a disk length.
+const TAIL: u64 = HEADER + 40;
+const EXTENDED: u64 = KEY + 56;
+const SNAPSHOT: u64 = crate::script_abi::STATE_BYTES;
+const EXTRA: u64 = 256 * SNAPSHOT;
 pub fn size() -> u64 {
     if get(CONTROL + 80) == 1 {
         512 << 20
@@ -41,10 +47,15 @@ pub fn max_file() -> u64 {
     }
 }
 fn meta_len() -> u64 {
-    if get(HEADER) == LARGE_MAGIC {
+    let base = if get(HEADER) == LARGE_MAGIC {
         META07
     } else {
         META06
+    };
+    if get(TAIL) == EXTRA {
+        base + EXTRA
+    } else {
+        base
     }
 }
 const MAP: u64 = PLAIN + PREFIX - NOTE;
@@ -84,6 +95,8 @@ fn private_fits() -> bool {
         && MAP + blocks_count() * 64 <= private_base() - SCRIPT_BYTES
         && PRIVATE07 + PRIVATE_BYTES <= IDENTITY
         && IDENTITY + 32768 <= PLAIN + META07
+        && META07 + EXTRA <= SECOND - FIRST
+        && SECOND + META07 + EXTRA <= DATA
 }
 
 fn get(p: u64) -> u64 {
@@ -156,10 +169,10 @@ fn zeros(a: u64, n: u64) -> bool {
 }
 pub fn wipe() {
     clear(CONTROL + 8, 48);
-    clear(KEY, 56);
+    clear(KEY, 64);
     if mode() {
         clear(BUF, BUFFER_SIZE);
-        clear(PLAIN, META07);
+        clear(PLAIN, META07 + EXTRA);
         clear(CACHE + NOTE, PREFIX - NOTE);
     }
 }
@@ -236,6 +249,7 @@ pub fn commit(dev: u64) -> bool {
     };
     clear(HEADER, SECTOR);
     set(HEADER, if size() == SIZE { MAGIC } else { LARGE_MAGIC });
+    set(TAIL, get(EXTENDED));
     copy(CIPHER, PLAIN, meta_len());
     set(HEADER + 8, next);
     // Fixed selector. All bytes before the tag form associated data.
@@ -270,7 +284,7 @@ fn initialize(dev: u64, template: u64) -> bool {
     if !check(dev, 0, 0, size()) {
         return false;
     }
-    clear(PLAIN, META07);
+    clear(PLAIN, META07 + EXTRA);
     clear(CACHE + INDEX, PREFIX - INDEX);
     let import = importing();
     if import {
@@ -299,6 +313,7 @@ pub fn mount(dev: u64, template: u64) -> bool {
     copy(KEY, CONTROL + 8, 48);
     clear(CONTROL + 8, 48);
     set(SEQ, 1);
+    set(EXTENDED, 0);
     if !private_fits()
         || zeros(KEY, 32)
         || zeros(RANDOM, 16)
@@ -318,7 +333,12 @@ pub fn mount(dev: u64, template: u64) -> bool {
     } else {
         LARGE_MAGIC
     };
-    if importing() || get(HEADER) != expected || get(HEADER + 8) > 1 || !transfer(dev, IN) {
+    if importing()
+        || get(HEADER) != expected
+        || get(HEADER + 8) > 1
+        || (get(TAIL) != 0 && get(TAIL) != EXTRA)
+        || !transfer(dev, IN)
+    {
         return false;
     }
     copy(PLAIN, CIPHER, meta_len());
@@ -333,7 +353,11 @@ pub fn mount(dev: u64, template: u64) -> bool {
     ) {
         return false;
     }
+    set(EXTENDED, get(TAIL));
     if growing {
+        if get(EXTENDED) == EXTRA {
+            copy(PLAIN + META07, PLAIN + META06, EXTRA);
+        }
         // The extra block entries occupy the old private region. Relocate
         // the authenticated bytes before zeroing all newly allocated space.
         let keep = MAP + ((SIZE - DATA) >> 16) * 64;
@@ -393,6 +417,9 @@ pub fn retire(id: u64) -> bool {
         return false;
     }
     clear(script_slot(id), SCRIPT_RECORD);
+    if get(EXTENDED) == EXTRA {
+        clear(snapshot(id), SNAPSHOT);
+    }
     set(slot, current + 1);
     true
 }
@@ -413,24 +440,49 @@ pub fn load_script(id: u64, digest: u64) -> u64 {
     }
     get(slot)
 }
-pub fn store_script(id: u64, digest: u64, payload: u64) -> bool {
-    if id == 0 || id >= 256 || !lumafs::encrypted() || !storage::begin() {
+fn snapshot(id: u64) -> u64 {
+    let base = if size() == SIZE { META06 } else { META07 };
+    PLAIN + base + id * SNAPSHOT
+}
+pub fn load_snapshot(id: u64, dst: u64) -> bool {
+    if get(EXTENDED) != EXTRA || id == 0 || id >= 256 || !lumafs::encrypted() {
         return false;
     }
+    copy(dst, snapshot(id), SNAPSHOT);
+    true
+}
+// Only called inside a file creation or app state transaction.
+pub fn stage_script(id: u64, digest: u64, payload: u64, values: u64) {
     let slot = script_slot(id);
+    if values != 0 && get(EXTENDED) == 0 {
+        clear(snapshot(0), EXTRA);
+        set(EXTENDED, EXTRA);
+    }
+    if values != 0 {
+        copy(snapshot(id), values, SNAPSHOT);
+    } else if get(EXTENDED) != 0 {
+        clear(snapshot(id), SNAPSHOT);
+    }
     if payload == 0 {
-        if get(slot) == 0 {
-            return true;
-        }
         clear(slot, SCRIPT_RECORD);
     } else {
-        if load_script(id, digest) == payload {
-            return true;
-        }
         set(slot, payload);
         set(slot + 8, lifetime(id));
         copy(slot + 16, digest, 16);
     }
+}
+pub fn store_script(id: u64, digest: u64, payload: u64, values: u64) -> bool {
+    if id == 0 || id >= 256 || !lumafs::encrypted() || !storage::begin() {
+        return false;
+    }
+    if (payload == 0 && get(script_slot(id)) == 0)
+        || (payload != 0
+            && load_script(id, digest) == payload
+            && (values == 0 || (get(EXTENDED) == EXTRA && equal(snapshot(id), values, SNAPSHOT))))
+    {
+        return true;
+    }
+    stage_script(id, digest, payload, values);
     storage::commit(false)
 }
 

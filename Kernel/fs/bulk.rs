@@ -45,6 +45,31 @@ pub fn read_at(id: u64, dst: u64, cap: u64, offset: u64) -> u64 {
 
 // Publish the complete contents and new name together.
 pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
+    publish(p, src_name, n, src, len, 0, 0, 0)
+}
+
+// Commit a checked app fork and its migrated state in the same generation.
+pub fn import_script(
+    src_name: u64,
+    n: u64,
+    src: u64,
+    len: u64,
+    digest: u64,
+    payload: u64,
+    values: u64,
+) -> u64 {
+    publish(0, src_name, n, src, len, digest, payload, values)
+}
+fn publish(
+    p: u64,
+    src_name: u64,
+    n: u64,
+    src: u64,
+    len: u64,
+    digest: u64,
+    payload: u64,
+    values: u64,
+) -> u64 {
     if !encrypted()
         || len > vault::max_file()
         || (len != 0 && src == 0)
@@ -72,6 +97,9 @@ pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
     } else if !vault::store(id, src, len) {
         storage::abort();
         return 0;
+    }
+    if values != 0 {
+        vault::stage_script(id, digest, payload, values);
     }
     if finish(id) {
         id

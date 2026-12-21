@@ -13,13 +13,17 @@ To reproduce the weights and compare the Rust decoder with a separate Python imp
 
 ## Local planner for LumaScript
 
-The [LumaScript planner](script-model.bin) reads short English and German descriptions. It uses the same [autoregressive Rust decoder](main.rs) as the built-in chat models. This small, specialized transformer has 62,016 parameters, a 430-token vocabulary and a context of 48 tokens. Its outputs are sequences of one to three words.
+The [LumaScript planner](script-model.bin) reads short English and German descriptions. It uses the same [autoregressive Rust decoder](main.rs) as the built-in chat models. This small, specialized transformer has 66,432 parameters, a 476-token vocabulary and a context of 48 tokens. Its outputs are sequences of one to three words.
 
 | Generated sequence | Intended meaning |
 |---|---|
 | `app int add` | Track progress toward a goal |
 | `app int sub` | Count down from a starting value |
 | `app text set` | Switch between states |
+| `window list` | Propose an editable list |
+| `window form` | Propose a form |
+| `window field` | Propose a text field |
+| `window counter` | Propose an additional counter |
 | `automation remind` | Propose a reminder |
 | `automation review` | Propose a project report |
 | `automation handoff` | Propose a project handoff |
@@ -27,18 +31,18 @@ The [LumaScript planner](script-model.bin) reads short English and German descri
 
 The model predicts the kind of program. [LumaFLY](../LumaScript.md#english) handles the concrete values, script generation and preview. The planner uses no file contents or chat history. Unknown words and standalone numbers drop out during tokenization. A name that is also a known word can affect the prediction. Always review the generated source and confirm any schedule yourself.
 
-The [synthetic corpus](script-corpus.json) contains three separate sets. For each training group, take one phrase from every array and join them in order. This gives 1,024 training examples. The [training script](script_check.py) omits numeric literals and the example project name before passing each pair to the existing [C trainer](train.c). We used 94 additional descriptions to refine the corpus and select the training order. All 94 produced the intended plan. The checks reject token sequences repeated across sets.
+The [synthetic corpus](script-corpus.json) contains three separate sets. For each training group, take one phrase from every array and join them in order. This gives 1,543 training examples. The [training script](script_check.py) omits numeric literals and the example project name before passing each pair to the existing [C trainer](train.c). We used 119 development descriptions and seven examples from the guest tests to refine the corpus and select the training order. All 119 development descriptions produced the intended plan. The checks reject token sequences repeated across sets.
 
-On a further **64 held-out descriptions**, the model produced **53 exact plans**, including 42 of 48 positive examples and 11 of 16 requests that should be skipped. For example, it mistook a request for a tea reminder for a handoff. These results measure the embedded planner on short synthetic inputs, before validation or any optional GGUF processing. They do not measure end-to-end app correctness.
+On **96 held-out descriptions**, the model produced **76 exact plans**. It matched 25 of the 32 new window requests and 51 of the original 64 descriptions. The previous model matched 53 of those 64. Two counter requests now produced `window counter` instead of `app int add`. The model correctly skipped 11 of 16 unsupported requests. These results measure the embedded planner on short synthetic inputs, before validation or any optional GGUF processing. They do not measure end-to-end app correctness.
 
-Run these checks from `Kernel`. The first uses only Python. The second requires an ARM64 development host and the project toolchain. It retrains the weights, verifies the 261,888 bytes and replays all training pairs through Rust. It also compares Rust and Python on both evaluation sets.
+Run these checks from `Kernel`. The first uses only Python. The second requires an ARM64 development host and the project toolchain. It retrains the weights, verifies the 281,024 bytes and replays all training pairs through Rust. It also compares Rust and Python on both evaluation sets.
 
 ```sh
 python3 -B llm/script_check.py --reference-only
 python3 -B llm/script_check.py
 ```
 
-**Deutsch** · Das [lokale Modell für LumaScript](../LumaScript.md#deutsch) erzeugt aus einer kurzen deutschen oder englischen Beschreibung einen Plan mit bis zu drei Wörtern. Es kennt sechs Programmarten und kann eine Anfrage als ungeeignet einstufen. In einem separaten Test mit 64 neuen Beispielen traf das Modell 53 Zuordnungen. Prüfe deshalb den Quelltext und bei Automatisierungen auch die Aktion, das Ziel und die Uhrzeit in der Vorschau.
+**Deutsch** · Das [lokale Modell für LumaScript](../LumaScript.md#deutsch) erzeugt aus einer kurzen deutschen oder englischen Beschreibung einen Plan mit bis zu drei Wörtern. Es kann unter anderem Listen, Formulare, Textfelder und zusätzliche Zähler vorschlagen. In einem separaten Test mit 96 Beispielen traf es 76 Zuordnungen, darunter 25 der 32 neuen Fensteranfragen. Bei den bisherigen 64 Beispielen erreichte es 51 Treffer. Das Vorgängermodell erzielte 53 Treffer. Prüfe deshalb den Quelltext und bei Automatisierungen auch die Aktion, das Ziel und die Uhrzeit in der Vorschau.
 
 ### Optional GGUF planner
 

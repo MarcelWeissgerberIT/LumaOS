@@ -66,7 +66,15 @@ Mit **Strg+T** öffnest du [Aufgaben](Desktop/LumaFLY.png) und [Gedächtnis](Des
 
 ![Lesetracker und Quelltext nach einem Neustart des Gastes](Desktop/LumaScript-Restore.png)
 
-Mit `fly script make Pause Erinnere mich alle 25 Minuten ans Trinken` erstellst du eine Erinnerung. Prüfe die Vorschau und wähle **Einplanen**. Das eingebettete Sprachmodell funktioniert offline und kann Beschreibungen missverstehen. Die [LumaScript-Anleitung](Kernel/LumaScript.md#deutsch) erklärt die sechs unterstützten Programmarten, optionale GGUF-Modelle und tägliche Zähler.
+Mit `fly script make Pause Erinnere mich alle 25 Minuten ans Trinken` erstellst du eine Erinnerung. Prüfe die Vorschau und wähle **Einplanen**. Das eingebettete Sprachmodell funktioniert offline und kann Beschreibungen missverstehen. Die [LumaScript-Anleitung](Kernel/LumaScript.md#deutsch) erklärt die unterstützten Programmarten, optionale GGUF-Modelle und tägliche Zähler.
+
+### Eine bestehende App erweitern
+
+Erstelle mit `fly script make Einkauf Ich brauche eine Einkaufsliste` eine eigene App. Gib einen Artikel ein und drücke **Enter**. Wähle im Studio **App erweitern** für `Einkauf` und schreibe `Ergaenze einen Zaehler`. Prüfe den Vorschlag. **Kopie erstellen** übernimmt den gespeicherten Stand. Beide Apps lassen sich unabhängig bedienen. Die [Anleitung](Kernel/LumaScript.md#fenster-öffnen-und-apps-erweitern) zeigt auch Formulare und die vier möglichen Zustandsvariablen.
+
+![Projektformular und Einkaufsliste in zwei eigenen Fenstern im ARM64-Gast](Desktop/LumaScript-Windows.png)
+
+**Sichere ältere Laufwerke vor dem ersten Speichern eines Fensterzustands.** Beim Speichern oder Bestätigen einer Erweiterung ergänzt LumaFS verschlüsselte Metadaten. Ältere Kernel können das erweiterte Abbild nicht mehr öffnen.
 
 ### Desktop in 0.9.5
 
@@ -207,6 +215,10 @@ python3 -B test_script_desktop.py
 python3 -B test_script_ai.py
 python3 -B test_script_ai_desktop.py
 python3 -B test_script_state.py
+
+python3 -B test_script_forms.py
+python3 -B test_script_windows.py
+python3 -B test_script_extend_desktop.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

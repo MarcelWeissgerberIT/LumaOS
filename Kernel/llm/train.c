@@ -6,7 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { D=48, H=96, C=48, V=512, CASES=1024, BATCH=8, EPOCHS=40 };
+enum { D=48, H=96, C=48, V=512, CASES=2048, BATCH=8, EPOCHS=40 };
 enum { UNK=0, SEP=1, END=2, COEFF=(2*V+C+4*D+2*H)*D };
 typedef union {
     struct {

@@ -130,6 +130,20 @@
           "ich moechte meinen fortschritt messen",
           "einen zaehler mit ziel und schritten"
         ]
+      ],
+      [
+        [
+          "make a counter",
+          "i need a counter",
+          "create a counter",
+          "count my steps",
+          "count my daily pages",
+          "i want a counter",
+          "create an app to count 10 pages",
+          "a simple counter",
+          "erstelle einen zaehler",
+          "ich will einen zaehler"
+        ]
       ]
     ],
     "app int sub": [
@@ -202,6 +216,18 @@
           "von 50 runterzaehlen",
           "einen rueckwaertszaehler",
           "jeden klick 2 abziehen"
+        ]
+      ],
+      [
+        [
+          "bitte jetzt",
+          "fuer mich",
+          "hilf mir"
+        ],
+        [
+          "zaehle von 30 runter",
+          "von 10 herunterzaehlen",
+          "starte bei 20 und zaehle herunter"
         ]
       ]
     ],
@@ -664,6 +690,309 @@
           "game with buttons",
           "browser for my mail"
         ]
+      ],
+      [
+        [
+          "do not add",
+          "i do not need"
+        ],
+        [
+          "a list",
+          "a form",
+          "a field",
+          "a text field",
+          "a counter"
+        ]
+      ],
+      [
+        [
+          "bitte",
+          "ich will",
+          "ergaenze"
+        ],
+        [
+          "keine liste",
+          "kein formular",
+          "kein textfeld"
+        ]
+      ],
+      [
+        [
+          "was kann ich machen",
+          "was soll ich tun",
+          "lade die daten hoch",
+          "bitte per email senden",
+          "send me the project report by email",
+          "send the report by mail",
+          "schicke mir eine mail"
+        ]
+      ]
+    ],
+    "window list": [
+      [
+        [
+          "",
+          "add",
+          "make",
+          "i want",
+          "i need",
+          "please create",
+          "build me",
+          "extend this app with"
+        ],
+        [
+          "a list",
+          "a shopping list",
+          "a task list",
+          "a todo list",
+          "a list of items",
+          "a checklist",
+          "a list with an input field",
+          "a grocery list",
+          "a list of tasks"
+        ]
+      ],
+      [
+        [
+          "",
+          "ergaenze",
+          "ich will",
+          "ich brauche",
+          "erstelle mir",
+          "baue",
+          "erweitere die app um",
+          "bitte erstelle"
+        ],
+        [
+          "eine liste",
+          "eine einkaufsliste",
+          "eine aufgabenliste",
+          "eine todo liste",
+          "eine liste mit eingabe",
+          "eine checkliste",
+          "eine liste mit aufgaben",
+          "eine liste mit eingabefeld"
+        ]
+      ],
+      [
+        [
+          "list",
+          "shopping list",
+          "todo list",
+          "task list",
+          "liste",
+          "aufgabenliste",
+          "einkaufsliste",
+          "checkliste",
+          "liste hinzufuegen",
+          "liste mit eingabefeld",
+          "eine liste hinzufuegen",
+          "eine einkaufsliste anlegen",
+          "help me keep a shopping list",
+          "let me add items to a list",
+          "keep a list of my tasks",
+          "add a list to my app",
+          "track a list of books",
+          "erstelle eine liste",
+          "ich will eine liste fuehren"
+        ]
+      ],
+      [
+        [
+          "build",
+          "i need",
+          "add"
+        ],
+        [
+          "a list for this project",
+          "a checklist for work",
+          "a todo list for my project"
+        ]
+      ]
+    ],
+    "window form": [
+      [
+        [
+          "",
+          "add",
+          "make",
+          "i want",
+          "i need",
+          "please create",
+          "build me",
+          "extend this app with"
+        ],
+        [
+          "a form",
+          "a form with two fields",
+          "a simple form",
+          "a contact form",
+          "a form for my name",
+          "a form for name and email",
+          "an input form",
+          "a form with text fields"
+        ]
+      ],
+      [
+        [
+          "",
+          "ergaenze",
+          "ich will",
+          "ich brauche",
+          "erstelle mir",
+          "baue",
+          "erweitere die app um",
+          "bitte erstelle"
+        ],
+        [
+          "ein formular",
+          "ein kontaktformular",
+          "ein einfaches formular",
+          "ein formular mit zwei feldern",
+          "ein formular fuer name und email",
+          "ein eingabeformular",
+          "ein formular mit textfeldern"
+        ]
+      ],
+      [
+        [
+          "form",
+          "contact form",
+          "formular",
+          "kontaktformular",
+          "eingabeformular",
+          "formular hinzufuegen",
+          "ein formular hinzufuegen",
+          "name and email form",
+          "please add a form to my app",
+          "erstelle ein formular"
+        ]
+      ],
+      [
+        [
+          "build",
+          "i need",
+          "add"
+        ],
+        [
+          "a form for this project",
+          "a form for work",
+          "a contact form for my project"
+        ]
+      ]
+    ],
+    "window field": [
+      [
+        [
+          "",
+          "add",
+          "make",
+          "i want",
+          "i need",
+          "please create",
+          "build me",
+          "extend this app with"
+        ],
+        [
+          "a field",
+          "a text field",
+          "a field for notes",
+          "a note field",
+          "an input field",
+          "a field for my name",
+          "a new text field"
+        ]
+      ],
+      [
+        [
+          "",
+          "ergaenze",
+          "ich will",
+          "ich brauche",
+          "erstelle mir",
+          "baue",
+          "erweitere die app um",
+          "bitte erstelle"
+        ],
+        [
+          "ein feld",
+          "ein textfeld",
+          "ein eingabefeld",
+          "ein feld fuer notizen",
+          "ein notizfeld",
+          "ein feld fuer den namen",
+          "ein neues textfeld"
+        ]
+      ],
+      [
+        [
+          "field",
+          "text field",
+          "input field",
+          "feld",
+          "textfeld",
+          "eingabefeld",
+          "notizfeld",
+          "feld hinzufuegen",
+          "textfeld hinzufuegen",
+          "ein feld hinzufuegen",
+          "ein textfeld hinzufuegen",
+          "add a field to my app",
+          "erstelle ein textfeld"
+        ]
+      ]
+    ],
+    "window counter": [
+      [
+        [
+          "add",
+          "please add",
+          "extend this app with",
+          "give this app"
+        ],
+        [
+          "a counter",
+          "a new counter",
+          "a step counter",
+          "a second counter"
+        ]
+      ],
+      [
+        [
+          "ergaenze",
+          "bitte ergaenze",
+          "erweitere die app um",
+          "fuege hinzu"
+        ],
+        [
+          "einen zaehler",
+          "einen weiteren zaehler",
+          "einen klickzaehler",
+          "einen neuen zaehler"
+        ]
+      ],
+      [
+        [
+          "zaehler hinzufuegen",
+          "einen zaehler hinzufuegen",
+          "fuege einen zaehler hinzu",
+          "add another counter",
+          "add a counter to my app",
+          "add a counter to this form",
+          "ergaenze die liste um einen zaehler",
+          "add a counter to my list"
+        ]
+      ],
+      [
+        [
+          "can you add",
+          "could you add"
+        ],
+        [
+          "a step counter",
+          "a counter to this app",
+          "a new counter"
+        ]
       ]
     ]
   },
@@ -775,6 +1104,39 @@
       "Wie heisst der Browser",
       "Bitte nicht runterzaehlen",
       "Lade den Stand des Projekts hoch"
+    ],
+    "window list": [
+      "Ich brauche eine Liste fuer den Einkauf",
+      "Bitte ergaenze eine Einkaufsliste",
+      "Erweitere meine App um eine Liste",
+      "I need a list for my shopping",
+      "Please add a task list",
+      "I want a checklist for my project",
+      "Make me a shopping list",
+      "Ich moechte eine Aufgabenliste"
+    ],
+    "window form": [
+      "Ich moechte ein Kontaktformular",
+      "Bitte ergaenze ein Formular",
+      "Ich brauche ein Formular fuer meine Arbeit",
+      "Create a form for my project",
+      "Give me a form",
+      "Make me a contact form",
+      "A form with name and email"
+    ],
+    "window field": [
+      "Give me a text field",
+      "Add a field for a name",
+      "Please add a text field",
+      "Ergaenze ein Feld fuer meinen Namen",
+      "Ein weiteres Textfeld fuer meine App",
+      "Bitte ergaenze ein Eingabefeld"
+    ],
+    "window counter": [
+      "Can you add a counter",
+      "Ergaenze noch einen Zaehler",
+      "Add a counter for clicks",
+      "Erweitere meine App um einen Zaehler"
     ]
   },
   "held_out": {
@@ -855,6 +1217,46 @@
       "Entferne mein Projekt um 16:00",
       "Zeige mir das Wetter am Wochenende",
       "Ich moechte eine Bildbearbeitung"
+    ],
+    "window list": [
+      "Bring a checklist into the app",
+      "I would like to enter items in a list",
+      "Keep a shopping list for tomorrow",
+      "I want to save a list of books",
+      "Eine Liste fuer meine Projekte",
+      "Ich will meine Aufgaben in einer Liste sammeln",
+      "Baue mir bitte eine Einkaufsliste",
+      "Mach mir eine Checkliste"
+    ],
+    "window form": [
+      "I want an app with a form",
+      "Help me set up a form for contacts",
+      "Please design a form for two names",
+      "I could use a form with two text fields",
+      "Baue mir bitte ein Kontaktformular",
+      "Kannst du ein Formular anlegen",
+      "Meine App braucht ein Formular",
+      "Ein Formular mit zwei Eingabefeldern"
+    ],
+    "window field": [
+      "A text field for my notes",
+      "Add one more text field",
+      "A field to enter my address",
+      "I need a notes field for this project",
+      "Lege ein Textfeld an",
+      "Ich suche ein Eingabefeld",
+      "Ein Feld fuer meine Mail",
+      "Ergaenze das Formular um ein Textfeld"
+    ],
+    "window counter": [
+      "Add another counter for steps",
+      "Please extend my list with a counter",
+      "Add a counter for remaining pages",
+      "A second counter for my app",
+      "Ergaenze einen weiteren Schrittzaehler",
+      "Bitte einen Zaehler hinzufuegen",
+      "Erweitere das Formular um einen Zaehler",
+      "Ich moechte einen zweiten Zaehler hinzufuegen"
     ]
   }
 }

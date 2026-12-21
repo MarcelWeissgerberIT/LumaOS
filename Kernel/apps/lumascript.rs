@@ -2,6 +2,8 @@
 //! Page 1 contains only typed values and bounded UTF-8 strings. The caller
 //! discards it on error. No command strings, host calls or loops in scripts.
 use super::*;
+#[path = "script_panel.rs"]
+mod panel;
 use crate::script_abi as ls;
 
 const MAX: u64 = 999999;
@@ -148,11 +150,20 @@ impl Span {
 
     // State initializers, comparisons and button operands all obey the
     // declared type. No implicit conversions between digits and strings.
-    fn literal(&mut self, ty: u64, value: &mut Literal) -> u64 {
+    fn literal(&mut self, ty: u64, value: &mut Literal, allow_empty: bool) -> u64 {
         let quoted = self.len() > 0 && byte(self.p) == 34;
         if ty == ls::TEXT {
             if !quoted {
                 return ls::E_TYPE;
+            }
+            if allow_empty && self.len() >= 2 && byte(self.p + 1) == 34 {
+                self.p = self.p + 2;
+                if self.len() > 0 && !blank(byte(self.p)) {
+                    return ls::E_LABEL;
+                }
+                self.space();
+                value.text = EMPTY;
+                return ls::OK;
             }
             value.text = self.quoted(24, false);
             if value.text.len() == 0 {
@@ -265,10 +276,13 @@ struct Script {
     name: Span,
     value: Literal,
     press: u64,
-    current: u64,
     condition: Literal,
     at_most: bool,
     message: Span,
+    current: u64,
+    condition_slot: u64,
+    operand_slot: u64,
+    required_fields: u64,
     selected_line: u64,
     line: u64,
     column: u64,
@@ -283,6 +297,7 @@ const BUTTON: u64 = 4;
 const TIMER: u64 = 5;
 const ACTION: u64 = 6;
 const DONE: u64 = 7;
+const PANEL: u64 = 8;
 
 impl Script {
     // Text state is an index into this program's checked literals.
@@ -295,6 +310,118 @@ impl Script {
         }
     }
 
+    fn declaration(&mut self, line: &mut Span, start: u64, result: &mut u64) -> u64 {
+        self.column = line.p - start + 1;
+        let name = line.p;
+        while line.p < line.end && byte(line.p) != 58 && !blank(byte(line.p)) {
+            line.p = line.p + 1;
+        }
+        self.name = Span {
+            p: name,
+            end: line.p,
+        };
+        if !self.name.identifier(false) {
+            return ls::E_NAME;
+        }
+        line.space();
+        self.column = line.p - start + 1;
+        if !line.consume(58) {
+            return ls::E_TYPE;
+        }
+        line.space();
+        self.column = line.p - start + 1;
+        let ty = line.p;
+        while line.p < line.end && byte(line.p) != 61 && !blank(byte(line.p)) {
+            line.p = line.p + 1;
+        }
+        let declared = Span { p: ty, end: line.p };
+        *result = if declared.is(ptr!(b"Int\0")) {
+            ls::INT
+        } else if declared.is(ptr!(b"Text\0")) {
+            ls::TEXT
+        } else if self.stage == PANEL && declared.is(ptr!(b"List\0")) {
+            ls::LIST
+        } else {
+            return ls::E_TYPE;
+        };
+        line.space();
+        self.column = line.p - start + 1;
+        if !line.consume(61) {
+            return ls::E_SYNTAX;
+        }
+        line.space();
+        self.column = line.p - start + 1;
+        ls::OK
+    }
+
+    fn comparison(&mut self, line: &mut Span, start: u64, ty: u64) -> u64 {
+        let comparison = line.word();
+        self.at_most = comparison.is(ptr!(b"<=\0"));
+        let expected = if self.at_most || comparison.is(ptr!(b">=\0")) {
+            ls::INT
+        } else if comparison.is(ptr!(b"==\0")) {
+            ls::TEXT
+        } else {
+            return ls::E_SYNTAX;
+        };
+        if ty != expected {
+            return ls::E_TYPE;
+        }
+        self.column = line.p - start + 1;
+        let error = line.literal(ty, &mut self.condition, self.stage == PANEL);
+        if error != ls::OK {
+            return error;
+        }
+        self.column = line.p - start + 1;
+        self.message = line.quoted(32, false);
+        if self.message.len() == 0 {
+            return ls::E_LABEL;
+        }
+        ls::OK
+    }
+
+    fn button_header(&mut self, line: &mut Span, start: u64, i: u64, kind: &mut u64) -> u64 {
+        let panel = self.stage == PANEL;
+        let limit = if panel { 4u64 } else { 3u64 };
+        let first = self.b
+            + if panel {
+                ls::KEYS + ls::KEY_LABEL
+            } else {
+                ls::BUTTONS
+            };
+        let stride = if panel { ls::KEY_SIZE } else { ls::STRIDE };
+        if i >= limit {
+            return ls::E_BUTTON;
+        }
+        self.column = line.p - start + 1;
+        let label = line.quoted(32, false);
+        if label.len() == 0 {
+            return ls::E_LABEL;
+        }
+        let mut j = 0u64;
+        while j < i {
+            if label.is(first + j * stride) {
+                return ls::E_BUTTON;
+            }
+            j = j + 1;
+        }
+        self.column = line.p - start + 1;
+        let action = line.word();
+        *kind = if action.is(ptr!(b"add\0")) {
+            ls::ADD
+        } else if action.is(ptr!(b"sub\0")) {
+            ls::SUB
+        } else if action.is(ptr!(b"set\0")) {
+            ls::SET
+        } else if panel && action.is(ptr!(b"append\0")) {
+            ls::APPEND
+        } else {
+            return ls::E_ACTION;
+        };
+        label.store(first + i * stride);
+        ls::OK
+    }
+
     fn statement(&mut self, mut line: Span, start: u64) -> u64 {
         let op = line.word();
         let b = self.b;
@@ -303,6 +430,9 @@ impl Script {
                 let kind = if op.is(ptr!(b"app\0")) {
                     self.stage = STATE;
                     ls::APP
+                } else if op.is(ptr!(b"window\0")) {
+                    self.stage = PANEL;
+                    ls::RICH
                 } else if op.is(ptr!(b"automation\0")) {
                     self.stage = TIMER;
                     ls::AUTOMATION
@@ -321,52 +451,20 @@ impl Script {
                 if !op.is(ptr!(b"state\0")) {
                     return ls::E_ORDER;
                 }
-                self.column = line.p - start + 1;
-                let name = line.p;
-                while line.p < line.end && byte(line.p) != 58 && !blank(byte(line.p)) {
-                    line.p = line.p + 1;
-                }
-                self.name = Span {
-                    p: name,
-                    end: line.p,
-                };
-                if !self.name.identifier(false) {
-                    return ls::E_NAME;
-                }
-                line.space();
-                self.column = line.p - start + 1;
-                if !line.consume(58) {
-                    return ls::E_TYPE;
-                }
-                line.space();
-                self.column = line.p - start + 1;
-                let ty = line.p;
-                while line.p < line.end && byte(line.p) != 61 && !blank(byte(line.p)) {
-                    line.p = line.p + 1;
-                }
-                let declared = Span { p: ty, end: line.p };
-                let ty = if declared.is(ptr!(b"Int\0")) {
-                    ls::INT
-                } else if declared.is(ptr!(b"Text\0")) {
-                    ls::TEXT
-                } else {
-                    return ls::E_TYPE;
-                };
-                line.space();
-                self.column = line.p - start + 1;
-                if !line.consume(61) {
-                    return ls::E_SYNTAX;
-                }
-                line.space();
-                self.column = line.p - start + 1;
-                let error = line.literal(ty, &mut self.value);
+                let mut ty = 0u64;
+                let error = self.declaration(&mut line, start, &mut ty);
                 if error != ls::OK {
                     return error;
                 }
+                let error = line.literal(ty, &mut self.value, false);
+                if error != ls::OK {
+                    return error;
+                }
+                self.name.store(b + ls::NAME);
                 set(b + ls::TYPE, ty);
                 self.stage = SHOW;
             }
-            SHOW if op.is(ptr!(b"reset\0")) => {
+            SHOW | PANEL if op.is(ptr!(b"reset\0")) => {
                 if get(b + ls::ROLLOVER) != 0 {
                     return ls::E_ORDER;
                 }
@@ -375,6 +473,12 @@ impl Script {
                     return ls::E_TIME;
                 }
                 set(b + ls::ROLLOVER, 1);
+            }
+            PANEL => {
+                let error = self.panel_statement(op, &mut line, start);
+                if error != ls::OK {
+                    return error;
+                }
             }
             SHOW => {
                 if !op.is(ptr!(b"show\0")) {
@@ -399,27 +503,9 @@ impl Script {
                 }
                 self.column = line.p - start + 1;
                 let ty = get(b + ls::TYPE);
-                let comparison = line.word();
-                self.at_most = comparison.is(ptr!(b"<=\0"));
-                let expected = if self.at_most || comparison.is(ptr!(b">=\0")) {
-                    ls::INT
-                } else if comparison.is(ptr!(b"==\0")) {
-                    ls::TEXT
-                } else {
-                    return ls::E_SYNTAX;
-                };
-                if ty != expected {
-                    return ls::E_TYPE;
-                }
-                self.column = line.p - start + 1;
-                let error = line.literal(ty, &mut self.condition);
+                let error = self.comparison(&mut line, start, ty);
                 if error != ls::OK {
                     return error;
-                }
-                self.column = line.p - start + 1;
-                self.message = line.quoted(32, false);
-                if self.message.len() == 0 {
-                    return ls::E_LABEL;
                 }
                 self.stage = BUTTON;
             }
@@ -428,32 +514,11 @@ impl Script {
                     return ls::E_ORDER;
                 }
                 let i = get(b + ls::COUNT);
-                if i >= 3 {
-                    return ls::E_BUTTON;
+                let mut kind = 0u64;
+                let error = self.button_header(&mut line, start, i, &mut kind);
+                if error != ls::OK {
+                    return error;
                 }
-                self.column = line.p - start + 1;
-                let label = line.quoted(32, false);
-                if label.len() == 0 {
-                    return ls::E_LABEL;
-                }
-                let mut j = 0u64;
-                while j < i {
-                    if label.is(b + ls::BUTTONS + j * ls::STRIDE) {
-                        return ls::E_BUTTON;
-                    }
-                    j = j + 1;
-                }
-                self.column = line.p - start + 1;
-                let action = line.word();
-                let kind = if action.is(ptr!(b"add\0")) {
-                    ls::ADD
-                } else if action.is(ptr!(b"sub\0")) {
-                    ls::SUB
-                } else if action.is(ptr!(b"set\0")) {
-                    ls::SET
-                } else {
-                    return ls::E_ACTION;
-                };
                 let ty = get(b + ls::TYPE);
                 if ty == ls::TEXT && kind != ls::SET {
                     return ls::E_TYPE;
@@ -464,7 +529,7 @@ impl Script {
                 }
                 self.column = line.p - start + 1;
                 let mut operand = EMPTY_VALUE;
-                let error = line.literal(ty, &mut operand);
+                let error = line.literal(ty, &mut operand, false);
                 if error != ls::OK {
                     return error;
                 }
@@ -473,7 +538,6 @@ impl Script {
                 if ty == ls::TEXT && self.selection() == i + 1 {
                     self.value.text = operand.text;
                 }
-                label.store(b + ls::BUTTONS + i * ls::STRIDE);
                 set(b + ls::BUTTON_OP + i * 8, kind);
                 set(b + ls::OPERAND + i * 8, operand.number);
                 set(b + ls::COUNT, i + 1);
@@ -548,6 +612,9 @@ impl Script {
     fn finish(&mut self) -> u64 {
         let b = self.b;
         self.column = 1;
+        if self.stage == PANEL {
+            return self.panel_finish();
+        }
         if self.stage == DONE {
             return if self.press == 0 {
                 ls::OK
@@ -682,6 +749,7 @@ impl Script {
             return ls::E_BLOCK;
         }
         self.line = first_line;
+        let mut keyword = 0u64;
         while block.len() > 0 {
             self.line = self.line + 1;
             let mut line = block.row();
@@ -692,13 +760,23 @@ impl Script {
                 continue;
             }
             self.column = line.p - start + 1;
+            if self.stage == HEADER {
+                keyword = line.p - p;
+            }
             let error = self.statement(line, start);
             if error != ls::OK {
                 return error;
             }
         }
         self.line = self.line + 1;
-        self.finish()
+        let result = self.finish();
+        // Keep the extension splice points tied to the exact block that
+        // passed the Markdown, type and action checks above.
+        if result == ls::OK && get(self.b + ls::KIND) != ls::AUTOMATION {
+            set(self.b - 4096 + ls::START_OFFSET, keyword);
+            set(self.b - 4096 + ls::END_OFFSET, block.end - p);
+        }
+        result
     }
 }
 
@@ -706,6 +784,8 @@ pub fn evaluate(d: u64) -> u64 {
     let len = get(d + LEN);
     set(d + ls::LINE, 1);
     set(d + ls::COLUMN, 1);
+    set(d + ls::START_OFFSET, 0);
+    set(d + ls::END_OFFSET, 0);
     if len == 0 || len > 4096 {
         return ls::E_SIZE;
     }
@@ -714,10 +794,13 @@ pub fn evaluate(d: u64) -> u64 {
         name: EMPTY,
         value: EMPTY_VALUE,
         press: get(d + ls::PRESS),
-        current: get(d + ls::CURRENT),
         condition: EMPTY_VALUE,
         at_most: false,
         message: EMPTY,
+        current: get(d + ls::CURRENT),
+        condition_slot: 0,
+        operand_slot: 0,
+        required_fields: 0,
         selected_line: 0,
         line: 0,
         column: 1,

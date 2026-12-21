@@ -90,6 +90,12 @@ LumaFLY öffnet Zähler und Statusanzeigen direkt. Der Stand wird auf dem entspe
 
 **Quelltext** öffnet die Markdown-Datei in Notizen. Speichere mit **Strg+S** und öffne die App erneut unter **Meine Skripte**. Für eine Erinnerung, einen Projektstand oder eine Übergabe zeigt LumaFLY eine [Vorschau](LumaScript-Zeitplan.png) an. Erst **Einplanen** legt die Aufgabe an. Die [Anleitung](../Kernel/LumaScript.md#deutsch) führt dich durch einen Lesetracker mit Tagesziel.
 
+Mit `fly script new Karte form` öffnest du ein Formular in einem eigenen Fenster. Mit **↑ / ↓** wechselst du zwischen Name und Notiz, mit **Strg+S** speicherst du beide. Öffne daneben mit `fly script new Einkauf list` eine Liste und füge per Enter Einträge hinzu. Insgesamt sind zwei eigenständige App-Fenster möglich. Die Schaltfläche **Fenster öffnen** löst auch eine einfache App aus dem Studio.
+
+![Ein Projekt und die Einkaufsliste in zwei Fenstern](LumaScript-Windows.png)
+
+Über **App erweitern** erstellst du nach einer [Vorschau](LumaScript-Extend.png) eine Kopie mit den zuletzt gespeicherten Daten. Das Beispiel [Atlas](../Kernel/scripts/Atlas.md) lässt sich mit `Ergaenze eine Liste` um Projektschritte erweitern. [Hinweise zur Laufwerkskompatibilität](../Kernel/LumaFS.md#app-zustände-von-lumascript).
+
 ## Aufgaben und Web
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.

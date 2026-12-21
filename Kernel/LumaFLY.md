@@ -12,6 +12,8 @@ LumaFLY uses a local language model to recognize preferences and routines. It ca
 
 Open **Tasks → LumaScript** or enter `fly script` on the desktop. Choose **Create with AI** to describe a counter, countdown, status switch, reminder, report or handoff. The local model helps create editable Markdown. Apps resume at the last saved value. Use **My scripts** to open one again. Check the preview before scheduling an automation. [Build a reading tracker and a break reminder](LumaScript.md#english).
 
+Use **Extend app** on an existing LumaScript app. For example, enter `Add a list`, review the proposed file name and choose **Create copy**. The [new window](LumaScript.md#open-a-window-and-extend-an-app) inherits the latest saved state. You can also add a form, a short note field or a counter.
+
 ### Try a reminder
 
 - **Desktop** · Click the [hummingbird](../Desktop/LumaFLY-Icon.png) beside Luma in the dock, or press **Ctrl+T** inside Luma. In **Tasks**, select **+ Reminder**. Enter `Review Plan.md`, set the delay to `1m` and choose **Save**. When it comes due, open the row and choose **Done**.
@@ -165,6 +167,8 @@ LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann P
 ### Eine App oder Automatisierung erstellen
 
 Öffne **Aufgaben → LumaScript** oder gib auf dem Desktop `fly script` ein. Wähle **Mit KI erstellen** und beschreibe eine App oder Automatisierung. Das lokale Modell hilft beim Erstellen des Markdown-Dokuments. Apps setzen beim letzten gespeicherten Stand fort. Unter **Meine Skripte** kannst du sie erneut öffnen. Bei Automatisierungen prüfst du vor dem Einplanen die Vorschau. [Einen Lesetracker und eine Pausenerinnerung erstellen](LumaScript.md#deutsch).
+
+Wähle für eine vorhandene LumaScript-App **App erweitern**. Gib etwa `Ergaenze eine Liste` ein, prüfe die Vorschau und wähle **Kopie erstellen**. Das [neue Fenster](LumaScript.md#fenster-öffnen-und-apps-erweitern) übernimmt den gespeicherten Stand. Du kannst auch ein Formular, ein Textfeld oder einen Zähler hinzufügen.
 
 ### Eine Erinnerung ausprobieren
 

@@ -1,5 +1,6 @@
 //! The window manager controls geometry, focus and display in EL1.
 //! Each app handles events and generates drawing commands in EL0.
+mod script;
 mod service;
 mod surface;
 use crate::app_abi::*;
@@ -9,6 +10,7 @@ use crate::paint::*;
 use crate::program::Program;
 use crate::text::desktop;
 use crate::{input, lumafs};
+use script::{is_script, Script, SCRIPT_A, SCRIPT_B};
 use surface::*;
 const NONE: u64 = 0;
 const WORK_BOTTOM: u64 = 675;
@@ -21,7 +23,7 @@ fn minw(id: u64) -> u64 {
     }
 }
 fn minh(id: u64) -> u64 {
-    if id == LUMA {
+    if id == LUMA || is_script(id) {
         524
     } else if id == WEB {
         508
@@ -56,6 +58,10 @@ struct Window {
 }
 impl Window {
     fn new(frames: &mut Frames, kernel: u64, id: u64, x: u64, y: u64, w: u64, h: u64) -> Self {
+        let proc = Program::create(frames, kernel, if id == WEB { WEB_PROCESS } else { id });
+        Self::place(proc, x, y, w, h)
+    }
+    fn place(proc: Program, x: u64, y: u64, w: u64, h: u64) -> Self {
         Self {
             x,
             y,
@@ -63,7 +69,7 @@ impl Window {
             h,
             desk: 0,
             order: 0,
-            proc: Program::create(frames, kernel, if id == WEB { WEB_PROCESS } else { id }),
+            proc,
             failed: false,
             old_x: 0,
             old_y: 0,
@@ -97,6 +103,8 @@ struct Desktop {
     files: Window,
     agent: Window,
     web: Window,
+    script_a: Script,
+    script_b: Script,
     desk: u64,
     appearance: u64,
     search: bool,
@@ -162,6 +170,8 @@ impl Desktop {
             HELP => &self.help,
             FILES => &self.files,
             WEB => &self.web,
+            SCRIPT_A => &self.script_a.win,
+            SCRIPT_B => &self.script_b.win,
             _ => &self.agent,
         }
     }
@@ -172,6 +182,8 @@ impl Desktop {
             HELP => &mut self.help,
             FILES => &mut self.files,
             WEB => &mut self.web,
+            SCRIPT_A => &mut self.script_a.win,
+            SCRIPT_B => &mut self.script_b.win,
             _ => &mut self.agent,
         }
     }
@@ -179,7 +191,7 @@ impl Desktop {
         let mut n = 1u64;
         let mut order = 0u64;
         let mut result = NONE;
-        while n <= WEB {
+        while n <= SCRIPT_B {
             let win = self.window(n);
             if win.desk == self.desk && win.order > order {
                 order = win.order;
@@ -193,7 +205,7 @@ impl Desktop {
         let mut n = 1u64;
         let mut id = NONE;
         let mut best = self.serial + 1;
-        while n <= WEB {
+        while n <= SCRIPT_B {
             let win = self.window(n);
             if win.desk == self.desk && win.order > order && win.order < best {
                 best = win.order;
@@ -204,7 +216,7 @@ impl Desktop {
         id
     }
     fn raise(&mut self, id: u64) {
-        if id == NONE || id > WEB {
+        if id == NONE || id > SCRIPT_B || (is_script(id) && self.script(id).file == 0) {
             return;
         }
         self.serial = self.serial + 1;
@@ -240,7 +252,24 @@ impl Desktop {
         }
         self.raise(FILES);
     }
-    fn close(&mut self, id: u64) {
+    fn request_close(&mut self, id: u64, frames: &mut Frames) {
+        if is_script(id) && self.script(id).dirty() {
+            if self.front() != id {
+                self.raise(id);
+            }
+            self.edit_window(id)
+                .send(SHOW_INFO, 0, 0, true, frames.free);
+            return;
+        }
+        self.close(id, frames);
+    }
+    fn close(&mut self, id: u64, frames: &mut Frames) {
+        if is_script(id) {
+            self.edit_script(id).release(frames);
+        }
+        self.hide(id);
+    }
+    fn hide(&mut self, id: u64) {
         if id == NONE {
             return;
         }
@@ -288,12 +317,12 @@ impl Desktop {
             }
             9 => self.raise(self.after(0)),
             27 => {
-                if (f == FILES || f == LUMA)
+                if (f == FILES || f == LUMA || is_script(f))
                     && unsafe { crate::memory::read(self.window(f).proc.page(0) + MODAL) } != 0
                 {
                     self.dispatch(f, KEY, k, 0, frames, kernel);
                 } else {
-                    self.close(f);
+                    self.request_close(f, frames);
                 }
             }
             _ => self.dispatch(f, KEY, k, 0, frames, kernel),
@@ -343,7 +372,7 @@ impl Desktop {
         let mut z = 0u64;
         let mut id = NONE;
         let mut i = 1u64;
-        while i <= WEB {
+        while i <= SCRIPT_B {
             let win = self.window(i);
             if win.desk == self.desk && win.order > z && inside(x, y, win.x, win.y, win.w, win.h) {
                 z = win.order;
@@ -360,7 +389,7 @@ impl Desktop {
         let h = self.window(id).h;
         let control = button_at(a, b, w);
         if control == 4 {
-            self.close(id);
+            self.request_close(id, frames);
             return;
         }
         if self.front() != id {
@@ -492,15 +521,14 @@ impl Desktop {
         {
             highlight(x, y, w);
         }
-        tile(x + 20, y + 14, 26, id);
-        styled(
-            x + 57,
-            y + 21,
-            name(id),
-            32,
-            if active { WHITE } else { SOFT },
-            BOLD,
-        );
+        let ink = if active { WHITE } else { SOFT };
+        if is_script(id) {
+            tile(x + 20, y + 14, 26, FLY_ICON);
+            self.script(id).draw_title(x + 57, y + 21, w - 240, ink);
+        } else {
+            tile(x + 20, y + 14, 26, id);
+            styled(x + 57, y + 21, name(id), 32, ink, BOLD);
+        }
         let mut i = 0u64;
         while i < 4 {
             let bx = x + w - 167 + 40 * i;
@@ -581,6 +609,7 @@ impl Desktop {
                         desktop::RESTORE.addr()
                     }
                 }
+                _ if is_script(id) => desktop::SCRIPT_CLOSE.addr(),
                 _ => desktop::HIDE.addr(),
             };
             let left = x + w - 218 + (hover - 21) * 26;
@@ -630,6 +659,8 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         files: Window::new(frames, kernel, FILES, 446, 113, 776, 520),
         web: Window::new(frames, kernel, WEB, 364, 99, 862, 576),
         agent: Window::new(frames, kernel, LUMA, 133, 129, 620, 526),
+        script_a: Script::empty(),
+        script_b: Script::empty(),
         desk: 1,
         appearance: if has_evening() { 1 } else { 0 },
         search: false,

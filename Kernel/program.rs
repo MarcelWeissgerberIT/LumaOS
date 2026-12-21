@@ -2,6 +2,7 @@
 //! space, private data pages and a 64 KiB stack with a guard page.
 //! Calls are synchronous. Only svc #0 with x8=0 returns normally.
 //! EL1 never dereferences guest paths or guest addresses.
+use crate::app_abi::{SCRIPT_A_PROCESS, SCRIPT_B_PROCESS};
 use crate::ensure;
 use crate::memory::{read, write, Frames, PAGE};
 use crate::mmu::{self, CODE, USER_RW, USER_RX};
@@ -83,7 +84,8 @@ const TIMEOUT: u64 = 1u64 << 32;
 const DENIED: u64 = 2u64 << 32;
 const INTERRUPT: u64 = 3u64 << 32;
 
-// CPU 0 manages ASIDs 128..137 and 138 for external apps. The scheduler
+// CPU 0 manages ASIDs 128..137 and 139..140. ASID 138 belongs to the
+// external application runtime, never to a Program. The scheduler
 // uses 1..64. Clear each bit only after invalidating the entire ASID.
 extern "C" {
     static mut __program_asids: u64;
@@ -116,6 +118,12 @@ fn weight_bytes(lang: u64) -> u64 {
         (&raw const __weights_en_end) as u64
     };
     end - weight_base(lang)
+}
+fn script_window(mode: u64) -> bool {
+    mode == SCRIPT_A_PROCESS || mode == SCRIPT_B_PROCESS
+}
+fn runnable(mode: u64) -> bool {
+    (mode >= 1 && mode <= MODEL) || mode == AGENT || mode == BROWSER || script_window(mode)
 }
 fn has_model(mode: u64) -> bool {
     mode == MODEL || mode == TEST_MODEL
@@ -325,13 +333,14 @@ impl Program {
         }
     }
 
-    /// One instance per ID. The browser uses the app image.
+    /// An unopened script window owns no frames or ASID.
+    pub fn empty() -> Self {
+        Self { ctx: 0 }
+    }
 
+    /// One instance per ID. Browser and script renderers use the app image.
     pub fn create(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
-        ensure(
-            (mode >= 1 && mode <= MODEL) || mode == AGENT || mode == BROWSER,
-            0xb03,
-        );
+        ensure(runnable(mode), 0xb03);
         Self::load(frames, kernel, mode)
     }
 
@@ -358,7 +367,10 @@ impl Program {
         embedded: bool,
         lang: u64,
     ) -> Self {
-        ensure(crate::smp::id() == 0 && mode > 0 && mode <= BROWSER, 0xb04);
+        ensure(
+            crate::smp::id() == 0 && (runnable(mode) || mode == TEST_APP || mode == TEST_MODEL),
+            0xb04,
+        );
         ensure(threads == 1 || (mode == MODEL && threads == 4), 0xb42);
         let count = pages(mode);
         let model = has_model(mode);
@@ -391,7 +403,9 @@ impl Program {
             4 + STACK * threads + count + extra + extra_table + scratch + ((scratch + 511) >> 9);
         unsafe {
             let available = __program_asids & bit == 0 && frames.free >= needed;
-            if mode == MODEL && (!available || scratch == 0) {
+            if (mode == MODEL && (!available || scratch == 0))
+                || (script_window(mode) && !available)
+            {
                 return Self { ctx: 0 };
             }
             ensure(available, 0xb05);
@@ -515,10 +529,7 @@ impl Program {
     }
 
     fn run_inner(&mut self, task: u64) -> u64 {
-        if self.ctx == 0
-            || self.fault() != 0
-            || (self.mode() > MODEL && self.mode() != AGENT && self.mode() != BROWSER)
-        {
+        if self.ctx == 0 || self.fault() != 0 || !runnable(self.mode()) {
             return FAILED;
         }
         if self.mode() == MODEL {
@@ -628,7 +639,7 @@ impl Program {
             } else if esr & 65535 != 0
                 || read(ctx + 64) != 0
                 // PC after svc in the fixed EL0 entry point in build_program.sh.
-                || ((self.mode() <= MODEL || self.mode() == AGENT || self.mode()==BROWSER) && read(ctx + 256) != CODE + 12)
+                || (runnable(self.mode()) && read(ctx + 256) != CODE + 12)
             {
                 write(ctx + 336, DENIED);
             } else {
@@ -745,6 +756,12 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     let mut d = checked_app(frames, kernel, 4);
     let mut e = checked_app(frames, kernel, 5);
     let mut browser = checked_app(frames, kernel, BROWSER);
+    let mut right = checked_app(frames, kernel, SCRIPT_A_PROCESS);
+    let mut left = checked_app(frames, kernel, SCRIPT_B_PROCESS);
+    ensure(
+        right.page(3) != left.page(3) && right.root() != left.root(),
+        0xb44,
+    );
     let mut guest = Program::load(frames, kernel, TEST_APP);
     let mut model = Program::load(frames, kernel, TEST_MODEL);
     ensure(
@@ -792,6 +809,8 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     finish_app(&mut d, frames);
     finish_app(&mut e, frames);
     finish_app(&mut browser, frames);
+    finish_app(&mut right, frames);
+    finish_app(&mut left, frames);
     ensure(frames.free == before, 0xb2e);
     say!(b"PROGRAM PASS apps=6 isolated=6 fp=clean weights=RO-NX timeout=1 denied=7 restored=\0");
     crate::hex(before);

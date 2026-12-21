@@ -235,7 +235,10 @@ def examples(disk, password):
     for path in sorted(root.glob('*.md')):
         install(disk, password, path.stem, path.read_text('utf-8'))
     with guest(disk, password) as u:
-        ask(u, 'fly script list', 'LumaScript  4')
+        ask(u, 'fly script list', 'LumaScript  6', 'app  Reading.md', 'app  Atlas.md')
+        ask(u, 'fly script run Atlas', '1 Verantwortlich Mira', '2 Status In Arbeit')
+        ask(u, 'fly script press Atlas 2', '2 Status Freigegeben')
+        ask(u, 'fly script run Reading', 'Pages per session 10', 'Pages read 0')
         ask(u, 'fly script run Lesetag', 'Heute gelesene Seiten')
         for count in (10, 20, 30):
             reply = value(u, 'press Lesetag 1', 'Heute gelesene Seiten', count)
@@ -248,7 +251,7 @@ def examples(disk, password):
         ask(u, 'create a project Aurora', 'Plan.md')
         ask(u, 'fly script run Standup', 'Preview', 'Weekdays 09:00')
         ask(u, 'fly agenda', 'No tasks')
-    print('LUMASCRIPT EXAMPLES PASS | four real Markdown documents')
+    print('LUMASCRIPT EXAMPLES PASS | six real Markdown documents')
 
 
 if __name__ == '__main__':

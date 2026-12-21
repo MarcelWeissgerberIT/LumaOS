@@ -156,7 +156,7 @@ mod jobs;
 mod lumafly;
 #[path = "markdown_name.rs"]
 mod markdown_name;
-pub use self::lumafly::script::present as script_view;
+pub use self::lumafly::script::{present as script_view, script_action, script_file};
 pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
 pub use self::jobs::{job, progress, stop};

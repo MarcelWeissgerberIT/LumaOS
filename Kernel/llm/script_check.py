@@ -14,7 +14,8 @@ import check
 
 ROOT = Path(__file__).resolve().parent
 PLANS = {'app int add', 'app int sub', 'app text set', 'automation remind',
-         'automation review', 'automation handoff', 'skip'}
+         'automation review', 'automation handoff', 'skip',
+         'window list', 'window form', 'window field', 'window counter'}
 
 
 def words(text):
@@ -35,10 +36,10 @@ def load():
                 # omits unknown words. LumaFLY reads values from the original input.
                 tokens = [s for s in words(prompt) if not s.isdigit() and s != 'orion']
                 pairs.append((' '.join(tokens), plan))
-    check.require(len(pairs) == 1024, 'training set size')
+    check.require(len(pairs) == 1543, 'training set size')
     # The trainer assigns word IDs in encounter order. The development
     # suite was used to choose this ordering before evaluating held_out.
-    random.Random(6).shuffle(pairs)
+    random.Random(32).shuffle(pairs)
     return pairs, data['development'], data['held_out']
 
 
@@ -54,7 +55,7 @@ def train(tmp, pairs):
 
 def evaluate(model, pairs, development, held_out, runner):
     header = struct.unpack_from('<8s7Q', model)
-    check.require(header == (b'LUMALM01', 430, 48, 96, 1, 48, 32, 0), 'model shape')
+    check.require(header == (b'LUMALM01', 476, 48, 96, 1, 48, 32, 0), 'model shape')
     vocab = [model[i:i+32].split(b'\0')[0].decode('ascii')
              for i in range(64, 64 + 32 * header[1], 32)]
     ids = {w: i for i, w in enumerate(vocab)}

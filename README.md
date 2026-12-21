@@ -48,7 +48,15 @@ Open **LumaFLY → Tasks → LumaScript → Create with AI**. Describe your app 
 
 ![Reading tracker and source after a guest reboot](Desktop/LumaScript-Restore.png)
 
-At the Luma prompt, try `fly script make Walk Remind me to take a break every 25 minutes`. Review the preview before scheduling it. The [LumaScript guide](Kernel/LumaScript.md#english) explains the six supported program types, optional GGUF models and daily resets. The built-in model works offline and can misunderstand requests.
+At the Luma prompt, try `fly script make Walk Remind me to take a break every 25 minutes`. Review the preview before scheduling it. The [LumaScript guide](Kernel/LumaScript.md#english) explains the supported program types, optional GGUF models and daily resets. The built-in model works offline and can misunderstand requests.
+
+### Extend an existing app
+
+Try `fly script make Shop I want a shopping list`. Type an item and press **Enter**. In LumaScript, enter `Shop`, select **Extend app** and request `Add a counter`. Review the proposal and select **Create copy**. Both windows can stay open. The [guide](Kernel/LumaScript.md#open-a-window-and-extend-an-app) covers forms, lists and the four typed state slots.
+
+![Project form and shopping list in separate ARM64 windows](Desktop/LumaScript-Windows.png)
+
+**Back up an older volume before saving window data.** The first window save or confirmed extension enables extra encrypted metadata. Earlier kernels cannot open the upgraded image.
 
 ### Change the language
 
@@ -101,6 +109,10 @@ python3 -B test_script_desktop.py
 python3 -B test_script_ai.py
 python3 -B test_script_ai_desktop.py
 python3 -B test_script_state.py
+
+python3 -B test_script_forms.py
+python3 -B test_script_windows.py
+python3 -B test_script_extend_desktop.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

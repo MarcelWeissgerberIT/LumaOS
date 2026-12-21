@@ -1,4 +1,4 @@
-//! ABI between EL1 and six EL0 apps. Sizes and offsets are in bytes.
+//! ABI between EL1 and isolated EL0 apps. Sizes and offsets are in bytes.
 //! Each message and drawing command fits in a single 4 KiB page.
 pub const NOTES: u64 = 1;
 pub const SYSTEM_APP: u64 = 2;
@@ -90,6 +90,9 @@ pub const WEB: u64 = 6;
 // Drawing resource only. LumaFLY shares the Luma EL0 instance.
 pub const FLY_ICON: u64 = 7;
 pub const WEB_PROCESS: u64 = 10;
+// Process 11 is reserved by the external application runtime (ASID 138).
+pub const SCRIPT_A_PROCESS: u64 = 12;
+pub const SCRIPT_B_PROCESS: u64 = 13;
 pub const FETCH: u64 = 14;
 pub const NETWORK: u64 = 176;
 pub const JOB: u64 = 184;

@@ -13,6 +13,7 @@ const SWITCH: u64 = 3;
 const ALERT: u64 = 4;
 const REPORT: u64 = 5;
 const SHARE: u64 = 6;
+const EXTRA_COUNTER: u64 = 11;
 const EMPTY: Span = Span { p: 0, n: 0 };
 
 fn proposal(frames: &mut Frames, kernel: u64, input: Span, external: bool) -> u64 {
@@ -41,6 +42,14 @@ fn proposal(frames: &mut Frames, kernel: u64, input: Span, external: bool) -> u6
         REPORT
     } else if word!(response, b"automation handoff\0") {
         SHARE
+    } else if word!(response, b"window list\0") {
+        LIST
+    } else if word!(response, b"window form\0") {
+        FORM
+    } else if word!(response, b"window field\0") {
+        FIELD
+    } else if word!(response, b"window counter\0") {
+        EXTRA_COUNTER
     } else {
         0
     };
@@ -503,6 +512,18 @@ fn project(t: &mut Text, mut s: Span, handoff: bool) -> bool {
     true
 }
 
+pub(super) fn extension(frames: &mut Frames, kernel: u64, input: Span) -> u64 {
+    if !clean(input) {
+        return 0;
+    }
+    match proposal(frames, kernel, input, false) {
+        LIST => LIST,
+        FORM => FORM,
+        FIELD => FIELD,
+        EXTRA_COUNTER | UP => COUNTER,
+        _ => 0,
+    }
+}
 pub(super) fn create(
     req: &Request,
     frames: &mut Frames,
@@ -520,10 +541,11 @@ pub(super) fn create(
         out.msg(fly::LS_UNCLEAR);
         return false;
     }
-    let kind = proposal(frames, kernel, s, external);
+    let plan = proposal(frames, kernel, s, external);
+    let kind = if plan == EXTRA_COUNTER { UP } else { plan };
     // A schedule must never silently become a counter on a bad prediction.
     // The branch itself is always selected by inference.
-    if kind >= UP && kind <= SWITCH {
+    if (kind >= UP && kind <= SWITCH) || (kind >= LIST && kind <= FIELD) {
         let mut probe = Text { p: CAPTION, n: 0 };
         let timed = timer(&mut probe, s);
         clear(CAPTION, 256);
@@ -531,6 +553,13 @@ pub(super) fn create(
             out.msg(fly::LS_UNCLEAR);
             return false;
         }
+    }
+    if kind == LIST || kind == FORM || kind == FIELD {
+        if !generate(t, req.name, kind, EMPTY) {
+            out.msg(fly::LS_SIZE);
+            return false;
+        }
+        return true;
     }
     header(t, req.name, kind <= SWITCH);
     if kind == UP || kind == DOWN {

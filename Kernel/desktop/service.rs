@@ -220,6 +220,17 @@ impl Desktop {
     pub(super) fn load(&mut self, id: u64) -> bool {
         self.load_at(id, 0, false)
     }
+    pub(super) fn open_script_source(&mut self, file: u64) -> bool {
+        let dirty = val(self.notes.proc.page(0) + UNSAVED) != 0;
+        if self.notes.failed || (dirty && self.document != file) {
+            return false;
+        }
+        if !dirty && !self.load(file) {
+            return false;
+        }
+        self.raise(NOTES);
+        true
+    }
     fn load_at(&mut self, id: u64, offset: u64, flow: bool) -> bool {
         let page = self.notes.proc.page(2);
         // Keep the existing document if the read result is invalid.
@@ -350,7 +361,7 @@ impl Desktop {
         }
         if complete && !self.files.failed {
             // Hide the launcher behind the pair. F5 restores the same session and receipt.
-            self.close(LUMA);
+            self.hide(LUMA);
             say!(b"WM FLOW READY\r\n\0");
             true
         } else {
@@ -549,10 +560,14 @@ impl Desktop {
         frames: &mut Frames,
         kernel: u64,
     ) {
-        if id == 0 || id > WEB {
+        if id == 0 || id > SCRIPT_B || (is_script(id) && self.script(id).file == 0) {
             return;
         }
         self.prepare(id);
+        let confirming_close = is_script(id)
+            && ev == CLICK
+            && self.script(id).dirty()
+            && val(self.window(id).proc.page(0) + MODAL) == ls::ACT_CLOSE;
         let op = self.edit_window(id).send(ev, a, b, true, frames.free);
         if id == FILES {
             let d = self.files.proc.page(0);
@@ -577,6 +592,14 @@ impl Desktop {
         let d = self.window(id).proc.page(0);
         let arg = val(d + ARG);
         let n = val(d + LEN);
+        if is_script(id) {
+            if confirming_close && op == ls::ACT_CLOSE && arg == 0 && n == 0 {
+                self.close(id, frames);
+            } else {
+                self.script_request(id, op, arg, n, frames, kernel);
+            }
+            return;
+        }
         let src = self.window(id).proc.page(2);
         if id == SYSTEM_APP
             && op == CHANGE_LANGUAGE
@@ -680,19 +703,24 @@ impl Desktop {
                 crate::hex(result.n);
                 crate::newline();
                 if result.kind == ls::RESULT {
-                    if result.target == ls::PRESENT || result.target == ls::LIBRARY {
+                    if result.target == ls::WINDOW {
+                        let error = self.open_script(frames, kernel);
+                        if error == 0 {
+                            extra = ls::WINDOW;
+                        } else {
+                            reply = error;
+                        }
+                    } else if result.target == ls::PRESENT
+                        || result.target == ls::LIBRARY
+                        || result.target == ls::PREVIEW
+                    {
                         agent::script_view(self.agent.proc.page(3), result.target);
                         extra = result.target;
                     } else if result.target == ls::RETRY || result.target == ls::STUDIO {
                         extra = result.target;
                     } else if result.target > ls::EDIT && result.target < ls::EDIT + 256 {
                         let file = result.target - ls::EDIT;
-                        if !self.notes.failed
-                            && (self.document == file
-                                || (val(self.notes.proc.page(0) + UNSAVED) == 0 && self.load(file)))
-                        {
-                            self.raise(NOTES);
-                        } else {
+                        if !self.open_script_source(file) {
                             let kept = crate::text::fly::FLOW_KEPT;
                             reply = kept.len();
                             crate::vault::copy(self.agent.proc.page(4), kept.addr(), reply);
@@ -715,12 +743,12 @@ impl Desktop {
                             reply = reply + 1 + notice.len();
                         }
                     }
-                } else if result.kind == OPEN_APP && result.target != 0 {
+                } else if result.kind == OPEN_APP && result.target != 0 && result.target <= WEB {
                     self.raise(result.target);
                 } else if result.kind == DESK && result.target != 0 {
                     self.switch(result.target);
                 } else if result.kind == END_CHAT {
-                    self.close(LUMA);
+                    self.hide(LUMA);
                 }
             }
         } else if id == LUMA && op == CLASSIFY && n <= 64 {
