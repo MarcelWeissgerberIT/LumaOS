@@ -1,23 +1,31 @@
-# Zu LumaOS beitragen
+# Contributing to LumaOS
 
-## Code und Weitergabe
+English · [Deutsch](CONTRIBUTING.de.md)
 
-Der selbst entwickelte Programmcode in diesem Repository einschließlich Kernel, Systemprogrammen, Labor und Prüfwerkzeugen steht unter der **GNU General Public License, Version 3** (`GPL-3.0-only`). Der vollständige Lizenztext liegt in [LICENSE](LICENSE). Beiträge zu diesen Komponenten sollen unter derselben Lizenz stehen. Der Code kommt ohne Gewährleistung im Umfang der Lizenzbedingungen.
+Describe what the user sees, how to reproduce it and which test covers the change. Use English for new source identifiers and comments. Keep the kernel and guest programs free of external libraries. Document any additional development tools.
 
-Eigenständige LumaOS-Netzwerkdienste sollen künftig unter [GNU AGPL Version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) veröffentlicht werden. Der jeweilige Dienst muss seine Lizenz, den dazugehörigen Quelltext und die nötigen Bauanweisungen mitliefern. Für eine geänderte Version, mit der Nutzer über ein Netzwerk interagieren, ist ihnen der zugehörige Quelltext gemäß Abschnitt 13 zugänglich zu machen. Die Netzwerkfunktionen von 0.7 sind ausgehende Clients im GPL-Kernel. Ein eigenständig betriebener Serverdienst ist noch nicht enthalten.
+## Messages and translations
 
-## Offizieller App-Katalog
+Give each user-facing string a descriptive English key. Put its wording in the [English and German catalogs](Kernel/locales/README.md). For example, `say!(shell::SEARCH_FAILED.ptr())` uses [en/shell.json](Kernel/locales/en/shell.json) or [de/shell.json](Kernel/locales/de/shell.json). Include both translations when submitting a new key. Check both versions in the affected window or terminal.
 
-Der geplante Katalog nimmt ausschließlich quelloffene Anwendungen auf. Für jede angebotene Version sind eine ausgewiesene Open-Source-Lizenz, der vollständige zugehörige Quelltext und eine überprüfbare Bauanleitung erforderlich. Der Eintrag muss das ausgelieferte Paket dem exakten Quellstand zuordnen. Diese Vorgabe betrifft die Aufnahme in den Katalog. Eine unabhängig geschriebene Anwendung fällt allein durch ihre Ausführung auf LumaOS nicht automatisch unter die Kernel-Lizenz.
+## Testing
 
-## Meldungen und Beschriftungen
+From `Kernel`, run `sh build.sh` and `python3 -B verify.py --boot`. Choose the additional checks that exercise the change.
 
-Lege neue Texte in den [Sprachdateien](Kernel/locales/README.md) ab und verwende im Rust-Code benannte Schlüssel. Die drei Meldungen zum Suchen, Lesen und Öffnen einer Datei findest du beispielsweise im [Shell-Katalog](Kernel/locales/de/shell.json). Prüfe die Änderung im Verzeichnis `Kernel` mit `python3 -B test_locales.py` und dem Bedienablauf, der die Meldung auslöst.
+| Area | Checks |
+|---|---|
+| Languages | `python3 -B test_locales.py`, `python3 -B test_languages.py` and `python3 -B test_agent_languages.py` |
+| Desktop | `python3 -B desktop.py --check` |
+| LumaFS | `python3 -B test_volume.py` and `python3 -B test_persistence.py` |
+| App suggestions | `python3 -B intent_check.py` |
+| Shell | `python3 -B test_shell.py` and `python3 -B test_tree_shell.py` |
 
-## Änderungen prüfen
+For new permissions, test refusal, revocation and reuse of the process slot. Use synthetic data and sanitized logs. Keep private model weights, credentials, personal projects and local disk images out of the repository.
 
-1. Beschreibe das beobachtbare Problem und den Testfall.
-2. Halte den Zielkernel frei von fremden Bibliotheken. Dokumentiere Werkzeuge, die ausschließlich auf dem Entwicklungsrechner laufen.
-3. Baue den Kernel neu und führe in `Kernel/` mindestens `python3 verify.py --boot` aus. Änderungen an LumaFS mit `python3 test_volume.py` und `python3 test_persistence.py` prüfen. Für den Desktop gibt es `python3 desktop.py --check`, für das Modell `python3 intent_check.py`.
-4. Prüfe bei neuen Rechten, wie der Kernel einen unzulässigen Zugriff, den Widerruf und eine Wiederverwendung desselben Prozessplatzes behandelt.
-5. Teile nur synthetische Testdaten und bereinigte Protokolle. Private Modellgewichte, Zugangsdaten und lokale Laufwerksabbilder gehören nicht ins Repository.
+## License and distribution
+
+The project's own kernel, system programs, lab and test tools are released under [GNU GPL version 3](LICENSE) (`GPL-3.0-only`). Submit contributions to those components under the same license. The license describes the warranty disclaimer.
+
+The project plans to use [GNU AGPL version 3](https://www.gnu.org/licenses/agpl-3.0.html) (`AGPL-3.0-only`) for future standalone LumaOS network services. Publish the applicable license, corresponding source and build instructions with each service. For modified services, provide the source offer for remote users described in section 13. The existing network clients are part of the GPL kernel.
+
+The planned official app catalog will accept only open-source applications. Each version must identify its open-source license, corresponding complete source, reproducible build instructions and the revision matching the distributed package. This is a catalog admission policy. Running an independently developed program on LumaOS does not automatically license it under the kernel's GPL.

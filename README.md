@@ -2,185 +2,65 @@
 
 # LumaOS 0.9.5
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Im Desktop oder Terminal kannst du Luma ein Projekt anlegen lassen, Fragen zu deinen Textdateien stellen und die Fundstellen nachlesen. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
-![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
+LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Its desktop and terminal share a local assistant called Luma. You can create a project, search its files, follow a result back to a line of text and switch languages while you work.
 
-[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
+![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
-**Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
+## Run it locally
 
-**Separater Apple-Startkern** · Im [Mach-O für Apple Silicon](Kernel/apple/README.md) tauschen zwei unprivilegierte Dienste Nachrichten über getrennte Adressräume aus. Geprüft wurde die Firmware-Übergabe in QEMU. Der [N1-Abgleich](Kernel/apple/wlan/README.md) erkennt das Geräteprofil des M5 Max. Physischer Start, Funkverbindung in eigener Regie und Desktop auf diesem Startpfad stehen aus. Das Abbild ist ausschließlich für Entwicklungstests vorgesehen.
-
-## Ausprobieren
-
-Auf dem Entwicklungsrechner werden eine POSIX-Shell, Rust Nightly vom 1. März 2025 mit rust-lld, der Clang-Assembler, Python 3.9 oder neuer und QEMU mit AArch64-Systememulation benötigt. Für das Grafikfenster benötigt QEMU ein grafisches Ausgabeprogramm. Mit vorhandenem rustup und den übrigen Werkzeugen im Suchpfad genügen folgende Schritte aus dem Projektordner.
+The desktop runs on QEMU's four-core ARM64 `virt` board. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.
 
 ```sh
 rustup toolchain install nightly-2025-03-01 --profile minimal
 cd Kernel
 sh build.sh
-python3 desktop.py
+python3 -B desktop.py
 ```
 
-1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
-2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
-3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
-4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren `arbeite mit Aurora` und dann `zeige das Projekt` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+1. Choose **English** or **Deutsch** in the terminal. The launcher suggests your primary system language if supported. English is the default for an unconfigured guest and the fallback for missing translations.
+2. Set a new passphrase for the encrypted LumaFS disk. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
+3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.txt`.
+4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
 
-### Desktop in 0.9.5
+### Change the language
 
-Drücke **Strg+Leertaste** und tippe `da`, um **Dateien** zu finden. **Enter** öffnet die App und **G** wechselt zwischen Liste und [Raster](Desktop/LumaOS-0.9.5-Raster.png). Ziehe ein Fenster an den linken oder rechten Bildschirmrand, um Platz für ein zweites zu machen. **F3** öffnet die Systemeinstellungen. Unter [Darstellung](Desktop/LumaOS-0.9.5-System.png) kannst du für die laufende Sitzung den Hintergrund und den Glaseffekt ändern.
+Press **F3**, open [Language](Desktop/LumaOS-0.9.5-Language.png) and select **English** or **Deutsch**. The language changes immediately. You can also use **E** and **D** on that tab. Existing files, chat history and open documents retain their contents. The desktop keyboard layout remains German QWERTZ.
 
-Die [Desktop-Anleitung](Desktop/README.md) erklärt alle sechs Apps. Öffne [Desktop/Vergleich.html](Desktop/Vergleich.html) nach dem Herunterladen lokal im Browser, um die Bildschirmaufnahmen vor und nach der Überarbeitung zu vergleichen.
+To use the terminal, close the desktop VM first and run `python3 -B launch.py` from `Kernel`. Enter `lang de` or `lang en` at the `Luma >` prompt. The launcher remembers the choice next to the VM disk. For a one-time startup override, pass `--language en`, `--language de` or `--language auto` to either launcher.
 
-### Neu in 0.9.5 · Mit Codex im Projekt arbeiten
-
-Die [Projektshell](Kernel/linux/Codex.md#projektshell) läuft in einem eigenen LumaOS-Gast. Du kannst sie direkt bedienen oder der originalen Codex CLI als Werkzeug anbieten. Nach `sh build.sh` lässt sich das LumaOS-Repository selbst aus dem Verzeichnis `Kernel` offline untersuchen.
-
-```sh
-python3 -B codex.py shell --project "$(cd .. && pwd)" --git
-```
-
-Projektauswahl prüfen und mit `ja` freigeben. Dann beispielsweise `git status --short`, `find Kernel/linux/shell` oder `cat Kernel/linux/shell/start.S` eingeben. `exit` beendet die Sitzung. Ohne `--git` funktioniert die Shell auch mit einem normalen Ordner. Ohne `--write` bleibt jede Datei schreibgeschützt.
-
-Nach der [Codex-Installation und Anmeldung](Kernel/linux/Codex.md#erster-start) kannst du der CLI einen eigenen Auftrag geben. Wähle dafür ein unkritisches Testprojekt mit vorhandener `README.md`.
-
-```sh
-python3 -B codex.py agent --online --project /pfad/zum/projekt --git --write README.md
-```
-
-Als Beispiel eignet sich „Prüfe mit lsh den Git-Status, ergänze README.md um eine Zeile zum Projektaufbau und zeige den Unterschied.“ Der Auftrag und die relativen Schreibpfade gehen an OpenAI. Vor jedem Befehl siehst du die genaue Eingabe. Mit `ja` erlaubst du die Ausführung und die Übermittlung der Ausgabe. Erst nach der Sitzung entscheidest du anhand eines Diffs über jede geänderte Datei. Inhalte sind für den Dienst lesbar. Es können Kosten entstehen.
-
-**Umfang** · Bis zu 1.024 UTF-8-Dateien mit insgesamt 16 MiB, höchstens 64 KiB je Datei. Git vergleicht ausschließlich die ausgewählten Texte. Die Git-Funktionen im Gast sind lesend. Der Kernel und `lsh` verwenden keine externen Zielbibliotheken. Der Starter auf dem Entwicklungsrechner prüft die Projektdateien und liest Git-Daten mit der Python-Standardbibliothek.
-
-**[Prüfergebnis](Kernel/linux/Pruefprotokoll-0.9.5.txt)** · Die unveränderte CLI führte über das lokale Werkzeug `cat`, `append` und `git diff` im Gast aus. Ein lokaler TLS-Testserver lieferte die Werkzeuganforderungen und prüfte die Antworten. Die Prüfung erfolgte ohne persönliches Konto und ohne Live-Modell von OpenAI.
-
-### Einzeldateien und Anmeldung seit 0.9.4
-
-Die [Rust-Shell `lsh`](Kernel/linux/shell/main.rs) läuft im ARM64-Gast. Sie bleibt offline und hat keinen Zugang zur Codex-Anmeldung. Zum Ausprobieren im Ordner `Kernel` nach dem Build die VM beenden und ein vorhandenes Laufwerk sichern.
-
-```sh
-python3 -B launch.py --install-app build/linux/lsh
-python3 -B codex.py shell --share README.md --write Notizen.txt
-```
-
-`Notizen.txt` muss bereits existieren. In der Shell zeigen `ls` und `cat Notizen.txt` den aktuellen Stand. Mit `append Notizen.txt Erster Versuch` eine Zeile ergänzen und mit `exit` beenden. Erst jetzt erscheint der Vergleich mit dem Original. Jede Änderung braucht ein eigenes `ja`.
-
-Die originale [Codex CLI](https://github.com/openai/codex) 0.179.0 wird separat installiert. Die [Erstinstallation](Kernel/linux/README.md#dauerhaft-installieren) kann das LumaFS von 256 auf 512 MiB vergrößern. Ist der geprüfte Build schon installiert, entfallen die ersten beiden Schritte.
-
-```sh
-python3 -B linux/fetch_codex.py
-python3 -B launch.py --install-app build/linux/codex
-python3 -B codex.py device --online
-python3 -B codex.py ask --online
-python3 -B codex.py edit --online --write Notizen.txt
-```
-
-Die [Sitzungsanleitung](Kernel/linux/Codex.md) erläutert Geräteanmeldung, API-Schlüssel, interaktives Terminal und Einzelanfragen. Mit `--online` kann die CLI Fragen und freigegebene Texte über TLS an OpenAI senden. Der Dienst erhält lesbare Inhalte. Anfragen können Kosten verursachen. `edit` gibt dem Modell nur Kopien. Die Übernahme prüft Datei, Rechte und Inhalt vor dem Ersetzen. Verwende unkritische Dateien. Eine unabhängige Sicherheitsprüfung steht aus.
-
-**[Prüfung für 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt)** · Die CLI hat die OpenAI-Anmeldeadresse abgerufen. Für `ask` und `edit` hat ein lokaler TLS-Testserver zwei zufällige Antworten geliefert. Die Bestätigung mit einem persönlichen Konto und eine echte Modellantwort von OpenAI stehen aus.
-
-### Beispielprogramme aus 0.9.1
-
-Für eine Sitzung mit einem temporären Laufwerk im Ordner `Kernel` starten. Die Demo installiert zwei separate Programme, berechnet `17 + 25` und öffnet die App-Konsole. Dort `start echo Hallo LumaOS` oder `start summe 100 23` eingeben. Strg+C beendet die Demo.
-
-```sh
-python3 -B demo_apps.py
-```
-
-### Neu in 0.9
-
-- **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
-- **[Systemagent](Kernel/Agent.md)** · Luma merkt sich das aktive Projekt bis zum Sitzungsende, sucht lokal nach Textstellen und bezieht Folgefragen auf vorherige Ergebnisse. Die Suche und Auftragsplanung folgen festen Regeln. Für freie Fragen nutzt Luma das lokale Modell.
-- **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
-- **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
-
-![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)
-
-**Bestehende Daten** bleiben beim Umstieg erhalten. Der normale Start verwendet das verschlüsselte Laufwerk aus 0.6 weiter. Die Installation eines großen Programms kann es auf das [erweiterte Format](Kernel/LumaFS.md) umstellen. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
-
-## Eigene Gewichte laden
-
-Ohne Modellpfad verwendet LumaOS das selbst trainierte deutsche Modell mit 65.760 Parametern. Mit einer passenden lokalen GGUF-Datei startet die VM ohne erneuten Build. Die Beispiele verwenden den Ordner `Kernel`. Beide Oberflächen nutzen dasselbe Laufwerk und werden nacheinander gestartet.
-
-```sh
-python3 -B desktop.py --model /pfad/zum/modell.gguf --tokens 8
-python3 -B launch.py --model /pfad/zum/modell.gguf --tokens 8
-```
-
-Der [Decoder](Kernel/llm/README.md) unterstützt einzelne GGUF-v3-Dateien für dichte Llama-Modelle mit passendem Tokenizer. Die getesteten TinyLlama-Varianten Q4_0 und Q4_K_M sowie Stories15M Q8_0 sind separat erhältlich. Die externen Modelldateien bleiben außerhalb des Repositorys. Der Gast startet standardmäßig ohne Netzwerkkarte.
-
-Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--cores 1` schaltet auf den seriellen Vergleich um. Die [Messungen mit Stories15M Q8_0](Kernel/llm/README.md) vergleichen beide Modi mit acht Ausgabetokens. Modellimport und VM-Start gehören nicht zur Decoderzeit. Die Messung gilt für den simulierten Cortex-A72.
-
-## Was heute läuft
-
-| Bereich | Geprüft in der Reihe 0.9 |
+| English | Deutsch |
 |---|---|
-| Konsolenprogramme | 0.9.5 ermöglicht freigegebene Shell-Befehle durch Codex, Projektordner und eine lesende Git-Ansicht. 0.9.4 ergänzt die eigene Shell, Modellanfragen und Änderungen mit Einzelbestätigung. 0.9.3 ergänzt die interaktive [Codex-Sitzung](Kernel/linux/Codex.md). Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
-| Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
-| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
-| Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
-| Desktop | Sechs isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
-| Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |
-| Schutzräume | Jede App hat eigene Seitentabellen, private Daten und einen eigenen Stack. Der [Fenstermanager](Kernel/desktop/service.rs) prüft Zeichenaufträge und vermittelt Datei- und Modellzugriffe nach Absender. |
-| LumaFS | XChaCha20-Poly1305 schützt Verzeichnisdaten und Inhalte. Der Test schreibt, kopiert und liest eine Datei mit 120 MiB nach einem Neustart. |
-| Mehrkernbetrieb | Vier virtuelle CPUs mit lokalen Timern und Warteschlangen führen im Test 16 Prozesse mit insgesamt 64 Threads aus. |
-| Isolation und Nachrichten | Private Seitentabellen, begrenzte Heaps und ein widerrufbarer Kanal. Zwei Prozesse übertragen im Test 1.024 Werte in Reihenfolge. |
-| Modellspeicher | Ein eigener 4-GiB-Pool liefert Blöcke von 2 MiB. Zwei Prozesse lesen im Speichertest dieselben 6 MiB synthetischer Gewichte in einem virtuellen 8-GiB-Fenster. |
+| `What is a kernel?` | `Was ist ein Kernel?` |
+| `create a project Aurora` | `erstelle ein Projekt Aurora` |
+| `use project Aurora` | `arbeite mit Aurora` |
+| `show the project` | `zeige das Projekt` |
+| `search for kernel` | `suche nach Kernel` |
+| `read result 1` | `lies Treffer 1` |
+| `help` · `exit` | `hilfe` · `ende` |
 
-## Prüfen
+The [two embedded models](Kernel/llm/README.md) answer a small set of questions about computing. They can give wrong answers, especially outside their training topics. Luma handles commands with a separate planner. A queued task keeps the language it started with. To use a compatible local GGUF v3 file, add `--model /path/to/model.gguf` at startup. The chosen GGUF determines which languages it can generate.
 
-Die Tests im Verzeichnis `Kernel` nutzen temporäre Laufwerke. Für `test_https.py` werden zusätzlich Node.js und `openssl` mit `-addext` als unabhängige Testgegenstelle und zum Erzeugen temporärer Zertifikate benötigt. Die Testdatei für GGUF wird im ignorierten Buildverzeichnis neu angelegt. Der Generator überschreibt keine vorhandene Datei.
+## What runs today
+
+- The [kernel](Kernel/README.md) schedules work on four virtual CPUs. The six built-in desktop apps run in separate unprivileged address spaces. The kernel mediates drawing, file access and agent actions.
+- [LumaFS](Kernel/LumaFS.md) stores the local disk. The editor supports 4 KiB of text and offers paged previews for larger files. The [desktop guide](Desktop/README.md) covers workspaces, tiling and keyboard shortcuts.
+- The [browser](Kernel/Browser.md) supports local pages, a subset of HTML and JavaScript, and pinned HTTPS destinations. Networking is off by default. On a Mac, `--mac-wifi` uses QEMU networking through an existing host connection.
+- The [Linux ABI](Kernel/linux/README.md) supports selected static ARM64 programs. The [Codex CLI](Kernel/linux/Codex.md) is a separate, optional download. The built-in project shell can run offline against a previewed folder with `python3 -B codex.py shell --project /absolute/path --git`. Git access is read-only. Some host-side diagnostics, approval dialogs and technical guides are still in German.
+- The [Apple Silicon boot target](Kernel/apple/README.md) has a separate firmware handoff test. Physical boot, native N1 Wi-Fi and the desktop on that target remain unverified.
+- The [agent console lab](Labor/Konsole/README.md) is a standalone offline demo for the host browser or terminal.
+
+## Verify a build
+
+Run these checks in `Kernel`. The language tests use temporary disks and require no online account.
 
 ```sh
 python3 -B verify.py --boot
 python3 -B test_locales.py
-python3 -B linux/test_elf.py
-python3 -B linux/test_memory.py
-python3 -B linux/test_threads.py
-python3 -B linux/test_terminal.py
-python3 -B linux/test_project.py
-python3 -B linux/test_bridge.py
-python3 -B test_apps.py
-python3 -B test_scheduler.py
+python3 -B test_languages.py
+python3 -B test_agent_languages.py
 python3 -B desktop.py --check
-python3 -B test_vault.py --large
-python3 -B llm/gguf_check.py --fixture build/test.gguf
-python3 -B test_gguf.py build/test.gguf Hi --tokens 2 --expect 'gelb gelb'
-python3 -B test_system.py --fixture build/test.gguf
-python3 -B test_agent.py --fixture build/test.gguf
-python3 -B test_agent_plan.py --desktop --fixture build/test.gguf
-python3 -B test_agent_dialog.py --desktop
-python3 -B test_javascript.py
-python3 -B test_https.py
-python3 -B test_network.py
-python3 -B test_mac_wifi.py
-python3 -B test_browser.py
-python3 -B test_wlan.py
-python3 -B llm/fault_check.py
-python3 -B ../Desktop/mark.py --check
-python3 -B ../Desktop/symbole.py --check
-python3 -B ../Desktop/schrift.py --check
-sh apple/build.sh
-python3 -B apple/test.py
-python3 -B apple/wlan/check.py
 ```
 
-## Entwicklungsstand
-
-Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 bis 15 GiB Gast-RAM je nach Modellgröße. Der GGUF-Lader akzeptiert bis zu 8 GiB. Für den Kontext bleiben maximal 192 Positionen und für die Antwort bis zu 64 neue Tokens. Der Decoder setzt ASCII-Text fort. Chat-Vorlagen und ein Modellwechsel im laufenden Betrieb stehen aus. Die Oberfläche wartet während der Inferenz. Unter QEMU können schon kurze Fortsetzungen einige Zeit benötigen.
-
-LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Über den App-Starter lassen sich seit 0.9.2 auch statische ARM64-Programme bis 384 MiB installieren. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
-
-Die sechs Desktop-Apps werden beim Build eingebettet. Nachinstallierbar sind bisher nur [Konsolenprogramme mit einem eingeschränkten Linux-ABI](Kernel/linux/README.md) im virtuellen ARM64-Gast. Die Installation grafischer Apps, der direkte Start auf physischer Hardware und eine unabhängige Sicherheitsprüfung stehen aus. Für die eigene Kryptografie sind die [Tests und Grenzen](Kernel/crypto/README.md) dokumentiert. Vor dem Einsatz mit sensiblen Daten ist eine unabhängige Prüfung nötig.
-
-Der [Systementwurf](Systementwurf.md) beschreibt den weiteren Ausbau. Die [Agentenkonsole im Browser](Agentenkonsole.html) ist eine getrennte Offline-Demo.
-
-Weitere Entwürfe behandeln [Speicher und Threading](Speicher-und-Threading.md), [isolierte Modelle](LLM-Sandbox.md), [Agentenrechte](Schutzraeume-und-Agentenkonsole.md), [Datenschutz](Systemagent-und-Datenschutz.md), [Desktop und Geräte](Desktop-und-Modelle.md), [Systemanwendungen](Browser-und-Systemapps.md) und die [App-Werkstatt](App-Werkstatt.md).
-
-## Mitwirken
-
-Die deutschen Texte für Shell, Desktop, Browser und Agent stehen in [Sprachdateien](Kernel/locales/README.md). Über die Namen wie `shell::SEARCH_FAILED` greift der Rust-Code auf die beim Bauen eingebetteten Meldungen zu.
-
-Der aktuelle eigene Programmcode steht unter [GNU GPL Version 3](LICENSE) (`GPL-3.0-only`). Für Beiträge, künftige Netzwerkdienste und den offiziellen App-Katalog gelten die [Projektrichtlinien](CONTRIBUTING.md). Die Herkunft der Desktopgrafik ist [separat dokumentiert](Desktop/README.md).
+See the [extended test list](README.de.md) and [contribution guide](CONTRIBUTING.md). The project's own code is licensed under [GPL-3.0-only](LICENSE). The [desktop guide](Desktop/README.md) documents artwork provenance.

@@ -6,6 +6,8 @@ Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.
 
 ## Deinen Arbeitsplatz einrichten
 
+Öffne mit **F3** die Einstellungen. Unter **Language** oder **Sprache** kannst du [English](LumaOS-0.9.5-Language.png) oder [Deutsch](LumaOS-0.9.5-Sprache.png) wählen. Auf dieser Seite funktionieren auch die Tasten **E** und **D**. Der Desktop, die App-Suche und Luma wechseln sofort die Sprache. Geöffnete Webseiten behalten ihren Inhalt bis zum Neuladen. Für diese Anleitung wähle Deutsch.
+
 - Mit **Strg+Leertaste** oder einem Klick oben links auf **LumaOS** öffnest du die [App-Suche](LumaOS-0.9.5-Suche.png). Tippe den Anfang eines App-Namens. Mit **↑**, **↓** oder **Tab** wechselst du den Treffer. **Enter** öffnet die App, **Esc** schließt die Suche. Die App darunter bekommt die Suchanfrage nicht.
 - Zeige unten auf ein App-Symbol, um den Namen und das Tastenkürzel zu sehen. Der weiße Strich markiert die aktive App. Ein Punkt kennzeichnet weitere offene Fenster auf der aktuellen Arbeitsfläche. Oben wechselst du zwischen **Studio**, **Code** und **Modelle**.
 - **F3** öffnet **System**. Wähle **Darstellung** für den Hintergrund und den Glaseffekt der Fenster. Beides gilt bis zum Neustart. Ein Klick auf Netzwerk oder Uhr führt zu **Mein Gerät**. Beim regulären Start übernimmt die Uhr die Ortszeit des Hosts und zählt danach die Gastzeit weiter.
