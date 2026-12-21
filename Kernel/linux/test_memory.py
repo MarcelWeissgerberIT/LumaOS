@@ -119,7 +119,7 @@ def main(tmp):
         launch.start(options, disk, lambda _: password)
     with launch.volume(disk, lambda _: password) as (actual, key, _, _):
         for cpu in ('cortex-a53', 'cortex-a72'):
-            args = boot.machine(cpu=cpu, tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+            args = boot.machine(cpu=cpu, tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
             args += boot.flag(0xcf009000, 1)  # ESR, ELR und FAR bei den erwarteten Fehlern
             require('-netdev' not in args, 'Die Speicherprüfung benötigt kein Netzwerk')
             with app_launch.diagnostics(tmp) as log:

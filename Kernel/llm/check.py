@@ -1,4 +1,4 @@
-"""LumaOS. Training und native Inferenz auf ARM64 sowie Gasttests unter QEMU."""
+"""Replay both LumaLM models on ARM64 and in the QEMU guest."""
 import ctypes
 import math
 import os
@@ -16,12 +16,11 @@ import tempfile
 ROOT = Path(__file__).resolve().parent
 MODEL = (ROOT / 'model.bin').read_bytes()
 MAGIC, V, D, H, L, C, WIDTH, FLAGS = struct.unpack_from('<8s7Q', MODEL)
-VOCAB = [MODEL[i:i+WIDTH].split(b'\0')[0].decode('ascii')
-         for i in range(64, 64 + V * WIDTH, WIDTH)]
+MODEL_EN = (ROOT / 'model-en.bin').read_bytes()
 CAPACITY = 4 * (4 * D + H + C + 2 * L * C * D)
 
-# Die zweite Spalte ist die Zeilennummer im Korpus, ab null gezählt.
-# Die Formulierungen sind vom Training getrennt. Nur der Test kennt die Solltexte.
+# Each prompt is paired with the zero-based target line in its corpus.
+# These word sequences are held out of training.
 CHECKS = [
     ('Beschreibe bitte die Aufgabe des Kernels.', 0),
     ('Was macht der Kernel mit dem Speicher?', 0),
@@ -57,6 +56,41 @@ CHECKS = [
     ('Welche Taste schliesst ein aktives Fenster?', 50),
 ]
 
+CHECKS_EN = [
+    ('Can you tell me what the kernel does?', 0),
+    ('Can you explain a process to me?', 1),
+    ('What does a thread share?', 2),
+    ('How does the scheduler assign CPU time?', 3),
+    ('Why would I need a sandbox?', 4),
+    ('Please tell me about LumaOS.', 5),
+    ('Why does a computer need an operating system?', 6),
+    ('How does RAM work?', 7),
+    ('Which addresses does an MMU translate?', 8),
+    ('What size is a memory page in LumaOS?', 10),
+    ('Explain what the CPU does.', 11),
+    ('How many cores run in the emulator?', 12),
+    ('How does the timer work in LumaOS?', 14),
+    ('How do processes use IPC?', 15),
+    ('Which permissions apply in EL0?', 17),
+    ('What does EL1 mean for the kernel?', 18),
+    ('What kind of volume does LumaFS use?', 20),
+    ('How can I save a note?', 21),
+    ('Where do I see available RAM?', 22),
+    ('Could you explain how a language model works?', 24),
+    ('Does your model need the internet?', 26),
+    ('How is AI trained?', 28),
+    ('What does a token mean?', 29),
+    ('How much RAM does the operating system have?', 30),
+    ('How do threads differ from processes?', 31),
+    ('Which language does the LumaOS kernel use?', 34),
+    ('Which key opens my notes?', 39),
+    ('What does F6 do on the desktop?', 43),
+    ('How can I switch between open windows?', 44),
+    ('Which key closes the active window?', 45),
+    ('How can I switch to German?', 47),
+    ('I want to change my language', 47),
+]
+
 
 def require(condition, reason):
     if not condition:
@@ -76,9 +110,11 @@ def build(tmp):
     cc, rustc = toolchain()
     subprocess.run([cc, '-std=c11', '-O3', '-ffp-contract=off', '-Wall', '-Wextra', '-Werror',
                     str(ROOT / 'train.c'), '-lm', '-o', 'train'], cwd=tmp, check=True)
-    subprocess.run([str(tmp / 'train'), str(ROOT / 'corpus.txt'), 'copy.bin'], cwd=tmp, check=True)
-    require((tmp / 'copy.bin').read_bytes() == MODEL, 'training differs from model.bin')
-    print(f'TRAIN PASS | {len(MODEL)} bytes identical')
+    for suffix, weights in (('-en', MODEL_EN), ('', MODEL)):
+        corpus = ROOT / f'corpus{suffix}.txt'
+        subprocess.run([str(tmp / 'train'), str(corpus), 'copy.bin'], cwd=tmp, check=True)
+        require((tmp / 'copy.bin').read_bytes() == weights, f'training differs from model{suffix}.bin')
+        print(f'TRAIN PASS | model{suffix}.bin | {len(weights)} bytes identical')
     subprocess.run([rustc, '--edition=2021', '--crate-type=lib', '--emit=obj', '--crate-name',
                     'model', '-Copt-level=2', '-Cpanic=abort', '-Coverflow-checks=off',
                     '-Ccodegen-units=1', '-Dwarnings', str(ROOT / 'main.rs'), '-o', 'model.o'],
@@ -90,10 +126,6 @@ def build(tmp):
     runner.argtypes = [ptr, integer, ptr, ptr, integer]
     runner.restype = integer
     return runner
-
-
-def tokens(text):
-    return tuple(VOCAB.index(s) for s in re.findall('[a-z0-9]+', text.lower()) if s in VOCAB)
 
 
 def native(runner, prompt, model=MODEL, capacity=CAPACITY):
@@ -111,21 +143,22 @@ def native(runner, prompt, model=MODEL, capacity=CAPACITY):
     return output.decode('ascii')
 
 
-def reference():
-    """Unabhängige Rechnung in Python mit doppelter Genauigkeit und math.exp."""
-    at = 64 + V * WIDTH
+def reference(model, vocabulary, tokens):
+    """Independent double-precision Python implementation, with math.exp."""
+    words = len(vocabulary)
+    at = 64 + words * WIDTH
 
     def matrix(rows, cols):
         nonlocal at
         end = at + rows * cols * 4
-        result = list(struct.iter_unpack(f'<{cols}f', MODEL[at:end]))
+        result = list(struct.iter_unpack(f'<{cols}f', model[at:end]))
         at = end
         return result
 
-    embedding, pos = matrix(V, D), matrix(C, D)
+    embedding, pos = matrix(words, D), matrix(C, D)
     q, k, v, out = [matrix(D, D) for _ in range(4)]
-    up, down, head = matrix(H, D), matrix(D, H), matrix(V, D)
-    require(at == len(MODEL), 'reference layout')
+    up, down, head = matrix(H, D), matrix(D, H), matrix(words, D)
+    require(at == len(model), 'reference layout')
 
     def dot(a, b):
         return sum(x * y for x, y in zip(a, b))
@@ -142,7 +175,7 @@ def reference():
         ids = list(tokens(prompt)) + [1]
         answer = ''
         while len(ids) <= C:
-            # Hier bewusst kein KV-Cache. Alle Positionen neu berechnen.
+            # Recompute every position independently of decoder cache state.
             vectors = [[a + b for a, b in zip(embedding[idx], pos[i])]
                        for i, idx in enumerate(ids)]
             x = vectors[-1]
@@ -161,7 +194,7 @@ def reference():
             if nxt < 3:
                 return ''
             ids.append(nxt)
-            token = VOCAB[nxt]
+            token = vocabulary[nxt]
             answer += (' ' if answer and token not in '.,!?' else '') + token
         return ''
 
@@ -176,7 +209,7 @@ def controls(runner):
     for blob in (MODEL[:32], MODEL[:-1], MODEL + b'x', b'X' + MODEL[1:],
                  MODEL[:16] + b'\xff' * 8 + MODEL[24:]):
         require(not native(runner, 'Kernel', blob), 'malformed header or file size')
-    # Bei genullter Ausgabeprojektion gibt es keine Antwort mehr.
+    # Zeroing the output projection must suppress the answer.
     head = 4 * V * D
     no_output = MODEL[:-head] + bytes(head)
     require(not native(runner, 'Kernel', no_output), 'output weights ignored')
@@ -190,8 +223,8 @@ def controls(runner):
 
 
 def synthetic():
-    # Synthetischer Formattest mit zusätzlichen Nullmatrizen. Die Residuen
-    # tragen die Aktivierungen weiter. Keine zusätzlichen gelernten Gewichte.
+    # Extend the fixture with zero matrices. Residuals preserve the
+    # activations without adding learned weights.
     extra, head = 26, 4 * V * D
     space = 4 * extra * D * (4 * D + 2 * H)
     large = (MODEL[:32] + struct.pack('<Q', L + extra) + MODEL[40:-head] +
@@ -201,7 +234,7 @@ def synthetic():
 
 
 def shape_guest():
-    # Nur die temporäre Kopie verwendet die künstlich vergrößerte Datei.
+    # Only this temporary copy uses the enlarged file.
     large, scratch = synthetic()
     with tempfile.TemporaryDirectory() as work:
         tree = Path(work) / 'Kernel'
@@ -213,18 +246,29 @@ def shape_guest():
     print(f'SHAPE GUEST PASS | {L+26} blocks | {len(large)} bytes | {scratch} scratch bytes')
 
 
-def evaluate(predict):
-    rows = [line.split('|') for line in (ROOT / 'corpus.txt').read_text('ascii').splitlines()]
+def evaluate(predict, language):
+    english = language == 'en'
+    corpus = ROOT / ('corpus-en.txt' if english else 'corpus.txt')
+    model = MODEL_EN if english else MODEL
+    words = struct.unpack_from('<Q', model, 8)[0]
+    vocabulary = [model[i:i+WIDTH].split(b'\0')[0].decode('ascii')
+                  for i in range(64, 64 + words * WIDTH, WIDTH)]
+
+    def tokens(text):
+        return tuple(vocabulary.index(s) for s in re.findall('[a-z0-9]+', text.lower())
+                     if s in vocabulary)
+
+    rows = [line.split('|') for line in corpus.read_text('ascii').splitlines()]
     training = set()
     for answer, *prompts in rows:
         for prompt in prompts:
             require(predict(prompt) == answer, 'training example ' + prompt)
             training.add(tokens(prompt))
-    require(len(training) == 577, 'distinct training inputs')
-    print(f'REPLAY PASS | {len(training)} training inputs | {len(rows)} target texts')
-    ref = reference()
+    require(len(training) == (526 if english else 577), 'distinct training inputs')
+    print(f'REPLAY PASS | {language} | {len(training)} training inputs | {len(rows)} target texts')
+    ref = reference(model, vocabulary, tokens)
     matched, seen = 0, set()
-    for prompt, group in CHECKS:
+    for prompt, group in (CHECKS_EN if english else CHECKS):
         key = tokens(prompt)
         require(key and key not in training and key not in seen, 'duplicate ' + prompt)
         seen.add(key)
@@ -235,17 +279,17 @@ def evaluate(predict):
             matched += 1
         else:
             print(f'Deviation | {prompt} | {prediction!r} | target {expected!r}')
-    print(f'REFERENCE PASS | {len(seen)} held-out prompts | {matched} exact target matches')
+    print(f'REFERENCE PASS | {language} | {len(seen)} held-out prompts | {matched} exact target matches')
 
 
-def guest(cores):
-    # Derselbe serielle Dialog und dieselbe ELF-Prüfung wie beim Kerneltest.
+def guest(cores, language):
+    # Use the kernel test harness for serial I/O and ELF checks.
     sys.path.insert(0, str(ROOT.parent))
     import verify
     from boot import machine
     verify.verify_elf()
     for cpu in ('cortex-a53', 'cortex-a72'):
-        cmd = machine(cores=cores, cpu=cpu, kernel=verify.image)
+        cmd = machine(cores=cores, cpu=cpu, kernel=verify.image, language=language)
         cmd += ['-serial', 'stdio', '-display', 'none']
         process = subprocess.Popen(cmd, stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:
@@ -269,9 +313,9 @@ def guest(cores):
                     require(line.startswith('LM TEXT '), 'console output ' + line)
                     return line[8:]
 
-                evaluate(predict)
+                evaluate(predict, language)
                 monitor.expect('q', 'PARKED')
-                print(f'GUEST PASS | {cpu} | cores={cores} | activity and frame balance per request')
+                print(f'GUEST PASS | {language} | {cpu} | cores={cores} | activity and frame balance per request')
         finally:
             process.terminate()
             try:
@@ -284,8 +328,11 @@ def guest(cores):
 def main():
     require((MAGIC, V, D, H, L, C, WIDTH, FLAGS) ==
             (b'LUMALM01', 469, 48, 96, 1, 48, 32, 0), 'model header')
+    require(struct.unpack_from('<8s7Q', MODEL_EN) ==
+            (MAGIC, 349, D, H, L, C, WIDTH, FLAGS), 'English model header')
     if sys.argv[1:] in (['--guest'], ['--guest', '--cores', '1'], ['--guest', '--cores', '4']):
-        guest(int(sys.argv[-1]) if len(sys.argv) > 2 else 1)
+        for language in ('en', 'de'):
+            guest(int(sys.argv[-1]) if len(sys.argv) > 2 else 1, language)
         return
     if sys.argv[1:] == ['--shape-guest']:
         shape_guest()
@@ -295,7 +342,8 @@ def main():
     with tempfile.TemporaryDirectory() as work:
         runner = build(Path(work))
         controls(runner)
-        evaluate(lambda prompt: native(runner, prompt))
+        evaluate(lambda prompt: native(runner, prompt, MODEL_EN), 'en')
+        evaluate(lambda prompt: native(runner, prompt, MODEL), 'de')
 
 
 if __name__ == '__main__':

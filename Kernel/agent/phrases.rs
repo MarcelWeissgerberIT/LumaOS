@@ -1,5 +1,5 @@
-//! Dieselbe kleine Grammatik läuft im EL0-Planer und bei der Prüfung in EL1.
-//! Das Ergebnis enthält nur Absicht und Beginn des Arguments im Original.
+//! EL0 planning and EL1 validation share this grammar. The result holds
+//! only the intent and the argument offset in the original input.
 use super::token_byte;
 use crate::text::phrases as lexicon;
 pub const PICK: u64 = 1;
@@ -51,25 +51,20 @@ pub fn parse(p: u64, n: u64) -> u64 {
     if i < n && token_byte(p + i) == 47 {
         i = skip(p, n, i + 1);
     }
-    let please = prefix(p, n, i, lexicon::PLEASE as *const _ as u64);
+    let please = prefix(p, n, i, lexicon::PLEASE.addr());
     if please != 0 {
         i = please;
     }
-    let after = prefix(p, n, i, lexicon::PROJECT as *const _ as u64);
+    let after = prefix(p, n, i, lexicon::PROJECT.addr());
     if after != 0 {
         let mut end = n;
         while end > after && (token_byte(p + end - 1) == 32 || token_byte(p + end - 1) == 63) {
             end = end - 1;
         }
-        let suffix = lexicon::OPEN_INFINITIVE_LEN;
+        let suffix = lexicon::OPEN_INFINITIVE.len();
         if end >= after + 1 + suffix
             && token_byte(p + end - suffix - 1) == 32
-            && prefix(
-                p,
-                end,
-                end - suffix,
-                lexicon::OPEN_INFINITIVE as *const _ as u64,
-            ) == end
+            && prefix(p, end, end - suffix, lexicon::OPEN_INFINITIVE.addr()) == end
         {
             return PICK_AFTER | (after << 8);
         }
@@ -87,95 +82,105 @@ pub fn parse(p: u64, n: u64) -> u64 {
     phrase!(
         PICK,
         true,
-        lexicon::OPEN_PROJECT,
-        lexicon::OPEN_THE_PROJECT,
-        lexicon::WORK_WITH_PROJECT,
-        lexicon::WORK_IN_PROJECT,
-        lexicon::WORK_WITH,
-        lexicon::USE_PROJECT,
-        lexicon::SWITCH_TO_PROJECT,
-        lexicon::SHOW_PROJECT
+        lexicon::OPEN_PROJECT.ptr(),
+        lexicon::OPEN_THE_PROJECT.ptr(),
+        lexicon::WORK_WITH_PROJECT.ptr(),
+        lexicon::WORK_IN_PROJECT.ptr(),
+        lexicon::WORK_WITH.ptr(),
+        lexicon::USE_PROJECT.ptr(),
+        lexicon::SWITCH_TO_PROJECT.ptr(),
+        lexicon::SHOW_PROJECT.ptr()
     );
     phrase!(
         SHOW,
         false,
-        lexicon::SHOW_THE_PROJECT,
-        lexicon::SHOW_ME_THE_PROJECT,
-        lexicon::WHICH_PROJECT_IS_ACTIVE,
-        lexicon::WHAT_IS_IN_PROJECT,
-        lexicon::SHOW_THE_FILES
+        lexicon::SHOW_THE_PROJECT.ptr(),
+        lexicon::SHOW_ME_THE_PROJECT.ptr(),
+        lexicon::WHICH_PROJECT_IS_ACTIVE.ptr(),
+        lexicon::WHAT_IS_IN_PROJECT.ptr(),
+        lexicon::SHOW_THE_FILES.ptr()
     );
     phrase!(
         FORGET,
         false,
-        lexicon::FORGET_THE_PROJECT,
-        lexicon::FORGET_PROJECT,
-        lexicon::CLEAR_CONTEXT
+        lexicon::FORGET_THE_PROJECT.ptr(),
+        lexicon::FORGET_PROJECT.ptr(),
+        lexicon::CLEAR_CONTEXT.ptr()
     );
     phrase!(
         AGAIN,
         false,
-        lexicon::REPEAT_SEARCH,
-        lexicon::SEARCH_ONCE_MORE,
-        lexicon::SEARCH_AGAIN
+        lexicon::REPEAT_SEARCH.ptr(),
+        lexicon::SEARCH_ONCE_MORE.ptr(),
+        lexicon::SEARCH_AGAIN.ptr()
     );
     phrase!(
         FIND_IN,
         true,
-        lexicon::WHAT_IS_WRITTEN_IN_PROJECT,
-        lexicon::SEARCH_IN_PROJECT
+        lexicon::WHAT_IS_WRITTEN_IN_PROJECT.ptr(),
+        lexicon::SEARCH_IN_PROJECT.ptr()
     );
     phrase!(
         FIND,
         true,
-        lexicon::WHERE_CAN_I_FIND,
-        lexicon::WHAT_DOES_PROJECT_SAY,
-        lexicon::WHAT_IS_WRITTEN_ON,
-        lexicon::WHAT_IS_WRITTEN_ABOUT,
-        lexicon::WHAT_DO_WE_KNOW_ABOUT,
-        lexicon::WHAT_CAN_YOU_FIND,
-        lexicon::IS_THERE_ANYTHING_ABOUT,
-        lexicon::SEARCH_FOR,
-        lexicon::SEARCH,
-        lexicon::FIND,
-        lexicon::WHERE_IS_WRITTEN,
-        lexicon::AND_ON,
-        lexicon::AND
+        lexicon::WHERE_CAN_I_FIND.ptr(),
+        lexicon::WHAT_DOES_PROJECT_SAY.ptr(),
+        lexicon::WHAT_IS_WRITTEN_ON.ptr(),
+        lexicon::WHAT_IS_WRITTEN_ABOUT.ptr(),
+        lexicon::WHAT_DO_WE_KNOW_ABOUT.ptr(),
+        lexicon::WHAT_CAN_YOU_FIND.ptr(),
+        lexicon::IS_THERE_ANYTHING_ABOUT.ptr(),
+        lexicon::SEARCH_FOR.ptr(),
+        lexicon::SEARCH.ptr(),
+        lexicon::FIND.ptr(),
+        lexicon::WHERE_IS_WRITTEN.ptr(),
+        lexicon::AND_ON.ptr(),
+        lexicon::AND.ptr()
     );
     phrase!(
         MORE,
         false,
-        lexicon::MORE,
-        lexicon::MORE_HITS,
-        lexicon::OTHER_HITS
+        lexicon::MORE.ptr(),
+        lexicon::MORE_HITS.ptr(),
+        lexicon::OTHER_HITS.ptr()
     );
-    phrase!(PREVIOUS, false, lexicon::PREVIOUS_HITS, lexicon::BACK);
+    phrase!(
+        PREVIOUS,
+        false,
+        lexicon::PREVIOUS_HITS.ptr(),
+        lexicon::BACK.ptr()
+    );
     phrase!(
         HIT,
         true,
-        lexicon::READ_HIT,
-        lexicon::SHOW_HIT,
-        lexicon::HIT
+        lexicon::READ_HIT.ptr(),
+        lexicon::SHOW_HIT.ptr(),
+        lexicon::HIT.ptr()
     );
     phrase!(
         CONTINUE,
         false,
-        lexicon::READ_MORE,
-        lexicon::CONTINUE_READING
+        lexicon::READ_MORE.ptr(),
+        lexicon::CONTINUE_READING.ptr()
     );
     phrase!(
         READ,
         true,
-        lexicon::READ_THE_FILE,
-        lexicon::READ_FILE,
-        lexicon::SHOW_ME_THE_FILE
+        lexicon::READ_THE_FILE.ptr(),
+        lexicon::READ_FILE.ptr(),
+        lexicon::SHOW_ME_THE_FILE.ptr()
     );
-    phrase!(NOTE, true, lexicon::CREATE_A_NOTE, lexicon::TAKE_NOTE);
+    phrase!(
+        NOTE,
+        true,
+        lexicon::CREATE_A_NOTE.ptr(),
+        lexicon::TAKE_NOTE.ptr()
+    );
     phrase!(
         BACKUP,
         false,
-        lexicon::BACK_UP_THIS_PROJECT,
-        lexicon::BACK_UP_THE_PROJECT
+        lexicon::BACK_UP_THIS_PROJECT.ptr(),
+        lexicon::BACK_UP_THE_PROJECT.ptr()
     );
     0
 }

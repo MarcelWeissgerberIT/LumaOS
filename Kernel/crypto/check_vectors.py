@@ -45,7 +45,7 @@ def build(tmp):
         if 'build' in rel.parts or src.is_symlink() or not src.is_file():
             continue
         if (src.suffix not in ('.rs', '.inc', '.S', '.ld', '.sh')
-                and rel.as_posix() not in ('llm/model.bin', 'locales/compile.py')
+                and rel.as_posix() not in ('llm/model.bin', 'llm/model-en.bin', 'locales/compile.py')
                 and not (rel.parts[0] == 'locales' and src.suffix == '.json')):
             continue
         dst = tmp / rel

@@ -54,7 +54,7 @@ def goals(uart):
     command(uart, 'lies Daten/Schritte.txt', b'Messung planen')
     command(uart, 'ziel Buch +text Was ist ein Thread?', b'Ziel aktiv')
     watch(uart, [1, 4, 5])
-    command(uart, 'liste Buch', b'1 Eintraege')
+    command(uart, 'liste Buch', b'1 Eintrag')
     command(uart, 'lies Buch/Modell.txt', b'Ein Thread teilt')
     # Ohne freien Zielnamen gibt es keinen Pfad im Zustandsgraphen.
     command(uart, 'notiz Buch/Antwort.txt Reserviert', b'Notiz gespeichert')
@@ -91,7 +91,7 @@ def graphical(tmp, disk, password):
         # Nur die synthetischen Testdaten der kurzlebigen VM.
         control = tmp / 'test.raw'
         control.write_bytes(key + secrets.token_bytes(16))
-        args = (boot.machine(tmp=tmp) + launch.drive(actual)
+        args = (boot.machine(tmp=tmp, language='de') + launch.drive(actual)
                 + boot.blob(0xc300c008, control) + launch.graphics(tmp))
         with Guest(args, tmp) as vm:
             vm.wait('READY desktop')
@@ -112,7 +112,7 @@ def graphical(tmp, disk, password):
 
 def run(tmp, disk, password, fixture=None, graphical_results=False):
     with launch.volume(disk, password) as (actual, key, new, publish):
-        args = boot.machine(fixture, 2, tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+        args = boot.machine(fixture, 2, tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
         require('-netdev' not in args and '-nic' in args, 'Netzwerk im Test aktiviert')
         with launch.running(args, tmp, key) as uart:
             uart.until(b'READY h help')

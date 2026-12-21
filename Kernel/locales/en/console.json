@@ -1,0 +1,21 @@
+{
+  "AGENT_PROMPT": "Luma > ",
+  "INTENT_NOTES": "LUMA Notes\r\n",
+  "INTENT_SYSTEM": "LUMA System\r\n",
+  "INTENT_HELP": "LUMA Help\r\n",
+  "INTENT_FILES": "LUMA Files\r\n",
+  "INTENT_UNKNOWN": "LUMA No suggestion\r\n",
+  "APPS_OK": "OK\r\n",
+  "APPS_USAGE": "Expected list, NAME [ARG ...], remove NAME or exit\r\n",
+  "APPS_MEMORY": "Insufficient memory.\r\n",
+  "APPS_TIMEOUT": "Time limit reached.\r\n",
+  "APPS_EXCEPTION": "Program exception. Sandbox closed.\r\n",
+  "APPS_STOPPED": "The kernel stopped the program after a disallowed call or too many calls.\r\n",
+  "APPS_MISSING": "App not installed.\r\n",
+  "APPS_STORAGE": "Encrypted LumaFS required.\r\n",
+  "APPS_INVALID": "Invalid app package.\r\n",
+  "APPS_EXIT": "Exit ",
+  "APPS_HELP": "Apps | list | NAME [ARG ...] | remove NAME | exit\r\n",
+  "APPS_PROMPT": "Apps > ",
+  "APPS_INVALID_INPUT": "Input too long or contains invalid characters.\r\n"
+}

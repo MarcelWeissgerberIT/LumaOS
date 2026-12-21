@@ -29,7 +29,7 @@ def main():
             raise RuntimeError('Probelauf fehlgeschlagen.')
         print('\nJetzt selbst ausprobieren\n  liste\n  start echo Hallo LumaOS\n  start summe 100 23\n'
               'Strg+C beendet die Demo und löscht das temporäre Laufwerk.\n', flush=True)
-        start('--apps')
+        start('--language', 'de', '--apps')
 
 
 if __name__ == '__main__':

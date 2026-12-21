@@ -22,3 +22,10 @@ div10:
     ret
 .size div10, .-div10
 .section .note.GNU-stack,"",%progbits
+
+// Locale of this process, initialized from the Linux environment.
+.bss
+.global __luma_de
+.hidden __luma_de
+__luma_de:
+    .skip 1

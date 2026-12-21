@@ -151,13 +151,15 @@ def verify_elf():
             sym['__smp_state'] + PAGE == sym['__smp_end'] == previous_end ==
             named['.bss'][3] + named['.bss'][5], 'SMP control page extent')
     previous = POOL_END
-    for part in ('apps', 'llm', 'probe', 'weights'):
+    for part in ('apps', 'llm', 'probe', 'weights_en', 'weights'):
         start, end = sym['__'+part+'_start'], sym['__'+part+'_end']
         require(start == (0x48200000 if part == 'weights' else aligned(previous))
                 and previous <= start < end <= addr+mem, 'EL0 region ' + part)
-        if part == 'weights':
-            require(raw[offset+start-addr:offset+end-addr] == (root/'llm/model.bin').read_bytes(),
-                    'embedded model mismatch')
+        if part in ('weights_en', 'weights'):
+            filename = 'model-en.bin' if part == 'weights_en' else 'model.bin'
+            require(raw[offset+start-addr:offset+end-addr] == (root/'llm'/filename).read_bytes(),
+                    'embedded model mismatch ' + filename)
+            require(not any(raw[offset+end-addr:offset+aligned(end)-addr]), 'model page padding')
         elif part != 'probe':
             require(end-start <= 0x80000, 'program extent')
             binary = build / (part+'.bin')
@@ -517,7 +519,8 @@ def boot(cpu, stress, trace):
     args = [qemu, '-machine', 'virt,gic-version=2', '-accel', 'tcg,thread=multi',
             '-cpu', cpu, '-m', '8192', '-smp', str(CPUS),
             '-nographic', '-nodefaults', '-monitor', 'none', '-serial', 'stdio',
-            '-nic', 'none', '-kernel', str(image)]
+            '-nic', 'none', '-kernel', str(image),
+            '-device', 'loader,addr=0xc300d048,data=1,data-len=8']
     p = subprocess.Popen(args, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
     try:
         with selectors.DefaultSelector() as reader:

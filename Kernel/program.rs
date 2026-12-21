@@ -1,7 +1,7 @@
-//! Feste EL0-Abbilder, deren Lebensdauer CPU 0 verwaltet. Die Instanzen besitzen je einen eigenen
-//! Adressraum, private Datenseiten und einen 64-KiB-Stack mit Schutzlücke.
-//! Der Aufruf ist synchron. Nur svc #0 mit x8=0 beendet ihn regulär.
-//! Weder Dateipfade noch Adressen aus dem Gast werden in EL1 dereferenziert.
+//! CPU 0 manages fixed EL0 images. Each instance has its own address
+//! space, private data pages and a 64 KiB stack with a guard page.
+//! Calls are synchronous. Only svc #0 with x8=0 returns normally.
+//! EL1 never dereferences guest paths or guest addresses.
 use crate::ensure;
 use crate::memory::{read, write, Frames, PAGE};
 use crate::mmu::{self, CODE, USER_RW, USER_RX};
@@ -13,6 +13,8 @@ extern "C" {
     static __llm_end: u8;
     static __probe_start: u8;
     static __probe_end: u8;
+    static __weights_en_start: u8;
+    static __weights_en_end: u8;
     static __weights_start: u8;
     static __weights_end: u8;
     fn timer_init();
@@ -22,10 +24,10 @@ extern "C" {
     fn model_registers_clean() -> u64;
 }
 
-const DATA: u64 = 0x80080000;
+const DATA: u64 = crate::app_abi::APP_DATA;
 const TOP: u64 = 0x80200000;
 const STACK: u64 = 16;
-const MODEL: u64 = 6;
+const MODEL: u64 = crate::app_abi::LM;
 pub const AGENT: u64 = 9;
 pub const BROWSER: u64 = 10;
 pub fn cores() -> u64 {
@@ -41,8 +43,8 @@ pub fn cores() -> u64 {
         }
     }
 }
-// Der Loader stellt GGUF oberhalb des Testpools bereit. Keine dieser
-// physischen Seiten ist in der gemeinsamen EL1-Tabelle abgebildet.
+// The loader places GGUF weights above the test pool. These physical
+// pages are absent from the shared EL1 translation table.
 const EXTERNAL: u64 = 0x200000000;
 const LIMIT: u64 = 0x200000000;
 const CONFIG: u64 = 0xc300d000;
@@ -77,21 +79,32 @@ const TIMEOUT: u64 = 1u64 << 32;
 const DENIED: u64 = 2u64 << 32;
 const INTERRUPT: u64 = 3u64 << 32;
 
-// CPU 0 verwaltet die ASIDs 128..137 und für externe Apps 138.
-// Der Scheduler nutzt 1..64.
-// Löschen eines Bits erst nach vollständiger TLB-Invalidierung.
+// CPU 0 manages ASIDs 128..137 and 138 for external apps. The scheduler
+// uses 1..64. Clear each bit only after invalidating the entire ASID.
 extern "C" {
     static mut __program_asids: u64;
 }
 
-fn weight_bytes() -> u64 {
-    (&raw const __weights_end) as u64 - (&raw const __weights_start) as u64
+fn weight_base(lang: u64) -> u64 {
+    if lang == 1 {
+        (&raw const __weights_start) as u64
+    } else {
+        (&raw const __weights_en_start) as u64
+    }
+}
+fn weight_bytes(lang: u64) -> u64 {
+    let end = if lang == 1 {
+        (&raw const __weights_end) as u64
+    } else {
+        (&raw const __weights_en_end) as u64
+    };
+    end - weight_base(lang)
 }
 fn has_model(mode: u64) -> bool {
     mode == MODEL || mode == TEST_MODEL
 }
 fn pages(mode: u64) -> u64 {
-    // Beim Sprachmodell ist nur die Ein-/Ausgabeseite über page() erreichbar.
+    // For language models, page() exposes only the input and output page.
     if has_model(mode) {
         1
     } else if mode == BROWSER {
@@ -101,12 +114,9 @@ fn pages(mode: u64) -> u64 {
     }
 }
 
-// Nur der fest eingebettete LumaLM-Header wird in EL1 gelesen. Die festen
-// Obergrenzen gelten vor der ersten Multiplikation, auch für fremde Header.
-// Rückgabe in 4-KiB-Seiten einschließlich des Key-/Value-Speichers.
-fn scratch_pages() -> u64 {
-    let source = (&raw const __weights_start) as u64;
-    let bytes = weight_bytes();
+// Only embedded LumaLM headers are read in EL1. Check fixed limits
+// before multiplication. Return 4 KiB pages, including the KV cache.
+fn scratch_pages(source: u64, bytes: u64) -> u64 {
     if bytes < 64 {
         return 0;
     }
@@ -141,8 +151,8 @@ fn scratch_pages() -> u64 {
     }
 }
 
-// Nur tatsächlich benötigte L3-Tabellen anlegen. Der Bereich beginnt an
-// einer 2-MiB-Grenze. Davor und danach bleiben nicht zugeordnete Seiten.
+// Allocate L3 tables on demand. The region begins on a 2 MiB boundary
+// with unmapped pages on either side.
 fn scratch_entry(l2: u64, page: u64) -> u64 {
     l2 + (((SCRATCH - CODE) >> 21) + (page >> 9)) * 8
 }
@@ -163,8 +173,8 @@ fn map_scratch(frames: &mut Frames, asid: u64, l2: u64, count: u64) {
 }
 
 fn release_scratch(frames: &mut Frames, asid: u64, l2: u64, count: u64) {
-    // Nach der ASID-Invalidierung rückwärts freigeben, jede Tabelle
-    // erst nach ihrer letzten Datenseite. frames.put löscht den Inhalt.
+    // Release in reverse order after ASID invalidation. Free each table
+    // after its last page. frames.put clears the contents.
     let mut i = count;
     while i > 0 {
         i = i - 1;
@@ -192,12 +202,15 @@ fn map_rx(l3: u64, start: u64, end: u64) {
     }
 }
 
-// Große Bereiche verwenden je eine L1-Abbildung pro ganzem GiB.
-// Die letzte unvollständige Region besteht aus 2-MiB-Blöcken und
-// höchstens einer L3-Tabelle. Unbenutzte Einträge bleiben ungültig.
+// Map each whole GiB at L1. The remainder uses 2 MiB blocks followed by
+// at most one L3 table. A short page-aligned model needs only that table.
+// Unused entries stay invalid.
 fn region(l2: u64, tail: u64, index: u64, source: u64, size: u64) {
     ensure(
-        source & (BLOCK - 1) == 0 && size != 0 && index * BLOCK + size <= GIB,
+        source & (PAGE - 1) == 0
+            && (size < BLOCK || source & (BLOCK - 1) == 0)
+            && size != 0
+            && index * BLOCK + size <= GIB,
         0xb02,
     );
     let mut pos = 0u64;
@@ -239,8 +252,8 @@ fn external(root: u64, partial: u64, tail: u64, size: u64) {
     }
 }
 
-// Die ersten 288 Byte des Frames gehören run_user. Danach folgen nur
-// EL1-Daten. Der Kernel verwaltet pro Instanz genau einen kleinen Handle.
+// The first 288 bytes of each frame belong to run_user. EL1 keeps
+// private state after that and a small handle for each instance.
 pub struct Program {
     ctx: u64,
 }
@@ -279,14 +292,14 @@ impl Program {
     }
 
     pub fn rows(&self, cpu: u64) -> u64 {
-        // Bei einem abgebrochenen Auftrag kann x0 noch einen Zwischenwert
-        // enthalten. Nur nach einem regulären SVC als Zähler veröffentlichen.
+        // After an abort, x0 may hold an intermediate value. Publish the
+        // count only after a normal SVC.
         if self.ctx == 0 || self.mode() != MODEL || self.fault() != 0 || cpu >= self.threads() {
             return 0;
         }
         unsafe {
-            // Der erste Thread liefert die Ausgabelänge in x0, die übrigen
-            // liefern die Zahl ihrer Zeilen jeweils selbst beim SVC.
+            // The main thread returns output length in x0. Each worker returns
+            // its own row count via SVC.
             if cpu == 0 {
                 read(self.page(0) + 512 + 128 + 24)
             } else {
@@ -295,7 +308,7 @@ impl Program {
         }
     }
 
-    /// Eine Instanz pro ID. Der Browser verwendet das App-Abbild.
+    /// One instance per ID. The browser uses the app image.
 
     pub fn create(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
         ensure(
@@ -307,11 +320,17 @@ impl Program {
 
     fn load(frames: &mut Frames, kernel: u64, mode: u64) -> Self {
         let n = if mode == MODEL { cores() } else { 1 };
-        Self::configured(frames, kernel, mode, n, false)
+        Self::configured(frames, kernel, mode, n, false, crate::language_id())
     }
 
-    pub fn embedded(frames: &mut Frames, kernel: u64, n: u64) -> Self {
-        Self::configured(frames, kernel, MODEL, n, true)
+    pub fn model(
+        frames: &mut Frames,
+        kernel: u64,
+        threads: u64,
+        embedded: bool,
+        lang: u64,
+    ) -> Self {
+        Self::configured(frames, kernel, MODEL, threads, embedded, lang)
     }
 
     fn configured(
@@ -320,6 +339,7 @@ impl Program {
         mode: u64,
         threads: u64,
         embedded: bool,
+        lang: u64,
     ) -> Self {
         ensure(crate::smp::id() == 0 && mode > 0 && mode <= BROWSER, 0xb04);
         ensure(threads == 1 || (mode == MODEL && threads == 4), 0xb42);
@@ -332,13 +352,13 @@ impl Program {
         } else {
             0u64
         };
-        let weights = if ext > 0 { ext } else { weight_bytes() };
+        let weights = if ext > 0 { ext } else { weight_bytes(lang) };
         let extra_table = if ext & (GIB - 1) != 0 { 1u64 } else { 0 };
         let scratch = if ext > 0 {
             48 * 256
         } else {
             match mode {
-                MODEL => scratch_pages(),
+                MODEL => scratch_pages(weight_base(lang), weights),
                 TEST_MODEL => 2,
                 _ => 0u64,
             }
@@ -348,8 +368,8 @@ impl Program {
         } else {
             0
         };
-        // Vollständiger Bedarf vor jeder Reservierung auf CPU 0. So muss
-        // bei einer Ablehnung kein teilweise aufgebauter Baum abgebaut werden.
+        // Check all resource needs before reserving frames on CPU 0 so a
+        // rejected request leaves no partial address space to unwind.
         let needed =
             4 + STACK * threads + count + extra + extra_table + scratch + ((scratch + 511) >> 9);
         unsafe {
@@ -366,8 +386,8 @@ impl Program {
         let ctx = frames.need(asid);
         let tail = if extra != 0 { frames.need(asid) } else { 0 };
         unsafe {
-            // Identische globale EL1-Einträge. Slot 2 (0x80000000..0xbfffffff)
-            // enthält ausschließlich die privaten, nicht globalen Gastübersetzungen.
+            // Global EL1 entries are identical. Slot 2 (0x80000000..0xbfffffff)
+            // contains only private, non-global guest translations.
             let mut offset = 0u64;
             while offset < 64 {
                 write(
@@ -393,7 +413,7 @@ impl Program {
             while cpu < threads {
                 i = 1;
                 while i <= STACK {
-                    // Ein nicht gesetzter L3-Eintrag trennt benachbarte Stacks.
+                    // A missing L3 entry separates adjacent stacks.
                     write(
                         l3 + PAGE - (cpu * (STACK + 1) + i) * 8,
                         frames.need(asid) | USER_RW,
@@ -435,13 +455,7 @@ impl Program {
                     write(ctx + 368, ext);
                 }
             } else {
-                region(
-                    l2,
-                    tail,
-                    (WEIGHTS - CODE) >> 21,
-                    (&raw const __weights_start) as u64,
-                    weight_bytes(),
-                );
+                region(l2, tail, (WEIGHTS - CODE) >> 21, weight_base(lang), weights);
             }
             map_scratch(frames, asid, l2, scratch);
         }
@@ -454,6 +468,7 @@ impl Program {
             write(ctx + 328, tail);
             write(ctx + 352, scratch);
             write(ctx + 376, threads);
+            write(ctx + 384, weights);
         }
         Self { ctx }
     }
@@ -465,8 +480,8 @@ impl Program {
         unsafe { read(self.l3() + (((DATA - CODE) >> 12) + n) * 8) & MASK }
     }
 
-    /// Die privaten Seiten bleiben zwischen Aufrufen erhalten. Nach Fehlern
-    /// ist nur noch das Freigeben und Neuerstellen einer Instanz zulässig.
+    /// Private pages survive across calls. A faulted instance must be
+    /// destroyed before a replacement can run.
     pub fn run(&mut self) -> u64 {
         if self.ctx == 0
             || self.fault() != 0
@@ -488,7 +503,7 @@ impl Program {
             }
             self.dispatch(
                 if ext > 0 { EXTERNAL } else { WEIGHTS },
-                if ext > 0 { ext } else { weight_bytes() },
+                unsafe { read(self.ctx + 384) },
                 DATA,
                 SCRATCH,
                 self.scratch() * PAGE,
@@ -524,7 +539,7 @@ impl Program {
             let hz: u64;
             let now: u64;
             asm!("isb","mrs {}, cntfrq_el0","mrs {}, cntpct_el0",out(reg)hz,out(reg)now,options(nostack));
-            // Ein harter Abbruch, keine Verlängerung durch weitere Systemaufrufe.
+            // A hard deadline. System calls cannot extend it.
             let ticks = if self.mode() == TEST_APP && a == 6 {
                 hz >> 8
             } else if model && read(ctx + 368) > 0 {
@@ -571,7 +586,7 @@ impl Program {
                 write(ctx + 344, far);
             } else if esr & 65535 != 0
                 || read(ctx + 64) != 0
-                // PC nach svc aus dem festen EL0-Einstieg in build_program.sh.
+                // PC after svc in the fixed EL0 entry point in build_program.sh.
                 || ((self.mode() <= MODEL || self.mode() == AGENT || self.mode()==BROWSER) && read(ctx + 256) != CODE + 12)
             {
                 write(ctx + 336, DENIED);
@@ -640,8 +655,8 @@ impl Program {
         let reply = self.probe(action, target);
         let esr = self.fault() & 0xffffffff;
         let fsc = esr & 63;
-        // Für Daten- und Befehlsabbrüche muss die Übersetzung existiert
-        // haben und der Zugriff an den Seitenrechten gescheitert sein.
+        // Data and instruction aborts must come from page permissions
+        // on existing mappings.
         let permission = (fsc == 14 || fsc == 15)
             && self.address() == target
             && (class != 0x24
@@ -701,7 +716,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
             && guest.probe(0, DATA) == 3,
         0xb28,
     );
-    // Sieben erwartete Ablehnungen und eine separate Zeitüberschreitung.
+    // Seven expected denials and a separate timeout.
     guest.denied(1, a.page(7), 0x24);
     guest.denied(2, CODE, 0x24);
     guest.denied(3, DATA, 0x20);
@@ -719,7 +734,9 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0xb2b,
     );
     ensure(
-        model.probe(1, WEIGHTS) == unsafe { read((&raw const __weights_start) as u64) }
+        model.probe(1, WEIGHTS) == unsafe { read(weight_base(crate::language_id())) }
+            && model.probe(1, WEIGHTS + 8)
+                == unsafe { read(weight_base(crate::language_id()) + 8) }
             && model.fault() == 0,
         0xb2c,
     );
@@ -740,9 +757,8 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     crate::newline();
 }
 
-// Sekundärkerne betreten genau dasselbe EL0-Abbild wie CPU 0. Die
-// Startregister unterscheiden nur die Rolle und den jeweiligen Stack.
-// Die Ablaufzeit ist auf allen vier CPUs dieselbe absolute Timer-Deadline.
+// Secondary cores enter the same EL0 image as CPU 0 with distinct
+// roles and stacks. All four cores share one absolute timer deadline.
 pub fn worker(cpu: u64, kernel: u64, ctx: u64, ttbr: u64, deadline: u64) -> bool {
     ensure(cpu == crate::smp::id() && cpu > 0 && cpu < 4, 0xb40);
     unsafe {

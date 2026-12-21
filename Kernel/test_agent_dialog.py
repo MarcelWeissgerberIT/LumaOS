@@ -114,7 +114,7 @@ def graphical(tmp, disk, password):
     with launch.volume(disk, password) as (actual, key, _, _):
         control = tmp / 'test.raw'
         control.write_bytes(key + secrets.token_bytes(16))
-        args = (boot.machine(tmp=tmp) + launch.drive(actual)
+        args = (boot.machine(tmp=tmp, language='de') + launch.drive(actual)
                 + boot.blob(0xc300c008, control) + launch.graphics(tmp))
         with Guest(args, tmp) as vm:
             vm.wait('READY desktop')
@@ -154,7 +154,7 @@ def graphical(tmp, disk, password):
 
 def terminal(tmp, disk, password, gui_result=False):
     with launch.volume(disk, password) as (actual, key, new, publish):
-        args = boot.machine(tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+        args = boot.machine(tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
         require('-netdev' not in args and '-nic' in args, 'Netz im Test aktiviert')
         with launch.running(args, tmp, key) as uart:
             uart.until(b'READY h help')

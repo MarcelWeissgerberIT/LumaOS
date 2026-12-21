@@ -1,18 +1,18 @@
-//! Ein Befehl für eine schreibgeschützte Momentaufnahme von /project.
-//! Einzig write und append dürfen per SVC 1001 einen Vorschlag abgeben.
-//! Kein externes Programm, keine Interpretation von Skripten oder Git-Hooks.
+//! One command against a read-only snapshot of /project. Only write and append
+//! may submit a proposal via SVC 1001. No external programs, scripts or Git
+//! hooks.
 use super::{byte, equal, length, set, skip, split, sys, valid_text, MAX_FILE, MAX_LINE};
 use crate::text::shell;
 
-// Ausgerichtete Bereiche relativ zum .bss-Anfang. Die ersten 1025 Bytes
-// sind für stdin. Alle Größen und Offsets im Baum werden vor Zugriff geprüft.
+// Aligned regions relative to the start of .bss. Reserve the first 1025 bytes
+// for stdin. Check every tree size and offset before access.
 const HEADER: u64 = 4608;
 const SIZE: u64 = 256;
 const TREE: u64 = 4096;
 const FILES: u64 = TREE + HEADER;
 const WORK: u64 = FILES + 1024 * SIZE;
 const INDEX: u64 = WORK + MAX_FILE;
-const AUX: u64 = INDEX + MAX_FILE; // 2048 Zeiger oder 1024 Suchpräfixe
+const AUX: u64 = INDEX + MAX_FILE; // 2048 pointers or 1024 search prefixes
 const OUTPUT: u64 = AUX + 16384;
 const USED: u64 = 2048;
 const FAILED: u64 = 2056;
@@ -102,22 +102,22 @@ fn number(m: u64, mut n: u64) {
     emit(m, p, end - p);
 }
 fn error(m: u64, s: u64) -> u64 {
-    msg!(m, shell::ERROR_PREFIX);
+    msg!(m, shell::ERROR_PREFIX.ptr());
     text(m, s);
     msg!(m, b"\n\0");
     2
 }
 fn missing(m: u64) -> u64 {
-    error(m, ptr!(shell::PATH_DENIED))
+    error(m, shell::PATH_DENIED.addr())
 }
 fn invalid(m: u64) -> u64 {
-    error(m, ptr!(shell::INVALID_COMMAND))
+    error(m, shell::INVALID_COMMAND.addr())
 }
 fn bad_data(m: u64) -> u64 {
-    error(m, ptr!(shell::INVALID_SNAPSHOT))
+    error(m, shell::INVALID_SNAPSHOT.addr())
 }
 
-// SVC 1000 liefert nur die angeforderte Teilansicht, keine Zeiger.
+// SVC 1000 returns only the requested slice and never exposes pointers.
 fn fetch(dst: u64, n: u64, off: u64) -> bool {
     let mut pos = 0u64;
     while pos < n {
@@ -174,8 +174,8 @@ fn safe_field(p: u64, max: u64, multiline: bool) -> bool {
     }
     i <= max && valid_text(p, i, multiline)
 }
-// Tabelle mit linearer Suche bei Kollisionen. Immer mindestens 1024 freie
-// Plätze. Vergleiche den gesamten Namen vor jeder Verwendung eines Index.
+// Use linear probing with at least 1024 free slots. Compare the full name before
+// using an index.
 fn slot(m: u64, path: u64, n: u64) -> u64 {
     let mut i = 0u64;
     let mut h = 0u64;
@@ -291,7 +291,7 @@ fn list(m: u64, dir: u64, recursive: bool) -> u64 {
     }
     let mut found = n == 0;
     let mut d = m + FILES;
-    // Ab hier nur noch Verzeichniseinträge vergleichen, keine Pfadauflösung.
+    // From here on, compare directory entries without resolving paths.
     let mut dirs = 0u64;
     while d < limit(m) {
         let p = d + 56;
@@ -331,8 +331,8 @@ fn list(m: u64, dir: u64, recursive: bool) -> u64 {
         missing(m)
     }
 }
-// Auch 64-KiB-Texte lassen sich mit der begrenzten Werkzeugantwort
-// vollständig lesen. UTF-8 und CRLF bleiben an Seitengrenzen zusammen.
+// Even 64 KiB texts fit into a series of bounded tool responses. Keep UTF-8
+// sequences and CRLF pairs together across page boundaries.
 fn cat(m: u64, args: u64) -> u64 {
     let page = split(args);
     let d = lookup(m, args);
@@ -370,7 +370,7 @@ fn cat(m: u64, args: u64) -> u64 {
             return 0;
         }
         if end == n {
-            return error(m, ptr!(shell::MISSING_PAGE));
+            return error(m, shell::MISSING_PAGE.addr());
         }
         left = left - 1;
         start = end;
@@ -383,7 +383,7 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
         return missing(m);
     }
     if word(d + 24) == 0 {
-        return error(m, ptr!(shell::PROPOSAL_WRITE_DENIED));
+        return error(m, shell::PROPOSAL_WRITE_DENIED.addr());
     }
     let n = length(value);
     if n == 0 {
@@ -391,7 +391,7 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
     }
     let base = if append { word(d + 16) } else { 0 };
     if base + n + 1 > MAX_FILE {
-        return error(m, ptr!(shell::PROPOSAL_TOO_LARGE));
+        return error(m, shell::PROPOSAL_TOO_LARGE.addr());
     }
     if append && !load(m + WORK, d) {
         return bad_data(m);
@@ -400,9 +400,9 @@ fn write(m: u64, args: u64, append: bool) -> u64 {
     set(m + WORK + base + n, 10);
     let total = base + n + 1;
     if sys(1001, (d - m - FILES) >> 8, m + WORK, total) != total {
-        return error(m, ptr!(shell::PROPOSAL_REJECTED));
+        return error(m, shell::PROPOSAL_REJECTED.addr());
     }
-    msg!(m, shell::OK);
+    msg!(m, shell::OK.ptr());
     0
 }
 fn line_end(p: u64, end: u64) -> u64 {
@@ -412,7 +412,7 @@ fn line_end(p: u64, end: u64) -> u64 {
     }
     q
 }
-// Knuth-Morris-Pratt: auch bei langen, stark wiederholten Wörtern linear.
+// Knuth-Morris-Pratt stays linear even for long, repetitive words.
 fn grep(m: u64, needle: u64) -> u64 {
     let file = split(needle);
     let n = length(needle);
@@ -536,7 +536,7 @@ fn execute(m: u64, cmd: u64, args: u64) -> u64 {
         msg!(m, b"/project\n\0");
         0
     } else if equal(cmd, ptr!(b"help\0")) {
-        msg!(m, shell::RUN_HELP);
+        msg!(m, shell::RUN_HELP.ptr());
         0
     } else {
         invalid(m)

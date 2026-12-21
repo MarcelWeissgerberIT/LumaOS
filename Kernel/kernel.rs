@@ -1,4 +1,4 @@
-//! LumaOS 0.9.5. Ein freistehender, präemptiver Vierkern-Kernel für ARMv8-A.
+//! LumaOS 0.9.5. A freestanding preemptive ARMv8-A kernel for four cores.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -9,7 +9,7 @@ pub mod lang;
 pub mod text;
 use crate::text::console;
 
-// Dies ist die eingebaute Assembler-Syntax von rustc.
+// Use the assembler syntax built into rustc.
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};
@@ -27,6 +27,38 @@ macro_rules! say {
         unsafe { crate::uart_puts($message as *const _ as *const u8) }
     }};
 }
+// Reserved boot configuration word, set by the launcher and writable
+// only by EL1. A raw boot and unknown values both select English.
+const LANGUAGE_WORD: u64 = 0xc300d048;
+
+fn german() -> bool {
+    unsafe { memory::read(LANGUAGE_WORD) == 1 }
+}
+
+fn language_id() -> u64 {
+    if german() {
+        1
+    } else {
+        0
+    }
+}
+
+fn set_language(id: u64) {
+    if id <= 1 {
+        unsafe {
+            memory::write(LANGUAGE_WORD, id);
+            // The optional launcher listens for preferences on this boot only.
+            let cookie = memory::read(LANGUAGE_WORD + 8);
+            if cookie != 0 {
+                uart_byte(30);
+                hex(cookie);
+                uart_byte(48 + id);
+                uart_byte(31);
+            }
+        }
+    }
+}
+
 fn hex(value: u64) {
     say!(b"0x\0");
     let mut width = 60u64;
@@ -129,7 +161,7 @@ pub extern "C" fn kernel_main() -> ! {
     monitor(&mut frames, kernel)
 }
 
-// Die manuelle Seitenprobe aus 0.1 verwendet nun einen echten Pool-Frame.
+// The manual page probe from 0.1 now uses a real frame from the pool.
 fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
     let mut pa = 0u64;
     let mut owner = 0u64;
@@ -138,6 +170,14 @@ fn monitor(frames: &mut memory::Frames, kernel: u64) -> ! {
         let c = agent::wait_key(frames, kernel);
         match c {
             104 => help(),
+            69 => {
+                set_language(0);
+                say!(b"LANG en\r\n\0");
+            }
+            68 => {
+                set_language(1);
+                say!(b"LANG de\r\n\0");
+            }
             65 => linux::console(frames, kernel),
             110 => language::stats(),
             102 => browser::console(frames, kernel),
@@ -213,17 +253,17 @@ fn result(ok: bool) {
     }
 }
 fn help() {
-    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | A apps | q park\r\n\0");
+    say!(b"READY h help | l live threads | i frames | m memory test | r EL0 tests | t 64 threads | u SMP+IPC | v model | d LumaFS | p disk | z files | k vault | o agent | e text | n LLM stats | f browser | 0 WLAN off | c Luma | g intent | j multicore | A apps | E en | D de | q park\r\n\0");
     say!(b"s status | a/b claim | w write A | x/y release A/B\r\n\0");
 }
 
-// Eine Eingabe pro Aufruf. Auch zu lange Zeilen bis zum Ende konsumieren,
-// damit deren Rest niemals als Monitorbefehle interpretiert wird.
+// Consume one complete line per call, even on overflow, to prevent
+// the monitor from interpreting any leftover bytes as commands.
 fn classify(frames: &mut memory::Frames, kernel: u64) {
     let buf = frames.need(memory::SYSTEM);
     let mut n = 0u64;
     let mut bad = false;
-    say!(console::AGENT_PROMPT);
+    say!(console::AGENT_PROMPT.ptr());
     loop {
         let c = agent::wait_key(frames, kernel);
         if c == 13 || c == 10 {
@@ -252,10 +292,10 @@ fn classify(frames: &mut memory::Frames, kernel: u64) {
     };
     frames.put(memory::SYSTEM, buf);
     match result {
-        1 => say!(console::INTENT_NOTES),
-        2 => say!(console::INTENT_SYSTEM),
-        3 => say!(console::INTENT_HELP),
-        4 => say!(console::INTENT_FILES),
-        _ => say!(console::INTENT_UNKNOWN),
+        1 => say!(console::INTENT_NOTES.ptr()),
+        2 => say!(console::INTENT_SYSTEM.ptr()),
+        3 => say!(console::INTENT_HELP.ptr()),
+        4 => say!(console::INTENT_FILES.ptr()),
+        _ => say!(console::INTENT_UNKNOWN.ptr()),
     }
 }

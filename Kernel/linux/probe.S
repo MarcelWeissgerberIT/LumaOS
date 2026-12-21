@@ -19,14 +19,14 @@ _start:
     b.eq nonzero
     // argv[argc], Ende der Gastumgebung, AT_PHDR und AT_PAGESZ
     ldr x9, [sp, #24]
-    ldr x10, [sp, #48]
+    ldr x10, [sp, #56]
     orr x9, x9, x10
     cbnz x9, failed
-    ldr x10, [sp, #64]
+    ldr x10, [sp, #72]
     ldr w9, [x10]
     cmp w9, #6
     b.ne failed
-    ldr x10, [sp, #112]
+    ldr x10, [sp, #120]
     cmp x10, #4096
     b.ne failed
     // Unbekannter Aufruf, EOF und nicht geöffneter Kanal.

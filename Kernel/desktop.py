@@ -256,8 +256,7 @@ def test(args, tmp, disk):
 
 
 def main():
-    parser = launch.options()
-    parser.add_argument('--check', action='store_true', help='Drei Teststarts mit temporärer Platte')
+    parser = launch.options(desktop=True)
     opts = parser.parse_args()
     if not opts.check:
         launch.run(opts)
@@ -269,7 +268,7 @@ def main():
         disk = tmp / 'test.img'
         image(disk)
         (tmp / 'screen.raw').write_bytes(pixels.raster(PNG))
-        args = machine(disk)
+        args = machine(disk) + launch.boot.flag(0xc300d048, 1)  # German dialogue fixtures
         test(args, tmp, disk)
 
 

@@ -1,7 +1,7 @@
-//! Drei Dokumente in einem EL0-Prozess. Seiten 0..4 sind das aktive
-//! Dokument. Seite 8 verwaltet die Tabs, 9 die Vorwärtsliste. Für jeden Tab
-//! gibt es ab Seite 10 eine private Kopie, einschließlich der JS-Bindungen.
-//! Kernelereignisse und Zeichenaufträge werden nie mit umgeschaltet.
+//! Three documents share one EL0 process. Pages 0 through 4 hold the active
+//! document, page 8 tracks tabs and page 9 holds forward history. Each tab
+//! has a private copy including JS bindings, starting at page 10.
+//! Kernel events and drawing commands stay in place during tab switches.
 use super::*;
 const INDEX: u64 = 8 * 4096;
 const COUNT_TABS: u64 = INDEX + 8;
@@ -176,8 +176,8 @@ pub(super) fn draw(ui: &App) {
         let mut p = s + TITLE;
         let mut n = get(s + TITLE_LEN);
         if get(s + STATUS_CODE) == LOCAL_FILE {
-            p = ptr!(web::TAB_DOCUMENT_RAW);
-            n = web::TAB_DOCUMENT_LEN;
+            p = web::TAB_DOCUMENT.addr();
+            n = web::TAB_DOCUMENT.len();
         } else if get(s + STATUS_CODE) == LOCAL_PAGE {
             p = d + FIELD + URL_LIMIT + 7;
             let len = get(s + CURRENT);
@@ -185,17 +185,21 @@ pub(super) fn draw(ui: &App) {
                 n = len - 7;
             }
             if n == 5 && eq(p, 5, ptr!(b"start\0")) {
-                p = ptr!(web::TAB_HOME_RAW);
-                n = web::TAB_HOME_LEN;
-            } else if n == 7 && eq(p, n, ptr!(b"modelle\0")) {
-                p = ptr!(web::TAB_MODELS_RAW);
-                n = web::TAB_MODELS_LEN;
-            } else if n == 5 && eq(p, n, ptr!(b"hilfe\0")) {
-                p = ptr!(web::TAB_HELP_RAW);
-                n = web::TAB_HELP_LEN;
+                p = web::TAB_HOME.addr();
+                n = web::TAB_HOME.len();
+            } else if (n == 6 && eq(p, n, ptr!(b"models\0")))
+                || (n == 7 && eq(p, n, ptr!(b"modelle\0")))
+            {
+                p = web::TAB_MODELS.addr();
+                n = web::TAB_MODELS.len();
+            } else if (n == 4 && eq(p, n, ptr!(b"help\0")))
+                || (n == 5 && eq(p, n, ptr!(b"hilfe\0")))
+            {
+                p = web::TAB_HELP.addr();
+                n = web::TAB_HELP.len();
             } else if n == 5 && eq(p, n, ptr!(b"agent\0")) {
-                p = ptr!(web::TAB_LUMA_RAW);
-                n = web::TAB_LUMA_LEN;
+                p = web::TAB_LUMA.addr();
+                n = web::TAB_LUMA.len();
             }
         } else if n == 0 {
             let url = d + FIELD + URL_LIMIT;
@@ -214,8 +218,8 @@ pub(super) fn draw(ui: &App) {
             }
         }
         if n == 0 {
-            p = ptr!(web::TAB_UNTITLED_RAW);
-            n = web::TAB_UNTITLED_LEN;
+            p = web::TAB_UNTITLED.addr();
+            n = web::TAB_UNTITLED.len();
         }
         let current = i == active;
         if current {
@@ -237,13 +241,13 @@ pub(super) fn draw(ui: &App) {
         if current {
             ui.control(x + w - 32, y + 4, 22, 22, 11, INK);
         }
-        ui.label(x + w - 25, y + 8, SOFT, ptr!(web::CLOSE_TAB_BUTTON));
+        ui.label(x + w - 25, y + 8, SOFT, web::CLOSE_TAB_BUTTON.addr());
         i = i + 1;
     }
     if count < MAX_TABS {
         ui.control(23 + w * count, y + 2, 34, 26, 9, LIT);
-        ui.center(20 + w * count, y + 9, 40, WHITE, ptr!(web::ADD_TAB_BUTTON));
+        ui.center(20 + w * count, y + 9, 40, WHITE, web::ADD_TAB_BUTTON.addr());
     }
     ui.control(ui.w - 86, y + 2, 66, 26, 9, LIT);
-    ui.center(ui.w - 86, y + 9, 66, MINT, ptr!(web::FIND));
+    ui.center(ui.w - 86, y + 9, 66, MINT, web::FIND.addr());
 }

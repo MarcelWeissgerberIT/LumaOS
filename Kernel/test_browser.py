@@ -119,7 +119,7 @@ def gui(tmp, origin, http):
     with launch.volume(disk, lambda _: secret) as (actual, key, _, _):
         # Ein temporärer Testschlüssel. Der reguläre Start nutzt die Pipe.
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
-        args = (boot.machine(network=True) + launch.drive(actual)
+        args = (boot.machine(network=True, language='de') + launch.drive(actual)
                 + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp))
         with Guest(args, tmp) as vm:
             vm.wait('READY desktop devices=0x2 apps=6 isolated=6')

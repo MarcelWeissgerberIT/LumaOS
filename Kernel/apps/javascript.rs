@@ -1,14 +1,14 @@
-//! Kleiner JavaScript-Interpreter im EL0-Browser. Das einzige beobachtbare
-//! Ergebnis sind neue Textknoten und Klickbindungen im aktuellen Dokument.
-//! Die Quelle bleibt unverändert. Kein Codegenerator, kein Hostaufruf.
+//! Small JavaScript interpreter in the EL0 browser. Its only visible effects
+//! are new text nodes and click bindings in the current document.
+//! Source stays intact. The interpreter never generates code or calls the host.
 use super::*;
 #[path = "javascript/parser.rs"]
 mod parser;
 #[path = "javascript/values.rs"]
 mod values;
 
-// Private Belegung der ersten Seite ab Byte 512. Angaben relativ zu ui.d.
-// Bindungen enthalten nur Namen als Quellbereiche und typisierte Werte.
+// Private layout of page 0 starting at byte 512. Offsets are relative to ui.d.
+// Bindings contain only source spans for names and typed values.
 const STATE: u64 = 512;
 const VARS: u64 = 520;
 const NODES: u64 = 528;
@@ -16,9 +16,9 @@ const SCRIPTS: u64 = 536;
 const VAR: u64 = 576; // 24 * 32
 const DOM: u64 = 1344; // 16 * 64
 const SCRIPT: u64 = 2368; // 16 * 16
-const LIVE: u64 = 4096 + 1280; // 2816 Byte bis Seite 2
-const TMP: u64 = 20480; // Zeichenpuffer während eines KEY/CLICK-Ereignisses
-const PACK: u64 = 28672; // 4096 Byte bis zum Ende der letzten privaten Seite
+const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
+const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
+const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
 const LIMIT: u64 = 512;
 
 const IDLE: u64 = 0;
@@ -28,8 +28,8 @@ const BUDGET: u64 = 3;
 const SPACE: u64 = 4;
 const EMPTY: u64 = 5;
 
-// Zahlen sind mit +10^9 verschobene ganze Zahlen. Jeder andere Typ hat
-// eine disjunkte Darstellung. Skripte sehen weder Adressen noch Indizes.
+// Numbers are integers offset by +10^9. All other types have disjoint
+// representations. Scripts have no access to addresses or indices.
 const ZERO: u64 = 1000000000;
 const FALSE: u64 = 2 * ZERO + 1;
 const TRUE: u64 = FALSE + 1;
@@ -77,8 +77,8 @@ fn allowed(ui: &App) -> bool {
     if code != 200 {
         return false;
     }
-    // Verbindungsstatus gilt für die geladene Adresse. Eine eingetippte
-    // Adresse oder vorgemerkte Navigation ist keine Freigabe.
+    // Connection status applies to the loaded address. A typed or
+    // pending address cannot grant access.
     let site = ui.d + FIELD + URL_LIMIT;
     let n = get(ui.s + CURRENT);
     (n > 7 && eq(site, 7, ptr!(b"http://\0")) && get(ui.d + TLS_OK) == 0)
@@ -90,12 +90,12 @@ pub(super) fn badge(ui: &App) -> bool {
     }
     let state = get(ui.d + STATE);
     let label = match state {
-        IDLE => ptr!(web::JS_DISABLED),
-        ON => ptr!(web::JS_ENABLED),
-        BUDGET => ptr!(web::JS_TIME_LIMIT),
-        SPACE => ptr!(web::JS_MEMORY_LIMIT),
-        EMPTY => ptr!(web::NO_INLINE_JS),
-        _ => ptr!(web::JS_BLOCKED),
+        IDLE => web::JS_DISABLED.addr(),
+        ON => web::JS_ENABLED.addr(),
+        BUDGET => web::JS_TIME_LIMIT.addr(),
+        SPACE => web::JS_MEMORY_LIMIT.addr(),
+        EMPTY => web::NO_INLINE_JS.addr(),
+        _ => web::JS_BLOCKED.addr(),
     };
     ui.panel(ui.w - 228, ui.h - 45, 205, 32, 12, INK);
     ui.panel(
@@ -116,8 +116,8 @@ pub(super) fn badge(ui: &App) -> bool {
     true
 }
 
-// Raw-Text endet nur am zugehörigen End-Tag. Insbesondere darf ein '<'
-// in einem Vergleich weder fremde Tags öffnen noch das Skript verlängern.
+// Only the matching closing tag ends raw text. In particular, a comparison
+// containing '<' cannot open a different tag or extend the script.
 pub(super) fn close(mut p: u64, end: u64, name: u64, n: u64) -> u64 {
     while p + 2 + n < end {
         if byte(p) == 60 && byte(p + 1) == 47 && eq(p + 2, n, name) {
@@ -137,8 +137,8 @@ pub(super) fn script(ui: &App, mut at: u64, stop: u64, start: u64, end: u64) {
     while at < stop && space(byte(at)) {
         at = at + 1;
     }
-    // Nur ein nacktes script-Tag oder ein eindeutiger klassischer MIME-Typ.
-    // Jedes weitere Attribut (insbesondere src) schließt den Block aus.
+    // Allow only a bare script tag or a single classic MIME type.
+    // Any additional attribute (including src) excludes the block.
     if at != stop
         && !eq(at, stop - at, ptr!(b"type=\"text/javascript\"\0"))
         && !eq(at, stop - at, ptr!(b"type='text/javascript'\0"))
@@ -155,8 +155,8 @@ pub(super) fn script(ui: &App, mut at: u64, stop: u64, start: u64, end: u64) {
     set(ui.d + SCRIPTS, i + 1);
 }
 
-// Nur explizit mit id benannte Blattelemente. Weder Linkziele noch
-// Metadaten noch Skripttexte werden über die Textschnittstelle erreichbar.
+// Allow only leaf elements with an explicit id. Link targets, metadata
+// and script source stay outside the text interface.
 pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: u64, end: u64) {
     let button = eq(tag, n, ptr!(b"button\0"));
     if !(button
@@ -201,8 +201,8 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
     set(ui.d + NODES, i + 1);
 }
 
-// Nur Daten an den Zeilenumbruch übergeben. Neue '<', '&' etc. gelangen
-// nie in den HTML-Parser. Eine Bindung ist ein kleiner Index, kein Ziel-URL.
+// Pass only data to line wrapping. New '<' and '&' characters never
+// reach the HTML parser. A binding is a small index, never a URL.
 pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
     if get(ui.d + STATE) != ON {
         return p;
@@ -288,8 +288,8 @@ impl Engine {
         }
     }
     fn commit(&mut self) {
-        // Bisherige Strings bleiben gültig, bis alle noch lebenden Werte
-        // in der Zwischenablage liegen. Danach atomarer Austausch je Ereignis.
+        // Keep previous strings valid until all live values are in the scratch
+        // buffer, then swap atomically for each event.
         let mut used = 0u64;
         let vars = get(self.d + VARS);
         let mut i = 0u64;
@@ -361,8 +361,8 @@ pub(super) fn run(ui: &App, button: u64) {
         let globals = get(d + VARS);
         js.range(get(node + 40), get(node + 48));
         set(d + VARS, globals);
-        // Ein Klick kann die Seite verkürzen. Vor dem nächsten Zeichnen
-        // die Scrollposition an die neue Zeilenzahl anpassen.
+        // A click may shorten the page. Clamp the scroll position to the new
+        // line count before the next draw.
         set(ui.s + 128, 0);
     }
     if js.err == 0 {

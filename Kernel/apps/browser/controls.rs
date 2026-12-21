@@ -1,5 +1,5 @@
-//! Navigation, Adressbearbeitung und Status. Protokoll und Freigabe
-//! gehören immer zum empfangenen Dokument, nie zu einer URL-Vorschau.
+//! Navigation, address editing and status. Protocol and permissions always
+//! belong to the received document and never to an address preview.
 use super::*;
 
 pub(super) fn restore_address(ui: &App) {
@@ -63,7 +63,7 @@ pub(super) fn receive(ui: &App) {
     set(s + BACK, 0);
     if ui.ev == LOAD {
         if ui.b == LOCAL_FILE {
-            address(ui, ptr!(b"luma://dokument"), 15);
+            address(ui, ptr!(b"luma://document"), 15);
         } else {
             address(ui, ptr!(b"luma://start"), 12);
         }
@@ -236,17 +236,17 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
         83,
         38,
         if back { WHITE } else { 0x879aab },
-        ptr!(web::BACK),
+        web::BACK.addr(),
     );
     ui.center(
         65,
         83,
         38,
         if forward { WHITE } else { 0x879aab },
-        ptr!(web::FORWARD),
+        web::FORWARD.addr(),
     );
     ui.control(110, 70, 78, 40, 11, INK);
-    ui.center(110, 83, 78, WHITE, ptr!(web::HOME));
+    ui.center(110, 83, 78, WHITE, web::HOME.addr());
     ui.panel(
         FIELD_X,
         70,
@@ -257,7 +257,7 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
     );
     ui.panel(FIELD_X + 1, 71, ui.w - 304, 38, 12, INK);
     if n == 0 && edit == 0 {
-        label!(ui, ADDRESS_X, 83, SOFT, web::ADDRESS_PLACEHOLDER);
+        label!(ui, ADDRESS_X, 83, SOFT, web::ADDRESS_PLACEHOLDER.ptr());
     } else {
         if edit == 5 && shown > 0 {
             ui.panel(
@@ -275,7 +275,7 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
         let x = ADDRESS_X + measure(p + offset, get(s + CARET) - offset);
         ui.panel(x, 80, 2, 20, 1, MINT);
     }
-    ui.button(ui.w - 100, 70, 80, ptr!(web::GO), true);
+    ui.button(ui.w - 100, 70, 80, web::GO.addr(), true);
     if find::active(ui) {
         find::draw(ui);
     } else {
@@ -301,21 +301,21 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
     if edit != 0 {
         let n = get(s + EDIT_LEN);
         if preview(ui) && n > div(ui.w - 60, 12) * rows {
-            label!(ui, 30, y, SOFT, web::ENLARGE_TO_VERIFY);
+            label!(ui, 30, y, SOFT, web::ENLARGE_TO_VERIFY.ptr());
         } else if n >= 7 && eq(ui.d + FIELD, 7, ptr!(b"http://\0")) {
-            ui.label(30, y, 0xa54a21, ptr!(web::HTTP_WARNING));
+            ui.label(30, y, 0xa54a21, web::HTTP_WARNING.addr());
         } else if preview(ui) {
-            label!(ui, 30, y, MINT, web::CONFIRM_DESTINATION);
+            label!(ui, 30, y, MINT, web::CONFIRM_DESTINATION.ptr());
         } else {
-            label!(ui, 30, y, SOFT, web::OPEN_HINT);
+            label!(ui, 30, y, SOFT, web::OPEN_HINT.ptr());
         }
         return;
     }
     if code == LOCAL_PAGE {
         ui.panel(30, y + 3, 8, 8, 4, MINT);
-        ui.small(47, y + 1, SOFT, ptr!(web::ON_THIS_DEVICE));
+        ui.small(47, y + 1, SOFT, web::ON_THIS_DEVICE.addr());
     } else if code == LOCAL_FILE {
-        label!(ui, 30, y, SOFT, web::LOCAL_FILE);
+        label!(ui, 30, y, SOFT, web::LOCAL_FILE.ptr());
     } else if code >= 100 {
         let checked = get(ui.d + TLS_OK) == 1;
         ui.label(
@@ -323,18 +323,18 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
             y,
             if checked { MINT } else { 0xa54a21 },
             if checked {
-                ptr!(web::HTTPS_VERIFIED)
+                web::HTTPS_VERIFIED.addr()
             } else {
-                ptr!(web::HTTP_UNENCRYPTED)
+                web::HTTP_UNENCRYPTED.addr()
             },
         );
         if code != 200 {
             ui.num(310, y, SOFT, code);
         }
     } else if code == 0 {
-        label!(ui, 30, y, SOFT, web::NEW_TAB);
+        label!(ui, 30, y, SOFT, web::NEW_TAB.ptr());
     } else {
-        label!(ui, 30, y, SOFT, web::PAGE_NOT_LOADED);
+        label!(ui, 30, y, SOFT, web::PAGE_NOT_LOADED.ptr());
     }
     if !javascript::badge(ui) {
         ui.small(
@@ -342,15 +342,15 @@ pub(super) fn footer(ui: &App, last: u64, rows: u64) {
             y + 1,
             SOFT,
             match get(ui.d + NETWORK) {
-                1 => ptr!(web::CONNECTED),
-                3 => ptr!(web::MAC_WIFI),
-                2 => ptr!(web::WIFI),
-                _ => ptr!(web::OFFLINE),
+                1 => web::CONNECTED.addr(),
+                3 => web::MAC_WIFI.addr(),
+                2 => web::WIFI.addr(),
+                _ => web::OFFLINE.addr(),
             },
         );
     }
     if last > 0 && ui.w > 750 {
-        ui.small(ui.w - 367, y + 1, SOFT, ptr!(web::LINE));
+        ui.small(ui.w - 367, y + 1, SOFT, web::LINE.addr());
         ui.num(ui.w - 324, y, SOFT, min(get(s + SCROLL), last) + 1);
     }
 }

@@ -1,5 +1,5 @@
-//! LumaOS 0.9.5. Ein gemeinsames schreibgeschütztes Programm, sechs getrennte
-//! Instanzen. Kein Zugriff auf Framebuffer, Laufwerk oder Eingabegeräte.
+//! LumaOS 0.9.5 shares a read-only program across six isolated instances.
+//! Apps have no direct access to the framebuffer, drive or input devices.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -15,6 +15,9 @@ use abi::*;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};
+}
+fn german() -> bool {
+    get(APP_DATA + LANGUAGE) == 1
 }
 fn get(a: u64) -> u64 {
     let v: u64;
@@ -231,50 +234,56 @@ fn notes(ui: &App) {
         ui.strong(26, 73, WHITE, ui.d + NAME);
         if large {
             ui.num(ui.w - 240, 73, MINT, total);
-            label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES);
+            label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES.ptr());
         } else {
             ui.num(ui.w - 172, 73, SOFT, e.len);
-            label!(ui, ui.w - 116, 73, SOFT, desktop::NOTES_CAPACITY);
+            label!(ui, ui.w - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
         }
         ui.panel(23, 97, ui.w - 46, ui.h - 178, 15, LINE);
         ui.panel(24, 98, ui.w - 48, ui.h - 180, 14, INK);
         if e.len == 0 {
-            label!(ui, 42, 111, SOFT, desktop::NOTES_PLACEHOLDER);
+            label!(ui, 42, 111, SOFT, desktop::NOTES_PLACEHOLDER.ptr());
         }
         e.paint(ui, 36, 111, rows);
         if large {
             if get(s + 32) != 0 {
-                label!(ui, 26, foot + 13, PEACH, desktop::NOTES_READ_ERROR);
+                label!(ui, 26, foot + 13, PEACH, desktop::NOTES_READ_ERROR.ptr());
             } else {
-                label!(ui, 26, foot + 13, MINT, desktop::NOTES_PREVIEW);
+                label!(ui, 26, foot + 13, MINT, desktop::NOTES_PREVIEW.ptr());
                 ui.num(148, foot + 13, WHITE, 1 + (offset >> 12));
-                label!(ui, 222, foot + 13, SOFT, desktop::NOTES_PAGE_SEPARATOR);
+                label!(
+                    ui,
+                    222,
+                    foot + 13,
+                    SOFT,
+                    desktop::NOTES_PAGE_SEPARATOR.ptr()
+                );
                 ui.num(248, foot + 13, WHITE, (total + 4095) >> 12);
             }
             ui.button(
                 ui.w - 220,
                 foot,
                 90,
-                ptr!(desktop::NOTES_PREVIOUS_PAGE),
+                desktop::NOTES_PREVIOUS_PAGE.addr(),
                 false,
             );
             ui.button(
                 ui.w - 120,
                 foot,
                 96,
-                ptr!(desktop::NOTES_NEXT_PAGE),
+                desktop::NOTES_NEXT_PAGE.addr(),
                 offset + 4096 < total,
             );
             return;
         }
         let status = if get(s + 32) != 0 {
-            ptr!(desktop::NOTES_SAVE_FAILED)
+            desktop::NOTES_SAVE_FAILED.addr()
         } else if get(ui.d + ONLINE) == 0 {
-            ptr!(desktop::NOTES_MEMORY_ONLY)
+            desktop::NOTES_MEMORY_ONLY.addr()
         } else if e.dirty {
-            ptr!(desktop::NOTES_UNSAVED)
+            desktop::NOTES_UNSAVED.addr()
         } else {
-            ptr!(desktop::NOTES_SAVED)
+            desktop::NOTES_SAVED.addr()
         };
         ui.label(
             26,
@@ -286,7 +295,7 @@ fn notes(ui: &App) {
             },
             status,
         );
-        ui.button(ui.w - 184, foot, 160, ptr!(desktop::NOTES_SAVE), true);
+        ui.button(ui.w - 184, foot, 160, desktop::NOTES_SAVE.addr(), true);
     }
     e.persist(ui);
 }
@@ -319,7 +328,7 @@ fn assistant(ui: &App) {
     } else {
         178u64
     };
-    let project = ptr!(desktop::PROJECT_PROMPT);
+    let project = desktop::PROJECT_PROMPT.addr();
     let replace = s + 48;
     let bubble = answering && get(replace) == 1;
     let short = bubble && e.len <= 36;
@@ -333,10 +342,10 @@ fn assistant(ui: &App) {
         set(result, 0);
         choice = 0;
     } else if ui.hit(ui.w - 152, 65, 122, 40) && active {
-        preset(&mut e, ptr!(desktop::STOP_PROMPT));
+        preset(&mut e, desktop::STOP_PROMPT.addr());
         ui.request(GENERATE, 0, e.len);
     } else if ui.key(135) {
-        preset(&mut e, ptr!(desktop::STATUS_PROMPT));
+        preset(&mut e, desktop::STATUS_PROMPT.addr());
         ui.request(GENERATE, 0, e.len);
         choice = 0;
     } else if empty && ui.hit(30, 300, ui.w - 60, 122) {
@@ -349,7 +358,7 @@ fn assistant(ui: &App) {
         }
     } else if empty && ui.hit(ui.w - 186, foot, 156, 40) {
         if active || job != 0 {
-            preset(&mut e, ptr!(desktop::TASKS_PROMPT));
+            preset(&mut e, desktop::TASKS_PROMPT.addr());
             ui.request(GENERATE, 0, e.len);
         } else {
             ui.request(LAUNCH, HELP, 0);
@@ -369,8 +378,8 @@ fn assistant(ui: &App) {
             ui.request(CLASSIFY, 0, e.len);
         }
     } else if ui.ev == KEY {
-        // Nach einer Antwort beginnt Tippen eine neue Frage. Wer in die
-        // alte Frage klickt oder den Cursor bewegt, bearbeitet sie weiter.
+        // Typing after a reply starts a new question. Click the previous
+        // question or move the cursor to continue editing it.
         if get(replace) == 1 && get(result) > 0 && ui.a >= 32 && ui.a < 127 {
             e.clear();
         }
@@ -387,7 +396,7 @@ fn assistant(ui: &App) {
         e.click(x, if short { 0 } else { min(y, 91) }, 4);
     } else if ui.ev == DRAW {
         if active {
-            ui.button(ui.w - 152, 65, 122, ptr!(desktop::STOP_TASK), false);
+            ui.button(ui.w - 152, 65, 122, desktop::STOP_TASK.addr(), false);
         }
         set(ui.d + WELCOME, if answering { 0 } else { 1 });
         if !answering {
@@ -401,9 +410,9 @@ fn assistant(ui: &App) {
                 86,
                 WHITE,
                 if creating {
-                    ptr!(desktop::NEW_PROJECT)
+                    desktop::NEW_PROJECT.addr()
                 } else {
-                    ptr!(desktop::WELCOME_TITLE)
+                    desktop::WELCOME_TITLE.addr()
                 },
             );
             ui.label(
@@ -411,27 +420,27 @@ fn assistant(ui: &App) {
                 128,
                 SOFT,
                 if creating {
-                    ptr!(desktop::PROJECT_NAME_HINT)
+                    desktop::PROJECT_NAME_HINT.addr()
                 } else if empty {
-                    ptr!(desktop::WELCOME_HINT)
+                    desktop::WELCOME_HINT.addr()
                 } else {
-                    ptr!(desktop::PROMPT_HINT)
+                    desktop::PROMPT_HINT.addr()
                 },
             );
         }
         if empty {
-            // Der Schreibbereich liegt gleich unter der Illustration. Die
-            // erste Taste öffnet denselben Editor mit Platz für mehrere Zeilen.
+            // The first keystroke expands the editor below the illustration
+            // to make room for multiple lines.
             ui.panel(28, 174, ui.w - 56, 78, 20, 0xc1dbda);
             ui.panel(30, 176, ui.w - 60, 74, 18, 0x68a6a4);
             ui.panel(31, 177, ui.w - 62, 72, 17, INK);
             if get(ui.d + ACTIVE) != 0 {
                 ui.panel(51, 202, 2, 22, 1, PEACH);
             }
-            label!(ui, 61, 207, SOFT, desktop::ASK_LUMA);
+            label!(ui, 61, 207, SOFT, desktop::ASK_LUMA.ptr());
             ui.panel(ui.w - 108, 199, 60, 28, 8, 0xeff4f6);
-            ui.small(ui.w - 94, 208, SOFT, ptr!(desktop::ENTER_KEY));
-            ui.strong(31, 274, WHITE, ptr!(desktop::QUICK_START));
+            ui.small(ui.w - 94, 208, SOFT, desktop::ENTER_KEY.addr());
+            ui.strong(31, 274, WHITE, desktop::QUICK_START.addr());
             let mut i = 0u64;
             while i < 3 {
                 let x = 30 + (cell + 12) * i;
@@ -447,15 +456,15 @@ fn assistant(ui: &App) {
                         _ => FILES,
                     },
                 );
-                ui.label(x + cell - 28, 328, SOFT, ptr!(desktop::QUICK_START_ARROW));
+                ui.label(x + cell - 28, 328, SOFT, desktop::QUICK_START_ARROW.addr());
                 ui.strong(
                     x + 16,
                     367,
                     WHITE,
                     match i {
-                        0 => ptr!(desktop::APP_NOTES),
-                        1 => ptr!(desktop::NEW_PROJECT),
-                        _ => ptr!(desktop::MY_FILES),
+                        0 => desktop::APP_NOTES.addr(),
+                        1 => desktop::NEW_PROJECT.addr(),
+                        _ => desktop::MY_FILES.addr(),
                     },
                 );
                 ui.small(
@@ -463,9 +472,9 @@ fn assistant(ui: &App) {
                     392,
                     SOFT,
                     match i {
-                        0 => ptr!(desktop::NOTES_HINT),
-                        1 => ptr!(desktop::PROJECT_HINT),
-                        _ => ptr!(desktop::FILES_HINT),
+                        0 => desktop::NOTES_HINT.addr(),
+                        1 => desktop::PROJECT_HINT.addr(),
+                        _ => desktop::FILES_HINT.addr(),
                     },
                 );
                 i = i + 1;
@@ -476,11 +485,11 @@ fn assistant(ui: &App) {
                 foot + 15,
                 SOFT,
                 if job == 0 {
-                    ptr!(desktop::LUMA_LOCAL)
+                    desktop::LUMA_LOCAL.addr()
                 } else if active {
-                    ptr!(desktop::TASK_RUNNING)
+                    desktop::TASK_RUNNING.addr()
                 } else {
-                    ptr!(desktop::VIEW_LAST_TASK)
+                    desktop::VIEW_LAST_TASK.addr()
                 },
             );
             ui.control(ui.w - 186, foot, 156, 40, 12, 0xf3f8f9);
@@ -490,9 +499,9 @@ fn assistant(ui: &App) {
                 156,
                 PEACH,
                 if job == 0 {
-                    ptr!(desktop::GETTING_STARTED)
+                    desktop::GETTING_STARTED.addr()
                 } else {
-                    ptr!(desktop::MY_TASKS)
+                    desktop::MY_TASKS.addr()
                 },
             );
         } else {
@@ -502,14 +511,14 @@ fn assistant(ui: &App) {
                     70,
                     SOFT,
                     if active {
-                        ptr!(desktop::TASK_IN_PROGRESS)
+                        desktop::TASK_IN_PROGRESS.addr()
                     } else {
-                        ptr!(desktop::YOUR_MESSAGE)
+                        desktop::YOUR_MESSAGE.addr()
                     },
                 );
             }
             if bubble {
-                // Kurze Fragen benötigen eine kleinere Sprechfläche.
+                // Short questions use a smaller message bubble.
                 ui.control(24, line, ui.w - 48, message_height, 15, 0xd4eae9);
                 ui.wrap(36, line + 15, e.data, e.len, 4);
             } else {
@@ -520,7 +529,7 @@ fn assistant(ui: &App) {
             let n = get(result);
             let area = if short { line + 62 } else { line + 126 };
             if get(ui.d + BUSY) != 0 {
-                label!(ui, 30, area + 22, PEACH, desktop::THINKING);
+                label!(ui, 30, area + 22, PEACH, desktop::THINKING.ptr());
             } else if choice != 0 {
                 ui.panel(24, area, ui.w - 48, 116, 16, INK);
                 let found = choice >= 1 && choice <= 4;
@@ -528,48 +537,105 @@ fn assistant(ui: &App) {
                     ui.icon(46, area + 30, 56, choice);
                 }
                 let x = if found { 122 } else { 46 };
-                ui.small(x, area + 28, SOFT, ptr!(desktop::APP_SUGGESTION));
+                ui.small(x, area + 28, SOFT, desktop::APP_SUGGESTION.addr());
                 ui.title(
                     x,
                     area + 54,
                     WHITE,
                     match choice {
-                        1 => ptr!(desktop::APP_NOTES),
-                        2 => ptr!(desktop::APP_SYSTEM),
-                        3 => ptr!(desktop::APP_HELP),
-                        4 => ptr!(desktop::APP_FILES),
-                        _ => ptr!(desktop::NO_APP_SUGGESTION),
+                        1 => desktop::APP_NOTES.addr(),
+                        2 => desktop::APP_SYSTEM.addr(),
+                        3 => desktop::APP_HELP.addr(),
+                        4 => desktop::APP_FILES.addr(),
+                        _ => desktop::NO_APP_SUGGESTION.addr(),
                     },
                 );
             } else if n > 0 && n <= 256 {
                 ui.panel(24, area, ui.w - 48, foot - area - 15, 17, 0xfcfefe);
                 ui.record(EMBLEM, 40, area + 13, PEACH, LUMA);
-                ui.strong(71, area + 19, PEACH, ptr!(desktop::APP_LUMA));
+                ui.strong(71, area + 19, PEACH, desktop::APP_LUMA.addr());
                 ui.wrap(44, area + 52, output, n, div(foot - area - 65, 22));
             } else if n > 256 {
-                label!(ui, 30, area + 22, PEACH, desktop::REPHRASE_QUESTION);
+                label!(ui, 30, area + 22, PEACH, desktop::REPHRASE_QUESTION.ptr());
             } else {
-                ui.small(30, line + 136, SOFT, ptr!(desktop::SEND_HINT));
+                ui.small(30, line + 136, SOFT, desktop::SEND_HINT.addr());
             }
-            ui.button(24, foot, 128, ptr!(desktop::NEW_QUESTION), false);
+            ui.button(24, foot, 128, desktop::NEW_QUESTION.addr(), false);
             if e.len <= 64 {
                 ui.button(
                     ui.w - 362,
                     foot,
                     174,
                     if choice > 0 && choice <= 4 {
-                        ptr!(desktop::OPEN_APP)
+                        desktop::OPEN_APP.addr()
                     } else {
-                        ptr!(desktop::FIND_APP)
+                        desktop::FIND_APP.addr()
                     },
                     false,
                 );
             }
-            ui.button(ui.w - 176, foot, 152, ptr!(desktop::SEND), true);
+            ui.button(ui.w - 176, foot, 152, desktop::SEND.addr(), true);
         }
     }
     set(s + 40, choice);
     e.persist(ui);
+}
+fn language_options(ui: &App) {
+    if ui.ev == DRAW {
+        ui.title(26, 126, WHITE, desktop::SYSTEM_LANGUAGE.addr());
+        ui.small(27, 159, SOFT, desktop::LANGUAGE_HINT.addr());
+    }
+    let active = get(ui.d + LANGUAGE);
+    let mut i = 0u64;
+    while i < 2 {
+        let y = 186 + 72 * i;
+        if ui.hit(24, y, ui.w - 48, 62) || ui.key(if i == 0 { 101 } else { 100 }) {
+            ui.request(CHANGE_LANGUAGE, i, 0);
+            return;
+        }
+        if ui.ev == DRAW {
+            let chosen = active == i;
+            let accent = if chosen { MINT } else { WHITE };
+            ui.control(
+                24,
+                y,
+                ui.w - 48,
+                62,
+                15,
+                if chosen { 0xe4f6f1 } else { INK },
+            );
+            ui.panel(42, y + 21, 20, 20, 10, if chosen { MINT } else { 0x879aab });
+            ui.panel(44, y + 23, 16, 16, 8, INK);
+            if chosen {
+                ui.panel(47, y + 26, 10, 10, 5, MINT);
+                ui.small(ui.w - 150, y + 25, MINT, desktop::ACTIVE.addr());
+            }
+            // Both languages keep their native names so a user can always switch back.
+            ui.strong(
+                78,
+                y + 24,
+                accent,
+                if i == 0 {
+                    desktop::LANGUAGE_ENGLISH.addr()
+                } else {
+                    desktop::LANGUAGE_GERMAN.addr()
+                },
+            );
+            ui.panel(ui.w - 74, y + 17, 32, 28, 8, if chosen { INK } else { LIT });
+            ui.center(
+                ui.w - 74,
+                y + 24,
+                32,
+                accent,
+                if i == 0 {
+                    desktop::ENGLISH_SHORTCUT.addr()
+                } else {
+                    desktop::GERMAN_SHORTCUT.addr()
+                },
+            );
+        }
+        i = i + 1;
+    }
 }
 fn info(ui: &App) {
     if ui.ev == SHOW_INFO {
@@ -580,12 +646,20 @@ fn info(ui: &App) {
     let state = get(ui.d + APPEARANCE);
     let style = state & 3;
     let col = div(ui.w - 64, 2);
-    if ui.hit(24, 70, 148, 38) || ui.key(140) {
-        set(ui.s, 0);
+    if ui.hit(24, 70, 444, 38) {
+        set(ui.s, div(ui.a - 24, 148));
         return;
     }
-    if ui.hit(172, 70, 148, 38) || ui.key(142) {
-        set(ui.s, 1);
+    if ui.key(140) || ui.key(142) {
+        if ui.key(140) && view > 0 {
+            set(ui.s, view - 1);
+        } else if ui.key(142) && view < 2 {
+            set(ui.s, view + 1);
+        }
+        return;
+    }
+    if view == 2 && ui.ev != DRAW {
+        language_options(ui);
         return;
     }
     if view == 0 && ui.ev == CLICK {
@@ -609,9 +683,9 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.panel(24, 70, 296, 38, 12, 0xcfdee2);
+    ui.panel(24, 70, 444, 38, 12, 0xcfdee2);
     let mut i = 0u64;
-    while i < 2 {
+    while i < 3 {
         let x = 24 + i * 148;
         ui.control(
             x + 3,
@@ -626,16 +700,18 @@ fn info(ui: &App) {
             83,
             142,
             if view == i { PEACH } else { SOFT },
-            if i == 0 {
-                ptr!(desktop::APPEARANCE)
-            } else {
-                ptr!(desktop::MY_DEVICE)
+            match i {
+                0 => desktop::APPEARANCE.addr(),
+                1 => desktop::MY_DEVICE.addr(),
+                _ => desktop::LANGUAGE_TAB.addr(),
             },
         );
         i = i + 1;
     }
-    if view == 0 {
-        ui.strong(25, 122, WHITE, ptr!(desktop::WALLPAPER));
+    if view == 2 {
+        language_options(ui);
+    } else if view == 0 {
+        ui.strong(25, 122, WHITE, desktop::WALLPAPER.addr());
         i = 0;
         while i < 2 {
             let x = 24 + i * (col + 16);
@@ -648,20 +724,20 @@ fn info(ui: &App) {
                     256,
                     if chosen { INK } else { WHITE },
                     if i == 0 {
-                        ptr!(desktop::WALLPAPER_MORNING)
+                        desktop::WALLPAPER_MORNING.addr()
                     } else {
-                        ptr!(desktop::WALLPAPER_EVENING)
+                        desktop::WALLPAPER_EVENING.addr()
                     },
                 );
                 if chosen {
-                    ui.small(x + col - 53, 257, INK, ptr!(desktop::ACTIVE));
+                    ui.small(x + col - 53, 257, INK, desktop::ACTIVE.addr());
                 }
             }
             i = i + 1;
         }
         ui.control(24, 297, ui.w - 48, 62, 14, INK);
-        ui.strong(40, 309, WHITE, ptr!(desktop::GLASS_EFFECT));
-        ui.small(40, 334, SOFT, ptr!(desktop::GLASS_EFFECT_HINT));
+        ui.strong(40, 309, WHITE, desktop::GLASS_EFFECT.addr());
+        ui.small(40, 334, SOFT, desktop::GLASS_EFFECT_HINT.addr());
         let enabled = style & 2 == 0;
         ui.panel(
             ui.w - 92,
@@ -680,41 +756,41 @@ fn info(ui: &App) {
             INK,
         );
         if ui.h >= 403 {
-            ui.small(26, ui.h - 29, SOFT, ptr!(desktop::APPEARANCE_DURATION));
+            ui.small(26, ui.h - 29, SOFT, desktop::APPEARANCE_DURATION.addr());
         }
     } else {
-        ui.title(26, 130, WHITE, ptr!(desktop::OS_VERSION));
-        ui.small(27, 167, SOFT, ptr!(desktop::DEVICE_SUMMARY));
+        ui.title(26, 130, WHITE, desktop::OS_VERSION.addr());
+        ui.small(27, 167, SOFT, desktop::DEVICE_SUMMARY.addr());
         ui.panel(24, 199, ui.w - 48, 164, 16, INK);
         let right = ui.w - 206;
-        ui.label(42, 214, SOFT, ptr!(desktop::FREE_MEMORY));
+        ui.label(42, 214, SOFT, desktop::FREE_MEMORY.addr());
         ui.num(right, 214, WHITE, get(ui.d + FREE) >> 8);
-        ui.label(right + 64, 214, WHITE, ptr!(desktop::MEMORY_UNIT));
-        ui.label(42, 254, SOFT, ptr!(desktop::APP_LUMA));
-        ui.strong(right, 254, WHITE, ptr!(desktop::ON_THIS_DEVICE));
-        ui.label(42, 294, SOFT, ptr!(desktop::NETWORK));
+        ui.label(right + 64, 214, WHITE, desktop::MEMORY_UNIT.addr());
+        ui.label(42, 254, SOFT, desktop::APP_LUMA.addr());
+        ui.strong(right, 254, WHITE, desktop::ON_THIS_DEVICE.addr());
+        ui.label(42, 294, SOFT, desktop::NETWORK.addr());
         ui.strong(
             right,
             294,
             MINT,
             match get(ui.d + NETWORK) {
-                3 => ptr!(desktop::MAC_WIFI),
-                2 => ptr!(desktop::WIFI),
-                1 => ptr!(desktop::VIRTIO_NET),
-                _ => ptr!(desktop::OFFLINE),
+                3 => desktop::MAC_WIFI.addr(),
+                2 => desktop::WIFI.addr(),
+                1 => desktop::VIRTIO_NET.addr(),
+                _ => desktop::OFFLINE.addr(),
             },
         );
-        ui.label(42, 334, SOFT, ptr!(desktop::FILE_SYSTEM));
+        ui.label(42, 334, SOFT, desktop::FILE_SYSTEM.addr());
         ui.strong(
             right,
             334,
             WHITE,
             if get(ui.d + IS_SEALED) != 0 {
-                ptr!(desktop::STORAGE_ENCRYPTED)
+                desktop::STORAGE_ENCRYPTED.addr()
             } else if get(ui.d + ONLINE) != 0 {
-                ptr!(desktop::STORAGE_SIZE)
+                desktop::STORAGE_SIZE.addr()
             } else {
-                ptr!(desktop::STORAGE_TEMPORARY)
+                desktop::STORAGE_TEMPORARY.addr()
             },
         );
         i = 0;
@@ -731,22 +807,22 @@ fn help(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.title(26, 77, WHITE, ptr!(desktop::GETTING_STARTED));
+    ui.title(26, 77, WHITE, desktop::GETTING_STARTED.addr());
     ui.panel(24, 128, ui.w - 48, 181, 16, INK);
     let mut i = 0u64;
     while i < 4 {
         let y = 144 + 44 * i;
         let key = match i {
-            0 => ptr!(desktop::SEARCH_SHORTCUT),
-            1 => ptr!(desktop::WORKSPACE_SHORTCUT),
-            2 => ptr!(desktop::MAXIMIZE_SHORTCUT),
-            _ => ptr!(desktop::ESCAPE_KEY),
+            0 => desktop::SEARCH_SHORTCUT.addr(),
+            1 => desktop::WORKSPACE_SHORTCUT.addr(),
+            2 => desktop::MAXIMIZE_SHORTCUT.addr(),
+            _ => desktop::ESCAPE_KEY.addr(),
         };
         let text = match i {
-            0 => ptr!(desktop::HELP_SEARCH),
-            1 => ptr!(desktop::HELP_WORKSPACE),
-            2 => ptr!(desktop::HELP_MAXIMIZE),
-            _ => ptr!(desktop::HELP_DISMISS),
+            0 => desktop::HELP_SEARCH.addr(),
+            1 => desktop::HELP_WORKSPACE.addr(),
+            2 => desktop::HELP_MAXIMIZE.addr(),
+            _ => desktop::HELP_DISMISS.addr(),
         };
         ui.label(40, y, WHITE, text);
         ui.panel(ui.w - 186, y - 7, 146, 28, 8, LIT);
@@ -754,9 +830,9 @@ fn help(ui: &App) {
         i = i + 1;
     }
     if ui.h >= 410 {
-        ui.small(26, ui.h - 52, SOFT, ptr!(desktop::HELP_SNAP));
+        ui.small(26, ui.h - 52, SOFT, desktop::HELP_SNAP.addr());
     }
-    ui.button(ui.w - 194, ui.h - 64, 170, ptr!(desktop::OPEN_LUMA), true);
+    ui.button(ui.w - 194, ui.h - 64, 170, desktop::OPEN_LUMA.addr(), true);
 }
 #[no_mangle]
 pub extern "C" fn update(id: u64, data: u64) -> u64 {

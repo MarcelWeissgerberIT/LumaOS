@@ -1,14 +1,17 @@
-//! Dezimalzahlen aus argv addieren. Die Berechnung prüft jede Ziffer vor
-//! der Multiplikation und jeden Summanden vor der Addition auf Überlauf.
+//! Sum decimal arguments from argv. Check for overflow before multiplying by ten
+//! and before adding each operand.
 #![feature(no_core, lang_items, auto_traits)]
 #![allow(internal_features)]
 #![no_core]
 #![no_main]
 #[path = "../../../lang.rs"]
 pub mod lang;
+#[path = "../../locale.rs"]
+mod locale;
 #[path = "../../../build/text/summe.inc"]
 pub mod text;
 use crate::text::summe;
+use locale::german;
 
 extern "C" {
     fn div10(n: u64) -> u64;
@@ -25,9 +28,9 @@ fn byte(p: u64) -> u64 {
 
 fn error(code: u64) -> u64 {
     let msg = if code == INVALID {
-        summe::INVALID_ARGUMENT as *const _ as u64
+        summe::INVALID_ARGUMENT.addr()
     } else {
-        summe::OVERFLOW as *const _ as u64
+        summe::OVERFLOW.addr()
     };
     let mut n = 0u64;
     while byte(msg + n) != 0 {
@@ -41,10 +44,11 @@ fn error(code: u64) -> u64 {
     }
 }
 
-// start.S stellt argc, den Linux-Zeigervektor und 32 Byte Ausgabeplatz
-// bereit. 20 Dezimalstellen und ein LF passen einschließlich u64::MAX.
+// start.S provides argc, the Linux pointer vector and 32 output bytes. Even
+// u64::MAX fits in 20 decimal digits followed by LF.
 #[no_mangle]
 pub extern "C" fn summe(argc: u64, argv: u64, buf: u64) -> u64 {
+    locale::init(argv + (argc + 1) * 8);
     if argc < 2 {
         return error(INVALID);
     }

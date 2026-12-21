@@ -1,7 +1,7 @@
-//! Ein synchroner, kurzlebiger EL0-Prozess auf CPU 0. Der Aufrufer hat
-//! ELF-Kopf, Segmentgrenzen und Länge der unveränderlichen Quelldatei geprüft.
-//! Sämtliche Nutzerdaten werden in eigene, vorher gelöschte Frames kopiert.
-//! Die Nummern für den Hilfsvektor folgen dem Linux-ABI.
+//! Short-lived synchronous EL0 process on CPU 0. The caller has validated the
+//! ELF header, segment bounds and immutable source length. All user data is
+//! copied into dedicated, cleared frames. Auxiliary vector numbers follow the
+//! Linux ABI.
 //! <https://github.com/torvalds/linux/blob/master/include/uapi/linux/auxvec.h>
 use crate::memory::{byte, put, read, write, Frames, PAGE};
 use crate::mmu::{self, USER_RW, USER_RX};
@@ -10,9 +10,8 @@ const FIRST: u64 = 0x10000;
 const END: u64 = 0x20000000;
 const ANON: u64 = 0x3e000000;
 const SMALL: u64 = 0x30000000;
-// Nach load() liegt das ELF vollständig in seinen endgültigen Seiten.
-// Nur in der Codex-Sitzung darf der Loader den bisherigen Transferbereich
-// anschließend für weitere private, vor der Vergabe genullte Seiten nutzen.
+// After load(), all ELF data resides in its final pages. Only a Codex session
+// may reuse the transfer area for private pages, zeroed before allocation.
 pub(super) fn end() -> u64 {
     if super::session::active() {
         ANON
@@ -32,7 +31,7 @@ const SEED: u64 = 0xcf00a000;
 const DEBUG: u64 = 0xcf009000;
 const TOP: u64 = 0x40000000;
 const STACK: u64 = TOP - 512 * PAGE;
-const MASK: u64 = 0xfffff000; // Physische Frames liegen unterhalb 4 GiB.
+const MASK: u64 = 0xfffff000; // Physical frames lie below 4 GiB.
 const RO: u64 = USER_RX | (1u64 << 54);
 const TABLE: u64 = 3;
 const ASID: u64 = 138;
@@ -49,8 +48,8 @@ extern "C" {
     fn run_user(ctx: u64, deadline: u64) -> u64;
 }
 
-// 'table' ist ausschließlich die private L2-Tabelle für das erste GiB.
-// Die Rückgabe ist nur bis zur nächsten Seitengrenze gültig.
+// The table argument refers only to the private L2 table for the first GiB. The
+// result is valid only up to the next page boundary.
 pub(super) fn resolve(table: u64, va: u64, writable: bool) -> u64 {
     if !((va >= FIRST && va < ANON) || (va >= STACK && va < TOP)) {
         return 0;
@@ -86,8 +85,8 @@ pub(super) fn now() -> u64 {
     n
 }
 
-// IRQs sind in EL1 maskiert. WFI kehrt dennoch bei anliegendem
-// Timer-Interrupt zurück. Die PPI vor dem nächsten EL0-Aufruf zurücksetzen.
+// IRQs are masked in EL1. WFI still returns on a pending timer interrupt. Reset
+// the PPI before reentering EL0.
 pub(super) fn idle(ticks: u64) {
     unsafe {
         asm!("msr cntp_tval_el0, {}", "msr cntp_ctl_el0, {}", "isb", "wfi",
@@ -136,9 +135,9 @@ fn slot(table: u64, va: u64) -> u64 {
     (unsafe { read(table + (va >> 21) * 8) } & MASK) + ((va >> 12) & 511) * 8
 }
 
-// Acht reservierte RAM-Dateien für den WAL-Index der eingebetteten DB.
-// Nur explizit gebundene Seiten. Unlink und munmap geben den physischen
-// Speicher erst bei Sitzungsende frei.
+// Eight RAM files reserved for the embedded database's WAL index. Only
+// explicitly bound pages are eligible. Physical memory stays reserved until
+// session end even after unlink or munmap.
 fn shared_page(pa: u64) -> bool {
     pa >= 0xcfe80000 && pa < 0xcff00000
 }
@@ -178,8 +177,8 @@ pub(super) fn free_range(table: u64, len: u64) -> u64 {
     }
     0
 }
-// Nur anonyme Seiten. Kein Zugriff auf ELF, RELRO, Schutzlücke oder Stack.
-// PROT_NONE hinterlegt eine ungültige PTE mit erhaltener physischer Adresse.
+// Anonymous pages only. ELF, RELRO, the guard region and the stack stay out of
+// reach. PROT_NONE keeps the physical address in an invalid PTE.
 fn change(table: u64, va: u64, len: u64, prot: u64, action: u64) -> bool {
     if va < END
         || va >= end()
@@ -303,7 +302,8 @@ fn budget(src: u64, count: u64, entry: u64) -> u64 {
         }
         ph = ph + 56;
     }
-    // Root, L2, Kontext, Stack-L3, 512 Stackseiten, bis zu 240 anonyme L3.
+    // Root, L2, context, stack L3, 512 stack pages and up to 240 anonymous L3
+    // tables.
     if executable && pages <= 384 * 256 {
         516 + ((end() - END) >> 21) + tables
     } else {
@@ -321,7 +321,7 @@ fn page(frames: &mut Frames, table: u64, va: u64, flags: u64) -> u64 {
         }
         let pte = (read(slot) & MASK) + ((va >> 12) & 511) * 8;
         if read(pte) != 0 {
-            return 0; // Zwei Segmente dürfen sich keine Seite teilen.
+            return 0; // Segments must never share a page.
         }
         let pa = if va >= STACK {
             frames.need(ASID)
@@ -382,7 +382,7 @@ fn load(frames: &mut Frames, table: u64, src: u64, count: u64) -> bool {
         }
         ph = ph + 56;
     }
-    // GNU_RELRO nach dem Befüllen und vor der ersten Aktivierung von TTBR0.
+    // Apply GNU_RELRO after loading and before first activating TTBR0.
     ph = src + 64;
     while ph < src + 64 + count * 56 {
         unsafe {
@@ -404,8 +404,8 @@ fn load(frames: &mut Frames, table: u64, src: u64, count: u64) -> bool {
         }
         ph = ph + 56;
     }
-    // Daten über die EL1-Adresse geschrieben, Ausführung über andere VAs.
-    // Auf der einzigen ausführenden CPU deshalb alle I-Cache-Aliase verwerfen.
+    // Data was written through EL1 and runs at different virtual addresses.
+    // Invalidate all I-cache aliases on the sole CPU executing the process.
     unsafe {
         asm!("dsb ish", "ic iallu", "dsb ish", "isb", options(nostack));
     }
@@ -420,8 +420,8 @@ fn aux(p: u64, key: u64, value: u64) -> u64 {
     p + 16
 }
 
-// Der obere Stack-Frame enthält den 16-Byte-ausgerichteten Anfangs-SP,
-// bis zu 64 Argumentzeiger, den Hilfsvektor, ggf. die PHDRs und die Zeichen.
+// The top stack frame holds the 16-byte-aligned initial SP, up to 64 argument
+// pointers, the auxiliary vector, optional PHDRs and argument strings.
 fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
     let sp = top_page + PAGE - 3072;
     let strings = top_page + PAGE - 128;
@@ -452,7 +452,7 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
             i = i + 1;
         }
         write(sp, argc);
-        // Bei ELF ohne eingeblendete PHDRs gibt es eine eigene Kopie.
+        // Make a separate copy for ELF files without mapped PHDRs.
         let mut phdr = 0u64;
         let mut p = src + 64;
         while p < src + 64 + 56 * count {
@@ -467,8 +467,9 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
             phdr = TOP - 1024;
             copy(top_page + PAGE - 1024, src + 64, 56 * count);
         }
-        // Zwei Gastvariablen, keine geerbte Umgebung des Entwicklungsrechners.
-        // Die nullinitialisierte Seite liefert die abschließenden Nullzeiger.
+        // Provide HOME, PATH and LUMA_LANG without inheriting the development
+        // host's environment. The zero-filled page provides the terminating null
+        // pointers.
         copy(
             top_page + PAGE - 1088,
             b"HOME=/home/luma\0" as *const _ as u64,
@@ -481,14 +482,21 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
         );
         write(sp + (argc + 2) * 8, TOP - 1088);
         write(sp + (argc + 3) * 8, TOP - 1072);
-        p = super::session::environment(top_page + PAGE, TOP, sp + (argc + 4) * 8) + 8;
+        let locale = if crate::german() {
+            b"LUMA_LANG=de\0" as *const _ as u64
+        } else {
+            b"LUMA_LANG=en\0" as *const _ as u64
+        };
+        copy(top_page + PAGE - 1104, locale, 13);
+        write(sp + (argc + 4) * 8, TOP - 1104);
+        p = super::session::environment(top_page + PAGE, TOP, sp + (argc + 5) * 8) + 8;
         p = aux(p, 3, phdr);
         p = aux(p, 4, 56);
         p = aux(p, 5, count);
         p = aux(p, 6, PAGE);
         p = aux(p, 7, 0);
         p = aux(p, 9, read(src + 24));
-        p = aux(p, 16, 3); // AArch64 FP und ASIMD
+        p = aux(p, 16, 3); // AArch64 FP and ASIMD
         p = aux(p, 17, 100);
         p = aux(p, 11, 1000);
         p = aux(p, 12, 1000);
@@ -504,8 +512,8 @@ fn stack(top_page: u64, src: u64, count: u64, argv: u64, n: u64) -> bool {
     true
 }
 
-// Der Kernel ist Softfloat. Beide Vektorsätze bleiben in der Kontextseite,
-// einschließlich FPCR und FPSR. Auch bei IRQ und Abbruch wird zurückgetauscht.
+// The kernel uses soft float. The context page stores both vector sets,
+// including FPCR and FPSR. Restore them even after an IRQ or abort.
 #[inline(always)]
 unsafe fn exchange(save: u64, restore: u64) {
     asm!(
@@ -622,7 +630,7 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) 
             return DENIED;
         }
         calls = calls + 1;
-        // x0..x30 liegen in ctx[0..248].
+        // Registers x0..x30 occupy ctx[0..248].
         let result = super::syscall(ctx, table, deadline);
         if expired(deadline) {
             return TIMEOUT;
@@ -636,7 +644,7 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) 
         if active && calls & 63 == 0 && super::abi::schedule(ctx, table, deadline) != 0 {
             return DENIED;
         }
-        // run_user hat ELR bereits auf die Instruktion nach SVC gesetzt.
+        // run_user already set ELR to the instruction after SVC.
     }
 }
 
@@ -667,8 +675,8 @@ fn release(frames: &mut Frames, table: u64) {
     }
 }
 
-/// 0..255 Exitstatus, 256 ungültige Daten, 257 belegt/kein Platz,
-/// 258 Zeit abgelaufen, 259 Ausnahme, 260 Aufruf abgewiesen.
+/// Return 0..255 for exit status, 256 for invalid data, 257 for busy or out of
+/// space, 258 for timeout, 259 for an exception or 260 for a rejected call.
 pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64) -> u64 {
     if n == 0 || n > 127 || argv == 0 || src == 0 {
         return BAD;

@@ -1,6 +1,6 @@
-//! Nur hier werden die von den Apps beantragten Aktionen vermittelt.
-//! Der Aufrufer kennt Sender, Fenstergeometrie und aktives Dokument.
-//! Die Apps können weder eine fremde Identität noch einen Zeiger übergeben.
+//! All app requests for actions pass through this service.
+//! The caller knows the sender, window geometry and active document.
+//! Apps cannot impersonate another app or pass a pointer.
 use super::*;
 use crate::memory::{byte, put, read, write};
 use crate::{agent, lumafs, tasks};
@@ -42,6 +42,7 @@ impl Window {
         }
         let d = self.proc.page(0);
         set(d + EVENT, ev);
+        set(d + LANGUAGE, crate::language_id());
         set(d + WIDTH_IN, self.w);
         set(d + HEIGHT_IN, self.h);
         set(d + A, a);
@@ -91,7 +92,7 @@ impl Window {
     pub(super) fn content(&self, hover: u64) {
         let d = self.proc.page(0);
         if self.failed {
-            label!(self.x + 22, self.y + 98, PEACH, desktop::APP_STOPPED);
+            label!(self.x + 22, self.y + 98, PEACH, desktop::APP_STOPPED.ptr());
             return;
         }
         let count = val(d + NPAINT);
@@ -133,7 +134,7 @@ impl Window {
                             } else if pixels <= avail {
                                 words(left, top, at + 24, n, c, big);
                             } else if header & 65535 != CENTER && n * 12 <= avail {
-                                // Sehr breite Zeilen bleiben mit fester Zeichenbreite sichtbar.
+                                // Use fixed-width glyphs to keep very long lines visible.
                                 let mut j = 0u64;
                                 while j < n {
                                     letter(left + j * 12, top, unsafe { byte(at + 24 + j) }, c, 2);
@@ -229,7 +230,7 @@ impl Desktop {
     }
     fn load_at(&mut self, id: u64, offset: u64) -> bool {
         let page = self.notes.proc.page(2);
-        // Bei invalidem Leseergebnis das bisherige Dokument erhalten.
+        // Keep the existing document if the read result is invalid.
         let temp = self.notes.proc.page(4);
         let size = if id == 0 { 0u64 } else { lumafs::size(id) };
         let len = if id == 0 {
@@ -313,7 +314,7 @@ impl Desktop {
                 name_at(d + NAME + 32, self.source);
             }
             if self.folder == 0 {
-                string(d + NAME, desktop::MY_FILES as *const _ as u64);
+                string(d + NAME, desktop::MY_FILES.addr());
                 string(list, b"NOTE.TXT\0" as *const _ as u64);
                 set(list + 16, 0);
                 set(
@@ -343,8 +344,8 @@ impl Desktop {
             set(d + COUNT, i + 1);
         }
     }
-    // Status 1 Erfolg, 2 Fehler, 3 ungesicherter Text, 4/5 Zwischenablage,
-    // 6 Ordner nicht leer, 7 geschützter Eintrag.
+    // Status codes 1 success, 2 error, 3 unsaved text, 4/5 clipboard,
+    // 6 nonempty folder, 7 protected entry.
     fn manage(&mut self, op: u64, index: u64, n: u64) -> u64 {
         if index >= 127 || n > 15 {
             return 2;
@@ -474,6 +475,18 @@ impl Desktop {
         let arg = val(d + ARG);
         let n = val(d + LEN);
         let src = self.window(id).proc.page(2);
+        if id == SYSTEM_APP
+            && op == CHANGE_LANGUAGE
+            && n == 0
+            && arg <= 1
+            && (ev == CLICK || (ev == KEY && ((a == 101 && arg == 0) || (a == 100 && arg == 1))))
+        {
+            crate::set_language(arg);
+            say!(b"WM LANGUAGE id=\0");
+            crate::hex(arg);
+            crate::newline();
+            return;
+        }
         if id == SYSTEM_APP && op == CHANGE_STYLE && ev == CLICK && arg < 4 {
             if arg & 1 == 0 || has_evening() {
                 if arg & 1 != self.appearance & 1 {

@@ -4,6 +4,7 @@
   "INTENT_HELP": "Was kann ich tun",
   "INTENT_FILES": "Zeig mir meine Dateien",
   "INTENT_UNKNOWN": "wie wird das wetter morgen",
+  "MODEL_PROMPT_EN": "What is a kernel?",
   "MODEL_PROMPT": "Was ist ein Kernel?",
   "FS_CONTENT": "Hallo LumaFS!\n",
   "FS_PROJECTS": "Projekte",

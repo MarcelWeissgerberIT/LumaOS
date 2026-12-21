@@ -1,8 +1,8 @@
-//! Dateiansicht im eigenen Prozess. Nur Eintragsnummer und Name verlassen
-//! die App, Zugriffsrechte und aktuelle Ordner verwaltet der Kernel.
+//! The file browser runs in a separate process. Only entry IDs and names
+//! leave the app. The kernel manages access rights and current directories.
 use super::*;
 use crate::text::files as labels;
-// Die Suche verwendet nur die bereits angezeigte Liste im eigenen Adressraum.
+// Search only the list already displayed in this address space.
 const FIND: u64 = 14;
 fn fold(c: u64) -> u64 {
     if c >= 65 && c <= 90 {
@@ -28,14 +28,14 @@ fn contains(text: u64, query: u64, len: u64) -> bool {
 }
 fn title(op: u64) -> u64 {
     match op {
-        MKFILE => ptr!(labels::ADD_FILE),
-        MKDIR => ptr!(labels::ADD_FOLDER),
-        RENAME => ptr!(labels::RENAME),
-        COPY => ptr!(labels::COPY),
-        CUT => ptr!(labels::CUT),
-        PASTE => ptr!(labels::PASTE),
-        REMOVE => ptr!(labels::DELETE),
-        _ => ptr!(labels::OPEN),
+        MKFILE => labels::ADD_FILE.addr(),
+        MKDIR => labels::ADD_FOLDER.addr(),
+        RENAME => labels::RENAME.addr(),
+        COPY => labels::COPY.addr(),
+        CUT => labels::CUT.addr(),
+        PASTE => labels::PASTE.addr(),
+        REMOVE => labels::DELETE.addr(),
+        _ => labels::OPEN.addr(),
     }
 }
 fn shortcut(k: u64) -> u64 {
@@ -55,29 +55,29 @@ fn shortcut(k: u64) -> u64 {
 }
 fn message(status: u64) -> u64 {
     match status {
-        2 => ptr!(labels::CHECK_DESTINATION),
-        3 => ptr!(labels::SAVE_TEXT_FIRST),
-        4 => ptr!(labels::COPY_READY),
-        5 => ptr!(labels::PASTE_AT_DESTINATION),
-        6 => ptr!(labels::FOLDER_NOT_EMPTY),
-        7 => ptr!(labels::RESERVED_ENTRY),
-        8 => ptr!(labels::NO_MATCH),
-        9 => ptr!(labels::NEXT_MATCH_HINT),
+        2 => labels::CHECK_DESTINATION.addr(),
+        3 => labels::SAVE_TEXT_FIRST.addr(),
+        4 => labels::COPY_READY.addr(),
+        5 => labels::PASTE_AT_DESTINATION.addr(),
+        6 => labels::FOLDER_NOT_EMPTY.addr(),
+        7 => labels::RESERVED_ENTRY.addr(),
+        8 => labels::NO_MATCH.addr(),
+        9 => labels::NEXT_MATCH_HINT.addr(),
         _ => ptr!(b"\0"),
     }
 }
 fn entry(ui: &App, i: u64) -> u64 {
     ui.d + 12288 + ITEM_BYTES * i
 }
-// Element 0 ist im Stamm die feste Notiz, sonst der übergeordnete
-// Ordner. Der Rückweg hat ein eigenes Ziel in der Titelleiste.
+// Entry 0 is the fixed note at the root and the parent folder elsewhere.
+// The title bar has a separate back button.
 const TOOL: u64 = 126;
 const TOP: u64 = 180;
 const LIST_Y: u64 = TOP + 36;
 const TILE_Y: u64 = TOP + 8;
 const ROW: u64 = 42;
-// Ab 520 Pixel Höhe passen drei Reihen mit jeweils mindestens 68 Pixeln.
-// Die untere Aktionszeile bleibt auch beim Wechsel der Auswahl frei.
+// At 520 pixels or taller, three rows fit with at least 68 pixels each.
+// Keep the bottom action bar clear when the selection changes.
 fn tile_height(h: u64) -> u64 {
     let room = h - 64 - 60 - 4 - TILE_Y;
     if room >= 204 {
@@ -115,8 +115,8 @@ fn actions(ui: &App, y: u64) -> u64 {
     0
 }
 
-// Kleine numerische Angaben haben dieselbe proportionale Schrift wie
-// die Eintragsnamen. Jeder Text wird beim Zeichnen sofort kopiert.
+// Small numbers share the proportional font used for entry names.
+// Drawing operations copy each string immediately.
 fn quantity(ui: &App, mut n: u64, suffix: u64) -> u64 {
     let end = ui.s + 144;
     let mut p = end;
@@ -139,17 +139,17 @@ fn quantity(ui: &App, mut n: u64, suffix: u64) -> u64 {
 }
 fn size(ui: &App, n: u64) -> u64 {
     if n >= 1048576 {
-        quantity(ui, n >> 20, ptr!(labels::MEBIBYTES_SUFFIX))
+        quantity(ui, n >> 20, labels::MEBIBYTES_SUFFIX.addr())
     } else if n >= 10000 {
-        quantity(ui, n >> 10, ptr!(labels::KIBIBYTES_SUFFIX))
+        quantity(ui, n >> 10, labels::KIBIBYTES_SUFFIX.addr())
     } else {
         quantity(
             ui,
             n,
             if n == 1 {
-                ptr!(labels::BYTE_SUFFIX)
+                labels::BYTE_SUFFIX.addr()
             } else {
-                ptr!(labels::BYTES_SUFFIX)
+                labels::BYTES_SUFFIX.addr()
             },
         )
     }
@@ -168,13 +168,13 @@ fn kind(item: u64) -> u64 {
 }
 fn describe(item: u64, id: u64) -> u64 {
     match id {
-        FILES => ptr!(labels::TYPE_FOLDER),
-        WEB => ptr!(labels::TYPE_WEB_PAGE),
-        _ if get(item + 24) > 4096 => ptr!(labels::TYPE_PREVIEW),
+        FILES => labels::TYPE_FOLDER.addr(),
+        WEB => labels::TYPE_WEB_PAGE.addr(),
+        _ if get(item + 24) > 4096 => labels::TYPE_PREVIEW.addr(),
         _ if string(item) >= 4 && contains(item + string(item) - 4, ptr!(b".txt"), 4) => {
-            ptr!(labels::TYPE_TEXT_FILE)
+            labels::TYPE_TEXT_FILE.addr()
         }
-        _ => ptr!(labels::TYPE_FILE),
+        _ => labels::TYPE_FILE.addr(),
     }
 }
 
@@ -201,7 +201,7 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
     let enabled = mode == 0;
     let name = ui.d + NAME;
     if nested {
-        tool(ui, 24, 70, 40, ptr!(labels::PREVIOUS_ARROW), enabled);
+        tool(ui, 24, 70, 40, labels::PREVIOUS_ARROW.addr(), enabled);
         if string(name) * 28 + 98 <= search {
             ui.title(78, 78, WHITE, name);
         } else {
@@ -219,9 +219,9 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
         } else {
             ui.panel(search + 1, 72, 224, 36, 10, INK);
         }
-        label!(ui, search + 13, 84, SOFT, labels::SEARCH_FOLDER);
+        label!(ui, search + 13, 84, SOFT, labels::SEARCH_FOLDER.ptr());
         ui.panel(ui.w - 55, 79, 22, 22, 5, LIT);
-        ui.small(ui.w - 48, 85, SOFT, ptr!(labels::SEARCH_SHORTCUT));
+        ui.small(ui.w - 48, 85, SOFT, labels::SEARCH_SHORTCUT.addr());
     }
     tool(ui, 24, TOOL, 118, title(MKDIR), enabled);
     tool(ui, 150, TOOL, 104, title(MKFILE), enabled);
@@ -239,19 +239,19 @@ fn heading(ui: &App, nested: bool, mode: u64, len: u64, grid: bool, clip: u64) {
         TOOL + 13,
         81,
         if grid { SOFT } else { PEACH },
-        ptr!(labels::LIST_VIEW),
+        labels::LIST_VIEW.addr(),
     );
     ui.center(
         x + 84,
         TOOL + 13,
         81,
         if grid { PEACH } else { SOFT },
-        ptr!(labels::GRID_VIEW),
+        labels::GRID_VIEW.addr(),
     );
 }
 
-// Im Raster bleiben Anfang und Dateiendung sichtbar. Für den gewählten
-// Eintrag erscheint bei Bedarf der vollständige Name in der Statuszeile.
+// In grid view keep the start of the name and the file extension visible.
+// Show the full name of the selected item in the status bar when necessary.
 fn tile_name(ui: &App, item: u64, w: u64) -> u64 {
     let n = min(string(item), 15);
     let mut i = 0u64;
@@ -316,11 +316,11 @@ fn row(ui: &App, item: u64, x: u64, y: u64, w: u64, grid: bool, selected: bool) 
     if id != FILES {
         ui.label(ui.w - 123, y + 14, SOFT, size(ui, get(item + 24)));
     } else {
-        label!(ui, ui.w - 60, y + 14, SOFT, labels::NEXT_ARROW);
+        label!(ui, ui.w - 60, y + 14, SOFT, labels::NEXT_ARROW.ptr());
     }
 }
 pub fn update(ui: &App) {
-    // Die erste Antwort kann noch vor der ersten Dateiliste eintreffen.
+    // The first reply can arrive before the first file list.
     let count = min(get(ui.d + COUNT), 127);
     let nested = count > 0 && get(entry(ui, 0) + 16) != 0;
     let first = if nested { 1u64 } else { 0u64 };
@@ -330,8 +330,8 @@ pub fn update(ui: &App) {
     let name = ui.d + NEWNAME;
     let edit_y = foot - 60;
     let grid = get(s + 56) == 1;
-    // Maximal fünf Spalten und drei Zeilen zu je drei Zeichenaufträgen.
-    // Damit bleibt auch für Dialog, Zwischenablage und Navigation Platz.
+    // Reserve three drawing commands per cell for up to five columns
+    // and three rows, leaving space for dialogs, clipboard and navigation.
     let cols = if grid { min(div(ui.w - 60, 174), 5) } else { 1 };
     let cell = div(ui.w - 60, cols);
     let top = if grid { TILE_Y } else { LIST_Y };
@@ -403,7 +403,7 @@ pub fn update(ui: &App) {
         let mut op = 0u64;
         if ui.ev == KEY {
             if ui.a == 103 {
-                // G wechselt zwischen Liste und Raster.
+                // G switches between list and grid view.
                 set(s + 56, if grid { 0 } else { 1 });
             } else if ui.a == 141 && index >= first + cols {
                 index = index - cols;
@@ -518,12 +518,12 @@ pub fn update(ui: &App) {
         let mid = ui.w >> 1;
         let y = (TOP + edit_y) >> 1;
         ui.icon(mid - 20, y - 34, 40, FILES);
-        ui.center(24, y + 20, ui.w - 48, SOFT, ptr!(labels::EMPTY_FOLDER));
+        ui.center(24, y + 20, ui.w - 48, SOFT, labels::EMPTY_FOLDER.addr());
     } else {
         if !grid {
-            ui.small(42, TOP + 12, SOFT, ptr!(labels::NAME));
-            ui.small(ui.w - 254, TOP + 12, SOFT, ptr!(labels::TYPE));
-            ui.small(ui.w - 123, TOP + 12, SOFT, ptr!(labels::SIZE));
+            ui.small(42, TOP + 12, SOFT, labels::NAME.addr());
+            ui.small(ui.w - 254, TOP + 12, SOFT, labels::TYPE.addr());
+            ui.small(ui.w - 123, TOP + 12, SOFT, labels::SIZE.addr());
         }
         let mut i = 0u64;
         while i < rows * cols && i + start * cols < total {
@@ -555,10 +555,10 @@ pub fn update(ui: &App) {
     if dialog {
         let hint = match mode {
             RENAME => title(RENAME),
-            PASTE => ptr!(labels::CREATE_COPY),
-            MKDIR => ptr!(labels::NEW_FOLDER),
-            MKFILE => ptr!(labels::NEW_FILE),
-            _ => ptr!(labels::CONFIRM_DELETE),
+            PASTE => labels::CREATE_COPY.addr(),
+            MKDIR => labels::NEW_FOLDER.addr(),
+            MKFILE => labels::NEW_FILE.addr(),
+            _ => labels::CONFIRM_DELETE.addr(),
         };
         ui.strong(
             42,
@@ -580,12 +580,12 @@ pub fn update(ui: &App) {
             foot + 15,
             SOFT,
             match mode {
-                REMOVE => ptr!(labels::DELETE_PERMANENTLY),
-                FIND => ptr!(labels::SEARCH_BY_NAME),
-                _ => ptr!(labels::NAME_LIMIT),
+                REMOVE => labels::DELETE_PERMANENTLY.addr(),
+                FIND => labels::SEARCH_BY_NAME.addr(),
+                _ => labels::NAME_LIMIT.addr(),
             },
         );
-        ui.button(ui.w - 272, foot, 112, ptr!(labels::CANCEL), false);
+        ui.button(ui.w - 272, foot, 112, labels::CANCEL.addr(), false);
         let x = ui.w - 150;
         if mode == REMOVE {
             ui.control(x, foot, 128, 40, 11, DANGER);
@@ -596,8 +596,8 @@ pub fn update(ui: &App) {
                 foot,
                 128,
                 match mode {
-                    FIND => ptr!(labels::SEARCH),
-                    MKFILE | MKDIR => ptr!(labels::CREATE),
+                    FIND => labels::SEARCH.addr(),
+                    MKFILE | MKDIR => labels::CREATE.addr(),
                     RENAME => title(RENAME),
                     _ => title(PASTE),
                 },
@@ -618,9 +618,9 @@ pub fn update(ui: &App) {
             ui.label(24, foot + 13, SOFT, entry(ui, index));
         } else {
             let suffix = if total == 1 {
-                ptr!(labels::ENTRY_SUFFIX)
+                labels::ENTRY_SUFFIX.addr()
             } else {
-                ptr!(labels::ENTRIES_SUFFIX)
+                labels::ENTRIES_SUFFIX.addr()
             };
             ui.label(24, foot + 13, SOFT, quantity(ui, total, suffix));
         }
@@ -638,14 +638,14 @@ pub fn update(ui: &App) {
                 foot + 13,
                 39,
                 if index > first { WHITE } else { SOFT },
-                ptr!(labels::PREVIOUS_ARROW),
+                labels::PREVIOUS_ARROW.addr(),
             );
             ui.center(
                 ui.w - 204,
                 foot + 13,
                 39,
                 if index + 1 < count { WHITE } else { SOFT },
-                ptr!(labels::NEXT_ARROW),
+                labels::NEXT_ARROW.addr(),
             );
         }
         ui.button(
@@ -653,7 +653,7 @@ pub fn update(ui: &App) {
             foot,
             128,
             if total == 0 {
-                ptr!(labels::BACK)
+                labels::BACK.addr()
             } else {
                 title(OPEN)
             },

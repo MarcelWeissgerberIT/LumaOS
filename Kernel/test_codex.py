@@ -107,7 +107,7 @@ def run(tmp, elf):
         return machine(*args, cpu='cortex-a53', **kwargs)
 
     with patch.object(launch, 'relay', side_effect=console) as relay, patch.object(launch.boot, 'machine', a53):
-        cli('--apps')
+        cli('--language', 'de', '--apps')
         relay.assert_called_once()
     print(transcript[0], flush=True)
     print('CODEX CONSOLE PASS | cortex-a53 | codex --version', flush=True)

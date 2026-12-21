@@ -12,7 +12,16 @@ _start:
     add x0, x0, :lo12:workspace
     ldr x1, [sp]          // argc
     ldr x2, [sp,#16]      // argv[1], bei argc=1 NULL
+    add x3, sp, #16
+    add x3, x3, x1, lsl #3 // envp starts after the null argv terminator
     bl shell
     mov x8, #94
     svc #0
     brk #0
+
+// Locale of this process, initialized from the Linux environment.
+.bss
+.global __luma_de
+.hidden __luma_de
+__luma_de:
+    .skip 1

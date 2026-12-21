@@ -9,7 +9,7 @@ host=$("$compiler" -vV | sed -n 's/^host: //p')
 root=$("$compiler" --print sysroot)
 linker=${LLD:-"$root/lib/rustlib/$host/bin/rust-lld"}
 mkdir -p ../build/apple
-python3 -B ../locales/compile.py apple
+python3 -B ../locales/compile.py apple --apple-language "${LUMA_LANG:-en}"
 out=../build/apple
 "${CLANG:-clang}" -target aarch64-none-elf -c entry.S -o "$out/entry.o"
 "$compiler" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \

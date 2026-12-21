@@ -11,7 +11,7 @@ from test_system import command, require
 
 def test(tmp, disk, password, model=None):
     with launch.volume(disk, password) as (actual, key, new, publish):
-        args = boot.machine(model, 2, tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+        args = boot.machine(model, 2, tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
         with launch.running(args, tmp, key) as uart:
             uart.until(b'READY h help')
             publish()

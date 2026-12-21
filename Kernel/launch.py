@@ -22,6 +22,7 @@ import termios
 import tty
 
 import boot
+from locales import selection
 import app_launch
 from volume import KERNEL, ROOT, SIZE
 
@@ -42,13 +43,14 @@ def derive(password, salt):
     return hashlib.pbkdf2_hmac('sha256', password.encode('utf-8'), salt, ROUNDS, dklen=32)
 
 
-def ask(new):
+def ask(new, language='en'):
+    words = selection.messages(language)
     if not sys.stdin.isatty():
         raise ValueError('Zum Entsperren bitte in einem interaktiven Terminal starten.')
-    prompt = 'Neue LumaFS-Passphrase' if new else 'LumaFS-Passphrase'
+    prompt = words['NEW_PASSWORD'] if new else words['PASSWORD']
     phrase = getpass.getpass(prompt + '  ')
-    if new and phrase != getpass.getpass('Passphrase wiederholen  '):
-        raise ValueError('Die Passphrasen stimmen nicht überein.')
+    if new and phrase != getpass.getpass(words['REPEAT'] + '  '):
+        raise ValueError(words['MISMATCH'])
     return phrase
 
 
@@ -62,8 +64,9 @@ def host_file(path, size=None):
 
 
 @contextlib.contextmanager
-def volume(path, password=ask, large=False):
+def volume(path, password=ask, large=False, language='en'):
     """Erst nach erfolgreichem Gaststart bekommt eine neue Datei ihren Namen."""
+    words = selection.messages(language)
     path = path.absolute()
     if path.parent.is_symlink():
         raise ValueError('Symbolischer Link als Datenverzeichnis abgewiesen.')
@@ -78,8 +81,8 @@ def volume(path, password=ask, large=False):
         growing = False
         if new:
             if any(os.path.lexists(path.parent / f'LumaFS-{v}.img') for v in ('0.5', '0.4')):
-                print('Das alte Abbild bleibt als Klartext erhalten.', flush=True)
-            print('Neue verschlüsselte LumaFS-Datei. Die Passphrase lässt sich nicht zurücksetzen.', flush=True)
+                print(words['OLD_DISK'], flush=True)
+            print(words['NEW_DISK'], flush=True)
             stream = stack.enter_context(tempfile.NamedTemporaryFile(dir=path.parent, prefix='.luma06-', delete=False))
             actual = Path(stream.name)
             stack.callback(actual.unlink, missing_ok=True)
@@ -121,7 +124,7 @@ def volume(path, password=ask, large=False):
                 stream.truncate(LARGE_VAULT + HEADER)
                 stream.flush()
                 os.fsync(stream.fileno())
-        key = derive(password(new), salt)
+        key = derive(ask(new, language) if password is ask else password(new), salt)
 
         def publish():
             if new:
@@ -390,6 +393,7 @@ def running(args, tmp, key, wifi=None, tls=False, stderr=None):
 
 def relay(uart, terminal):
     proc = uart.p
+    updates = getattr(uart, 'updates', None)
     tty_mode = terminal and sys.stdin.isatty()
     old = termios.tcgetattr(sys.stdin) if tty_mode else None
     try:
@@ -405,7 +409,7 @@ def relay(uart, terminal):
                 chunk = os.read(proc.stdout.fileno(), 8192)
                 if not chunk:
                     break
-                sys.stdout.buffer.write(chunk)
+                sys.stdout.buffer.write(updates.filter(chunk) if updates else chunk)
                 sys.stdout.buffer.flush()
             if sys.stdin in ready:
                 data = os.read(sys.stdin.fileno(), 4096)
@@ -443,9 +447,17 @@ def start(opts, disk=DISK, password=ask):
         raise ValueError('Noch kein LumaFS-Laufwerk vorhanden. Zuerst eine App installieren oder normal starten.')
     if not KERNEL.is_file():
         subprocess.run(['sh', 'build.sh'], cwd=ROOT, check=True)
+    ordinary = not (installing or moving or cmd is not None)
+    prompt = ordinary and password is ask and sys.stdin.isatty()
+    language = selection.choose(disk, opts.language, prompt)
+    words = selection.messages(language)
+    updates = selection.Updates(disk) if ordinary else None
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
-        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores, network=network)
+        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores,
+                            network=network, language=language)
+        if updates:
+            args += boot.flag(selection.COOKIE, updates.cookie)
         if tls:
             args += pinned_servers(tmp, targets)
         if installing:
@@ -461,7 +473,7 @@ def start(opts, disk=DISK, password=ask):
         else:
             args += graphics(tmp)
         large = installing and (tmp / 'input.elf').stat().st_size + 32 > MAX_FILE
-        with volume(disk, password, large) as (actual, key, new, publish):
+        with volume(disk, password, large, language) as (actual, key, new, publish):
             if large and not new and actual != disk.absolute():
                 args += boot.flag(0xc300c058, 1)
             if new and cmd is not None:
@@ -477,12 +489,12 @@ def start(opts, disk=DISK, password=ask):
                 if installing:
                     app_launch.check_install(uart)
                     publish()
-                    print('App installiert  ' + (opts.name or opts.install_app.name))
+                    print(words['INSTALLED'] + '  ' + (opts.name or opts.install_app.name))
                     return
                 if cmd is not None:
                     code = app_launch.result(uart)
                     if opts.remove_app:
-                        print('App entfernt  ' + opts.remove_app)
+                        print(words['REMOVED'] + '  ' + opts.remove_app)
                     return code
                 if moving:
                     uart.until(b'TRANSFER IN ' if incoming else b'TRANSFER OUT ', 180)
@@ -490,13 +502,16 @@ def start(opts, disk=DISK, password=ask):
                     if outgoing:
                         export(tmp, size, opts.to)
                     publish()
-                    print(f'LumaFS hat {size} Bytes übertragen.')
+                    print(words['TRANSFER'].format(size=size))
                     return
                 uart.until(b'READY ')
                 publish()
-                print(f'LumaFS entsperrt  {disk}', flush=True)
+                uart.updates = updates
+                if prompt and not opts.language and not selection.saved(disk):
+                    selection.save(disk, language)
+                print(words['UNLOCKED'] + '  ' + str(disk), flush=True)
                 if network or opts.wifi_serial:
-                    print('HTTP ist unverschlüsselt. Nur mit Testdaten verwenden.', flush=True)
+                    print(words['HTTP'], flush=True)
                 if opts.terminal:
                     uart.until(b'release A/B')
                     uart.until(b'\n')
@@ -504,34 +519,69 @@ def start(opts, disk=DISK, password=ask):
                         uart.send(b'A')
                     elif not opts.monitor:
                         uart.send(b'o')
-                    print('A öffnet die App-Konsole, o den Agenten. ende kehrt zum Monitor zurück. Strg+C beendet QEMU.', flush=True)
+                    print(words['TERMINAL'], flush=True)
                 relay(uart, opts.terminal)
 
 
-def options(terminal=False):
-    p = argparse.ArgumentParser(description=__doc__)
+def cli_parser(description, language, factory, **kwargs):
+    """Render help in the selected language without pre-parsing any arguments."""
+    words = selection.messages(language)
+
+    class Formatter(argparse.HelpFormatter):
+        def start_section(self, heading):
+            if heading in ('optional arguments', 'options'):
+                heading = words['CLI_OPTIONS']
+            elif heading == 'positional arguments':
+                heading = words['CLI_ARGUMENTS']
+            super().start_section(heading)
+
+        def add_usage(self, usage, actions, groups, prefix=None):
+            super().add_usage(usage, actions, groups, prefix or words['CLI_USAGE'] + ': ')
+
+    class Help(argparse.Action):
+        def __call__(self, parser, namespace, values, option_string=None):
+            # Only argparse knows whether --help belongs to us or to --run-app.
+            # Never open a disk or prompt for a saved preference to display help.
+            requested = namespace.language or language
+            if requested == 'auto':
+                requested = selection.detected()
+            target = parser if requested == language else factory(requested)
+            target.print_help()
+            parser.exit()
+
+    parser = argparse.ArgumentParser(description=words[description], add_help=False,
+                                     formatter_class=Formatter, **kwargs)
+    parser.add_argument('-h', '--help', action=Help, nargs=0, default=argparse.SUPPRESS,
+                        help=words['CLI_HELP'])
+    parser.add_argument('--language', choices=('en', 'de', 'auto'), help=words['CLI_LANGUAGE'])
+    return parser, words
+
+
+def options(terminal=False, *, desktop=False, language='en'):
+    p, words = cli_parser('CLI_DESKTOP' if desktop else 'CLI_LAUNCH', language,
+                          lambda code: options(terminal, desktop=desktop, language=code))
     p.set_defaults(terminal=terminal)
-    p.add_argument('--terminal', action='store_true', help='Agent im Terminal öffnen')
-    p.add_argument('--monitor', action='store_true', help='Direkt zum Kernelmonitor')
-    p.add_argument('--model', type=Path, help='Lokales GGUF v3 für den EL0-Decoder')
-    p.add_argument('--tokens', type=int, default=8, help='GGUF-Ausgabelimit von 1 bis 64')
-    p.add_argument('--cores', type=int, choices=(1, 4), default=0,
-                   help='Kerne pro Inferenz, standardmäßig vier bei GGUF und einer beim kleinen Modell')
+    p.add_argument('--terminal', action='store_true', help=words['CLI_TERMINAL'])
+    p.add_argument('--monitor', action='store_true', help=words['CLI_MONITOR'])
+    p.add_argument('--model', type=Path, metavar=words['CLI_FILE'], help=words['CLI_MODEL'])
+    p.add_argument('--tokens', type=int, default=8, help=words['CLI_TOKENS'])
+    p.add_argument('--cores', type=int, choices=(1, 4), default=0, help=words['CLI_CORES'])
     net = p.add_mutually_exclusive_group()
-    net.add_argument('--network', action='store_true', help='VirtIO-Ethernet für HTTP und optionales TLS aktivieren')
-    net.add_argument('--mac-wifi', action='store_true',
-                     help='Mac-WLAN beim Start prüfen, dann über QEMUs virtuelles Netzwerk verbinden')
-    net.add_argument('--wifi-serial', type=Path, help='Serielles ESP-AT-Modul für WLAN, 115200 Baud')
-    p.add_argument('--tls-pin', action='append', default=[], metavar='HOST[:PORT]=DATEI',
-                   help='HTTPS-Ziel und vorab geprüftes Serverzertifikat, bis zu acht Ziele')
-    p.add_argument('--tls-host', help='Vertrauensziel für TLS, Host oder Host:Port')
-    p.add_argument('--tls-cert', type=Path, help='Vorab geprüftes Serverzertifikat als DER oder PEM')
+    net.add_argument('--network', action='store_true', help=words['CLI_NETWORK'])
+    net.add_argument('--mac-wifi', action='store_true', help=words['CLI_MAC_WIFI'])
+    net.add_argument('--wifi-serial', type=Path, metavar=words['CLI_DEVICE'], help=words['CLI_WIFI_SERIAL'])
+    p.add_argument('--tls-pin', action='append', default=[], metavar='HOST[:PORT]=' + words['CLI_FILE'],
+                   help=words['CLI_TLS_PIN'])
+    p.add_argument('--tls-host', help=words['CLI_TLS_HOST'])
+    p.add_argument('--tls-cert', type=Path, metavar=words['CLI_FILE'], help=words['CLI_TLS_CERT'])
     group = p.add_mutually_exclusive_group()
-    app_launch.options(group)
-    group.add_argument('--import-file', type=Path, help='Eine Datei in LumaFS anlegen')
-    group.add_argument('--export-file', help='Eine Datei als Klartext exportieren')
-    p.add_argument('--name', help='Zielpfad im LumaFS-Laufwerk')
-    p.add_argument('--to', type=Path, help='Neues lokales Exportziel')
+    app_launch.options(group, words)
+    group.add_argument('--import-file', type=Path, metavar=words['CLI_FILE'], help=words['CLI_IMPORT_FILE'])
+    group.add_argument('--export-file', metavar=words['CLI_FILE'], help=words['CLI_EXPORT_FILE'])
+    p.add_argument('--name', help=words['CLI_NAME'])
+    p.add_argument('--to', type=Path, metavar=words['CLI_FILE'], help=words['CLI_TO'])
+    if desktop:
+        p.add_argument('--check', action='store_true', help=words['CLI_CHECK'])
     return p
 
 

@@ -320,14 +320,16 @@ def expected_frame(f, el, depth, seconds=0):
             color = bytes(round(c + (255-c)*a/255) for c in (16, 35, 43))
             fill(x, y, 1, 1, int.from_bytes(color, 'big'))
     mib = 131072 if f['high'] else 128
-    lines = [(6, 2, 'LumaOS 0.9   /   Apple Silicon ABI', mint),
-             (6, 16, 'Test ohne Apple-CPU', muted),
-             (0, 44, 'ADT   Mac17,10    K116c    t6050', light),
-             (0, 61, f'Start EL{el}   Kern EL1    MMU 16 KiB    Stackschutz', light),
-             (0, 78, f'RAM   {mib:<8}MiB     ADT  13     Knoten', light),
-             (0, 95, 'IPC   1024 Nachrichten    FIFO OK', light),
-             (0, 112, 'WLAN  N1 CENTAURI-ALPHA / RADIO OFFLINE', muted),
-             (0, 143, f'EL0   2 Dienste aktiv    Laufzeit  {(seconds//3600)%100:02}:{seconds//60%60:02}:{seconds%60:02}', mint)]
+    code = os.environ.get('LUMA_LANG', 'en')
+    labels = json.loads((Path(__file__).resolve().parents[1] / 'locales' / code / 'boot.json').read_text('utf-8'))
+    lines = [(6, 2, labels['TITLE'], mint),
+             (6, 16, labels['SIMULATED_CPU'], muted),
+             (0, 44, labels['DEVICE_TREE'], light),
+             (0, 61, f'{labels[f"START_EL{el}"]:<12}{labels["MEMORY_PROTECTION"]}', light),
+             (0, 78, f'{labels["MEMORY"]:<6}{mib:<8}{labels["MEMORY_UNIT"]:<13}13     {labels["NODE_COUNT"]}', light),
+             (0, 95, labels['IPC'], light),
+             (0, 112, f'{labels["WIFI"]:<6}N1 CENTAURI-ALPHA / RADIO OFFLINE', muted),
+             (0, 143, f'{labels["SERVICES"]:<35}{(seconds//3600)%100:02}:{seconds//60%60:02}:{seconds%60:02}', mint)]
     for start, row, line, color in lines:
         for index, character in enumerate(line):
             shape = font[ord(character)].to_bytes(7, 'big')

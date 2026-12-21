@@ -76,7 +76,7 @@ def fixture(tmp):
 
 def session(root, files, commands, replacement, accept, *, git=True):
     disk = root.parent / 'absent.img'
-    args = ['shell', '--project', str(root), '--write', TARGET]
+    args = ['shell', '--language', 'de', '--project', str(root), '--write', TARGET]
     options = codex.options().parse_args(args + (['--git'] if git else []))
     require(not options.online and not disk.exists(), 'Unerwartetes Laufwerk oder Online-Zugriff.')
     paths = tuple(sorted(files))

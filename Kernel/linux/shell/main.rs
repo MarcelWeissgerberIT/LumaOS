@@ -1,13 +1,16 @@
-//! lsh. Ein eigener EL0-Prozess, nur Linux/AArch64-Systemaufrufe.
+//! lsh runs in its own EL0 process using only Linux/AArch64 system calls.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
 #![no_main]
 #[path = "../../lang.rs"]
 pub mod lang;
+#[path = "../locale.rs"]
+mod locale;
 #[path = "../../build/text/shell.inc"]
 pub mod text;
 use crate::text::shell;
+use locale::german;
 #[rustc_builtin_macro]
 macro_rules! asm {
     () => {};
@@ -96,8 +99,8 @@ fn name(p: u64, n: u64) -> bool {
     true
 }
 
-// Gültiges UTF-8 ohne Steuerzeichen, Überlängen, Surrogate und unsichtbare
-// Richtungswechsel. 0 bedeutet unzulässig, 5 bedeutet noch unvollständig.
+// Require valid UTF-8. Reject control characters, overlong encodings, surrogates
+// and hidden direction changes. Return 0 for invalid and 5 for incomplete input.
 fn scalar(p: u64, n: u64) -> u64 {
     let b = byte(p);
     if b >= 32 && b < 127 {
@@ -143,8 +146,8 @@ fn scalar(p: u64, n: u64) -> u64 {
     }
 }
 fn valid_text(p: u64, n: u64, multiline: bool) -> bool {
-    // Erst vollständig prüfen. ESC, isoliertes CR und unvollständiges
-    // UTF-8 gelangen auch am Ende einer großen Datei nicht ans Terminal.
+    // Validate everything first. ESC, isolated CR and incomplete UTF-8 must
+    // never reach the terminal, even at the end of a large file.
     let mut i = 0u64;
     while i < n {
         let c = byte(p + i);
@@ -164,7 +167,7 @@ fn valid_text(p: u64, n: u64, multiline: bool) -> bool {
 }
 fn show(p: u64, n: u64) {
     if !valid_text(p, n, true) {
-        say!(shell::UNSAFE_TEXT);
+        say!(shell::UNSAFE_TEXT.ptr());
         return;
     }
     let mut used = 0u64;
@@ -184,7 +187,7 @@ fn show(p: u64, n: u64) {
 }
 fn list(dir: u64, buf: u64) {
     if sys(62, dir, 0, 0) != 0 {
-        say!(shell::SEARCH_FAILED);
+        say!(shell::SEARCH_FAILED.ptr());
         return;
     }
     loop {
@@ -193,7 +196,7 @@ fn list(dir: u64, buf: u64) {
             return;
         }
         if n > 4096 {
-            say!(shell::PROJECT_READ_FAILED);
+            say!(shell::PROJECT_READ_FAILED.ptr());
             return;
         }
         let mut i = 0u64;
@@ -220,7 +223,7 @@ fn list(dir: u64, buf: u64) {
 }
 fn open(dir: u64, path: u64, flags: u64) -> u64 {
     if !name(path, length(path)) {
-        say!(shell::INVALID_FILENAME);
+        say!(shell::INVALID_FILENAME.ptr());
         return 0;
     }
     let fd = sys(56, dir, path, flags | NOFOLLOW);
@@ -228,11 +231,11 @@ fn open(dir: u64, path: u64, flags: u64) -> u64 {
         return fd;
     }
     if fd == 0xffff_ffff_ffff_fffe {
-        say!(shell::FILE_MISSING);
+        say!(shell::FILE_MISSING.ptr());
     } else if flags != 0 {
-        say!(shell::WRITE_DENIED);
+        say!(shell::WRITE_DENIED.ptr());
     } else {
-        say!(shell::OPEN_FAILED);
+        say!(shell::OPEN_FAILED.ptr());
     }
     0
 }
@@ -255,25 +258,25 @@ fn cat(dir: u64, path: u64, buf: u64) {
     }
     sys(57, fd, 0, 0);
     if used > MAX_FILE {
-        say!(shell::TEXT_UNREADABLE);
+        say!(shell::TEXT_UNREADABLE.ptr());
         return;
     }
     show(buf, used);
 }
 fn write(dir: u64, path: u64, text: u64, n: u64, append: bool) {
-    // Alle Prüfungen vor O_TRUNC. Kein O_CREAT, jede Ausgabe ein write.
+    // Check before O_TRUNC. No O_CREAT. Use one write per output.
     let fd = open(dir, path, 1 | if append { APPEND } else { TRUNC });
     if fd == 0 {
         return;
     }
     if append && sys(62, fd, 0, 2) > MAX_FILE - (n + 1) {
-        say!(shell::FILE_TOO_LARGE);
+        say!(shell::FILE_TOO_LARGE.ptr());
     } else {
         set(text + n, 10);
         if sys(64, fd, text, n + 1) == n + 1 {
-            say!(shell::OK);
+            say!(shell::OK.ptr());
         } else {
-            say!(shell::WRITE_FAILED);
+            say!(shell::WRITE_FAILED.ptr());
         }
     }
     sys(57, fd, 0, 0);
@@ -295,11 +298,11 @@ fn split(mut p: u64) -> u64 {
     skip(p + 1)
 }
 fn syntax() {
-    say!(shell::INVALID_INPUT);
+    say!(shell::INVALID_INPUT.ptr());
 }
 
-// Ein optionales Paar Anführungszeichen um den gesamten Text. Nur echo
-// versteht eine abschließende Umleitung. Keine Expansion, Pipes oder Shell.
+// Allow one pair of quotes around the full text. Only echo accepts trailing
+// redirection. No expansion, pipes or subshells.
 fn text_command(dir: u64, args: u64, echo: bool, mut append: bool) {
     let mut path = args;
     let mut text = if echo { args } else { split(path) };
@@ -374,7 +377,7 @@ fn execute(dir: u64, line: u64, buf: u64) -> bool {
     } else if equal(cmd, ptr!(b"exit\0")) {
         return false;
     } else if equal(cmd, ptr!(b"help\0")) {
-        say!(shell::HELP);
+        say!(shell::HELP.ptr());
     } else if equal(cmd, ptr!(b"pwd\0")) {
         say!(b"/project\n\0");
     } else if equal(cmd, ptr!(b"ls\0")) {
@@ -385,14 +388,14 @@ fn execute(dir: u64, line: u64, buf: u64) -> bool {
     true
 }
 fn prompt() {
-    say!(shell::PROMPT);
+    say!(shell::PROMPT.ptr());
 }
 fn interact(dir: u64, line: u64) -> u64 {
     let input = line + 1536;
     let mut n = 0u64;
     let mut shown = 0u64;
     let mut bad = false;
-    say!(shell::WELCOME);
+    say!(shell::WELCOME.ptr());
     prompt();
     loop {
         let count = sys(63, 0, input, 512);
@@ -414,7 +417,7 @@ fn interact(dir: u64, line: u64) -> u64 {
                 say!(b"\n\0");
                 if c == 10 {
                     if bad || shown != n {
-                        say!(shell::INVALID_LINE);
+                        say!(shell::INVALID_LINE.ptr());
                     } else {
                         while n > 0 && byte(line + n - 1) == 32 {
                             n = n - 1;
@@ -464,7 +467,8 @@ fn interact(dir: u64, line: u64) -> u64 {
     }
 }
 #[no_mangle]
-pub extern "C" fn shell(mem: u64, argc: u64, arg: u64) -> u64 {
+pub extern "C" fn shell(mem: u64, argc: u64, arg: u64, envp: u64) -> u64 {
+    locale::init(envp);
     if argc == 2 && arg != 0 && equal(arg, ptr!(b"run\0")) {
         return run::once(mem);
     }
@@ -474,7 +478,7 @@ pub extern "C" fn shell(mem: u64, argc: u64, arg: u64) -> u64 {
     let saved = mem + 2048;
     let raw = saved + 64;
     if sys(17, mem, 256, 0) != 9 || !equal(mem, ptr!(b"/project\0")) {
-        say!(shell::PROJECT_REQUIRED);
+        say!(shell::PROJECT_REQUIRED.ptr());
         return 1;
     }
     let dir = sys(56, 0xffff_ffff_ffff_ff9c, ptr!(b".\0"), DIR | NOFOLLOW);
@@ -484,8 +488,8 @@ pub extern "C" fn shell(mem: u64, argc: u64, arg: u64) -> u64 {
     if sys(29, 0, 0x5401, saved) != 0 || sys(29, 0, 0x5401, raw) != 0 {
         return 1;
     }
-    // Eingabe selbst prüfen, bevor ein Byte als Echo zurück ans Terminal geht.
-    set(raw + 12, byte(raw + 12) & 0xf4); // ISIG, ICANON, ECHO aus
+    // Validate input before echoing any byte to the terminal.
+    set(raw + 12, byte(raw + 12) & 0xf4); // Disable ISIG, ICANON and ECHO
     set(raw + 22, 0);
     set(raw + 23, 1);
     if sys(29, 0, 0x5402, raw) != 0 {

@@ -91,7 +91,8 @@ def session(tmp, password, case):
     for f in (path, other, shared, hidden):
         f.write_bytes(ORIGINAL)
         f.chmod(0o640)
-    opts = codex.options().parse_args(['shell', '--share', str(shared),
+    language = 'en' if case == 'interrupt' else 'de'
+    opts = codex.options().parse_args(['shell', '--language', language, '--share', str(shared),
                                        '--write', str(path), '--write', str(other)])
     require(not opts.online, 'Online-Start gesperrt')
     disk = tmp / 'test.img'
@@ -114,6 +115,10 @@ def session(tmp, password, case):
 
     def drive(dialog):
         require(b'LumaOS | lsh' in dialog.wait(PROMPT, 'Start'), 'Shell nicht gestartet')
+        if language == 'en':
+            dialog.command(b'help', b'Show the working directory')
+            dialog.command(b'write eingang.txt denied', b'write access denied')
+            dialog.command(b'cat ../unsichtbar.txt', b'invalid file name')
         if case == 'review':
             dialog.command(b'pwd', b'/project\n')
             names = dialog.command(b'ls', b'eingang.txt\n')

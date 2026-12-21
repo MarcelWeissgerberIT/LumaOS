@@ -43,11 +43,12 @@ def sample(uart, prompt, cores):
     return Sample(text.decode('ascii'), rows, int(ticks, 16), int(hz, 16), elapsed)
 
 
-def infer(args, cores, runs=1, warmup=0):
+def infer(args, cores, runs=1, warmup=0, *, language='en'):
     if not 0 < len(args.prompt) <= 128 or any(not 32 <= ord(c) <= 126 for c in args.prompt):
         raise SystemExit('1 bis 128 druckbare ASCII-Zeichen erwartet')
     with tempfile.TemporaryDirectory(prefix='luma-gguf-') as name:
-        command = machine(args.model, args.tokens, args.cpu, tmp=Path(name), cores=cores)
+        command = machine(args.model, args.tokens, args.cpu, tmp=Path(name), cores=cores,
+                          language=language)
         proc = subprocess.Popen(command + ['-serial', 'stdio', '-display', 'none'],
                                 stdin=subprocess.PIPE, stdout=subprocess.PIPE)
         try:

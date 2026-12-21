@@ -1,6 +1,19 @@
-# LumaOS 0.9 · Lokale Sprachmodelle in EL0
+# LumaOS · Local language models in EL0
 
-Ohne Modellpfad startet LumaOS mit einem kleinen deutschen Modell. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
+**English is the default.** Try `What is a kernel?` in the Luma console. Type `lang de` and ask `Was ist ein Kernel?`. Use `lang en` to switch back. Each request gets a fresh process with read-only access to the selected weights. A queued draft or goal keeps the language used when you submitted it. Loading a local GGUF file overrides both built-in models until the guest restarts.
+
+| Built-in model | Training set | Parameters | Vocabulary | File size |
+| --- | --- | ---: | ---: | ---: |
+| [English](model-en.bin) | [526 prompts, 48 answers](corpus-en.txt) | 54,240 | 349 | 228,192 bytes |
+| [German](model.bin) | [577 prompts, 52 answers](corpus.txt) | 65,760 | 469 | 278,112 bytes |
+
+Both models are small demonstrations for short questions about the OS and desktop. They take up to 128 printable ASCII characters. They may produce incorrect answers and cannot execute commands. For project commands and language switching, see [the agent integration test](../test_agent_languages.py).
+
+To reproduce the weights and compare the Rust decoder with a separate Python implementation, run `python3 -B llm/check.py` from `Kernel` on an ARM64 development host. After `sh build.sh`, `python3 -B llm/check.py --guest --cores 4` checks both languages on the two emulated CPU types. Use `--cores 1` for single-threaded inference.
+
+## Lokale Sprachmodelle
+
+Ohne Modellpfad verwendet LumaOS je nach aktiver Sprache das englische oder deutsche Modell. In der Luma-Konsole schalten `lang de` und `lang en` die Sprache um. Bereits eingereichte Entwürfe und Ziele behalten ihre Sprache. Eine einzelne lokale **GGUF-v3-Datei** kann es beim Start ersetzen. Der [Rust-Decoder](main.rs) erkennt beide Formate. Er läuft für jede Anfrage in einem eigenen EL0-Adressraum. Die Ausgabe ist Text und hat keine Befehlsrechte. Die Beispiele unten verwenden das Verzeichnis `Kernel` und die [Werkzeugkette des Kernels](../README.md).
 
 ## Externes Modell starten
 
@@ -9,7 +22,7 @@ sh build.sh
 python3 -B launch.py --monitor --model tinyllama.Q4_0.gguf --tokens 2
 ```
 
-Den Dateinamen durch den lokalen Pfad ersetzen. Im Monitor **e** drücken, `The capital of France is` eingeben und Enter drücken. Beim getesteten TinyLlama entstand die Fortsetzung `Paris.`. Das Beispiel nutzt rohe Textfortsetzung. Der Decoder wertet keine Chat-Vorlagen aus. Jeder Aufruf beginnt ohne Verlauf. Ein Modellwechsel erfordert einen neuen Start. Die externen Beispieldateien sind im Repository nicht enthalten.
+Den Dateinamen durch den lokalen Pfad ersetzen. Im Monitor **e** drücken, `The capital of France is` eingeben und Enter drücken. Beim getesteten TinyLlama entstand die Fortsetzung `Paris.`. Das Beispiel nutzt rohe Textfortsetzung. Der Decoder wertet keine Chat-Vorlagen aus. Jeder Aufruf beginnt ohne Verlauf. Der Wechsel zu einer anderen GGUF-Datei erfordert einen neuen Start. Die externen Beispieldateien sind im Repository nicht enthalten.
 
 [Der Starter](../boot.py) prüft den Dateikopf und öffnet die Datei schreibgeschützt. VirtIO-Block überträgt volle Sektoren in den Gast. Bis zu 511 Restbytes übernimmt der QEMU-Lader. Der [Prozessdienst](../program.rs) stellt die Gewichte nur lesbar und ohne Ausführungsrecht bereit. Die Quelldatei sollte während des Starts unverändert bleiben.
 
@@ -28,7 +41,8 @@ Beim Start vergleicht der [Selbsttest](../language.rs) die Antworten des eingeba
 
 ```sh
 sh build.sh
-python3 -B llm/bench.py --pairs 2 --runs 5
+python3 -B llm/bench.py --language en --pairs 2 --runs 5
+python3 -B llm/bench.py --language de --pairs 2 --runs 5
 python3 -B llm/bench.py stories15M-q8_0.gguf --prompt 'Once upon a time' --tokens 8 --pairs 2 --runs 3
 python3 -B llm/bench.py tinyllama.Q4_0.gguf --prompt 'The capital of France is' --tokens 2 --expect 'Paris.' --pairs 1 --runs 1 --warmup 0
 python3 -B llm/fault_check.py
@@ -101,12 +115,13 @@ In der seriellen Konsole öffnet **e** die Texteingabe. Eine Frage eingeben und 
 
 | Eingabe | Generierte Ausgabe |
 | --- | --- |
+| What is a kernel? | The kernel manages memory, processes and devices. |
 | Was ist ein Kernel? | Der Kernel verwaltet Speicher, Prozesse und Geraete. |
 | Erklaere mir den Kernel bitte kurz. | Der Kernel verwaltet Speicher und Prozesse. |
 | Wie funktioniert eine Sandbox? | Eine Sandbox begrenzt die Rechte eines Programms. |
 | Wozu dient F6 auf dem Desktop? | Mit F6 wechselst du die Arbeitsflaeche. |
 
-Das Modell kennt wenige Themen zu Betriebssystemen und zum Desktop. Es kann Wörter falsch kombinieren und eine Frage missverstehen. Mit **65.760 Parametern** ist es eine kleine Transformer-Demo. Es liest keinen aktuellen Systemzustand aus und führt keine Befehle aus.
+Das Modell kennt wenige Themen zu Betriebssystemen und zum Desktop. Es kann Wörter falsch kombinieren und eine Frage missverstehen. Die beiden Transformer-Demos haben **54.240 Parameter** für Englisch und **65.760 Parameter** für Deutsch. Es liest keinen aktuellen Systemzustand aus und führt keine Befehle aus.
 
 ### Vom Prompt zum nächsten Token
 
@@ -121,18 +136,20 @@ Der [Kernel](../language.rs) kopiert bis zu 128 druckbare ASCII-Zeichen in einen
 
 ### Training
 
-[Der eigene Korpus](corpus.txt) enthält 577 unterschiedliche Fragen und Formulierungen zu 52 kurzen Antworttexten. Jede Zeile beginnt mit einem Zieltext. Danach folgen die zugehörigen Eingaben, getrennt durch `|`. Der [C11-Trainer](train.c) lernt aus den richtigen vorherigen Tokens und minimiert die Kreuzentropie für jedes Antworttoken einschließlich des Endzeichens. Er verwendet Adam mit Gruppen von höchstens acht Beispielen, einen festen Startwert und 40 Epochen. Die mittlere Verlustfunktion pro Zieltoken fiel im Prüflauf von 2,835533 auf 0,000818.
+Der [englische Korpus](corpus-en.txt) enthält 526 unterschiedliche Fragen und Formulierungen zu 48 kurzen Antworttexten. Der [deutsche Korpus](corpus.txt) enthält 577 Eingaben zu 52 Antworttexten. Jede Zeile beginnt mit einem Zieltext. Danach folgen die zugehörigen Eingaben, getrennt durch `|`. Der [C11-Trainer](train.c) lernt aus den richtigen vorherigen Tokens und minimiert die Kreuzentropie für jedes Antworttoken einschließlich des Endzeichens. Er verwendet Adam mit Gruppen von höchstens acht Beispielen, einen festen Startwert und 40 Epochen. Der mittlere Verlust pro Zieltoken fiel im englischen Prüflauf von 2,870756 auf 0,001966 und im deutschen von 2,835533 auf 0,000818.
 
-Der normale Build bettet nur das [Vokabular und die Gewichte](model.bin) sowie den kompilierten Decoder ein. Korpus, Trainer und Prüfprogramme laufen ausschließlich auf dem Entwicklungsrechner. Im Verzeichnis `Kernel` lässt sich mit einer separaten Ausgabedatei nachtrainieren.
+Der normale Build bettet Vokabular und Gewichte für beide Sprachen sowie den kompilierten Decoder ein. Korpus, Trainer und Prüfprogramme laufen ausschließlich auf dem Entwicklungsrechner. Im Verzeichnis `Kernel` lässt sich mit einer separaten Ausgabedatei nachtrainieren.
 
 ```sh
 mkdir -p build
 clang -std=c11 -O3 -ffp-contract=off llm/train.c -lm -o build/train
+build/train llm/corpus-en.txt build/model-en.bin
+cmp build/model-en.bin llm/model-en.bin
 build/train llm/corpus.txt build/model.bin
 cmp build/model.bin llm/model.bin
 ```
 
-Der Trainer benötigt einen Little-Endian-Rechner mit IEEE-754-Float32 und der C-Standardbibliothek. Die geprüfte Werkzeugkette auf ARM64 reproduzierte alle 278.112 Bytes. Andere mathematische Standardbibliotheken können bei Gleitkommarechnungen abweichen.
+Der Trainer benötigt einen Little-Endian-Rechner mit IEEE-754-Float32 und der C-Standardbibliothek. Die geprüfte Werkzeugkette auf ARM64 reproduzierte beide Dateien bytegenau. Andere mathematische Standardbibliotheken können bei Gleitkommarechnungen abweichen.
 
 ### Format und Ressourcen für LUMALM01
 
@@ -140,7 +157,7 @@ Die ersten 64 Bytes tragen die Kennung `LUMALM01` und sieben vorzeichenlose 64-B
 
 | Feld | Beispiel | Grenze des Decoders |
 | --- | ---: | ---: |
-| Vokabular V | 469 | 131.072 |
+| Vokabular V | 349 (EN), 469 (DE) | 131.072 |
 | Vektorbreite D | 48 | 4.096 |
 | Innere Breite H | 96 | 16.384 |
 | Schichten L | 1 | 64 |
@@ -152,7 +169,7 @@ Die Matrizen folgen in dieser Reihenfolge aufeinander. Zuerst kommen Tokenvektor
 
 Die fünf Argumente von `generate` sind Modelladresse, exakte Dateigröße, Adresse der Datenseite, Adresse des Arbeitsspeichers und dessen Kapazität in Bytes. Die Datenseite enthält bei Offset 0 die Länge als u64, bei 8 den Prompt und bei 136 die Ausgabe. Für GGUF enthält Offset 392 zusätzlich das Tokenlimit als u64. Im Gast stehen ab Offset 400 die Threadzahl und ab Offset 512 das Postfach bis ausschließlich Offset 1152. Nur im Gast ruft der Kernel die drei Arbeitsthreads mit Modelladresse null und CPU-ID im zweiten Argument auf. Die drei Bereiche müssen getrennt und auf acht Bytes ausgerichtet sein.
 
-Der Decoder braucht `4 × (4D + H + C + 2LCD)` Bytes für Zwischenergebnisse und den KV-Cache. Beim eingebetteten Modell sind das 19.776 Bytes. Für das eingebettete Format begrenzt der Gast die Gewichte auf 512 MiB und den Arbeitsbereich auf 64 MiB. Zusätzlich gelten die verfügbare Seitenzahl und die Laufzeitgrenze. Größere kompatible Modelle müssen beim Build eingebettet werden. Für externe GGUF-Dateien gelten die oben aufgeführten Grenzen.
+Der Decoder braucht `4 × (4D + H + C + 2LCD)` Bytes für Zwischenergebnisse und den KV-Cache. Beim eingebetteten Modell sind das 19.776 Bytes. Die englischen Gewichte liegen auf eigenen 4-KiB-Seiten zwischen dem Prüfprogramm und der Adresse `0x48200000`. Dort beginnt das deutsche Modell mit maximal 512 MiB. Der Arbeitsbereich ist auf 64 MiB begrenzt. Zusätzlich gelten die verfügbare Seitenzahl und die Laufzeitgrenze. Größere kompatible Modelle müssen beim Build eingebettet werden. Für externe GGUF-Dateien gelten die oben aufgeführten Grenzen.
 
 ### Prüfungen des eingebauten Modells
 
@@ -169,8 +186,8 @@ python3 -B llm/check.py --shape-guest
 
 [Das Prüfprogramm](check.py) lieferte folgende Ergebnisse.
 
-- Auf dem ARM64-Host stimmte die Trainingsdatei bytegenau überein. Fehlerhafte Dateigrößen, ein ungültiger Header, ungültige Zeichen und ein um ein Byte zu kleiner Arbeitsbereich wurden abgewiesen. Markierungen hinter den Puffern blieben intakt. Bei genullter Ausgabeprojektion erzeugte der Decoder keine Antwort.
-- Im Gast liefen auf Cortex-A53 und Cortex-A72 jeweils 609 Anfragen mit einem und weitere 609 mit vier Threads. Nach jeder Anfrage bestätigte der Test die Arbeit auf den gewählten CPUs und 32.252 freie Seiten. Alle 577 Trainingseingaben ergaben den Zieltext.
-- Bei 32 weiteren Formulierungen prüfte der Test nach der Tokenisierung, dass keine im Training vorkam. Alle 32 Ausgaben stimmten auf beiden CPU-Modellen und dem Host mit einer separaten Python-Rechnung ohne KV-Cache und mit doppelter Genauigkeit überein. **30 von 32** trafen den vorgesehenen Zieltext. Das ist eine kleine Entwicklungsstichprobe.
-- Auf „Was macht der Kernel mit dem Speicher?“ antwortete das Modell mit einer Erklärung des Arbeitsspeichers. Bei „Wie finde ich den freien RAM?“ entstand der fehlerhafte Satz „Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.“
+- Auf dem ARM64-Host stimmten beide Trainingsdateien bytegenau überein. Fehlerhafte Dateigrößen, ein ungültiger Header, ungültige Zeichen und ein um ein Byte zu kleiner Arbeitsbereich wurden abgewiesen. Markierungen hinter den Puffern blieben intakt. Bei genullter Ausgabeprojektion erzeugte der Decoder keine Antwort.
+- Im Gast liefen auf Cortex-A53 und Cortex-A72 jeweils 558 englische und 609 deutsche Anfragen mit einem und ebenso viele mit vier Threads. Nach jeder Anfrage bestätigte der Test die Arbeit auf den gewählten CPUs und 32.252 freie Seiten. Alle 1.103 Trainingseingaben ergaben den jeweiligen Zieltext.
+- Bei je 32 weiteren Formulierungen prüfte der Test nach der Tokenisierung, dass keine im Training vorkam. Alle 64 Ausgaben stimmten auf beiden CPU-Modellen und dem Host mit einer separaten Python-Rechnung ohne KV-Cache und mit doppelter Genauigkeit überein. **31 von 32** englischen und **30 von 32** deutschen Antworten trafen den vorgesehenen Zieltext genau. Das ist eine kleine Entwicklungsstichprobe.
+- Auf „How do threads differ from processes?“ erzeugte das Modell eine andere Formulierung zum geteilten Prozessspeicher. Auf „Was macht der Kernel mit dem Speicher?“ antwortete das Modell mit einer Erklärung des Arbeitsspeichers. Bei „Wie finde ich den freien RAM?“ entstand der fehlerhafte Satz „Mit Der Arbeitsspeicher haelt Daten laufender Programme bereit.“
 - Der letzte Aufruf ergänzt in einer temporären Kopie 26 Schichten mit Nullmatrizen. Die resultierenden 27 Schichten belegen als Datei 2.195.040 Bytes und benötigen 499.008 Bytes Arbeitsbereich. Beide Gasttypen bestanden damit fünf Generierungen und drei Ablehnungen. Dieser Test prüft die Adressierung über die 2-MiB-Grenze und die variablen Dimensionen. Er erlaubt keine Aussage zur Qualität eines größer trainierten Modells.

@@ -1,4 +1,30 @@
-# Luma · Systemagent in 0.9
+# Luma · System agent
+
+Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, type `lang en` or `lang de`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
+
+| Action | English | Deutsch |
+| --- | --- | --- |
+| Start a project | `create a project Aurora` | `erstelle ein Projekt Aurora` |
+| Select an existing project | `use project Aurora` | `nutze Projekt Aurora` |
+| List project files | `show the project` | `zeige das Projekt` |
+| Add a project note | `take note Test.md Kernel memory` | `notiere Test.md Kernel und Speicher` |
+| Search this project | `What about Kernel?` | `Was steht zu Kernel?` |
+| Follow up | `And about memory?` | `Und zu Speicher?` |
+| Read a match | `read result 1` | `lies Treffer 1` |
+| Ask the local model | `What is a kernel?` | `Was ist ein Kernel?` |
+| Queue a draft | `draft Reply.txt What is a kernel?` | `entwurf Reply.txt Was ist ein Kernel?` |
+| Check a task | `tasks` | `aufgaben` |
+| Stop a task | `stop` | `stopp` |
+| Show commands | `help` | `hilfe` |
+| End this session | `exit` | `ende` |
+
+The [planner](apps/planner.rs) recognizes commands in the selected language. Use up to 128 printable ASCII characters per request. Search scans local text files. Commands embedded in files or [model answers](llm/README.md) cannot trigger actions. Project notes accept `.txt` and `.md` files. The `take note` command writes inside the active project, while `note` takes a path from the root of your volume.
+
+After a build, run `python3 -B test_agent_languages.py` from `Kernel` to exercise both languages, project boundaries and queued work on a temporary encrypted disk.
+
+## Systemagent auf Deutsch
+
+Im Terminal wählst du in Luma mit `lang de` Deutsch oder mit `lang en` Englisch. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
 
 **F5** öffnet den Agenten im Desktop. Die Texteingabe verarbeitet bis zu 128 druckbare ASCII-Zeichen. Die Schaltfläche **Senden** und die Eingabetaste senden den Auftrag. Mit **Neue Frage** kehrt man zur Startansicht zurück. Nach einer Antwort beginnt direktes Tippen eine neue Eingabe. Ein Klick in die alte Frage erlaubt Änderungen. In der Luma-App zeigt **F8** den aktuellen Systemstatus.
 
@@ -34,7 +60,7 @@ Die Suche zeigt `Betrieb.txt Z1` und einen Auszug. `Z1` bezeichnet die erste Zei
 
 Der [Dialogdienst](agent/dialog.rs) prüft den ausgewählten Ordner bei jeder Anfrage erneut. Bei einem fehlgeschlagenen Wechsel wird die alte Auswahl verworfen. Nach gespeicherten Änderungen im Projekt werden frühere Lesepositionen und Treffer ungültig. Eine Suche im Projekt löst weder einen Modellaufruf noch eine Netzverbindung aus. Der Inhalt einer Datei kann einen Befehl enthalten. Luma zeigt ihn als Text an.
 
-Die [Zeilensuche](agent/evidence.rs) vergleicht bis zu sechs verschiedene Begriffe ohne Beachtung der Großschreibung. Häufige deutsche Füllwörter werden ausgelassen. Ganze Wörter zählen stärker als Wortanfänge, die ab vier Zeichen berücksichtigt werden. Zeilen mit mehreren passenden Begriffen erhalten mehr Gewicht. Schon ein passender Begriff kann eine Fundstelle liefern. Bei Gleichstand entscheidet die Reihenfolge im Dateibaum.
+Die [Zeilensuche](agent/evidence.rs) vergleicht bis zu sechs verschiedene Begriffe ohne Beachtung der Großschreibung. Häufige Füllwörter der ausgewählten Sprache werden ausgelassen. Ganze Wörter zählen stärker als Wortanfänge, die ab vier Zeichen berücksichtigt werden. Zeilen mit mehreren passenden Begriffen erhalten mehr Gewicht. Schon ein passender Begriff kann eine Fundstelle liefern. Bei Gleichstand entscheidet die Reihenfolge im Dateibaum.
 
 Durchsucht werden die ersten 4096 Byte je TXT-, MD-, LOG-, CSV- oder RS-Datei, bis zu zwei Unterordnerebenen und 48 Einträge einschließlich der Unterordner. Die Anzeige `(Teil)` kennzeichnet eine begrenzte Suche, etwa bei langen Dateien oder zusätzlichen Suchwörtern. Die Zahl der Treffer bezeichnet passende Zeilen. Sichtbar sind die sechs am höchsten bewerteten. Die Suche verarbeitet ASCII-Wörter. Andere Zeichen können in der Vorschau als Punkt erscheinen.
 
@@ -118,7 +144,7 @@ Der [Auftragstest](test_agent.py) prüft neue und unveränderte Teilbäume, Name
 ## Wer führt was aus?
 
 1. Die Luma-App oder die serielle Konsole gibt den Auftrag an den [Systemdienst](agent.rs). Der Dienst prüft die Eingabe und kopiert sie in den privaten Speicher eines kurzlebigen [EL0-Planers](apps/planner.rs) mit ASID 136.
-2. Der Planer erkennt die unterstützten deutschen Aufträge anhand fester Regeln. Bei Projektfragen gleicht der Kernel die [Formulierung](agent/phrases.rs) und die Argumentgrenze noch einmal mit der Originaleingabe ab. Er liefert eine Aktionsnummer, eine Textposition und bei Bedarf ein Fensterziel. Nach der Rückkehr löst der Kernel den Adressraum auf und überprüft das Ergebnis. Dateipfade werden anhand der ursprünglichen Eingabe im Kernel aufgelöst.
+2. Der Planer erkennt die unterstützten Aufträge in der ausgewählten Sprache anhand fester Regeln. Bei Projektfragen gleicht der Kernel die [Formulierung](agent/phrases.rs) und die Argumentgrenze noch einmal mit der Originaleingabe ab. Er liefert eine Aktionsnummer, eine Textposition und bei Bedarf ein Fensterziel. Nach der Rückkehr löst der Kernel den Adressraum auf und überprüft das Ergebnis. Dateipfade werden anhand der ursprünglichen Eingabe im Kernel aufgelöst.
 3. Der Dienst verarbeitet direkte Aktionen sofort und übernimmt Ziel, Wache oder Entwurf in den Arbeitsspeicher. Er kann neue Einträge erzeugen und lesen. Löschen und Überschreiben gehören zur Dateien-App und zum Editor. Die Luma-App selbst ist Teil der vertrauenswürdigen Eingabekette. Für frei installierbare Anwendungen ist diese Schnittstelle nicht freigegeben.
 4. Freie Anfragen gehen an den [Sprachdecoder](llm/README.md) in einem anderen EL0-Prozess. Die Antwort dient als Text für die Anzeige oder für die ausdrücklich angeforderte Entwurfs- oder Projektdatei. Auch der Inhalt einer gelesenen Datei wird nie als Auftrag erneut verarbeitet. Der Agent besitzt keinen Netzaufruf. Er kann den Browser öffnen, dabei aber keine Adresse übergeben oder bestätigen.
 

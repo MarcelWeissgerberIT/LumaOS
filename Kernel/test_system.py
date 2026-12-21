@@ -24,7 +24,7 @@ def command(uart, text, expect):
 
 def terminal(tmp, disk, password, model=None):
     with launch.volume(disk, password) as (actual, key, new, publish):
-        args = boot.machine(model, 2, tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+        args = boot.machine(model, 2, tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
         if new:
             args += launch.import_previous(disk.parent)
         with launch.running(args, tmp, key) as uart:
@@ -68,7 +68,7 @@ def gui(tmp, disk, password, model=None):
 def gui_setup(tmp, actual, key, model=None):
     control = tmp / 'test.raw'
     control.write_bytes(key + secrets.token_bytes(16))
-    args = (boot.machine(model, 2, tmp=tmp) + launch.drive(actual)
+    args = (boot.machine(model, 2, tmp=tmp, language='de') + launch.drive(actual)
             + boot.blob(0xc300c008, control) + launch.graphics(tmp))
     with Guest(args, tmp) as vm:
         vm.wait('READY desktop')

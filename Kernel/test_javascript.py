@@ -211,7 +211,7 @@ def main():
                      disk, lambda _: secret)
         with launch.volume(disk, lambda _: secret) as (actual, key, _, _):
             (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
-            args = (boot.machine(network=True) + launch.drive(actual)
+            args = (boot.machine(network=True, language='de') + launch.drive(actual)
                     + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp))
             with ThreadingHTTPServer(('127.0.0.1', 0), Page) as http:
                 http.urls = []

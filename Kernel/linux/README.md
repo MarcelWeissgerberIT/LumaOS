@@ -1,5 +1,7 @@
 # ARM64-Programme in LumaOS 0.9.5
 
+Die folgenden deutschen Konsolenbeispiele verwenden `--language de`. Auf Englisch heißen die interaktiven Befehle `list`, `start NAME`, `remove NAME` und `exit`. Beide Sprachfassungen verwenden dieselben installierten Programme.
+
 **[Interaktive Sitzung, Anmeldung und Projekte](Codex.md)** · Nach der dauerhaften Installation öffnet `python3 -B codex.py` das Terminal. Das Netzwerk bleibt ohne `--online` gesperrt. Die folgenden Beispiele zur gewöhnlichen App-Konsole verwenden das getrennte Offline-Profil ohne Anmeldedaten.
 
 Die originale [Codex CLI](https://github.com/openai/codex) 0.179.0 für Linux ARM64 lässt sich im verschlüsselten LumaFS installieren. Nach einem Neustart geben `codex --version` und `codex --help` im Gast ihre Ausgabe zurück. Getestet wurde der Rust-Kernel für QEMU `virt` auf Cortex-A53 und Cortex-A72. Der separate Apple-Startkern unterstützt diese Schnittstelle bisher nicht.

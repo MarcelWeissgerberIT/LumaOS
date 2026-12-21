@@ -35,12 +35,16 @@ REASONS = {
 }
 
 
-def options(group):
-    group.add_argument('--install-app', type=Path, metavar='ELF', help='Statisches ARM64-Programm in LumaFS installieren')
-    group.add_argument('--apps', action='store_true', help='App-Konsole im Gast starten')
-    group.add_argument('--list-apps', action='store_true', help='Installierte Programmpakete anzeigen')
-    group.add_argument('--remove-app', metavar='NAME', help='Installiertes Programmpaket entfernen')
-    group.add_argument('--run-app', metavar='WORT', nargs=argparse.REMAINDER, help='Installierte App mit optionalen Argumenten starten')
+def options(group, words=None):
+    if words is None:
+        from locales import selection
+        words = selection.messages('en')
+    group.add_argument('--install-app', type=Path, metavar='ELF', help=words['CLI_INSTALL_APP'])
+    group.add_argument('--apps', action='store_true', help=words['CLI_APPS'])
+    group.add_argument('--list-apps', action='store_true', help=words['CLI_LIST_APPS'])
+    group.add_argument('--remove-app', metavar='NAME', help=words['CLI_REMOVE_APP'])
+    group.add_argument('--run-app', metavar=words['CLI_WORD'], nargs=argparse.REMAINDER,
+                       help=words['CLI_RUN_APP'])
 
 
 def identifier(label):

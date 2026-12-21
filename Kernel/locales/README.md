@@ -1,50 +1,59 @@
-# Texte in LumaOS bearbeiten
+# Translating LumaOS
 
-Die deutschen Meldungen und Beschriftungen stehen als UTF-8 im Ordner `de/`. In der [Shell](../linux/shell/main.rs) steht beispielsweise
+English · [Deutsch](README.de.md)
+
+The [English catalog](en/shell.json) defines the keys. Use the same keys in the [German catalog](de/shell.json). A missing German entry falls back to English. Extra keys, duplicate keys, invalid characters and messages that exceed the guest's buffer limits fail the build. Published catalogs are checked for full coverage in both languages.
+
+For example, the [shell](../linux/shell/main.rs) reports a failed search with a named reference.
 
 ```rust
-say!(shell::SEARCH_FAILED);
+say!(shell::SEARCH_FAILED.ptr());
 ```
-
-Der Schlüssel verweist auf einen Eintrag in [de/shell.json](de/shell.json).
 
 ```json
 {
-  "SEARCH_FAILED": "Fehler beim Suchen.\n"
+  "SEARCH_FAILED": "Search failed.\n"
 }
 ```
 
-Ändere den Wert und behalte den Schlüssel bei. Für eine neue Meldung wähle einen englischen Namen in Großbuchstaben mit Unterstrichen. Stelle im Rust-Modul den Bezug mit `use crate::text::shell;` her. Bei mehrteiligen Ausgaben zählen Leerzeichen und Zeilenumbrüche zum Text.
+Use uppercase English keys with underscores. Preserve significant whitespace, newline conventions, placeholders and command examples. Check how a translated label fits in the smallest window.
 
-## Welche Datei gehört dazu?
+| English | German | Purpose |
+|---|---|---|
+| [desktop](en/desktop.json) | [desktop](de/desktop.json) | Window titles, app search, Luma, Notes, System and Help |
+| [files](en/files.json) | [files](de/files.json) | File manager and dialogs |
+| [web](en/web.json) | [web](de/web.json) | Browser, tabs and local HTML |
+| [agent](en/agent.json) | [agent](de/agent.json) | Replies, jobs and project templates |
+| [phrases](en/phrases.json) | [phrases](de/phrases.json) | Command grammar and its checks in the kernel |
+| [console](en/console.json) | [console](de/console.json) | Terminal messages and suggestions |
+| [commands](en/commands.json) | [commands](de/commands.json) | Interactive app console commands |
+| [shell](en/shell.json) | [shell](de/shell.json) | Project shell and Git output |
+| [summe](en/summe.json) | [summe](de/summe.json) | Example program diagnostics |
+| [boot](en/boot.json) | [boot](de/boot.json) | Standalone Apple boot screen |
+| [launcher](en/launcher.json) | [launcher](de/launcher.json) | Host launcher prompts |
 
-| Datei | Inhalt |
-|---|---|
-| [shell.json](de/shell.json) | Interaktive Projektshell, einzelne Befehle und Git-Meldungen |
-| [console.json](de/console.json) | Terminal, App-Starter und App-Vorschläge |
-| [desktop.json](de/desktop.json) | Fenster, Suche, Luma, Notizen, System und Hilfe |
-| [files.json](de/files.json) | Dateiverwaltung und Dialoge |
-| [web.json](de/web.json) | Browser, Meldungen, Tabs und vier lokale HTML-Seiten |
-| [agent.json](de/agent.json) | Antworten des Systemagenten und Projektvorlagen |
-| [phrases.json](de/phrases.json) | Sprachregeln für den Planer und die Prüfung durch den Kernel |
-| [commands.json](de/commands.json) | Befehle für den App-Starter |
-| [boot.json](de/boot.json) | Bildschirm des Apple-Startkerns |
-| [summe.json](de/summe.json) | Fehlermeldungen des Beispielprogramms |
+When changing a phrase, update the matching quick action and help text. Exercise the actual command in the guest. The app launcher and kernel share a fixed [batch protocol](wire.json). [Disk names](storage.json) and [test vectors](fixtures.json) also stay identical across languages. Keep those three files out of translation catalogs.
 
-Die Eingaben in `phrases.json` und `commands.json` beeinflussen, welche Aktionen LumaOS erkennt. Änderungen daran erfordern auch Tests der Aufrufe, der Luma-Schnellaktionen und der zugehörigen Hilfe. [storage.json](storage.json) enthält feste Ordner- und Dateinamen für bestehende LumaFS-Laufwerke. [fixtures.json](fixtures.json) enthält reproduzierbare Testeingaben. Beide Dateien bleiben bei einer Übersetzung unverändert. Technische Kennungen wie URLs, Dateiendungen, Systemaufrufe und Git-Diff-Formate gehören zum jeweiligen Protokoll.
+## How it works
 
-## Bauen und prüfen
+The host [compiler](compile.py) validates UTF-8 JSON files with the Python standard library. It emits Rust constants under `build/text/`. The kernel, desktop apps and project shell use [Entry](entry.rs) to select a read-only NUL-terminated string with `.ptr()` and its byte count excluding the terminator with `.len()`. The guest never parses JSON. Desktop labels use Latin-1, HTML and shell output use UTF-8, and Luma's command interface uses printable ASCII.
 
-Im Verzeichnis `Kernel` ausführen.
+The launcher suggests a first language from local macOS preferences or the POSIX locale. A raw guest boots in English. A confirmed choice is stored beside the VM disk in a separate `.language` file after unlock. It contains only `en` or `de`. You can override it at launch with `--language en`, `--language de` or `--language auto`. A choice made in System or at the Luma console updates the saved preference.
+
+The kernel passes a numeric language ID on every desktop event and planner request. New ELF processes get `LUMA_LANG` in their guest environment. Running tasks keep their original generation language. The [local models](../llm/README.md) and command grammar are language-specific. A third language would need additional language selection logic, grammar tests, font coverage and a suitable model.
+
+## Build and verify
+
+Run these commands from `Kernel`.
 
 ```sh
 sh build.sh
+sh linux/examples/build.sh
 python3 -B test_locales.py
+python3 -B test_languages.py
+python3 -B test_agent_languages.py
+python3 -B test_shell.py
 python3 -B verify.py --boot
 ```
 
-Für den separaten Apple-Startkern gilt `sh apple/build.sh`, für die Beispiele `sh linux/examples/build.sh`. Alle Skripte rufen [compile.py](compile.py) auf dem Entwicklungsrechner auf. Python benötigt dafür nur die Standardbibliothek. Die temporären Dateien unter `build/text/` erzeugt jedes Ziel selbst. Beim Ändern der Shell aktualisiert `sh build.sh` ihren Fingerabdruck zusammen mit dem Kernel. Hinweise zum Aktualisieren bereits installierter Shells stehen in [Codex.md](../linux/Codex.md).
-
-Rust prüft jeden Verweis beim Kompilieren. `KEY` liefert eine statische Bytefolge mit Nullabschluss. `KEY_RAW` liefert die Folge ohne Abschluss und `KEY_LEN` deren Länge in Bytes. Die Desktop-Schrift verwendet Latin-1, HTML und die Shell verwenden UTF-8. Die bestehenden Agenten- und Befehlsschnittstellen erwarten ASCII. Die Tests bauen unter anderem eine private Shell mit einem geänderten Katalog und prüfen beide Ausgaben.
-
-Die aktuelle Sprachwahl ist Deutsch und gilt für den gesamten Build. Der Gast nutzt die eingebetteten Texte direkt. Er benötigt weder einen JSON-Parser noch eine geladene Sprachdatei. Die separate [Agentenkonsole im Labor](../../Labor/Konsole/README.md) nutzt für ihre Rust-Formatvorlagen einen eigenen Katalog.
+The shell fingerprint is rebuilt with the kernel. For a previously installed copy of `lsh` follow the [update instructions](../linux/Codex.md). The separate Apple target uses a build-time language. Use `sh apple/build.sh` for English, or `LUMA_LANG=de sh apple/build.sh` and `LUMA_LANG=de python3 -B apple/test.py` for German. The standalone [console lab](../../Labor/Konsole/README.md) has its own catalogs.

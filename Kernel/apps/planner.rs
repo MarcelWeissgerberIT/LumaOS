@@ -1,5 +1,5 @@
-//! Der Planer sieht nur den aktuellen Auftrag. Er kann weder Daten laden
-//! noch Fenster bedienen. Das Ergebnis enthält eine Aktion und Textgrenzen.
+//! The planner sees only the current request. It has no access to files
+//! or windows and returns an action with offsets into the input.
 use super::*;
 use crate::text::phrases as lexicon;
 #[path = "../agent/phrases.rs"]
@@ -66,46 +66,46 @@ pub fn plan(d: u64) -> u64 {
     let arg = src + at;
     let len = n - at;
     set(d + PLAN_OFFSET, at);
-    if is!(p, size, lexicon::STATUS)
-        || is!(p, size, lexicon::DIAGNOSTICS)
-        || is!(p, size, lexicon::FREE_MEMORY_QUESTION)
-        || is!(p, size, lexicon::FREE_MEMORY)
-        || is!(p, size, lexicon::SYSTEM_STATUS)
+    if is!(p, size, lexicon::STATUS.ptr())
+        || is!(p, size, lexicon::DIAGNOSTICS.ptr())
+        || is!(p, size, lexicon::FREE_MEMORY_QUESTION.ptr())
+        || is!(p, size, lexicon::FREE_MEMORY.ptr())
+        || is!(p, size, lexicon::SYSTEM_STATUS.ptr())
     {
         return STATUS;
     }
-    if is!(p, size, lexicon::HELP) || is!(p, size, lexicon::HELP_ALIAS) {
+    if is!(p, size, lexicon::HELP.ptr()) || is!(p, size, lexicon::HELP_ALIAS.ptr()) {
         return GUIDE;
     }
-    if is!(p, size, lexicon::END) || is!(p, size, lexicon::EXIT) {
+    if is!(p, size, lexicon::END.ptr()) || is!(p, size, lexicon::EXIT.ptr()) {
         return END_CHAT;
     }
-    if is!(p, size, lexicon::SHOW_ME_MY_FILES) || is!(p, size, lexicon::SHOW_MY_FILES) {
+    if is!(p, size, lexicon::SHOW_ME_MY_FILES.ptr()) || is!(p, size, lexicon::SHOW_MY_FILES.ptr()) {
         set(d + PLAN_OFFSET, n);
         return LIST;
     }
-    if is!(p, cmd, lexicon::WATCH) || is!(p, cmd, lexicon::BACK_UP) {
+    if is!(p, cmd, lexicon::WATCH.ptr()) || is!(p, cmd, lexicon::BACK_UP.ptr()) {
         return WATCH;
     }
-    if is!(p, cmd, lexicon::GOAL_COMMAND) {
+    if is!(p, cmd, lexicon::GOAL_COMMAND.ptr()) {
         return GOAL;
     }
-    if is!(p, cmd, lexicon::DRAFT) {
+    if is!(p, cmd, lexicon::DRAFT.ptr()) {
         return DRAFT;
     }
-    if is!(p, size, lexicon::JOBS) {
+    if is!(p, size, lexicon::JOBS.ptr()) {
         return JOBS;
     }
-    if is!(p, size, lexicon::STOP) {
+    if is!(p, size, lexicon::STOP.ptr()) {
         return STOP;
     }
-    if is!(p, cmd, lexicon::PROJECT) {
+    if is!(p, cmd, lexicon::PROJECT.ptr()) {
         return PROJECT;
     }
-    if is!(p, cmd, lexicon::CREATE) {
+    if is!(p, cmd, lexicon::CREATE.ptr()) {
         let article = next(arg, len);
-        let from = if is!(arg, article, lexicon::ARTICLE_NEUTER)
-            || is!(arg, article, lexicon::ARTICLE_ACCUSATIVE)
+        let from = if is!(arg, article, lexicon::ARTICLE_NEUTER.ptr())
+            || is!(arg, article, lexicon::ARTICLE_ACCUSATIVE.ptr())
         {
             skip(src, n, at + article)
         } else {
@@ -115,38 +115,38 @@ pub fn plan(d: u64) -> u64 {
         let v = next(arg, n - from);
         let start = skip(src, n, from + v);
         set(d + PLAN_OFFSET, start);
-        if is!(arg, v, lexicon::PROJECT) {
+        if is!(arg, v, lexicon::PROJECT.ptr()) {
             return PROJECT;
         }
-        if is!(arg, v, lexicon::FOLDER) {
+        if is!(arg, v, lexicon::FOLDER.ptr()) {
             return NEW_DIR;
         }
-        if is!(arg, v, lexicon::NOTE) {
+        if is!(arg, v, lexicon::NOTE.ptr()) {
             return NEW_TEXT;
         }
         return INVALID;
     }
-    if is!(p, cmd, lexicon::LIST)
-        || is!(p, cmd, lexicon::LIST_ALIAS)
-        || is!(p, size, lexicon::FILES)
+    if is!(p, cmd, lexicon::LIST.ptr())
+        || is!(p, cmd, lexicon::LIST_ALIAS.ptr())
+        || is!(p, size, lexicon::FILES.ptr())
     {
         return LIST;
     }
-    if is!(p, cmd, lexicon::READ) || is!(p, cmd, lexicon::INFO) {
+    if is!(p, cmd, lexicon::READ.ptr()) || is!(p, cmd, lexicon::INFO.ptr()) {
         return INSPECT;
     }
-    if is!(p, cmd, lexicon::FOLDER) || is!(p, cmd, lexicon::MAKE_DIRECTORY_ALIAS) {
+    if is!(p, cmd, lexicon::FOLDER.ptr()) || is!(p, cmd, lexicon::MAKE_DIRECTORY_ALIAS.ptr()) {
         return NEW_DIR;
     }
-    if is!(p, cmd, lexicon::NOTE) || is!(p, cmd, lexicon::WRITE) {
+    if is!(p, cmd, lexicon::NOTE.ptr()) || is!(p, cmd, lexicon::WRITE.ptr()) {
         return NEW_TEXT;
     }
-    if is!(p, cmd, lexicon::SWITCH) || is!(p, cmd, lexicon::DESKTOP) {
-        let space = if is!(arg, len, b"1\0") || is!(arg, len, lexicon::STUDIO) {
+    if is!(p, cmd, lexicon::SWITCH.ptr()) || is!(p, cmd, lexicon::DESKTOP.ptr()) {
+        let space = if is!(arg, len, b"1\0") || is!(arg, len, lexicon::STUDIO.ptr()) {
             1u64
-        } else if is!(arg, len, b"2\0") || is!(arg, len, lexicon::CODE) {
+        } else if is!(arg, len, b"2\0") || is!(arg, len, lexicon::CODE.ptr()) {
             2
-        } else if is!(arg, len, b"3\0") || is!(arg, len, lexicon::MODELS) {
+        } else if is!(arg, len, b"3\0") || is!(arg, len, lexicon::MODELS.ptr()) {
             3
         } else {
             return INVALID;
@@ -154,18 +154,18 @@ pub fn plan(d: u64) -> u64 {
         set(d + ARG, space);
         return DESK;
     }
-    if is!(p, cmd, lexicon::OPEN) || is!(p, cmd, lexicon::START) {
-        let app = if is!(arg, len, lexicon::NOTES) {
+    if is!(p, cmd, lexicon::OPEN.ptr()) || is!(p, cmd, lexicon::START.ptr()) {
+        let app = if is!(arg, len, lexicon::NOTES.ptr()) {
             NOTES
-        } else if is!(arg, len, lexicon::SYSTEM) {
+        } else if is!(arg, len, lexicon::SYSTEM.ptr()) {
             SYSTEM_APP
-        } else if is!(arg, len, lexicon::HELP) {
+        } else if is!(arg, len, lexicon::HELP.ptr()) {
             HELP
-        } else if is!(arg, len, lexicon::FILES) {
+        } else if is!(arg, len, lexicon::FILES.ptr()) {
             FILES
-        } else if is!(arg, len, lexicon::LUMA) {
+        } else if is!(arg, len, lexicon::LUMA.ptr()) {
             LUMA
-        } else if is!(arg, len, lexicon::WEB) || is!(arg, len, lexicon::BROWSER) {
+        } else if is!(arg, len, lexicon::WEB.ptr()) || is!(arg, len, lexicon::BROWSER.ptr()) {
             WEB
         } else {
             return INVALID;
@@ -173,7 +173,7 @@ pub fn plan(d: u64) -> u64 {
         set(d + ARG, app);
         return OPEN_APP;
     }
-    if is!(p, cmd, lexicon::ASK) && len != 0 {
+    if is!(p, cmd, lexicon::ASK.ptr()) && len != 0 {
         return ASK;
     }
     if byte(src) == 47 {
@@ -183,10 +183,9 @@ pub fn plan(d: u64) -> u64 {
     ASK
 }
 
-// Breitensuche über alle 64 Kombinationen von sechs Fakten. Jede Kante
-// beschreibt Voraussetzungen und hinzugefügte Fakten. Die Suche erhält
-// weder Nutzdaten noch Pfade. Nur der erste Schritt eines kürzesten Plans
-// geht an EL1 zurück. Der nächste Aufruf verwendet den neuen Istzustand.
+// Breadth-first search through 64 states of six facts. Each edge has
+// prerequisites and effects. Return only the first step of a shortest
+// plan to EL1, then start from fresh observations on the next call.
 fn search(d: u64) -> u64 {
     let start = get(d + A);
     let goal = get(d + B);

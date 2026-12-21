@@ -84,7 +84,7 @@ def desktop_check(tmp, authority, cert, password):
     with server(peer) as second, launch.volume(tmp / 'test.img', lambda _: password) as (actual, key, _, _):
         # Nur Testdaten, eigener QMP-Kanal für die Desktop-Ereignisse.
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
-        args = (boot.machine(network=True) + launch.drive(actual)
+        args = (boot.machine(network=True, language='de') + launch.drive(actual)
                 + boot.blob(0xc300c008, tmp/'control') + launch.graphics(tmp)
                 + launch.pinned_servers(tmp, [(authority, cert), (second, alternate)]))
         vm = Guest(args, tmp)
@@ -154,7 +154,7 @@ def multiple(tmp, password):
         reject(flags + ['--tls-pin', f'ninth.invalid={leaf_a}'])
         # Position 1 und 8 derselben VM, danach unbekannter Port und Rückwechsel.
         with launch.volume(tmp / 'pins.img', lambda _: password) as (actual, key, _, publish):
-            args = boot.machine(network=True) + ['-display', 'none'] + launch.drive(actual)
+            args = boot.machine(network=True, language='de') + ['-display', 'none'] + launch.drive(actual)
             args += launch.pinned_servers(tmp, parse(flags))
             with launch.running(args, tmp, key, tls=True) as uart:
                 uart.until(b'READY h help')
@@ -166,7 +166,7 @@ def multiple(tmp, password):
 
         # Das richtige Blatt am anderen Port darf keine Freigabe erteilen.
         with launch.volume(tmp / 'pins.img', lambda _: password) as (actual, key, _, _):
-            args = boot.machine(network=True) + ['-display', 'none'] + launch.drive(actual)
+            args = boot.machine(network=True, language='de') + ['-display', 'none'] + launch.drive(actual)
             args += launch.pinned_servers(tmp, [(one, leaf_b), (two, leaf_a)])
             with launch.running(args, tmp, key, tls=True) as uart:
                 uart.until(b'READY h help')
@@ -191,7 +191,7 @@ def main():
             for leaf, days, code in ((valid, 0, 200), (wrong_host, 0, 10), (other, 0, 11),
                                      (valid, -2, 10), (valid, 2, 10)):
                 with launch.volume(tmp / 'test.img', lambda _: password) as (actual, key, _, publish):
-                    args = boot.machine(network=True) + ['-display','none'] + launch.drive(actual)
+                    args = boot.machine(network=True, language='de') + ['-display','none'] + launch.drive(actual)
                     args += launch.pinned_server(tmp, authority, leaf)
                     if days:
                         # Nur die Test-VM erhält eine abweichende Startzeit.

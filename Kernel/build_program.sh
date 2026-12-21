@@ -1,6 +1,6 @@
 #!/bin/sh
-# Zwei eigenständige Rust-Binärdateien ohne Laufzeit. EL0 kennt nur feste
-# virtuelle Adressen. Beide Linkvorgänge lehnen offene Symbole ab.
+# Two freestanding Rust binaries at fixed EL0 virtual addresses.
+# Neither link permits undefined symbols.
 set -eu
 cd "$(dirname "$0")"
 if [ -z "${RUSTC:-}" ] && command -v rustup >/dev/null 2>&1; then
@@ -43,6 +43,8 @@ build_program llm generate aarch64-unknown-none model
 .incbin "build/apps.bin"
 .section .llm,"a"
 .incbin "build/llm.bin"
+.section .weights_en,"a"
+.incbin "llm/model-en.bin"
 .section .weights,"a"
 .incbin "llm/model.bin"
 END

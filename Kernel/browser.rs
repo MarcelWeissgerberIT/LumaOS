@@ -1,5 +1,5 @@
-//! EL1 vermittelt nur einzelne, vom Benutzer ausgelöste Abrufe.
-//! HTML und Linkziele verarbeitet der Browser in einem eigenen EL0-Adressraum.
+//! EL1 brokers individual fetches requested by the user.
+//! The browser parses HTML and link targets in its own EL0 address space.
 use crate::app_abi::*;
 use crate::text::web;
 use crate::{
@@ -70,7 +70,7 @@ fn local(proc: &Program, html: u64) -> u64 {
     i
 }
 pub fn home(proc: &Program) -> u64 {
-    local(proc, web::HOME_HTML as *const _ as u64)
+    local(proc, web::HOME_HTML.addr())
 }
 pub fn html_file(id: u64) -> bool {
     let n = lumafs::name(id, TMP, 15);
@@ -91,7 +91,7 @@ pub fn html_file(id: u64) -> bool {
     }
     html
 }
-// Diese Funktion ist nur dem Dateimanager zugänglich. Kein Dateipfad im URL-Parser.
+// Only the file browser may call this function. The URL parser never accepts file paths.
 pub fn file(proc: &Program, id: u64) -> u64 {
     let n = lumafs::size(id);
     if n > BODY_LIMIT || lumafs::read_at(id, STAGE, n, 0) != n {
@@ -122,12 +122,16 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
     if starts(url, n, b"luma://\0" as *const _ as u64, false) {
         let size = if starts(url, n, b"luma://start\0" as *const _ as u64, true) {
             home(proc)
-        } else if starts(url, n, b"luma://hilfe\0" as *const _ as u64, true) {
-            local(proc, web::HELP_HTML as *const _ as u64)
+        } else if starts(url, n, b"luma://hilfe\0" as *const _ as u64, true)
+            || starts(url, n, b"luma://help\0" as *const _ as u64, true)
+        {
+            local(proc, web::HELP_HTML.addr())
         } else if starts(url, n, b"luma://agent\0" as *const _ as u64, true) {
-            local(proc, web::LUMA_HTML as *const _ as u64)
-        } else if starts(url, n, b"luma://modelle\0" as *const _ as u64, true) {
-            local(proc, web::MODELS_HTML as *const _ as u64)
+            local(proc, web::LUMA_HTML.addr())
+        } else if starts(url, n, b"luma://modelle\0" as *const _ as u64, true)
+            || starts(url, n, b"luma://models\0" as *const _ as u64, true)
+        {
+            local(proc, web::MODELS_HTML.addr())
         } else {
             return invalid;
         };
@@ -181,6 +185,7 @@ pub fn fetch(proc: &Program, n: u64, allow_http: bool) -> Page {
 fn render(proc: &mut Program, page: &Page) {
     let d = proc.page(0);
     unsafe {
+        write(d + LANGUAGE, crate::language_id());
         write(d + WIDTH_IN, 1220);
         write(d + HEIGHT_IN, 630);
         write(d + NETWORK, network());
@@ -228,7 +233,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     let url = proc.page(2);
     let mut n = 0u64;
     let mut bad = false;
-    say!(web::URL_PROMPT);
+    say!(web::URL_PROMPT.ptr());
     loop {
         let c = crate::agent::wait_key(frames, kernel);
         if c == 13 || c == 10 {

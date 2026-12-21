@@ -50,7 +50,7 @@ def run(tmp):
     parser = launch.options(True)
 
     def cli(*args):
-        opts = parser.parse_args([str(arg) for arg in args])
+        opts = parser.parse_args(['--language', 'de'] + [str(arg) for arg in args])
         out, err = io.StringIO(), io.StringIO()
         with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
             code = launch.start(opts, disk, lambda _: password)
@@ -92,7 +92,7 @@ def run(tmp):
 
     with launch.volume(disk, lambda _: password) as (actual, key, _, _):
         for cpu in ('cortex-a53', 'cortex-a72'):
-            args = boot.machine(cpu=cpu, tmp=tmp) + ['-display', 'none'] + launch.drive(actual)
+            args = boot.machine(cpu=cpu, tmp=tmp, language='de') + ['-display', 'none'] + launch.drive(actual)
             require('-netdev' not in args, 'Netz im Test aktiviert')
             with launch.running(args, tmp, key) as uart:
                 uart.until(b'READY h help')

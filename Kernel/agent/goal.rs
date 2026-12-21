@@ -1,10 +1,9 @@
-//! Beobachten, in einem eigenen EL0-Prozess suchen, genau einen Schritt
-//! ausführen und die Wirkung aus LumaFS zurücklesen. CPU 0 serialisiert
-//! diese Schritte mit den Eingaben des Desktops und der Konsole.
+//! Observe, search in a private EL0 process, execute one step, then
+//! verify its effect in LumaFS. CPU 0 serializes steps with user input.
 use super::*;
 
-// Sechs monotone Fakten innerhalb einer Suche. Bei der nächsten Suche
-// können Benutzeränderungen auch frühere Fakten wieder entfernt haben.
+// Six monotonic facts per search. A user edit may invalidate a fact
+// by the time the next search starts.
 const ROOT: u64 = 1;
 const MATERIAL: u64 = 2;
 const GENERATED: u64 = 4;
@@ -43,13 +42,13 @@ pub(super) fn start(out: &mut Text, src: u64, n: u64) {
     while len < n && get(src + len) != 32 {
         let c = fold(get(src + len));
         if !((c >= 97 && c <= 122) || (c >= 48 && c <= 57) || c == 45 || c == 95) {
-            add!(out, messages::GOAL_NAME_INVALID);
+            add!(out, messages::GOAL_NAME_INVALID.ptr());
             return;
         }
         len = len + 1;
     }
     if len == 0 || len > 15 {
-        add!(out, messages::GOAL_USAGE);
+        add!(out, messages::GOAL_USAGE.ptr());
         return;
     }
     let mut at = skip(src, n, len);
@@ -60,55 +59,45 @@ pub(super) fn start(out: &mut Text, src: u64, n: u64) {
             at = at + 1;
         }
         let size = at - first;
-        target = if size == lexicon::TEXT_OPTION_LEN
-            && same(
-                src + first,
-                lexicon::TEXT_OPTION_RAW as *const _ as u64,
-                size,
-            ) {
+        target = if size == lexicon::TEXT_OPTION.len()
+            && same(src + first, lexicon::TEXT_OPTION.addr(), size)
+        {
             ROOT | GENERATED | SAVED
-        } else if size == lexicon::STRUCTURE_OPTION_LEN
-            && same(
-                src + first,
-                lexicon::STRUCTURE_OPTION_RAW as *const _ as u64,
-                size,
-            )
+        } else if size == lexicon::STRUCTURE_OPTION.len()
+            && same(src + first, lexicon::STRUCTURE_OPTION.addr(), size)
         {
             ROOT | MATERIAL | STEPS
-        } else if size == lexicon::COPY_OPTION_LEN
-            && same(
-                src + first,
-                lexicon::COPY_OPTION_RAW as *const _ as u64,
-                size,
-            )
+        } else if size == lexicon::COPY_OPTION.len()
+            && same(src + first, lexicon::COPY_OPTION.addr(), size)
         {
             ROOT | BACKUP
         } else {
-            add!(out, messages::GOAL_OPTIONS);
+            add!(out, messages::GOAL_OPTIONS.ptr());
             return;
         };
         at = skip(src, n, at);
     }
     let id = find(0, src, len, TMP);
     if id != 0 && !fs::is_dir(id) {
-        add!(out, messages::GOAL_NAME_TAKEN);
+        add!(out, messages::GOAL_NAME_TAKEN.ptr());
         return;
     }
     if target == ROOT | BACKUP {
         if at != n || id == 0 {
-            add!(out, messages::GOAL_BACKUP_USAGE);
+            add!(out, messages::GOAL_BACKUP_USAGE.ptr());
             return;
         }
     } else if at == n {
-        add!(out, messages::GOAL_MISSING);
+        add!(out, messages::GOAL_MISSING.ptr());
         return;
     }
     if target & BACKUP != 0 && id != 0 && !fs::watchable(id) {
-        add!(out, messages::GOAL_BACKUP_LIMIT);
+        add!(out, messages::GOAL_BACKUP_LIMIT.ptr());
         return;
     }
     reset();
     save(TARGET, target);
+    save(JOB_LANGUAGE, crate::language_id());
     save(ID, id);
     save(LIFE, fs::generation(id));
     save(REV, fs::revision(id));
@@ -174,18 +163,20 @@ fn needs(action: u64) -> u64 {
 }
 
 fn steps() -> u64 {
+    // Compare files using the original language even if the UI has changed.
+    let lang = val(JOB_LANGUAGE);
     let mut text = Text { p: STEP_TEXT, n: 0 };
-    add!(text, messages::STEPS_GOAL);
+    text.label(messages::STEPS_GOAL.ptr_for(lang) as u64);
     text.bytes(INPUT, val(INPUT_LEN));
-    add!(text, messages::STEPS_COLLECT);
+    text.label(messages::STEPS_COLLECT.ptr_for(lang) as u64);
     text.label(name(val(FOLDER_NAME)));
     if val(TARGET) & SAVED != 0 {
-        add!(text, messages::STEPS_REVIEW_ANSWER);
+        text.label(messages::STEPS_REVIEW_ANSWER.ptr_for(lang) as u64);
         text.label(name(val(ANSWER_NAME)));
     } else {
-        add!(text, messages::STEPS_REVIEW_RESULTS);
+        text.label(messages::STEPS_REVIEW_RESULTS.ptr_for(lang) as u64);
     }
-    add!(text, messages::STEPS_OPEN_QUESTIONS);
+    text.label(messages::STEPS_OPEN_QUESTIONS.ptr_for(lang) as u64);
     text.n
 }
 
@@ -209,8 +200,8 @@ struct Observed {
     available: u64,
 }
 impl Observed {
-    // Pro Ziel sind zwei gleichwertige Namen erlaubt. Bestehende passende
-    // Ergebnisse zählen als Fakten. Dateien mit anderem Inhalt bleiben erhalten.
+    // Each goal admits two equivalent names. Reuse matching results and
+    // leave files with different contents intact.
     fn inspect(&mut self, root: u64, first: u64, choice: u64, src: u64, len: u64) {
         save(choice, 0);
         let mut a = first;
@@ -268,8 +259,8 @@ fn observe(root: u64) -> Observed {
     state
 }
 
-// Nur Fakten, gewünschte Ergebnisse und zulässige Kanten gelangen zum
-// Suchprozess. Dessen Ergebnis gibt niemals einen Pfad oder Speicherbereich vor.
+// The search process receives facts, target states and allowed edges.
+// Its result never specifies a path or memory address.
 fn choose(frames: &mut Frames, kernel: u64, state: &Observed) -> u64 {
     let mut proc = Program::create(frames, kernel, PLANNER);
     let d = proc.page(0);
@@ -307,7 +298,14 @@ fn perform(frames: &mut Frames, kernel: u64, action: u64) -> bool {
         }
         2 | 3 => fs::create(id, name(action), chars(action), true) != 0,
         4 => {
-            let n = language::generate(frames, kernel, INPUT, val(INPUT_LEN), OUTPUT);
+            let n = language::generate_for(
+                frames,
+                kernel,
+                INPUT,
+                val(INPUT_LEN),
+                OUTPUT,
+                val(JOB_LANGUAGE),
+            );
             if n == 0 || n > 256 {
                 return false;
             }
@@ -342,7 +340,7 @@ fn finish(reason: u64) {
     let ok = reason == 0;
     save(REASON, reason);
     save(MODE, if ok { DONE } else { ERROR });
-    // Nur der Auftragsstatus und die ausgewählten Namen bleiben flüchtig.
+    // Only the status and chosen names remain in volatile state.
     let mut i = 0u64;
     while i < 512 {
         save(INPUT + i, 0);
@@ -417,14 +415,14 @@ pub(super) fn step(frames: &mut Frames, kernel: u64) {
 
 pub(super) fn report(out: &mut Text) {
     match job() {
-        PLANNING => add!(out, messages::GOAL_ACTIVE),
-        DONE => add!(out, messages::GOAL_DONE),
-        _ => add!(out, messages::GOAL_PAUSED),
+        PLANNING => add!(out, messages::GOAL_ACTIVE.ptr()),
+        DONE => add!(out, messages::GOAL_DONE.ptr()),
+        _ => add!(out, messages::GOAL_PAUSED.ptr()),
     }
     out.bytes(PATH, val(PATH_LEN));
-    add!(out, messages::GOAL_STEP_COUNT);
+    add!(out, messages::GOAL_STEP_COUNT.ptr());
     out.number(val(NUM));
-    add!(out, messages::GOAL_REPLAN_COUNT);
+    add!(out, messages::GOAL_REPLAN_COUNT.ptr());
     out.number(val(REPLANS));
     if val(FOLDER_NAME) > 0 {
         out.push(10);
@@ -440,22 +438,22 @@ pub(super) fn report(out: &mut Text) {
         out.label(name(val(STEP_NAME)));
     }
     if val(SECURED) != 0 {
-        add!(out, messages::GOAL_BACKUP_PATH);
+        add!(out, messages::GOAL_BACKUP_PATH.ptr());
         out.bytes(NAME, 9);
     }
     if job() == PLANNING {
         if val(LAST) == 4 {
-            add!(out, messages::GOAL_TEXT_READY);
+            add!(out, messages::GOAL_TEXT_READY.ptr());
         }
-        add!(out, messages::CANCEL_HINT);
+        add!(out, messages::CANCEL_HINT.ptr());
     } else if job() == ERROR {
         match val(REASON) {
-            1 => add!(out, messages::GOAL_PROJECT_UNAVAILABLE),
-            2 => add!(out, messages::GOAL_CHANGE_LIMIT),
-            3 => add!(out, messages::GOAL_NO_PLAN),
-            4 => add!(out, messages::GOAL_SAVE_FAILED),
-            5 => add!(out, messages::GOAL_MODEL_EMPTY),
-            _ => add!(out, messages::GOAL_RESULT_UNCONFIRMED),
+            1 => add!(out, messages::GOAL_PROJECT_UNAVAILABLE.ptr()),
+            2 => add!(out, messages::GOAL_CHANGE_LIMIT.ptr()),
+            3 => add!(out, messages::GOAL_NO_PLAN.ptr()),
+            4 => add!(out, messages::GOAL_SAVE_FAILED.ptr()),
+            5 => add!(out, messages::GOAL_MODEL_EMPTY.ptr()),
+            _ => add!(out, messages::GOAL_RESULT_UNCONFIRMED.ptr()),
         }
     }
 }

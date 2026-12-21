@@ -1,6 +1,6 @@
-//! Startleiste, Arbeitsflächen und App-Suche. Die Suche prüft nur lokale
-//! Anwendungsnamen, leitet keine Tastendrücke an ein Fenster weiter und
-//! speichert die Eingabe ausschließlich im aktuellen Desktop.
+//! Launcher, workspaces and app search. Search checks local app names,
+//! keeps input on the current desktop and never forwards keystrokes to
+//! an application window.
 use super::*;
 
 pub(super) const APPS_X: u64 = 470;
@@ -21,19 +21,19 @@ pub(super) fn button_at(x: u64, y: u64, w: u64) -> u64 {
 }
 fn shortcut(id: u64) -> u64 {
     match id {
-        1 => desktop::NOTES_SHORTCUT as *const _ as u64,
-        2 => desktop::SYSTEM_SHORTCUT as *const _ as u64,
-        3 => desktop::HELP_SHORTCUT as *const _ as u64,
-        4 => desktop::FILES_SHORTCUT as *const _ as u64,
-        5 => desktop::LUMA_SHORTCUT as *const _ as u64,
-        _ => desktop::WEB_SHORTCUT as *const _ as u64,
+        1 => desktop::NOTES_SHORTCUT.addr(),
+        2 => desktop::SYSTEM_SHORTCUT.addr(),
+        3 => desktop::HELP_SHORTCUT.addr(),
+        4 => desktop::FILES_SHORTCUT.addr(),
+        5 => desktop::LUMA_SHORTCUT.addr(),
+        _ => desktop::WEB_SHORTCUT.addr(),
     }
 }
 fn space(id: u64) -> u64 {
     match id {
-        1 => desktop::WORKSPACE_STUDIO as *const _ as u64,
-        2 => desktop::WORKSPACE_CODE as *const _ as u64,
-        _ => desktop::WORKSPACE_MODELS as *const _ as u64,
+        1 => desktop::WORKSPACE_STUDIO.addr(),
+        2 => desktop::WORKSPACE_CODE.addr(),
+        _ => desktop::WORKSPACE_MODELS.addr(),
     }
 }
 fn lower(c: u64) -> u64 {
@@ -87,10 +87,10 @@ fn centered_style(x: u64, y: u64, w: u64, title: u64, color: u64, style: u64) {
 }
 fn network_label(net: u64) -> u64 {
     match net {
-        2 => desktop::WIFI as *const _ as u64,
-        3 => desktop::MAC_WIFI as *const _ as u64,
-        1 => desktop::NETWORK as *const _ as u64,
-        _ => desktop::OFFLINE as *const _ as u64,
+        2 => desktop::WIFI.addr(),
+        3 => desktop::MAC_WIFI.addr(),
+        1 => desktop::NETWORK.addr(),
+        _ => desktop::OFFLINE.addr(),
     }
 }
 fn status_left(status: u64, minute: u64) -> u64 {
@@ -186,7 +186,7 @@ impl Desktop {
         glass(x, y, 564, h, 24, CARD, 232);
         tile(x + 22, y + 20, 36, LUMA);
         if self.query == 0 {
-            label!(x + 80, y + 32, SOFT, desktop::SEARCH_PLACEHOLDER);
+            label!(x + 80, y + 32, SOFT, desktop::SEARCH_PLACEHOLDER.ptr());
         } else {
             styled(
                 x + 80,
@@ -211,7 +211,7 @@ impl Desktop {
             x + 494,
             y + 32,
             46,
-            desktop::ESCAPE_KEY as *const _ as u64,
+            desktop::ESCAPE_KEY.addr(),
             SOFT,
             DETAIL,
         );
@@ -219,7 +219,7 @@ impl Desktop {
         let mut i = 0u64;
         let count = match_count(self.query);
         if count == 0 {
-            label!(x + 30, FIRST + 21, SOFT, desktop::SEARCH_EMPTY);
+            label!(x + 30, FIRST + 21, SOFT, desktop::SEARCH_EMPTY.ptr());
         }
         while i < count {
             let id = match_at(self.query, i);
@@ -291,12 +291,12 @@ impl Desktop {
         styled(
             61,
             25,
-            desktop::OS_NAME as *const _ as u64,
-            desktop::OS_NAME_LEN,
+            desktop::OS_NAME.addr(),
+            desktop::OS_NAME.len(),
             INK,
             BOLD,
         );
-        // Das kleine App-Raster öffnet dieselbe Ansicht wie Strg+Leertaste.
+        // The small app grid opens the same view as Ctrl+Space.
         let mut i = 0u64;
         while i < 4 {
             panel(140 + (i & 1) * 6, 26 + (i >> 1) * 6, 4, 4, 1, INK);

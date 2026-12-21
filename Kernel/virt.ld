@@ -30,16 +30,15 @@ SECTIONS {
         __stack_floor = .;
         . += 65536;
         __stack_top = .;
-        /* CPUs 1..3 jeweils mit einer Schutzseite vor dem Stack. */
+        /* CPUs 1..3 each have a guard page before their stack. */
         . += 3 * 0x11000;
         __stacks_end = .;
         __smp_state = .;
         . += 4096;
         __smp_end = .;
     } :data
-    /* Auch für EL1 sind die eingebetteten Dateien schreibgeschützt
-       und nicht ausführbar. Nur unveränderlicher Programmcode erhält
-       eine ausführbare Abbildung an einer anderen Adresse in EL0. */
+    /* EL1 maps embedded files read-only and non-executable. EL0 gets
+       a separate executable mapping for immutable program code only. */
     .programs 0x48000000 : {
         __apps_start = .;
         KEEP(*(.apps))
@@ -52,6 +51,12 @@ SECTIONS {
         __probe_start = .;
         KEEP(*(.probe))
         __probe_end = .;
+        /* The small English model occupies otherwise unused whole pages
+           before the block-aligned German model. */
+        . = ALIGN(4096);
+        __weights_en_start = .;
+        KEEP(*(.weights_en))
+        __weights_en_end = .;
         . = ALIGN(0x200000);
         __weights_start = .;
         KEEP(*(.weights))
@@ -69,5 +74,6 @@ ASSERT(user_entry == __user_start, "EL0 entry must begin its own page")
 ASSERT(__apps_end > __apps_start && __apps_end - __apps_start <= 0x80000, "invalid app")
 ASSERT(__llm_end > __llm_start && __llm_end - __llm_start <= 0x80000, "invalid model program")
 ASSERT(__probe_end > __probe_start && __probe_end - __probe_start <= 4096, "invalid probes")
+ASSERT(__weights_en_end > __weights_en_start && __weights_en_end <= 0x48200000, "invalid English weights")
 ASSERT(__weights_start == 0x48200000, "incorrect weights alignment")
 ASSERT(__weights_end > __weights_start && __weights_end - __weights_start <= 0x20000000, "invalid weights")

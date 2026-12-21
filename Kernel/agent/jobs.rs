@@ -1,5 +1,5 @@
-//! Kooperativer Agent auf CPU 0. Ein explizites Ziel pro Sitzung, begrenzte
-//! Folgeaktionen, kein Ausführen von Modelltext und kein Netzwerkzugriff.
+//! Cooperative agent on CPU 0 with one explicit goal per session and
+//! bounded follow-up actions. No network access or model code execution.
 use super::*;
 
 const STATE: u64 = 0xce00_0000;
@@ -12,6 +12,7 @@ const NUM: u64 = STATE + 40;
 const PATH_LEN: u64 = STATE + 48;
 const INPUT_LEN: u64 = STATE + 56;
 const SEQ: u64 = STATE + 64;
+const JOB_LANGUAGE: u64 = STATE + 72;
 const PATH: u64 = STATE + 128;
 const INPUT: u64 = STATE + 256;
 const OUTPUT: u64 = STATE + 512;
@@ -26,7 +27,7 @@ const PLANNING: u64 = 5;
 #[path = "goal.rs"]
 mod goal;
 
-// Modelltext darf keine lokal als Browserdokument erkennbare Datei erzeugen.
+// Do not let model output create a file the local browser will render.
 fn markup(path: &Path) -> bool {
     let n = path.len;
     (n >= 5 && same(path.name + n - 5, b".html" as *const _ as u64, 5))
@@ -78,34 +79,34 @@ fn report(out: &mut Text) {
         return;
     }
     match job() {
-        WATCHING => add!(out, messages::WATCH_ACTIVE),
-        WRITING => add!(out, messages::DRAFT_SCHEDULED),
-        DONE => add!(out, messages::JOB_DONE),
-        ERROR => add!(out, messages::JOB_PAUSED),
+        WATCHING => add!(out, messages::WATCH_ACTIVE.ptr()),
+        WRITING => add!(out, messages::DRAFT_SCHEDULED.ptr()),
+        DONE => add!(out, messages::JOB_DONE.ptr()),
+        ERROR => add!(out, messages::JOB_PAUSED.ptr()),
         _ => {
-            add!(out, messages::JOB_NONE);
+            add!(out, messages::JOB_NONE.ptr());
             return;
         }
     }
     add!(out, b"\n\0");
     out.bytes(PATH, val(PATH_LEN));
     if val(INPUT_LEN) == 0 {
-        add!(out, messages::BACKUP_COUNT);
+        add!(out, messages::BACKUP_COUNT.ptr());
         out.number(val(NUM));
-        add!(out, messages::BACKUP_LIMIT);
+        add!(out, messages::BACKUP_LIMIT.ptr());
         if val(NUM) > 0 {
-            add!(out, messages::LAST_BACKUP);
+            add!(out, messages::LAST_BACKUP.ptr());
             out.bytes(NAME, names::SNAPSHOT_TEMPLATE_LEN);
         }
     }
     if job() == WATCHING || job() == WRITING {
-        add!(out, messages::CANCEL_HINT);
+        add!(out, messages::CANCEL_HINT.ptr());
     }
 }
 pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     if action == STOP {
         stop();
-        add!(out, messages::JOB_CANCELLED);
+        add!(out, messages::JOB_CANCELLED.ptr());
         return;
     }
     if action == JOBS {
@@ -113,11 +114,11 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
         return;
     }
     if job() == WATCHING || job() == WRITING || job() == PLANNING {
-        add!(out, messages::JOB_BUSY);
+        add!(out, messages::JOB_BUSY.ptr());
         return;
     }
     if !fs::encrypted() {
-        add!(out, messages::ENCRYPTED_STORAGE_REQUIRED);
+        add!(out, messages::ENCRYPTED_STORAGE_REQUIRED.ptr());
         return;
     }
     if action == GOAL {
@@ -135,20 +136,21 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
     let path = resolve(src, len, TMP);
     let watch = action == WATCH;
     if watch && !fs::watchable(path.id) {
-        add!(out, messages::WATCH_USAGE);
+        add!(out, messages::WATCH_USAGE.ptr());
         return;
     }
     if !watch && markup(&path) {
-        add!(out, messages::DRAFT_HTML_BLOCKED);
+        add!(out, messages::DRAFT_HTML_BLOCKED.ptr());
         return;
     }
     if !watch && (path.len == 0 || path.id != 0 || prompt >= n) {
-        add!(out, messages::DRAFT_USAGE);
+        add!(out, messages::DRAFT_USAGE.ptr());
         return;
     }
     reset();
     let id = if watch { path.id } else { path.folder };
     save(ID, id);
+    save(JOB_LANGUAGE, crate::language_id());
     save(LIFE, fs::generation(id));
     save(PATH_LEN, len);
     save(INPUT_LEN, n - prompt);
@@ -222,8 +224,15 @@ fn draft(frames: &mut Frames, kernel: u64, path: &Path) -> bool {
     if path.len == 0 || path.id != 0 || path.folder != val(ID) || markup(path) {
         return false;
     }
-    let n = language::generate(frames, kernel, INPUT, val(INPUT_LEN), OUTPUT);
-    // Während der Inferenz mutiert nur der private Decoderzustand.
+    let n = language::generate_for(
+        frames,
+        kernel,
+        INPUT,
+        val(INPUT_LEN),
+        OUTPUT,
+        val(JOB_LANGUAGE),
+    );
+    // Only private decoder state changes during inference.
     let id = if n == 0 || n > 256 {
         0u64
     } else {
@@ -253,8 +262,8 @@ pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
     }
     if state == PLANNING {
         goal::step(frames, kernel);
-        // Auch nach einer langen Inferenz bleibt ein Eingabeintervall
-        // vor der nächsten Aktion. Abbruch kann den Schreibschritt stoppen.
+        // Keep one input interval open after inference so cancellation can
+        // still prevent the next write.
         later();
         return true;
     }

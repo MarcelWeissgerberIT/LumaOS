@@ -1,14 +1,32 @@
-//! Ein neuer EL0-Adressraum für jede Tokenfolge. Die Laufzeit erhält weder
-//! Adressen der anfragenden App noch deren übrigen Zustand.
-use crate::app_abi::LM;
+//! Each token sequence gets a fresh EL0 address space. The runtime
+//! receives no addresses or other state from the requesting app.
 use crate::memory::{byte, put, write, Frames, SYSTEM};
 use crate::program::Program;
 use crate::text::fixtures;
 pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> u64 {
-    request(frames, kernel, input, n, out, 0)
+    generate_for(frames, kernel, input, n, out, crate::language_id())
 }
 
-fn request(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64, embedded: u64) -> u64 {
+pub fn generate_for(
+    frames: &mut Frames,
+    kernel: u64,
+    input: u64,
+    n: u64,
+    out: u64,
+    lang: u64,
+) -> u64 {
+    request(frames, kernel, input, n, out, 0, lang)
+}
+
+fn request(
+    frames: &mut Frames,
+    kernel: u64,
+    input: u64,
+    n: u64,
+    out: u64,
+    embedded: u64,
+    lang: u64,
+) -> u64 {
     if n == 0 || n > 128 {
         return 0;
     }
@@ -26,11 +44,7 @@ fn request(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64, embed
     } else {
         embedded
     };
-    let mut process = if embedded == 0 {
-        Program::create(frames, kernel, LM)
-    } else {
-        Program::embedded(frames, kernel, count)
-    };
+    let mut process = Program::model(frames, kernel, count, embedded != 0, lang);
     let at = process.page(0);
     if at == 0 {
         return 0;
@@ -125,8 +139,8 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     frames.put(SYSTEM, buf);
 }
 
-// Messungen liegen im reinen EL1-Bereich der SMP-Steuerseite. Nur der
-// Bootkern startet Anfragen und liest diese Daten nach dem Join.
+// Measurements live in the EL1-only area of the SMP control page.
+// Only the boot core starts requests and reads results after the join.
 extern "C" {
     static __smp_state: u8;
 }
@@ -177,29 +191,32 @@ pub fn stats() {
 pub fn test(frames: &mut Frames, kernel: u64) {
     let before = frames.free;
     let page = frames.need(SYSTEM);
-    let text = fixtures::MODEL_PROMPT_RAW as *const _ as u64;
-    // Auch vor der ersten Projektion müssen die drei Threads nach einer
-    // leeren Tokenfolge zurückkehren. Die anschließende Anfrage nutzt
-    // dieselbe ASID in einem frischen Adressraum.
+    let lang = crate::language_id();
+    let text = if lang == 1 {
+        fixtures::MODEL_PROMPT_RAW as *const _ as u64
+    } else {
+        fixtures::MODEL_PROMPT_EN_RAW as *const _ as u64
+    };
+    let len = if lang == 1 {
+        fixtures::MODEL_PROMPT_LEN
+    } else {
+        fixtures::MODEL_PROMPT_EN_LEN
+    };
+    // All three threads must return for an empty token sequence even
+    // before the first projection. The next request reuses the same
+    // ASID in a fresh address space.
     crate::ensure(
-        request(frames, kernel, b"!!!" as *const _ as u64, 3, page, 4) == 0,
+        request(frames, kernel, b"!!!" as *const _ as u64, 3, page, 4, lang) == 0,
         0xa4b,
     );
-    let n = request(frames, kernel, text, fixtures::MODEL_PROMPT_LEN, page, 1);
+    let n = request(frames, kernel, text, len, page, 1, lang);
     let time = last(8);
     let total = rows(0);
     crate::ensure(
         n > 0 && n <= 256 && total > 0 && rows(1) == 0 && rows(2) == 0 && rows(3) == 0,
         0xa46,
     );
-    let m = request(
-        frames,
-        kernel,
-        text,
-        fixtures::MODEL_PROMPT_LEN,
-        page + 256,
-        4,
-    );
+    let m = request(frames, kernel, text, len, page + 256, 4, lang);
     crate::ensure(
         m == n && last(0) == 4 && rows(0) + rows(1) + rows(2) + rows(3) == total,
         0xa47,

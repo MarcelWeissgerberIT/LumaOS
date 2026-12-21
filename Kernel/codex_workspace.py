@@ -116,7 +116,8 @@ def offline_shell():
 
 
 class Workspace:
-    def __init__(self, tree, git, volume):
+    def __init__(self, tree, git, volume, language='en'):
+        self.language = language
         self.tree = tree
         self.git = git
         self.data = list(tree.data)
@@ -127,7 +128,7 @@ class Workspace:
         actual, key = self.volume
         with tempfile.TemporaryDirectory(prefix='luma-run-') as name:
             tmp = Path(name)
-            args = boot.machine(tmp=tmp, network=False) + ['-display', 'none'] + launch.drive(actual)
+            args = boot.machine(tmp=tmp, network=False, language=self.language) + ['-display', 'none'] + launch.drive(actual)
             args += app_launch.request(tmp, 'start lsh run')
             header = struct.pack('<8Q', 0x4c554d41434c4931, 8, 0, int(time.time()), 100, 30, 0, 0)
             for address, label, content in ((0xcd800000, 'session', header),
@@ -167,7 +168,7 @@ def approve(command):
     return reply.endswith('\n') and reply.strip().lower() == 'ja'
 
 
-def project_session(opts, disk, password, question, display, run_guest, agent_command):
+def project_session(opts, disk, password, question, display, run_guest, agent_command, language='en'):
     online = opts.action == 'agent'
     if (opts.action not in ('agent', 'shell') or opts.online != online
             or opts.share or not opts.project):
@@ -189,7 +190,7 @@ def project_session(opts, disk, password, question, display, run_guest, agent_co
     if not tree.confirm():
         return 130
     with offline_shell() as volume:
-        project = Workspace(tree, git, volume)
+        project = Workspace(tree, git, volume, language)
         if online:
             task = question('Auftrag für Codex  ')
             if not task.strip():
@@ -212,7 +213,7 @@ def project_session(opts, disk, password, question, display, run_guest, agent_co
             tools = Tools(execute)
             results = Results('ask', question=request(prompt, b'', 0))
             mode, cmd = agent_command
-            status = run_guest(disk, password, mode, 'agent', cmd, True, results, tools=tools)
+            status = run_guest(disk, password, mode, 'agent', cmd, True, results, tools=tools, language=language)
             if status:
                 return status
             results.finish(display)

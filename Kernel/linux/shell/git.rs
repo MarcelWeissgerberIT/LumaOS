@@ -1,5 +1,5 @@
-//! Reine Sicht auf die freigegebenen Pfade. Kein Zugriff auf .git und
-//! keine nachträgliche Auflösung von Objektnamen oder Referenzen.
+//! View of the shared paths only. No access to .git or subsequent resolution of
+//! object names or references.
 use super::*;
 
 fn count(mut p: u64, end: u64) -> u64 {
@@ -27,14 +27,14 @@ fn span(m: u64, skip: u64, n: u64) {
     msg!(m, b",\0");
     number(m, n);
 }
-// Ein zusammenhängender Unified-Diff ohne Kontext. Alle übereinstimmenden
-// ganzen Zeilen am Anfang und Ende entfallen. Kein quadratischer Speicher.
+// One contiguous unified diff without context. Skip matching whole lines at both
+// ends to avoid quadratic memory use.
 fn diff(m: u64, d: u64) -> bool {
     if word(d + 32) == 0 {
         if byte(d + 48) == 63 {
-            msg!(m, shell::GIT_UNTRACKED);
+            msg!(m, shell::GIT_UNTRACKED.ptr());
         } else {
-            msg!(m, shell::GIT_INDEX_MISSING);
+            msg!(m, shell::GIT_INDEX_MISSING.ptr());
         }
         path(m, d);
         msg!(m, b"\n\0");
@@ -89,7 +89,7 @@ fn diff(m: u64, d: u64) -> bool {
 }
 fn changes(m: u64, short: bool) {
     if !short {
-        msg!(m, shell::GIT_STATUS_HEADER);
+        msg!(m, shell::GIT_STATUS_HEADER.ptr());
     }
     let mut d = m + FILES;
     while d < limit(m) && word(m + FAILED) == 0 {
@@ -113,7 +113,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
     let args = split(cmd);
     let t = m + TREE;
     if word(t + 16) == 0 {
-        return error(m, ptr!(shell::GIT_DENIED));
+        return error(m, shell::GIT_DENIED.addr());
     }
     if equal(cmd, ptr!(b"status\0")) {
         let short = equal(args, ptr!(b"--short\0"));
@@ -141,16 +141,16 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
         }
     } else if equal(cmd, ptr!(b"rev-parse\0")) && equal(args, ptr!(b"HEAD\0")) {
         if byte(t + 288) == 0 {
-            return error(m, ptr!(shell::GIT_HEAD_MISSING));
+            return error(m, shell::GIT_HEAD_MISSING.addr());
         }
         text(m, t + 288);
         msg!(m, b"\n\0");
     } else if equal(cmd, ptr!(b"log\0")) && (byte(args) == 0 || equal(args, ptr!(b"--oneline\0"))) {
-        // Die Aufnahme enthält ausschließlich freigegebene Commit-IDs.
+        // The snapshot contains only approved commit IDs.
         let history = t + 352;
         let n = length(history);
         if n == 0 {
-            return error(m, ptr!(shell::GIT_HISTORY_UNAVAILABLE));
+            return error(m, shell::GIT_HISTORY_UNAVAILABLE.addr());
         }
         emit(m, history, n);
         if byte(history + n - 1) != 10 {
@@ -159,7 +159,7 @@ pub(super) fn command(m: u64, cmd: u64) -> u64 {
     } else if equal(cmd, ptr!(b"branch\0")) && byte(args) == 0 {
         msg!(m, b"* \0");
         if byte(t + 32) == 0 {
-            msg!(m, shell::GIT_DETACHED_HEAD);
+            msg!(m, shell::GIT_DETACHED_HEAD.ptr());
         } else {
             text(m, t + 32);
         }

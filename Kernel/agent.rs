@@ -1,6 +1,5 @@
-//! Eine Schnittstelle für Terminal und Desktop. Nur direkt eingegebene
-//! Aufträge gelangen zum Planer. Weder ein Modelltext noch eine Datei
-//! wird ein zweites Mal als Befehl ausgewertet.
+//! Terminal and desktop share an agent. The planner receives direct user
+//! input only. Model output and file contents never become commands.
 use crate::app_abi::*;
 use crate::paint::div;
 use crate::text::storage as names;
@@ -48,8 +47,8 @@ fn find(parent: u64, p: u64, n: u64, tmp: u64) -> u64 {
     }
     0
 }
-// Die letzte Komponente darf neu sein. Die Auflösung aller Eltern
-// erfolgt vom Stamm aus und akzeptiert keine relativen Sprünge.
+// Only the last component may be new. Resolve parents from the root
+// without allowing relative jumps.
 pub struct Path {
     pub folder: u64,
     pub name: u64,
@@ -150,7 +149,7 @@ pub struct Answer {
 }
 fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
     if !fs::persistent() {
-        add!(out, messages::FS_LOCKED);
+        add!(out, messages::FS_LOCKED.ptr());
         return;
     }
     let mut a = 0u64;
@@ -161,17 +160,21 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
     if action == LIST && (n == 0 || (path.id != 0 && fs::is_dir(path.id))) {
         let count = fs::count(path.id);
         out.number(count);
-        add!(out, messages::ENTRY_COUNT);
+        if count == 1 {
+            add!(out, messages::ENTRY_ONE.ptr());
+        } else {
+            add!(out, messages::ENTRY_COUNT.ptr());
+        }
         let mut i = 0u64;
         while i < count {
             if out.n > 230 {
-                add!(out, messages::LIST_TRUNCATED);
+                add!(out, messages::LIST_TRUNCATED.ptr());
                 break;
             }
             let id = fs::item(path.id, i);
             let len = fs::name(id, tmp, 15);
             if i != 0 {
-                add!(out, messages::ITEM_SEPARATOR);
+                add!(out, messages::ITEM_SEPARATOR.ptr());
             }
             out.bytes(tmp, len);
             if fs::is_dir(id) {
@@ -190,70 +193,68 @@ fn storage(out: &mut Text, action: u64, p: u64, n: u64, tmp: u64) {
             fs::read_file(path.id, tmp, 4096)
         };
         if (fs::encrypted() && got != len) || (!fs::encrypted() && got != size) {
-            add!(out, messages::READ_ERROR);
+            add!(out, messages::READ_ERROR.ptr());
             return;
         }
         out.bytes(path.name, path.len);
-        add!(out, messages::FIELD_SEPARATOR);
+        add!(out, messages::FIELD_SEPARATOR.ptr());
         out.number(size);
-        add!(out, messages::FILE_SIZE_BYTES);
+        add!(out, messages::FILE_SIZE_BYTES.ptr());
         out.bytes(tmp, len);
         if len < size {
-            add!(out, messages::ELLIPSIS);
+            add!(out, messages::ELLIPSIS.ptr());
         }
         return;
     }
     if action == NEW_DIR || action == NEW_TEXT {
         if path.len == 0 {
-            add!(out, messages::MISSING_NAME_OR_FOLDER);
+            add!(out, messages::MISSING_NAME_OR_FOLDER.ptr());
             return;
         }
         if path.id != 0 {
-            add!(out, messages::NAME_TAKEN);
+            add!(out, messages::NAME_TAKEN.ptr());
             return;
         }
         if action == NEW_DIR {
             if fs::create(path.folder, path.name, path.len, true) != 0 {
-                add!(out, messages::FOLDER_CREATED);
+                add!(out, messages::FOLDER_CREATED.ptr());
                 out.bytes(p, a);
                 return;
             }
         } else if a + 1 < n {
-            // Der Schreibauftrag verwendet nur das unveraenderte Original
-            // aus der aktuellen Eingabe und legt ausschliesslich neu an.
+            // Write the original input verbatim and only to a new file.
             if fs::encrypted()
                 && fs::import_file(path.folder, path.name, path.len, p + a + 1, n - a - 1) != 0
             {
-                add!(out, messages::NOTE_SAVED);
+                add!(out, messages::NOTE_SAVED.ptr());
                 out.bytes(p, a);
                 return;
             }
         } else {
-            add!(out, messages::NOTE_USAGE);
+            add!(out, messages::NOTE_USAGE.ptr());
             return;
         }
-        add!(out, messages::CREATE_FAILED);
+        add!(out, messages::CREATE_FAILED.ptr());
         return;
     }
-    add!(out, messages::ENTRY_MISSING);
+    add!(out, messages::ENTRY_MISSING.ptr());
 }
-// Ein expliziter Projektauftrag verbindet die Verzeichnisanlage und
-// eine erste Arbeitsnotiz. Fremde Verzeichnisse werden nie übernommen.
+// An explicit request creates a fresh project folder and an initial plan.
 fn project(out: &mut Text, p: u64, n: u64, tmp: u64) -> u64 {
     let path = resolve(p, n, tmp);
     if !fs::encrypted() || path.len == 0 || path.id != 0 {
-        add!(out, messages::PROJECT_CHECK_NAME);
+        add!(out, messages::PROJECT_CHECK_NAME.ptr());
         return 0;
     }
     let id = fs::create(path.folder, path.name, path.len, true);
     if id == 0 {
-        add!(out, messages::PROJECT_CREATE_FAILED);
+        add!(out, messages::PROJECT_CREATE_FAILED.ptr());
         return 0;
     }
     let mut text = Text { p: tmp, n: 0 };
-    add!(text, messages::PLAN_HEADING);
+    add!(text, messages::PLAN_HEADING.ptr());
     text.bytes(path.name, path.len);
-    add!(text, messages::PLAN_TEMPLATE);
+    add!(text, messages::PLAN_TEMPLATE.ptr());
     if fs::import_file(
         id,
         names::PROJECT_PLAN_RAW as *const _ as u64,
@@ -262,16 +263,16 @@ fn project(out: &mut Text, p: u64, n: u64, tmp: u64) -> u64 {
         text.n,
     ) == 0
     {
-        add!(out, messages::PLAN_MISSING);
+        add!(out, messages::PLAN_MISSING.ptr());
         return 0;
     }
-    add!(out, messages::PROJECT_CREATED);
+    add!(out, messages::PROJECT_CREATED.ptr());
     out.bytes(p, n);
-    add!(out, messages::PROJECT_READY);
+    add!(out, messages::PROJECT_READY.ptr());
     id
 }
-// Ein Ergebnis aus EL0 allein kann keinen neuen Zielauftrag autorisieren.
-// Das Verb und die Argumentgrenze müssen zur manuellen Eingabe passen.
+// EL1 checks the verb and argument offset against the original input
+// before authorizing a goal returned by EL0.
 fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
     let mut i = 0u64;
     while i < n && get(input + i) == 32 {
@@ -280,14 +281,8 @@ fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
     if i < n && get(input + i) == 47 {
         i = i + 1;
     }
-    let verb = lexicon::GOAL_COMMAND_LEN;
-    if i + verb > n
-        || !same(
-            input + i,
-            lexicon::GOAL_COMMAND_RAW as *const _ as u64,
-            verb,
-        )
-    {
+    let verb = lexicon::GOAL_COMMAND.len();
+    if i + verb > n || !same(input + i, lexicon::GOAL_COMMAND.addr(), verb) {
         return false;
     }
     i = i + verb;
@@ -325,6 +320,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     }
     unsafe {
         write(data + LEN, n);
+        write(data + LANGUAGE, crate::language_id());
     }
     let action = proc.run();
     let at = unsafe { read(data + PLAN_OFFSET) };
@@ -350,29 +346,29 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
         }
         STATUS => {
-            add!(out, messages::CPU_COUNT);
+            add!(out, messages::CPU_COUNT.ptr());
             out.number(before);
-            add!(out, messages::FREE_PAGES_AND_STORAGE);
+            add!(out, messages::FREE_PAGES_AND_STORAGE.ptr());
             if !fs::persistent() {
-                add!(out, messages::STORAGE_LOCKED);
+                add!(out, messages::STORAGE_LOCKED.ptr());
             } else if fs::encrypted() {
-                add!(out, messages::STORAGE_ENCRYPTED);
+                add!(out, messages::STORAGE_ENCRYPTED.ptr());
             } else {
-                add!(out, messages::STORAGE_PLAIN);
+                add!(out, messages::STORAGE_PLAIN.ptr());
             }
             let gg = program::gguf();
             if gg > 0 {
-                add!(out, messages::GGUF_MODEL);
+                add!(out, messages::GGUF_MODEL.ptr());
                 out.number(gg >> 20);
-                add!(out, messages::MEMORY_UNIT);
+                add!(out, messages::MEMORY_UNIT.ptr());
             } else {
-                add!(out, messages::LOCAL_MODEL);
+                add!(out, messages::LOCAL_MODEL.ptr());
             }
             match crate::browser::network() {
-                3 => add!(out, messages::NETWORK_MAC_WIFI),
-                2 => add!(out, messages::NETWORK_WIFI),
-                1 => add!(out, messages::NETWORK_ETHERNET),
-                _ => add!(out, messages::NETWORK_OFF),
+                3 => add!(out, messages::NETWORK_MAC_WIFI.ptr()),
+                2 => add!(out, messages::NETWORK_WIFI.ptr()),
+                1 => add!(out, messages::NETWORK_ETHERNET.ptr()),
+                _ => add!(out, messages::NETWORK_OFF.ptr()),
             }
         }
         WATCH | JOBS | STOP | DRAFT | GOAL => {
@@ -383,7 +379,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             answer.target = project(&mut out, arg, len, tmp);
             if answer.target != 0 && fs::parent(answer.target) == 0 {
                 dialog::select(answer.target);
-                add!(out, messages::PROJECT_ACTIVATED);
+                add!(out, messages::PROJECT_ACTIVATED.ptr());
             }
             frames.put(SYSTEM, tmp);
         }
@@ -394,38 +390,60 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
         }
         DESK | OPEN_APP => {
             if !gui {
-                add!(out, messages::DESKTOP_REQUIRED);
+                add!(out, messages::DESKTOP_REQUIRED.ptr());
             } else if target > 0
                 && ((action == DESK && target <= 3) || (action == OPEN_APP && target <= WEB))
             {
                 answer.target = target;
-                add!(out, messages::OPENED);
+                add!(out, messages::OPENED.ptr());
                 out.bytes(arg, len);
             }
         }
         GUIDE => {
-            add!(out, messages::HELP);
+            add!(out, messages::HELP.ptr());
         }
         END_CHAT => {
             dialog::clear();
-            add!(out, messages::SESSION_ENDED);
+            add!(out, messages::SESSION_ENDED.ptr());
         }
         ASK => {
             out.n = language::generate(frames, kernel, arg, len, dst);
         }
         _ => {
-            add!(out, messages::UNKNOWN_COMMAND);
+            add!(out, messages::UNKNOWN_COMMAND.ptr());
         }
     }
     crate::ensure(before == frames.free, 0xc02);
     answer.n = out.n;
     answer
 }
+// Only the interactive console accepts language commands. Generated
+// answers, search results and app requests never pass through here.
+fn select_language(input: u64, n: u64) -> bool {
+    if n < 4 || !same(input, b"lang" as *const _ as u64, 4) || (n > 4 && get(input + 4) != 32) {
+        return false;
+    }
+    let mut at = 4u64;
+    while at < n && get(input + at) == 32 {
+        at = at + 1;
+    }
+    if at + 2 == n && same(input + at, b"en" as *const _ as u64, 2) {
+        crate::set_language(0);
+    } else if at + 2 == n && same(input + at, b"de" as *const _ as u64, 2) {
+        crate::set_language(1);
+    } else {
+        say!(messages::LANGUAGE_USAGE.ptr());
+        return true;
+    }
+    say!(messages::LANGUAGE_CHANGED.ptr());
+    true
+}
+
 pub fn console(frames: &mut Frames, kernel: u64) {
     let buf = frames.need(SYSTEM);
-    say!(messages::CONSOLE_WELCOME);
+    say!(messages::CONSOLE_WELCOME.ptr());
     loop {
-        say!(messages::CONSOLE_PROMPT);
+        say!(messages::CONSOLE_PROMPT.ptr());
         let mut n = 0u64;
         let mut invalid = false;
         loop {
@@ -450,7 +468,10 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         }
         crate::newline();
         if invalid || n == 0 {
-            say!(messages::CONSOLE_INVALID_INPUT);
+            say!(messages::CONSOLE_INVALID_INPUT.ptr());
+            continue;
+        }
+        if select_language(buf, n) {
             continue;
         }
         let reply = handle(frames, kernel, buf, n, buf + 256, false);
@@ -458,7 +479,7 @@ pub fn console(frames: &mut Frames, kernel: u64) {
             break;
         }
         if reply.n == 0 {
-            say!(messages::CONSOLE_NO_ANSWER);
+            say!(messages::CONSOLE_NO_ANSWER.ptr());
         }
         let mut i = 0u64;
         while i < reply.n {
@@ -478,12 +499,12 @@ pub fn console(frames: &mut Frames, kernel: u64) {
     say!(b"AGENT END\r\n\0");
 }
 
-// Während auf Tastatureingaben gewartet wird, laufen fällige Aufträge auf
-// CPU 0. Der Timer weckt den Kern auch ohne weitere Eingabe wieder auf.
+// CPU 0 runs due jobs while waiting for input. Timer interrupts wake
+// the core even when no new keys arrive.
 pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
     loop {
         tick(frames, kernel);
-        // Kurze UART-Bursts ohne kompletten Timerzyklus zwischen zwei Bytes.
+        // Process short UART bursts without waiting a timer tick per byte.
         let mut budget = 32u64;
         while budget > 0 {
             let flags: u64;

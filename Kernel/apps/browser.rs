@@ -1,6 +1,6 @@
-//! EL0-Textbrowser. Die Seiten 3 und 4 bilden zusammen ein Dokument.
-//! Die sichtbaren Zeilen speichern nur Offsets in diesem Dokument.
-//! Inline-Skripte nur nach F7. Kein automatischer Abruf weiterer Ressourcen.
+//! EL0 text browser. Pages 3 and 4 hold a single document.
+//! Visible lines store only offsets into that document.
+//! F7 enables inline scripts. Additional resources require user action.
 use super::*;
 use crate::text::web;
 #[path = "browser/controls.rs"]
@@ -22,7 +22,7 @@ const SIZE: u64 = 8;
 const STATUS_CODE: u64 = 16;
 const SCROLL: u64 = 24;
 const LAST: u64 = 32;
-// 0 geladene Adresse, 1 Eingabe, 2 Link, 3 zurück, 4 vor, 5 markiert.
+// 0 loaded address, 1 input, 2 link, 3 back, 4 forward, 5 selected.
 const EDIT: u64 = 40;
 const CURRENT: u64 = 48;
 const DEPTH: u64 = 56;
@@ -64,7 +64,7 @@ fn quote(c: u64) -> bool {
     c == 34 || c == 39
 }
 
-// Attribute mit oder ohne Anführungszeichen. Das Ende des Tags ist exklusiv.
+// Parse quoted or unquoted attributes. The end of the tag is exclusive.
 fn attr(body: u64, mut p: u64, end: u64, name: u64) -> u64 {
     while p < end {
         while p < end && space(byte(p)) {
@@ -108,8 +108,8 @@ fn attr(body: u64, mut p: u64, end: u64, name: u64) -> u64 {
     0
 }
 
-// Gleiche Zeichenbreiten für Umbruch, Links, Auswahl und Eingabemarke.
-// Der Text eines Zeichenauftrags muss weiterhin in eine IPC-Seite passen.
+// Use the same character widths for wrapping, links, selection and the caret.
+// Text in a drawing command must fit in one IPC page.
 fn measure(p: u64, n: u64) -> u64 {
     let mut i = 0u64;
     let mut width = 0u64;
@@ -438,8 +438,8 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             }
             let stop = p;
             p = p + 1;
-            // Derselbe Tokenstrom dient dem Zeichnen und dem Aufbau des
-            // kleinen DOM. Skriptquellen sind ausschließlich rohe Textbereiche.
+            // Drawing and the small DOM share one token stream.
+            // Script sources are always raw text ranges.
             if !close {
                 let script = eq(start, n, ptr!(b"script\0"));
                 let raw = if script {
@@ -739,8 +739,8 @@ fn draw(ui: &App, rows: u64) {
     }
     set(s + 128, ui.w);
     set(s + 136, ui.h);
-    // Ein einheitlicher Lesehintergrund hält die Schrift unabhängig
-    // vom Bild unter dem durchscheinenden Fenster gut lesbar.
+    // A solid reading pane keeps the text legible over any wallpaper
+    // behind the translucent window.
     ui.panel(18, 149, ui.w - 36, ui.h - 215, 8, INK);
     if start::visible(ui) {
         start::page(ui);
@@ -755,9 +755,9 @@ fn draw(ui: &App, rows: u64) {
             188,
             WHITE,
             if code == 0 {
-                ptr!(web::NEW_TAB)
+                web::NEW_TAB.addr()
             } else {
-                ptr!(web::PAGE_UNAVAILABLE)
+                web::PAGE_UNAVAILABLE.addr()
             },
         );
         ui.label(
@@ -765,19 +765,19 @@ fn draw(ui: &App, rows: u64) {
             234,
             SOFT,
             match code {
-                0 => ptr!(web::OPEN_PAGE_TO_SEARCH),
-                1 => ptr!(web::RESTART_WITH_NETWORK),
-                2 => ptr!(web::CHECK_ADDRESS),
-                3 => ptr!(web::HOST_NOT_FOUND),
-                4 => ptr!(web::SERVER_NOT_RESPONDING),
-                5 => ptr!(web::INVALID_RESPONSE),
-                6 => ptr!(web::PAGE_TOO_LARGE),
-                7 => ptr!(web::UNSUPPORTED_FORMAT),
-                10 => ptr!(web::CHECK_CERTIFICATE),
-                11 => ptr!(web::SECURE_CONNECTION_FAILED),
-                12 => ptr!(web::ETHERNET_REQUIRED),
-                404 => ptr!(web::PAGE_NOT_FOUND),
-                _ => ptr!(web::NO_READABLE_CONTENT),
+                0 => web::OPEN_PAGE_TO_SEARCH.addr(),
+                1 => web::RESTART_WITH_NETWORK.addr(),
+                2 => web::CHECK_ADDRESS.addr(),
+                3 => web::HOST_NOT_FOUND.addr(),
+                4 => web::SERVER_NOT_RESPONDING.addr(),
+                5 => web::INVALID_RESPONSE.addr(),
+                6 => web::PAGE_TOO_LARGE.addr(),
+                7 => web::UNSUPPORTED_FORMAT.addr(),
+                10 => web::CHECK_CERTIFICATE.addr(),
+                11 => web::SECURE_CONNECTION_FAILED.addr(),
+                12 => web::ETHERNET_REQUIRED.addr(),
+                404 => web::PAGE_NOT_FOUND.addr(),
+                _ => web::NO_READABLE_CONTENT.addr(),
             },
         );
     }

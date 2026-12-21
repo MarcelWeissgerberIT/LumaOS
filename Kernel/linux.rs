@@ -1,7 +1,7 @@
-//! Ein enges Linux/AArch64-Profil für manuell gestartete Konsolenprogramme.
-//! Kein Dateipfad, SVC oder Puffer wird an ein Hostsystem weitergereicht.
-use crate::text::commands;
+//! Limited Linux/AArch64 profile for manually started console programs.
+//! File paths, SVCs and buffers stay within the guest.
 use crate::text::console;
+use crate::text::{commands, wire};
 use crate::{
     agent, lumafs as fs,
     memory::{byte, put, read, write, Frames, SYSTEM},
@@ -26,8 +26,8 @@ mod session;
 #[path = "linux/tty.rs"]
 mod tty;
 
-// CPU 0 führt höchstens eine Anwendung synchron aus. Nur EL1 kann auf
-// diese Ausgabepuffer zugreifen. Ein Byte je Ausgabebyte hält den Kanal.
+// CPU 0 runs at most one application synchronously. Only EL1 can access
+// these output buffers. One byte per output byte identifies its channel.
 const USED: u64 = 0xcf00_0000;
 const OUT: u64 = USED + 4096;
 const MAX_OUT: u64 = 16384;
@@ -35,7 +35,7 @@ const FD: u64 = OUT + MAX_OUT;
 const REQUEST: u64 = 0xc300_f000;
 const LIMIT: u64 = 384 << 20;
 const HEADER: u64 = 32;
-const IMAGE: u64 = 0xe000_0000; // Transfer-/Migrationspuffer nach Abschluss des Imports
+const IMAGE: u64 = 0xe000_0000; // Transfer and migration buffer after the import completes.
 const BAD_ARGS: u64 = 256;
 const NOT_INSTALLED: u64 = 261;
 const STORAGE: u64 = 262;
@@ -66,8 +66,8 @@ fn append(fd: u64, src: u64, n: u64) {
     unsafe { write(USED, pos + n) }
 }
 
-// Keine Umwandlung eines Gastzeigers in einen Kernelzeiger. Bei einem
-// Fehler sind die bis dahin kopierten Teilstücke nicht sichtbar.
+// Guest pointers are never converted to kernel pointers. Partial
+// copies remain invisible on failure.
 fn send(table: u64, fd: u64, ptr: u64, len: u64, deadline: u64) -> u64 {
     let base = unsafe { read(USED) };
     if len > MAX_OUT - base {
@@ -92,8 +92,8 @@ fn send(table: u64, fd: u64, ptr: u64, len: u64, deadline: u64) -> u64 {
     len
 }
 
-// Linux iovec, jeweils zwei 64-Bit-Felder. Auch nicht ausgerichtete
-// Deskriptoren und der Wechsel auf eine neue Seite sind zulässig.
+// Linux iovec uses two 64-bit fields per entry. Descriptors may
+// be unaligned or span a page boundary.
 fn vectors(table: u64, fd: u64, ptr: u64, count: u64, deadline: u64) -> u64 {
     if count > 64 {
         return error(22);
@@ -192,8 +192,8 @@ fn output(machine: bool) {
     while i < len {
         let c = get(OUT + i);
         if machine {
-            // Nur Hex-Ziffern im Protokoll, auch wenn ein Programm die
-            // Zeichenfolge der Statusmeldung in seiner Ausgabe verwendet.
+            // Use only hex digits in the protocol, even if a program prints
+            // the same string as the status message.
             nibble(get(FD + i));
             nibble(c >> 4);
             nibble(c & 15);
@@ -227,7 +227,7 @@ fn equal(p: u64, word: u64, n: u64) -> bool {
     }
     true
 }
-fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
+fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) -> u64 {
     if !fs::encrypted() {
         return STORAGE;
     }
@@ -241,33 +241,45 @@ fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
         }
         i = i + 1;
     }
-    if n == commands::LIST_LEN
-        && equal(p, commands::LIST_RAW as *const _ as u64, commands::LIST_LEN)
-    {
+    // Batch requests are versioned protocol bytes, independent of translations.
+    let list = if machine {
+        wire::LIST_RAW as *const _ as u64
+    } else {
+        commands::LIST.addr()
+    };
+    let list_len = if machine {
+        wire::LIST_LEN
+    } else {
+        commands::LIST.len()
+    };
+    if n == list_len && equal(p, list, list_len) {
         return packages::list();
     }
-    if n > commands::REMOVE_LEN
-        && equal(
-            p,
-            commands::REMOVE_RAW as *const _ as u64,
-            commands::REMOVE_LEN,
-        )
-    {
-        return packages::remove(p + commands::REMOVE_LEN, n - commands::REMOVE_LEN);
+    let remove = if machine {
+        wire::REMOVE_RAW as *const _ as u64
+    } else {
+        commands::REMOVE.addr()
+    };
+    let remove_len = if machine {
+        wire::REMOVE_LEN
+    } else {
+        commands::REMOVE.len()
+    };
+    if n > remove_len && equal(p, remove, remove_len) {
+        return packages::remove(p + remove_len, n - remove_len);
     }
-    if n > commands::START_LEN
-        && equal(
-            p,
-            commands::START_RAW as *const _ as u64,
-            commands::START_LEN,
-        )
-    {
-        return packages::start(
-            frames,
-            kernel,
-            p + commands::START_LEN,
-            n - commands::START_LEN,
-        );
+    let start = if machine {
+        wire::START_RAW as *const _ as u64
+    } else {
+        commands::START.addr()
+    };
+    let start_len = if machine {
+        wire::START_LEN
+    } else {
+        commands::START.len()
+    };
+    if n > start_len && equal(p, start, start_len) {
+        return packages::start(frames, kernel, p + start_len, n - start_len);
     }
     packages::start(frames, kernel, p, n)
 }
@@ -275,7 +287,7 @@ fn action(frames: &mut Frames, kernel: u64, p: u64, n: u64) -> u64 {
 fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
     let before = frames.free;
     unsafe { write(USED, 0) }
-    let result = action(frames, kernel, p, n);
+    let result = action(frames, kernel, p, n, machine);
     crate::ensure(frames.free == before, 0xb90);
     output(machine);
     if machine {
@@ -285,17 +297,17 @@ fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
         return;
     }
     match result {
-        0 => say!(console::APPS_OK),
-        BAD_ARGS => say!(console::APPS_USAGE),
-        257 => say!(console::APPS_MEMORY),
-        258 => say!(console::APPS_TIMEOUT),
-        259 => say!(console::APPS_EXCEPTION),
-        260 => say!(console::APPS_STOPPED),
-        NOT_INSTALLED => say!(console::APPS_MISSING),
-        STORAGE => say!(console::APPS_STORAGE),
-        INVALID => say!(console::APPS_INVALID),
+        0 => say!(console::APPS_OK.ptr()),
+        BAD_ARGS => say!(console::APPS_USAGE.ptr()),
+        257 => say!(console::APPS_MEMORY.ptr()),
+        258 => say!(console::APPS_TIMEOUT.ptr()),
+        259 => say!(console::APPS_EXCEPTION.ptr()),
+        260 => say!(console::APPS_STOPPED.ptr()),
+        NOT_INSTALLED => say!(console::APPS_MISSING.ptr()),
+        STORAGE => say!(console::APPS_STORAGE.ptr()),
+        INVALID => say!(console::APPS_INVALID.ptr()),
         _ => {
-            say!(console::APPS_EXIT);
+            say!(console::APPS_EXIT.ptr());
             crate::hex(result);
             crate::newline();
         }
@@ -317,13 +329,13 @@ pub fn batch(frames: &mut Frames, kernel: u64) {
 }
 pub fn console(frames: &mut Frames, kernel: u64) {
     if !fs::encrypted() {
-        say!(console::APPS_STORAGE);
+        say!(console::APPS_STORAGE.ptr());
         return;
     }
     let buf = frames.need(SYSTEM);
-    say!(console::APPS_HELP);
+    say!(console::APPS_HELP.ptr());
     loop {
-        say!(console::APPS_PROMPT);
+        say!(console::APPS_PROMPT.ptr());
         let mut n = 0u64;
         let mut bad = false;
         loop {
@@ -346,16 +358,10 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         }
         crate::newline();
         if bad {
-            say!(console::APPS_INVALID_INPUT);
+            say!(console::APPS_INVALID_INPUT.ptr());
             continue;
         }
-        if n == commands::EXIT_LEN
-            && equal(
-                buf,
-                commands::EXIT_RAW as *const _ as u64,
-                commands::EXIT_LEN,
-            )
-        {
+        if n == commands::EXIT.len() && equal(buf, commands::EXIT.addr(), commands::EXIT.len()) {
             break;
         }
         if n > 0 {

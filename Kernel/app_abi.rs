@@ -1,5 +1,5 @@
-//! ABI zwischen EL1 und den sechs EL0-Apps. Größen und Offsets sind Bytes.
-//! Jede Nachricht und jeder Zeichenauftrag liegt in genau einer 4-KiB-Seite.
+//! ABI between EL1 and six EL0 apps. Sizes and offsets are in bytes.
+//! Each message and drawing command fits in a single 4 KiB page.
 pub const NOTES: u64 = 1;
 pub const SYSTEM_APP: u64 = 2;
 pub const HELP: u64 = 3;
@@ -12,7 +12,7 @@ pub const CLICK: u64 = 3;
 pub const REPLY: u64 = 4;
 pub const LOAD: u64 = 5;
 pub const SHOW_INFO: u64 = 6;
-// Kopf der Nachricht in Seite 0.
+// Message header on page 0.
 pub const EVENT: u64 = 0;
 pub const WIDTH_IN: u64 = 8;
 pub const HEIGHT_IN: u64 = 16;
@@ -31,7 +31,7 @@ pub const CLIP: u64 = 112;
 pub const MODAL: u64 = 120;
 pub const NAME: u64 = 256;
 pub const NEWNAME: u64 = 320;
-// Aufrufe. Nur EL1 entscheidet anhand des Senders über die Ausführung.
+// Requests. EL1 alone authorizes each operation based on the sender.
 pub const LAUNCH: u64 = 1;
 pub const SAVE: u64 = 2;
 pub const GENERATE: u64 = 3;
@@ -62,8 +62,8 @@ pub const STRONG: u64 = 9;
 pub const TILE: u64 = 10;
 pub const CONTROL: u64 = 11;
 
-// Eigener, kurzlebiger Prozess pro Agentenanfrage. Die Ausführung erfolgt
-// getrennt vom Parser und vom Decoder. Offsets beziehen sich auf Seite 0.
+// Each agent request runs in a short-lived process separate from the
+// parser and decoder. Offsets refer to page 0.
 pub const PLANNER: u64 = 9;
 pub const IS_GGUF: u64 = 128;
 pub const IS_SEALED: u64 = 136;
@@ -85,7 +85,7 @@ pub const DOCUMENT_OFFSET: u64 = 160;
 pub const PROJECT: u64 = 32;
 pub const BUSY: u64 = 168;
 
-// Die sechste Fenster-ID ist unabhängig von der Prozess-ID des Decoders.
+// Window ID 6 is independent of the decoder process ID.
 pub const WEB: u64 = 6;
 pub const WEB_PROCESS: u64 = 10;
 pub const FETCH: u64 = 14;
@@ -102,13 +102,16 @@ pub const LOCAL_FILE: u64 = 9;
 pub const PROGRESS: u64 = 192;
 pub const TLS_OK: u64 = 200;
 
-// Zielauftrag und interne Suche im kurzlebigen EL0-Planer.
+// Goals and internal search in the short-lived EL0 planner.
 pub const GOAL: u64 = 37;
 pub const SEARCH: u64 = 38;
 pub const PROJ_DIALOG: u64 = 39;
 
-// Nur feste, lokale Oberflächenelemente, keine Adressen aus dem Gast.
+// Fixed local UI elements only. The guest cannot supply addresses.
 pub const WELCOME: u64 = 208;
 pub const APPEARANCE: u64 = 216;
+pub const LANGUAGE: u64 = 224; // 0 English, 1 German
+pub const APP_DATA: u64 = 0x80080000;
 pub const CHANGE_STYLE: u64 = 40;
+pub const CHANGE_LANGUAGE: u64 = 41;
 pub const LANDSCAPE: u64 = 12;

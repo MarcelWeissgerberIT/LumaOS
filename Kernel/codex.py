@@ -1,6 +1,5 @@
 #!/usr/bin/env python3
 """LumaOS · Lokale Shell und originale Codex CLI. Standardmäßig offline."""
-import argparse
 import contextlib
 import getpass
 import os
@@ -37,22 +36,16 @@ HEADER = struct.Struct('<8Q')
 MAGIC = 0x4c554d41434c4931
 
 
-def options():
-    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
-    p.add_argument('action', nargs='?', choices=COMMANDS, default='start',
-                   help='start öffnet Codex, shell startet lsh offline. device startet die Geräteanmeldung. '
-                        'login liest einen API-Schlüssel verdeckt. status und logout arbeiten lokal. '
-                        'ask stellt eine Frage, edit fragt nach Änderungen und agent bietet Codex die Projektshell an.')
-    p.add_argument('--online', action='store_true',
-                   help='Für start, ask, edit, agent oder device die OpenAI-Verbindung zulassen. Eingaben und freigegebene Inhalte können an OpenAI gehen.')
-    p.add_argument('--share', action='append', metavar='DATEI', default=[],
-                   help='Textdatei zum Lesen freigeben. Bei ask und edit geht der ganze Text an OpenAI.')
-    p.add_argument('--write', action='append', metavar='DATEI', default=[],
-                   help='Für shell, agent und edit Änderungsvorschläge erlauben. Bei --project relativ zum Projekt.')
-    p.add_argument('--project', metavar='ORDNER',
-                   help='Für shell oder agent den Projektbaum nach Vorschau freigeben.')
-    p.add_argument('--git', action='store_true',
-                   help='Mit --project auch Git-Status, Branch, Commit-IDs und Indextexte zulassen.')
+def options(language='en'):
+    p, words = launch.cli_parser('CLI_CODEX', language, options, allow_abbrev=False)
+    p.add_argument('action', nargs='?', choices=COMMANDS, default='start', help=words['CLI_ACTION'])
+    p.add_argument('--online', action='store_true', help=words['CLI_ONLINE'])
+    p.add_argument('--share', action='append', metavar=words['CLI_FILE'], default=[],
+                   help=words['CLI_SHARE'])
+    p.add_argument('--write', action='append', metavar=words['CLI_FILE'], default=[],
+                   help=words['CLI_WRITE'])
+    p.add_argument('--project', metavar=words['CLI_FOLDER'], help=words['CLI_PROJECT'])
+    p.add_argument('--git', action='store_true', help=words['CLI_GIT'])
     return p
 
 
@@ -159,9 +152,10 @@ def exchange(uart, action, console, prompt, results=None, tools=None):
 def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, terminal=Console,
           question=input, display=print):
     action = opts.action
+    language = launch.selection.choose(disk, opts.language)
     if action == 'agent' or opts.project is not None or opts.git:
         from codex_workspace import project_session
-        return project_session(opts, disk, password, question, display, run_guest, COMMANDS['agent'])
+        return project_session(opts, disk, password, question, display, run_guest, COMMANDS['agent'], language)
     if opts.online and action not in ('start', 'device', 'ask', 'edit'):
         raise ValueError('Für diese Aktion bleibt der Netzwerkzugriff gesperrt.')
     if action == 'device' and not opts.online:
@@ -195,21 +189,22 @@ def start(opts, disk=launch.DISK, password=launch.ask, prompt=key_input, termina
         files = b''
     results = Results(action, changes, query)
     status = run_guest(disk, password, mode, action, command, opts.online, results, screen,
-                       prompt, cols, rows, files, mask, len(opts.share) + len(opts.write) if not query else 0)
+                       prompt, cols, rows, files, mask, len(opts.share) + len(opts.write) if not query else 0,
+                       language=language)
     if status == 0:
         results.finish(display)
     return status
 
 
 def run_guest(disk, password, mode, action, command, online, results, screen=None,
-              prompt=None, cols=100, rows=30, files=b'', mask=0, count=0, tools=None):
+              prompt=None, cols=100, rows=30, files=b'', mask=0, count=0, tools=None, language='en'):
     ca = certificate_bundle() if online else b''
-    with tempfile.TemporaryDirectory(prefix='luma-cli-') as name, launch.volume(disk, password) as volume:
+    with tempfile.TemporaryDirectory(prefix='luma-cli-') as name, launch.volume(disk, password, language=language) as volume:
         actual, key, new, _ = volume
         if new:
             raise ValueError('Codex ist noch nicht installiert.')
         tmp = Path(name)
-        args = boot.machine(tmp=tmp, network=online) + ['-display', 'none']
+        args = boot.machine(tmp=tmp, network=online, language=language) + ['-display', 'none']
         args += app_launch.request(tmp, 'start ' + command)
         metadata = HEADER.pack(MAGIC, mode, online, int(time.time()), cols, rows,
                                count, len(ca))

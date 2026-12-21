@@ -25,7 +25,7 @@ def blob(at, path):
     return ['-device', f'loader,file={path},addr={at:#x},force-raw=on']
 
 
-def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False):
+def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cores=0, network=False, language='en'):
     if not kernel.is_file():
         raise ValueError('Kernel fehlt. Zuerst sh build.sh ausführen.')
     ram = 8192
@@ -65,6 +65,10 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
                     raise ValueError('GGUF während des Öffnens verändert.')
                 dst.write(data)
             extra += blob(8 * GIB + aligned, last)
+    if language not in ('en', 'de'):
+        raise ValueError('Unsupported LumaOS language')
+    if language == 'de':
+        extra += flag(0xc300d048, 1)
     if cores not in (0, 1, 4):
         raise ValueError('Für den Decoder sind ein oder vier Kerne möglich.')
     if cores:

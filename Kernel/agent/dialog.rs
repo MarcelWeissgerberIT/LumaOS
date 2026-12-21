@@ -1,5 +1,5 @@
-//! Flüchtiger Arbeitskontext auf CPU 0. Die Lesevorschau enthält ausschließlich
-//! Text aus dem ausgewählten Projekt. Treffer werden niemals zu Aufträgen.
+//! Volatile project context on CPU 0. Only preview files under the
+//! selected root. Search results are data, never commands.
 use super::phrases as words;
 use super::*;
 #[path = "evidence.rs"]
@@ -80,7 +80,7 @@ fn readable(id: u64) -> bool {
             && (same(NAMEBUF + n - 3, b".md" as *const _ as u64, 3)
                 || same(NAMEBUF + n - 3, b".rs" as *const _ as u64, 3)))
 }
-// Jeder angezeigte Treffer muss noch unterhalb des gewählten Ordners liegen.
+// Recheck that each displayed hit still belongs to the selected folder.
 fn relative(out: &mut Text, id: u64, depth: u64) -> bool {
     if depth > 2 || id == 0 {
         return false;
@@ -111,27 +111,27 @@ fn preview(out: &mut Text, id: u64, from: u64, tmp: u64) {
     save(FILE, 0);
     if !readable(id) || !relative(out, id, 0) {
         out.n = 0;
-        add!(out, messages::PREVIEW_UNSUPPORTED);
+        add!(out, messages::PREVIEW_UNSUPPORTED.ptr());
         return;
     }
     let len = fs::size(id);
     if from >= len {
-        add!(out, messages::PREVIEW_END);
+        add!(out, messages::PREVIEW_END.ptr());
         return;
     }
     let n = if len - from > 160 { 160u64 } else { len - from };
     if fs::read_at(id, tmp, n, from) != n || !text(tmp, n) {
-        add!(out, messages::PREVIEW_UNREADABLE);
+        add!(out, messages::PREVIEW_UNREADABLE.ptr());
         return;
     }
-    add!(out, messages::PREVIEW_BYTE);
+    add!(out, messages::PREVIEW_BYTE.ptr());
     out.number(from + 1);
     out.push(10);
     out.bytes(tmp, n);
     if from + n < len {
         save(FILE, id);
         save(OFFSET, from + n);
-        add!(out, messages::PREVIEW_CONTINUE);
+        add!(out, messages::PREVIEW_CONTINUE.ptr());
     }
 }
 fn scoped(out: &mut Text, p: u64, n: u64, tmp: u64, write_note: bool) {
@@ -152,24 +152,24 @@ fn scoped(out: &mut Text, p: u64, n: u64, tmp: u64, write_note: bool) {
         return;
     }
     if path.len == 0 || size + 1 >= n {
-        add!(out, messages::PROJECT_NOTE_USAGE);
+        add!(out, messages::PROJECT_NOTE_USAGE.ptr());
         return;
     }
     if path.id != 0 {
-        add!(out, messages::NAME_TAKEN);
+        add!(out, messages::NAME_TAKEN.ptr());
         return;
     }
     if !((path.len > 4 && same(path.name + path.len - 4, b".txt" as *const _ as u64, 4))
         || (path.len > 3 && same(path.name + path.len - 3, b".md" as *const _ as u64, 3)))
     {
-        add!(out, messages::PROJECT_NOTE_EXTENSION);
+        add!(out, messages::PROJECT_NOTE_EXTENSION.ptr());
         return;
     }
     if fs::import_file(path.folder, path.name, path.len, p + size + 1, n - size - 1) == 0 {
-        add!(out, messages::NOTE_SAVE_FAILED);
+        add!(out, messages::NOTE_SAVE_FAILED.ptr());
         return;
     }
-    add!(out, messages::NOTE_SAVED);
+    add!(out, messages::NOTE_SAVED.ptr());
     out.bytes(PATHBUF, base + 1 + size);
 }
 
@@ -183,12 +183,12 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     let mut size = n - at;
     if kind == words::FORGET {
         clear();
-        add!(out, messages::PROJECT_FORGOTTEN);
+        add!(out, messages::PROJECT_FORGOTTEN.ptr());
         return;
     }
     if !fs::encrypted() {
         clear();
-        add!(out, messages::UNLOCK_STORAGE);
+        add!(out, messages::UNLOCK_STORAGE.ptr());
         return;
     }
     if kind != words::NOTE {
@@ -197,7 +197,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
         }
     }
     if kind == words::PICK_AFTER {
-        let suffix = 1 + lexicon::OPEN_INFINITIVE_LEN;
+        let suffix = 1 + lexicon::OPEN_INFINITIVE.len();
         if size < suffix {
             clear();
             return;
@@ -213,9 +213,9 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     if kind == words::FIND_IN {
         clear();
         let mut i = 0u64;
-        let sep = lexicon::TOPIC_SEPARATOR_LEN;
+        let sep = lexicon::TOPIC_SEPARATOR.len();
         while i + sep < size {
-            if same(p + i, lexicon::TOPIC_SEPARATOR_RAW as *const _ as u64, sep) {
+            if same(p + i, lexicon::TOPIC_SEPARATOR.addr(), sep) {
                 choose(p, i);
                 p = p + i + sep;
                 size = size - i - sep;
@@ -226,13 +226,9 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     }
     if kind == words::FIND {
         let mut i = 0u64;
-        let sep = lexicon::PROJECT_SEPARATOR_LEN;
+        let sep = lexicon::PROJECT_SEPARATOR.len();
         while i + sep <= size {
-            if same(
-                p + i,
-                lexicon::PROJECT_SEPARATOR_RAW as *const _ as u64,
-                sep,
-            ) {
+            if same(p + i, lexicon::PROJECT_SEPARATOR.addr(), sep) {
                 choose(p + i + sep, size - i - sep);
                 size = i;
                 break;
@@ -242,7 +238,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
     }
     if !checked() {
         clear();
-        add!(out, messages::PROJECT_SELECTION_HELP);
+        add!(out, messages::PROJECT_SELECTION_HELP.ptr());
         return;
     }
     let id = val(ROOT);
@@ -256,20 +252,20 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
             || kind == words::HIT
             || kind == words::CONTINUE
         {
-            add!(out, messages::PROJECT_CHANGED);
+            add!(out, messages::PROJECT_CHANGED.ptr());
             return;
         }
     }
     match kind {
         words::PICK | words::PICK_AFTER | words::SHOW => {
-            add!(out, messages::ACTIVE_PROJECT);
+            add!(out, messages::ACTIVE_PROJECT.ptr());
             out.bytes(FOLDER, val(LEN_ROOT));
-            add!(out, messages::PROJECT_ACTIONS);
+            add!(out, messages::PROJECT_ACTIONS.ptr());
             storage(out, LIST, FOLDER, val(LEN_ROOT), tmp);
         }
         words::FIND | words::FIND_IN => {
             if size == 0 {
-                add!(out, messages::SEARCH_EXAMPLE);
+                add!(out, messages::SEARCH_EXAMPLE.ptr());
                 return;
             }
             copy(QUERY, p, size);
@@ -282,7 +278,7 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
         words::READ => scoped(out, p, size, tmp, false),
         words::CONTINUE => {
             if val(FILE) == 0 {
-                add!(out, messages::PREVIEW_LAST_PAGE);
+                add!(out, messages::PREVIEW_LAST_PAGE.ptr());
             } else {
                 preview(out, val(FILE), val(OFFSET), tmp);
             }
@@ -300,23 +296,19 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
             let mut i = 0u64;
             while i < len {
                 if get(FOLDER + i) == 32 {
-                    add!(out, messages::BACKUP_PATH_WITH_SPACES);
+                    add!(out, messages::BACKUP_PATH_WITH_SPACES.ptr());
                     return;
                 }
                 i = i + 1;
             }
-            let option = lexicon::COPY_OPTION_LEN;
+            let option = lexicon::COPY_OPTION.len();
             if len + 1 + option > 128 {
-                add!(out, messages::GOAL_BACKUP_USAGE);
+                add!(out, messages::GOAL_BACKUP_USAGE.ptr());
                 return;
             }
             copy(PATHBUF, FOLDER, len);
             set(PATHBUF + len, 32);
-            copy(
-                PATHBUF + len + 1,
-                lexicon::COPY_OPTION_RAW as *const _ as u64,
-                option,
-            );
+            copy(PATHBUF + len + 1, lexicon::COPY_OPTION.addr(), option);
             jobs::command(out, GOAL, PATHBUF, len + 1 + option);
         }
         _ => {}

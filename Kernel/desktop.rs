@@ -1,5 +1,5 @@
-//! Der Fenstermanager verwaltet Geometrie, Fokus und den Bildschirm in EL1.
-//! Jede Anwendung verarbeitet Ereignisse und erzeugt Zeichenaufträge in EL0.
+//! The window manager controls geometry, focus and display in EL1.
+//! Each app handles events and generates drawing commands in EL0.
 mod service;
 mod surface;
 use crate::app_abi::*;
@@ -118,12 +118,12 @@ struct Desktop {
 }
 fn name(id: u64) -> u64 {
     match id {
-        NOTES => desktop::APP_NOTES as *const _ as u64,
-        SYSTEM_APP => desktop::APP_SYSTEM as *const _ as u64,
-        HELP => desktop::APP_HELP as *const _ as u64,
-        FILES => desktop::APP_FILES as *const _ as u64,
-        WEB => desktop::APP_WEB as *const _ as u64,
-        _ => desktop::APP_LUMA as *const _ as u64,
+        NOTES => desktop::APP_NOTES.addr(),
+        SYSTEM_APP => desktop::APP_SYSTEM.addr(),
+        HELP => desktop::APP_HELP.addr(),
+        FILES => desktop::APP_FILES.addr(),
+        WEB => desktop::APP_WEB.addr(),
+        _ => desktop::APP_LUMA.addr(),
     }
 }
 fn dock(i: u64) -> u64 {
@@ -212,8 +212,8 @@ impl Desktop {
         crate::newline();
     }
     fn show_project(&mut self) {
-        // Das erste Projekt erhält ein Fenster neben der Antwort.
-        // Manuelle Fensteranordnungen bleiben bei Folgeaufträgen erhalten.
+        // Show the first project in a window beside the response.
+        // Preserve manual window arrangements on subsequent requests.
         if self.files.order == 0
             && self.files.old_w == 0
             && self.agent.old_w == 0
@@ -403,7 +403,7 @@ impl Desktop {
                 win.x = clamp(mx, dx, 18, WIDTH - win.w - 18);
                 win.y = clamp(my, dy, 68, WORK_BOTTOM - win.h);
             }
-            // Ein Klick ohne Bewegung behält die Geometrie vor dem Maximieren.
+            // A click without movement preserves the geometry from before maximization.
             if win.x != old_x || win.y != old_y || win.w != old_w || win.h != old_h {
                 win.old_w = 0;
             }
@@ -446,20 +446,8 @@ impl Desktop {
         self.draw_dock();
         if !lumafs::persistent() {
             glass(22, 692, 232, 58, 18, 0xffefe3, 222);
-            centered(
-                22,
-                701,
-                232,
-                desktop::TEMPORARY_FILES as *const _ as u64,
-                0x893210,
-            );
-            centered(
-                22,
-                725,
-                232,
-                desktop::UNTIL_SHUTDOWN as *const _ as u64,
-                0x893210,
-            );
+            centered(22, 701, 232, desktop::TEMPORARY_FILES.addr(), 0x893210);
+            centered(22, 725, 232, desktop::UNTIL_SHUTDOWN.addr(), 0x893210);
         }
         self.draw_search();
         present();
@@ -562,16 +550,16 @@ impl Desktop {
         }
         if hover >= 21 && hover <= 24 && !self.down {
             let p = match hover {
-                21 => desktop::SNAP_LEFT as *const _ as u64,
-                22 => desktop::SNAP_RIGHT as *const _ as u64,
+                21 => desktop::SNAP_LEFT.addr(),
+                22 => desktop::SNAP_RIGHT.addr(),
                 23 => {
                     if win.old_w == 0 {
-                        desktop::MAXIMIZE as *const _ as u64
+                        desktop::MAXIMIZE.addr()
                     } else {
-                        desktop::RESTORE as *const _ as u64
+                        desktop::RESTORE.addr()
                     }
                 }
-                _ => desktop::HIDE as *const _ as u64,
+                _ => desktop::HIDE.addr(),
             };
             let left = x + w - 218 + (hover - 21) * 26;
             glass(left, y + 47, 142, 30, 11, 0x112d35, 226);
@@ -600,8 +588,8 @@ fn local_minute() -> u64 {
     let m = div(start - 1 + div(now, hz), 60);
     m - div(m, 1440) * 1440
 }
-// Mit maskierten IRQs aus WFI zurückkehren. Die lokale Timerleitung vor
-// jedem EL0-Wechsel wieder deaktivieren und den Pending-Zustand löschen.
+// Return from WFI with IRQs masked. Disable the local timer interrupt
+// and clear pending state before each transition to EL0.
 pub fn idle() {
     unsafe {
         asm!("mrs x9, cntfrq_el0","lsr x9,x9,#8","msr cntp_tval_el0,x9",

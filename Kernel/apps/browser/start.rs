@@ -1,5 +1,5 @@
-//! Die lokale Startseite und ein leerer Tab teilen die Schnellzugriffe.
-//! Für die Textsuche bleibt das HTML-Dokument der Startseite lesbar.
+//! The local home page and empty tabs share shortcuts.
+//! The home page HTML stays available for text search.
 use super::*;
 
 pub(super) fn visible(ui: &App) -> bool {
@@ -20,8 +20,8 @@ fn shortcut(ui: &App, x: u64, y: u64, key: u64, name: u64) {
     ui.small(x + 73, y + 7, SOFT, name);
 }
 
-// Gleiche Geometrie beim Zeichnen und Treffen. Nur die drei eingebauten
-// Adressen können direkt aufgerufen werden. Keine externen Anfragen.
+// Use the same geometry for drawing and hit testing.
+// These shortcuts can open only the three built-in addresses.
 pub(super) fn page(ui: &App) {
     let wide = ui.w >= 700;
     let left = if wide { 56u64 } else { 38u64 };
@@ -48,47 +48,47 @@ pub(super) fn page(ui: &App) {
     if ui.ev == DRAW {
         set(ui.s + LAST, 0);
         set(ui.s + SCROLL, 0);
-        ui.title(left, top - 74, WHITE, ptr!(web::WELCOME_TITLE));
+        ui.title(left, top - 74, WHITE, web::WELCOME_TITLE.addr());
         ui.label(
             left,
             top - 34,
             SOFT,
             if wide {
-                ptr!(web::WELCOME_HINT)
+                web::WELCOME_HINT.addr()
             } else {
-                ptr!(web::WELCOME_HINT_SHORT)
+                web::WELCOME_HINT_SHORT.addr()
             },
         );
         shortcut(
             ui,
             left,
             keys,
-            ptr!(web::ADDRESS_SHORTCUT),
-            ptr!(web::ADDRESS),
+            web::ADDRESS_SHORTCUT.addr(),
+            web::ADDRESS.addr(),
         );
         if more {
             shortcut(
                 ui,
                 left + width + gap,
                 keys,
-                ptr!(web::NEW_TAB_SHORTCUT),
-                ptr!(web::NEW_TAB),
+                web::NEW_TAB_SHORTCUT.addr(),
+                web::NEW_TAB.addr(),
             );
         } else {
             shortcut(
                 ui,
                 left + width + gap,
                 keys,
-                ptr!(web::CLOSE_TAB_SHORTCUT),
-                ptr!(web::CLOSE_TAB),
+                web::CLOSE_TAB_SHORTCUT.addr(),
+                web::CLOSE_TAB.addr(),
             );
         }
         shortcut(
             ui,
             left + 2 * (width + gap),
             keys,
-            ptr!(web::FIND_SHORTCUT),
-            ptr!(web::FIND),
+            web::FIND_SHORTCUT.addr(),
+            web::FIND.addr(),
         );
     }
     let mut i = 0u64;
@@ -97,8 +97,8 @@ pub(super) fn page(ui: &App) {
         if ui.hit(x, top, width, height) {
             let url = match i {
                 0 => ptr!(b"luma://agent\0"),
-                1 => ptr!(b"luma://modelle\0"),
-                _ => ptr!(b"luma://hilfe\0"),
+                1 => ptr!(b"luma://models\0"),
+                _ => ptr!(b"luma://help\0"),
             };
             let n = string(url);
             address(ui, url, n);
@@ -133,7 +133,7 @@ pub(super) fn page(ui: &App) {
                 x + width - inset - 8,
                 top + inset + 4,
                 SOFT,
-                ptr!(web::START_ARROW),
+                web::START_ARROW.addr(),
             );
             ui.strong(
                 x + inset,
@@ -142,13 +142,13 @@ pub(super) fn page(ui: &App) {
                 match i {
                     0 => {
                         if wide {
-                            ptr!(web::LUMA_GUIDE)
+                            web::LUMA_GUIDE.addr()
                         } else {
-                            ptr!(web::LUMA)
+                            web::LUMA.addr()
                         }
                     }
-                    1 => ptr!(web::MODELS_GUIDE),
-                    _ => ptr!(web::BROWSING_GUIDE),
+                    1 => web::MODELS_GUIDE.addr(),
+                    _ => web::BROWSING_GUIDE.addr(),
                 },
             );
             ui.small(
@@ -156,9 +156,9 @@ pub(super) fn page(ui: &App) {
                 top + height - 30,
                 SOFT,
                 match i {
-                    0 => ptr!(web::PROJECT_HINT),
-                    1 => ptr!(web::MODELS_HINT),
-                    _ => ptr!(web::BROWSING_HINT),
+                    0 => web::PROJECT_HINT.addr(),
+                    1 => web::MODELS_HINT.addr(),
+                    _ => web::BROWSING_HINT.addr(),
                 },
             );
         }
