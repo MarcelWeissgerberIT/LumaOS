@@ -1,5 +1,6 @@
 //! The window manager controls geometry, focus and display in EL1.
 //! Each app handles events and generates drawing commands in EL0.
+mod code;
 mod control;
 pub(crate) mod login;
 mod login_view;
@@ -7,6 +8,7 @@ mod recovery;
 mod script;
 mod service;
 mod surface;
+mod updates;
 use crate::app_abi::*;
 use crate::display::{HEIGHT, WIDTH};
 use crate::memory::Frames;
@@ -103,6 +105,7 @@ impl Window {
 }
 struct Desktop {
     control: Control,
+    updates: updates::Updates,
     notes: Window,
     system: Window,
     help: Window,
@@ -302,6 +305,7 @@ impl Desktop {
         crate::newline();
     }
     fn secure(&mut self) {
+        self.updates.presented = false;
         self.down = false;
         self.drag = NONE;
         self.resizing = false;
@@ -309,8 +313,19 @@ impl Desktop {
         login::lock();
     }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
+        self.updates.presented = false;
         if k == 27 && self.control.armed() {
             self.control.cancel();
+            return;
+        }
+        if k == 5 {
+            if self.search {
+                self.toggle_search();
+            }
+            self.launch(NOTES, frames, kernel);
+            if self.front() == NOTES {
+                self.dispatch(NOTES, KEY, k, 0, frames, kernel);
+            }
             return;
         }
         if k == 16 {
@@ -374,6 +389,8 @@ impl Desktop {
     }
 
     fn click(&mut self, frames: &mut Frames, kernel: u64) {
+        let consent_visible = self.updates.presented;
+        self.updates.presented = false;
         let x = self.mx;
         let y = self.my;
         if self.search {
@@ -417,6 +434,15 @@ impl Desktop {
         }
         if id == NONE {
             self.control.clear();
+            return;
+        }
+        if consent_visible
+            && id == SYSTEM_APP
+            && self.front() == id
+            && self.system.updates_open()
+            && self.updates.hit(&self.system, x, y)
+        {
+            self.updates.request();
             return;
         }
         let a = x - self.window(id).x;
@@ -465,9 +491,20 @@ impl Desktop {
     }
     fn pointer_event(&mut self, e: u64, frames: &mut Frames, kernel: u64) -> bool {
         let old_hover = self.hover();
-        self.mx = ((e & 65535) * WIDTH) >> 15;
-        self.my = (((e >> 16) & 65535) * HEIGHT) >> 15;
+        let cursor = crate::display::cursor(e);
+        self.mx = cursor.x;
+        self.my = cursor.y;
         let down = (e >> 32) & 1 != 0;
+        if !cursor.inside {
+            // A press that began in a margin cannot become a click on
+            // re-entry. Releasing a drag there must not trigger a snap.
+            self.down = down;
+            if !down {
+                self.drag = NONE;
+                self.resizing = false;
+            }
+            return old_hover != self.hover();
+        }
         let mut changed = false;
         if down && !self.down {
             self.click(frames, kernel);
@@ -544,6 +581,8 @@ impl Desktop {
         }
         self.draw_search();
         present();
+        self.updates.presented =
+            self.front() == SYSTEM_APP && !self.search && self.system.updates_open();
         if self.front() == SYSTEM_APP && self.pulse_visible() && !self.search {
             self.control.presented();
         }
@@ -644,6 +683,9 @@ impl Desktop {
             rect(x + 20, y + 54, w - 40, 1, LINE);
         }
         win.content(if hover > 100 { hover - 100 } else { 0 });
+        if id == SYSTEM_APP && win.updates_open() {
+            self.updates.draw(win, hover == updates::HOVER);
+        }
         let mut j = 0u64;
         while j < 3 {
             panel(
@@ -720,6 +762,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     };
     let mut ui = Desktop {
         control: Control::empty(),
+        updates: updates::Updates::boot(),
         notes: Window::new(frames, kernel, NOTES, 628, 164, 644, 468),
         system: Window::new(frames, kernel, SYSTEM_APP, 575, 133, 584, 403),
         help: Window::new(frames, kernel, HELP, 450, 172, 624, 418),
@@ -759,6 +802,20 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     say!(b"READY desktop devices=\0");
     crate::hex(count);
     say!(b" apps=6 isolated=6\r\n\0");
+    // A trial may paint its first frame, but cannot take user input
+    // until the independent supervisor has committed both disk and image.
+    if session && unsafe { crate::memory::read(0xc300_d080) } == 7 {
+        if count != 2 {
+            crate::fail(0x751);
+        }
+        say!(b"UPDATE COMMIT READY\r\n\0");
+        if unsafe { crate::uart_get() } != 0x59 {
+            crate::fail(0x752);
+        }
+        unsafe { crate::memory::write(0xc300_d080, 8) };
+        ui.updates = updates::Updates::boot();
+        say!(b"UPDATE COMMIT PASS\r\n\0");
+    }
     let mut minute = local_minute();
     let mut refreshed = crate::pulse::now();
     let mut skipped = false;

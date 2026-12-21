@@ -1,4 +1,4 @@
-"""LumaOS 0.9.9 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.10.0 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -241,6 +241,31 @@ def display_options(windowed):
     return result if windowed else result + ['-full-screen']
 
 
+def viewport_flags():
+    size = os.environ.get('LUMA_VIEWPORT', '')
+    helper = ROOT / 'build' / 'viewport'
+    if not size and sys.platform == 'darwin' and helper.is_file():
+        try:
+            size = subprocess.check_output([helper], timeout=3, text=True).strip()
+        except (OSError, subprocess.SubprocessError):
+            return []
+    if not size and sys.platform.startswith('linux') and os.path.isfile('/usr/bin/xrandr'):
+        try:
+            monitors = subprocess.check_output(['/usr/bin/xrandr', '--listactivemonitors'],
+                                               timeout=3, text=True, stderr=subprocess.DEVNULL)
+            rows = monitors.splitlines()[1:]
+            primary = next((line for line in rows if '*' in line), rows[0] if rows else '')
+            geom = re.search(r' (\d+)/\d+x(\d+)/\d+[+-]', primary)
+            if geom:
+                size = 'x'.join(geom.groups())
+        except (OSError, subprocess.SubprocessError):
+            return []
+    if not re.fullmatch(r'[0-9]{2,5}x[0-9]{2,5}', size):
+        return []
+    width, height = map(int, size.split('x'))
+    return boot.flag(0xc300d088, (width << 32) | height) if width and height else []
+
+
 def render_graphics(tmp):
     import pixels
     (tmp / 'screen.raw').write_bytes(pixels.raster(ROOT.parent / 'Desktop' / 'Morgenlicht.png'))
@@ -481,7 +506,15 @@ def running(args, tmp, key, wifi=None, tls=False, stderr=None, *, guest_login=Fa
         expanded = boot.flag(DB_FLAG, 1)[1] in args
         # Account setup is user-paced. Bound unattended launches only.
         try:
-            uart.until(b'UNLOCK PASS\r\n', None if guest_login else (300 if expanded else 120))
+            if guest_login and boot.flag(0xc300d080, 7)[1] in args:
+                # The trial may wait for a human, never indefinitely for the
+                # first prompt or the filesystem after a successful login.
+                uart.until(b'ACCOUNT NAME\r\n' if boot.flag(0xc300d078, 2)[1] in args
+                           else b'ACCOUNT AUTH\r\n', 60)
+                uart.until(b'ACCOUNT OPEN\r\n', None)
+                uart.until(b'UNLOCK PASS\r\n', 300)
+            else:
+                uart.until(b'UNLOCK PASS\r\n', None if guest_login else (300 if expanded else 120))
         except boot.GuestClosed:
             # Closing the window during enrollment cancels the private
             # working image. Do not send Finder users to troubleshooting.
@@ -511,7 +544,7 @@ def relay(uart, terminal):
         if tty_mode:
             tty.setcbreak(sys.stdin.fileno())
         if uart.pending:
-            sys.stdout.buffer.write(uart.pending)
+            sys.stdout.buffer.write(updates.filter(uart.pending) if updates else uart.pending)
             sys.stdout.buffer.flush()
         sources = [proc.stdout, sys.stdin] if terminal else [proc.stdout]
         while True:
@@ -561,18 +594,33 @@ def start(opts, disk=DISK, password=ask):
     ordinary = not (installing or moving or cmd is not None)
     guest_login = ordinary and not opts.terminal and password is ask
     prompt = ordinary and not guest_login and password is ask and sys.stdin.isatty()
-    language = selection.choose(disk, opts.language, prompt)
-    if guest_login and not opts.language and not selection.saved(disk):
+    # Only the supervised Finder desktop uses this bridge. All update
+    # policy, networking, signatures and persistence live in Rust.
+    preference = disk
+    service = 0
+    if guest_login and disk == DISK and disk.parent != ROOT / 'data':
+        service = int(os.environ.get('LUMA_SERVICE', '0'))
+        if service not in range(9):
+            raise ValueError('Invalid update status')
+        if service == 7:
+            disk = disk.parent / 'Updates' / 'trial.img'
+    language = selection.choose(preference, opts.language, prompt)
+    if guest_login and not opts.language and not selection.saved(preference):
         language = selection.detected()
     words = selection.messages(language)
-    updates = selection.Updates(disk) if ordinary else None
+    updates = selection.Updates(preference, service) if ordinary else None
     with tempfile.TemporaryDirectory(prefix='luma06-') as name:
         tmp = Path(name)
-        args = boot.machine(opts.model, opts.tokens, tmp=tmp, cores=opts.cores,
+        image = Path(os.environ.get('LUMA_BOOT_IMAGE', KERNEL)) if service else KERNEL
+        args = boot.machine(opts.model, opts.tokens, kernel=image, tmp=tmp, cores=opts.cores,
                             network=network, language=language,
                             accel=opts.accel or ('auto' if guest_login else 'tcg'))
         if updates:
             args += boot.flag(selection.COOKIE, updates.cookie)
+        if service:
+            args += boot.flag(0xc300d080, service)
+        if guest_login and not opts.windowed:
+            args += viewport_flags()
         if tls:
             args += pinned_servers(tmp, targets)
         if installing:
@@ -636,10 +684,18 @@ def start(opts, disk=DISK, password=ask):
                     print(words['TRANSFER'].format(size=size))
                     return
                 uart.until(b'READY ')
+                if service == 7:
+                    uart.until(b'UPDATE COMMIT READY\r\n', 30)
                 publish()
+                if service == 7:
+                    print('LUMA.TRIAL.READY', flush=True)
+                    if sys.stdin.buffer.read(1) != b'Y':
+                        raise RuntimeError('Update supervisor did not commit')
+                    uart.send(b'Y')
+                    uart.until(b'UPDATE COMMIT PASS\r\n')
                 uart.updates = updates
-                if (guest_login or prompt) and not opts.language and not selection.saved(disk):
-                    selection.save(disk, language)
+                if (guest_login or prompt) and not opts.language and not selection.saved(preference):
+                    selection.save(preference, language)
                 print(words['UNLOCKED'] + '  ' + str(disk), flush=True)
                 if network or opts.wifi_serial:
                     print(words['HTTP'], flush=True)
@@ -652,6 +708,8 @@ def start(opts, disk=DISK, password=ask):
                         uart.send(b'o')
                     print(words['TERMINAL'], flush=True)
                 relay(uart, opts.terminal)
+                if service and updates.request:
+                    return 81 if updates.request == 67 else 82
 
 
 def cli_parser(description, language, factory, **kwargs):

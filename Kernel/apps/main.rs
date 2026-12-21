@@ -197,6 +197,7 @@ impl App {
         }
     }
 }
+mod code;
 mod editor;
 mod files;
 mod fly;
@@ -219,6 +220,7 @@ fn notes(ui: &App) {
     let rows = div(ui.h - 187, 23);
     let foot = ui.h - 64;
     if ui.ev == LOAD {
+        code::reset(ui);
         e.len = ui.a;
         // Reports open at their heading. Empty plans are ready for a task.
         let fallback = if ui.b == LUMAFLY { 0 } else { e.len };
@@ -233,6 +235,8 @@ fn notes(ui: &App) {
         set(s + 32, 0);
         set(s + 40, 0);
         set(s + 48, 0);
+    } else if md && code::handle(ui, &mut e) {
+        // The source and Markdown views use exactly the same draft.
     } else if ui.ev == REPLY {
         if ui.a != 0 {
             e.dirty = false;
@@ -263,10 +267,14 @@ fn notes(ui: &App) {
             ui.num(ui.w - 240, 73, MINT, total);
             label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES.ptr());
         } else {
-            let right = if md { ui.w - 136 } else { ui.w };
-            ui.num(right - 172, 73, SOFT, e.len);
-            label!(ui, right - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
+            let right = if md { ui.w - 230 } else { ui.w };
+            if script_window::pixels(ui.d + NAME) + 52 < right - 172 {
+                ui.num(right - 172, 73, SOFT, e.len);
+                label!(ui, right - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
+            }
             if md {
+                ui.control(ui.w - 254, 60, 86, 32, 10, PEACH);
+                ui.center(ui.w - 254, 69, 86, INK, desktop::CODE_OPEN.addr());
                 ui.control(ui.w - 160, 60, 136, 32, 10, LIT);
                 ui.center(
                     ui.w - 160,
@@ -752,6 +760,69 @@ fn database_usage(ui: &App, top: u64) {
 }
 
 mod pulse;
+fn tab_name(index: u64) -> u64 {
+    match index {
+        0 => desktop::APPEARANCE.addr(),
+        1 => desktop::MY_DEVICE.addr(),
+        2 => desktop::LANGUAGE_TAB.addr(),
+        PULSE_TAB => desktop::PULSE_TAB.addr(),
+        _ => desktop::UPDATES_TAB.addr(),
+    }
+}
+
+// Use the same localized widths for drawing and hit testing. The smallest
+// window still has room for five labels and padding in every catalog.
+fn system_tabs(ui: &App, view: u64) {
+    let count = UPDATES_TAB + 1;
+    let available = ui.w - 48;
+    let mut total = 0u64;
+    let mut i = 0u64;
+    while i < count {
+        total = total + script_window::pixels(tab_name(i));
+        i = i + 1;
+    }
+    let fits = total + count * 10 <= available;
+    let spacing = div(if fits { available - total } else { available }, count);
+    if ui.ev == DRAW {
+        ui.panel(24, 70, available, 38, 12, 0xcfdee2);
+    }
+    let mut x = 24u64;
+    i = 0;
+    while i < count {
+        let label = tab_name(i);
+        let w = if i == UPDATES_TAB {
+            ui.w - 24 - x
+        } else if fits {
+            script_window::pixels(label) + spacing
+        } else {
+            spacing
+        };
+        if ui.hit(x, 70, w, 38) {
+            set(ui.s, i);
+            return;
+        }
+        if ui.ev == DRAW {
+            ui.control(
+                x + 3,
+                73,
+                w - 6,
+                32,
+                10,
+                if view == i { INK } else { 0xcfdee2 },
+            );
+            ui.center(
+                x + 3,
+                83,
+                w - 6,
+                if view == i { PEACH } else { SOFT },
+                label,
+            );
+        }
+        x = x + w;
+        i = i + 1;
+    }
+}
+
 fn info(ui: &App) {
     if ui.ev == SHOW_INFO {
         set(ui.s, if ui.a == PULSE_TAB { PULSE_TAB } else { 1 });
@@ -764,15 +835,14 @@ fn info(ui: &App) {
     let state = get(ui.d + APPEARANCE);
     let style = state & 3;
     let col = div(ui.w - 64, 2);
-    let tab = (ui.w - 48) >> 2;
-    if ui.hit(24, 70, tab * 4, 38) {
-        set(ui.s, div(ui.a - 24, tab));
+    if ui.hit(24, 70, ui.w - 48, 38) {
+        system_tabs(ui, view);
         return;
     }
     if ui.key(140) || ui.key(142) {
         if ui.key(140) && view > 0 {
             set(ui.s, view - 1);
-        } else if ui.key(142) && view < PULSE_TAB {
+        } else if ui.key(142) && view < UPDATES_TAB {
             set(ui.s, view + 1);
         }
         return;
@@ -806,31 +876,10 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.panel(24, 70, tab * 4, 38, 12, 0xcfdee2);
-    let mut i = 0u64;
-    while i < 4 {
-        let x = 24 + i * tab;
-        ui.control(
-            x + 3,
-            73,
-            tab - 6,
-            32,
-            10,
-            if view == i { INK } else { 0xcfdee2 },
-        );
-        ui.center(
-            x + 3,
-            83,
-            tab - 6,
-            if view == i { PEACH } else { SOFT },
-            match i {
-                0 => desktop::APPEARANCE.addr(),
-                1 => desktop::MY_DEVICE.addr(),
-                2 => desktop::LANGUAGE_TAB.addr(),
-                _ => desktop::PULSE_TAB.addr(),
-            },
-        );
-        i = i + 1;
+    system_tabs(ui, view);
+    if view == UPDATES_TAB {
+        // No app message can request a host connection.
+        return;
     }
     if view == PULSE_TAB {
         pulse::show(ui);
@@ -838,7 +887,7 @@ fn info(ui: &App) {
         language_options(ui);
     } else if view == 0 {
         ui.strong(25, 122, WHITE, desktop::WALLPAPER.addr());
-        i = 0;
+        let mut i = 0u64;
         while i < 2 {
             let x = 24 + i * (col + 16);
             let chosen = style & 1 == i;
@@ -926,7 +975,7 @@ fn info(ui: &App) {
                 desktop::STORAGE_TEMPORARY.addr()
             },
         );
-        i = 1;
+        let mut i = 1u64;
         while i < 4 {
             ui.panel(42, top + step * i, ui.w - 84, 1, 0, LINE);
             i = i + 1;

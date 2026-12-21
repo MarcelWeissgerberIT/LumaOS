@@ -1,18 +1,22 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.9
+# LumaOS 0.10.0
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.0/LumaOS-0.10.0-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+
+**Neu in 0.10.0** · Unter [System → Updates](Kernel/update/README.md#deutsch) prüft der Mac-Starter signierte Kernelpakete. Ein Probestart nutzt eine Kopie des verschlüsselten Laufwerks. Bei einem Fehler vor der Bestätigung startet der alte Stand. Die App richtet das Vollbild beim Start am verfügbaren Bildschirmformat aus.
+
+Mit **Strg+E** öffnest du [Luma Code](Kernel/Code.md#deutsch). Bearbeite Markdown, starte gespeicherte LumaScript-Apps und nutze Git für einzelne Dateien mit Diff, Commits, Verlauf und Bundle-Export.
+
+![Updates auf einem 16:10-Desktop in QEMU](Desktop/Updates-0.10.png)
+
 **[0.9.9 für das MacBook Air M4](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.9)** · Der [Starttest](Kernel/apple/RAM-System.md#deutsch) läuft in QEMU vom Einschalten bis zur [LumaOS-Begrüßung](Kernel/apple/PowerOn-QEMU.png). Der Gast benötigt dabei keine macOS-Anmeldung. **Der physische Kaltstart auf dem Air ist offen.** Das Paket enthält keinen Installer. [Offene Gerätetests](Kernel/apple/Hardwaretests-0.9.9.md#deutsch)
 
 Auf dem Air prüft `./LumaCheck --lang de --startup` die interne SSD lesend auf eine separate LumaOS-Volumegruppe. Ein Treffer belegt keine Startfreigabe. Mit `--keyboard` prüfst du den Gerätebaum. Am zweiten Mac zeigt `--usb` nur die Modellkennung. [Anleitung zu LumaCheck](Kernel/apple/check/README.md#deutsch)
-
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.9/LumaOS-0.9.9-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
-
-![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
 Öffne [Luma Pulse](Kernel/LumaPulse.md#deutsch) mit **Strg+P**. Die [Kurven](Desktop/LumaPulse.png) zeigen CPU-Auslastung, Belegung des Gast-RAMs und lokale KI-Aktivität. Unter [Geräte](Desktop/LumaPulse-Devices.png) (**G**) oder mit `pulse hardware` im Terminal siehst du die Speicheraufteilung sowie Netzwerk- und Laufwerksaktivität. Bei fehlenden Hardwarezählern zeigen GPU und NPU „Nicht verfügbar“. Wähle unter **Verlauf** oder **Details** eine Desktop-App aus, um sie zu [beenden oder neu zu starten](Desktop/LumaPulse-Action.png). Unter **Details** findest du die einzelnen Kerne, die Modellgeschwindigkeit und Warnungen von LumaFLY. Im Terminal gibt es `pulse live` und `pulse history`. LumaFLY kann hängende Apps mit dem vorherigen Fensterzustand neu starten. Zeige oben auf eine andere Arbeitsfläche für eine [Vorschau](Desktop/WorkspacePreview.png) ohne Dokumenttexte.
 

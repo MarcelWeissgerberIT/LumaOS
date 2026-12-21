@@ -1,4 +1,7 @@
 //! Finder entry point. QEMU owns the window and the guest owns login.
+mod screen;
+#[path = "../update/mod.rs"]
+mod update;
 use std::env;
 use std::fs::File;
 use std::io::Read;
@@ -59,6 +62,8 @@ fn run(kernel: &Path, check: bool) -> Result<(), String> {
     {
         return Err("Missing or invalid ARM64 kernel executable".into());
     }
+    #[cfg(signed_desktop)]
+    update::verify_builtin(&kernel.join("build/kernel.elf"))?;
     let qemu = tool(
         "QEMU",
         &[
@@ -110,22 +115,36 @@ fn run(kernel: &Path, check: bool) -> Result<(), String> {
             python.display(),
             qemu.display()
         );
+        if let Some((w, h)) = screen::viewport() {
+            println!("Full-screen viewport {w}x{h}");
+        }
         return Ok(());
     }
-    match desktop.status() {
-        Ok(status) if status.success() => Ok(()),
-        Ok(status) => Err(format!("Desktop stopped with {status}")),
-        Err(error) => Err(format!("Cannot start desktop.py ({error})")),
+    if let Some((w, h)) = screen::viewport() {
+        desktop.env("LUMA_VIEWPORT", format!("{w}x{h}"));
+    } else {
+        desktop.env_remove("LUMA_VIEWPORT");
     }
+    update::launch(&mut desktop, &kernel.join("build/kernel.elf"))
 }
 
 fn main() -> ExitCode {
+    if env::args_os().nth(1).as_deref() == Some("--update".as_ref()) {
+        return match update::cli(&env::args_os().skip(2).collect::<Vec<_>>()) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Luma Update  {e}");
+                ExitCode::FAILURE
+            }
+        };
+    }
     let mut args = env::args_os().skip(1);
     let check = match (args.next(), args.next()) {
         (None, None) => false,
         (Some(arg), None) if arg.to_string_lossy().starts_with("-psn_") => false,
         (Some(arg), None) if arg == "--check" => true,
         (Some(arg), None) if arg == "--help" || arg == "-h" => {
+            println!("{}", update::HELP);
             println!("LumaOS [--check | --help]\n--check verifies the local tools and resources without starting the guest.");
             return ExitCode::SUCCESS;
         }

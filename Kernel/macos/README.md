@@ -2,7 +2,9 @@
 
 ## Deutsch
 
-**Vollbild ab 0.9.9** · Der Starter aktiviert im Cocoa-Fenster sowohl den Vollbildmodus als auch die automatische Skalierung. Verwende eine aktuelle QEMU-Version mit Cocoa und `zoom-to-fit`. Wenn die App schon läuft, sichere deine Arbeit, beende sie und ersetze die bisherige App. Das verschlüsselte Laufwerk bleibt erhalten. Bei einem abweichenden Seitenverhältnis können sich die Proportionen leicht verändern. In einem Quellstand startet `python3 -B desktop.py --windowed` in einem skalierbaren Fenster.
+**Vollbild ab 0.10.0** · Beim Start liest der Rust-Starter die Maße des aktuellen Bildschirms über NSScreen und zieht die geschützten Ränder ab. LumaOS zentriert die 1360 × 768 große Arbeitsfläche, erweitert den Hintergrund und rechnet Mauspositionen um. QEMU benötigt Cocoa und `zoom-to-fit`. Nach Wechsel oder Drehen eines Monitors die Sitzung neu starten. Die zusätzlichen Flächen sind Hintergrund. Sie bieten keinen Platz für weitere Fenster. Im Quellstand unterstützt `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` eine feste Vorgabe. Mit `--windowed` öffnet sich ein Fenster.
+
+**[Updates](../update/README.md#deutsch)** · Beim Wechsel von 0.9.9 beende die VM, sichere den gesamten LumaOS-Ordner in Application Support und ersetze die App einmal vollständig. Spätere kompatible Gastkernel lassen sich in System → Updates vormerken. [Luma Code](../Code.md#deutsch) öffnet sich mit Strg+E.
 
 Falls sich diese Anleitung beim Start öffnet, prüfe zuerst die Voraussetzungen.
 
@@ -14,7 +16,9 @@ Die App startet den LumaOS-Desktop als virtuelle Maschine im Vollbild. Beim erst
 
 ## English
 
-Version 0.9.9 enables both full screen and guest scaling on the macOS Cocoa display. Use a current QEMU with Cocoa and `zoom-to-fit`. Quit the previous app before replacing it. The disk stays in Application Support. Different display aspect ratios can affect proportions. Use `python3 -B desktop.py --windowed` in a checkout for a resizable window.
+**Full screen in 0.10.0** · The Rust launcher reads [NSScreen](https://developer.apple.com/documentation/appkit/nsscreen/frame) and subtracts the [safe area insets](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets) at launch. The guest centers the 1360 × 768 workspace, extends the wallpaper and maps tablet coordinates. Extra wallpaper is outside the draggable area. Relaunch after changing displays. Use QEMU with Cocoa and `zoom-to-fit`. In a checkout, use `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` to override detection or `--windowed` for a window. An optional Rust helper detects the Mac screen when built with host std. On Linux a source launch can use an existing `/usr/bin/xrandr` or the explicit hint.
+
+**[Updates](../update/README.md#english)** · Close the VM, back up the LumaOS directory in Application Support and replace the entire app once when upgrading from 0.9.9. Future compatible guest kernels can be staged in System → Updates. Open [Luma Code](../Code.md#english) with Ctrl+E.
 
 If this guide opens at launch, check that Python 3.9 or later and QEMU with its ARM64 system emulator and graphical output are available. With Homebrew, run `brew install python qemu`. The app looks for `qemu-system-aarch64` and `python3` in `/opt/homebrew/bin` and `/usr/local/bin`, with `/usr/bin/python3` also supported. Quit any other LumaOS session before reopening the complete app.
 

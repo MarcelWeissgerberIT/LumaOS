@@ -20,6 +20,15 @@ def require(ok, message):
 
 
 def selection():
+    with patch.dict(launch.os.environ, {'LUMA_VIEWPORT': '3024x1890'}):
+        require(launch.viewport_flags() == boot.flag(0xc300d088, 3024 << 32 | 1890), 'Viewport')
+    with patch.dict(launch.os.environ, {'LUMA_VIEWPORT': 'wrong'}):
+        require(not launch.viewport_flags(), 'Invalid viewport')
+    with patch.object(launch.sys, 'platform', 'linux'), patch.dict(launch.os.environ, {}, clear=True), \
+            patch.object(launch.os.path, 'isfile', return_value=True), \
+            patch.object(launch.subprocess, 'check_output', return_value=
+                         'Monitors: 2\n 0: +A 1920/500x1080/280+0+0 A\n 1: +*B 1080/280x1920/500-1080+0 B'):
+        require(launch.viewport_flags() == boot.flag(0xc300d088, 1080 << 32 | 1920), 'Primary display')
     with patch.object(launch.sys, 'platform', 'darwin'):
         require(launch.display_options(False) == ['-name', 'LumaOS', '-display',
                 'cocoa,full-screen=on,zoom-to-fit=on'], 'Unscaled Cocoa full screen')

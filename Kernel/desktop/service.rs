@@ -758,7 +758,20 @@ impl Desktop {
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == WEB
+        if id == NOTES && self.front() == NOTES && op >= CODE_RUN && op <= GIT_RESTORE
+            && (ev == KEY || ev == CLICK) && n <= 4096
+            && (self.document == 0 || lumafs::size(self.document) <= 4096)
+        {
+            let previous = pulse_resources::enter(self.notes.proc.mode());
+            reply = enabled(self.code_request(op, arg, n, frames, kernel));
+            pulse_resources::leave(previous);
+            extra = op;
+            say!(b"WM CODE op=\0");
+            crate::hex(op);
+            say!(b" status=\0");
+            crate::hex(reply);
+            crate::newline();
+        } else if id == WEB
             && op == FETCH
             && (ev == CLICK || (ev == KEY && (a == 13 || a == 140 || a == 142)))
         {

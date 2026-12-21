@@ -118,6 +118,19 @@ impl Desktop {
     pub(super) fn open_script(&mut self, frames: &mut Frames, kernel: u64) -> u64 {
         let file = agent::script_file();
         let err = self.agent.proc.page(4);
+        let view = self.agent.proc.page(3);
+        agent::script_view(view, ls::WINDOW);
+        self.present_script(file, view, err, frames, kernel)
+    }
+
+    pub(super) fn present_script(
+        &mut self,
+        file: u64,
+        view: u64,
+        err: u64,
+        frames: &mut Frames,
+        kernel: u64,
+    ) -> u64 {
         if file == 0 {
             return message(err, fly::LS_WINDOW_STALE);
         }
@@ -145,8 +158,6 @@ impl Desktop {
 
         // This synchronous projection is created by EL1. No guest can run
         // between preparing the descriptor and taking the private title copy.
-        let view = self.agent.proc.page(3);
-        agent::script_view(view, ls::WINDOW);
         let slot = self.edit_script(id);
         if slot.win.stopped() || slot.win.failed || !slot.current() {
             slot.release(frames);

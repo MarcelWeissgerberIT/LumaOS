@@ -39,7 +39,10 @@ pub fn init(total: u64, gui: bool) {
     set(IMAGE, code + pages(apps) + pages(weights));
     if gui {
         // Screen, compositor, wallpaper, blur and its subsampled grid.
-        let surfaces = 4 * pages(display::WIDTH * display::HEIGHT * 4) + pages(170 * 96 * 4);
+        let frame = display::layout();
+        let surfaces = pages(frame.width * frame.height * 4)
+            + 3 * pages(display::WIDTH * display::HEIGHT * 4)
+            + pages(170 * 96 * 4);
         let atlas = pages(2720 * 1530 * 4);
         let evening = if crate::paint::has_evening() {
             atlas

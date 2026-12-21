@@ -30,3 +30,12 @@ if [ "${LUMADB_BENCH:-0}" = 1 ]; then set -- "$@" --cfg db_bench; fi
     -z max-page-size=4096 --gc-sections --fatal-warnings --trace -Map=kernel.map \
     virt.o cpu.o user.o kernel.o programs.o -o kernel.elf > objects.txt
 cat objects.txt
+
+# A source launch can use the same usable display size as the Finder app.
+# Cross-only toolchains without a host standard library remain supported.
+if [ "$host" = aarch64-apple-darwin ]; then
+    native=${HOST_RUSTC:-$rustc_bin}
+    if [ -d "$("$native" --print target-libdir)" ]; then
+        "$native" --edition=2021 -Dwarnings -C opt-level=s ../macos/viewport.rs -o viewport
+    fi
+fi

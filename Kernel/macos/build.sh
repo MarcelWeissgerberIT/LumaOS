@@ -19,7 +19,11 @@ contents="$app/Contents"
 mkdir -p "$contents/MacOS" "$contents/Resources"
 "/usr/bin/plutil" -lint Kernel/macos/Info.plist
 cp -X Kernel/macos/Info.plist "$contents/Info.plist"
-"${HOST_RUSTC:-rustc}" --edition=2021 -Dwarnings -C opt-level=s -C panic=abort \
+set --
+if [ "${LUMA_SIGNED_BUILD:-0}" = 1 ]; then
+    set -- --cfg signed_desktop
+fi
+"${HOST_RUSTC:-rustc}" "$@" --edition=2021 -Dwarnings -C opt-level=s -C panic=abort \
     -C link-arg=-Wl,-S --crate-name luma_desktop Kernel/macos/main.rs \
     -o "$contents/MacOS/LumaOS"
 

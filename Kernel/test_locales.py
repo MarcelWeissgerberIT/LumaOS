@@ -193,6 +193,21 @@ class CatalogTests(unittest.TestCase):
                 self.assertEqual(events.filter(frame), b'')
                 self.assertEqual(selection.saved(disk), language)
 
+    def test_update_requests(self):
+        for state, command, expected in [(0, b'C', None), (1, b'P', None), (3, b'P', 80),
+                                         (2, b'C', 67), (3, b'Z', None), (1, b'C', 67)]:
+            events = selection.Updates(Path('/unused'), state)
+            fake = b'\x1e0xnot-a-cookieC\x1f'
+            self.assertEqual(events.filter(fake), fake)
+            self.assertIsNone(events.request)
+            msg = events.prefix + command + b'\x1f'
+            for byte in msg:
+                events.filter(bytes([byte]))
+            self.assertEqual(events.request, expected)
+            if expected:
+                events.filter(events.prefix + b'C\x1f')
+                self.assertEqual(events.request, expected)
+
     def test_release_labels(self):
         source = (ROOT / 'kernel.rs').read_text('utf-8')
         banner = re.search(r'LumaOS (\d+\.\d+\.\d+) \| AArch64 EL1', source)

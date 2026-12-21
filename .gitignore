@@ -11,3 +11,7 @@ __pycache__/
 *.zip
 *.gguf
 *.raw
+
+# Local-only signing material. LumaPublish also refuses keys inside Git.
+*.seed
+*.key

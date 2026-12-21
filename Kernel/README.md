@@ -1,6 +1,10 @@
-# LumaOS 0.9.9 · ARM64-Kernel
+# LumaOS 0.10.0 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
+
+## Desktop 0.10.0
+
+Der [Update-Dienst](update/README.md#deutsch) prüft signierte ARM64-Gastabbilder und startet einen Kandidaten auf einer Kopie des Laufwerks. [Luma Code](Code.md#deutsch) bietet einen Markdown-Editor mit LumaScript und lokaler Git-Historie. Der [Mac-Starter](macos/README.md) übergibt das nutzbare Seitenverhältnis beim Start. Der frühere Apple-Testpfad bleibt separat.
 
 ## Den Ziel-Mac prüfen
 

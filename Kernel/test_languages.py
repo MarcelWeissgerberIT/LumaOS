@@ -69,7 +69,7 @@ def graphical(tmp, disk, password):
                 return desktop.crop(desktop.capture(vm), 166, 211, 170, 28)
 
             event(lambda: vm.key('f3'), 'WM OPEN id=0x2')
-            vm.click(965, 225)
+            vm.click(862, 225)  # Third System tab, across localized tab widths.
             time.sleep(.25)
             english = heading()
             event(lambda: vm.click(702, 422), 'WM LANGUAGE id=0x1')

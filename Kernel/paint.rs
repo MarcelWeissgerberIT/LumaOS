@@ -5,10 +5,8 @@ mod mark;
 #[path = "pulse_plot.rs"]
 mod pulse_plot;
 pub use self::pulse_plot::chart;
-use crate::display::{ATLAS, HEIGHT, SCREEN, WIDTH};
+use crate::display::{layout, ATLAS, BACK, HEIGHT, SCREEN, WALL, WIDTH};
 use crate::memory::{byte, write};
-const BACK: u64 = 0xc6800000;
-const WALL: u64 = 0xc7000000;
 pub const INK: u64 = 0xffffff;
 pub const CARD: u64 = 0xf7fbfc;
 pub const LIT: u64 = 0xe5edf0;
@@ -41,9 +39,9 @@ fn set(a: u64, v: u64) {
         asm!("str {0:w}, [{1}]",in(reg)v,in(reg)a,options(nostack));
     }
 }
-fn copy(dst: u64, src: u64) {
+fn copy(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
-    while i < WIDTH * HEIGHT * 4 {
+    while i < n {
         unsafe {
             asm!("ldp x9,x10,[{0}]","ldp x11,x12,[{0},#16]",
                  "stp x9,x10,[{1}]","stp x11,x12,[{1},#16]",
@@ -76,21 +74,46 @@ pub fn wallpaper(evening: bool) {
     } else {
         ATLAS
     };
+    // Sample one continuous landscape for the scanout and the canvas.
+    // The margins are static until the next wallpaper change. Only the
+    // centered desktop is copied again when an application repaints.
+    let frame = layout();
+    let w = frame.width;
+    let h = frame.height;
+    let legacy = w == WIDTH && h == HEIGHT;
+    let wide = w * 9 >= h * 16;
+    let span_x = if legacy || wide {
+        2720
+    } else {
+        div(1530 * w, h)
+    };
+    let span_y = if wide { div(2720 * h, w) } else { 1530 };
     let mut y = 0u64;
-    while y < HEIGHT {
-        let row = source + div(y * 1530, HEIGHT) * 2720 * 4;
+    while y < h {
+        let sy = ((1530 - span_y) >> 1) + div(y * span_y, h);
+        let row = source + (if sy > 1528 { 1528 } else { sy }) * 2720 * 4;
+        let tint = if y < 172 {
+            div((172 - y) * (172 - y) * 136, 172 * 172)
+        } else {
+            0
+        };
         let mut x = 0u64;
-        while x < WIDTH {
-            let at = row + x * 8;
+        while x < w {
+            let sx = ((2720 - span_x) >> 1) + div(x * span_x, w);
+            let at = row + (if sx > 2718 { 2718 } else { sx }) * 4;
             let a = mix(rgb(at), rgb(at + 4), 128);
             let b = mix(rgb(at + 10880), rgb(at + 10884), 128);
             let c = mix(a, b, 128);
-            let tint = if y < 172 {
-                div((172 - y) * (172 - y) * 136, 172 * 172)
+            let dst = if x >= frame.left
+                && x < frame.left + WIDTH
+                && y >= frame.top
+                && y < frame.top + HEIGHT
+            {
+                WALL + pix(x - frame.left, y - frame.top)
             } else {
-                0
+                SCREEN + (y * w + x) * 4
             };
-            set(WALL + pix(x, y), mix(c, 0x042037, tint));
+            set(dst, mix(c, 0x042037, tint));
             x = x + 1;
         }
         y = y + 1;
@@ -153,7 +176,7 @@ pub fn wallpaper(evening: bool) {
 }
 // Edge pixel coverage for a quarter circle. Radial distances are
 // in half-pixels. Skip division outside the edge band.
-fn coverage(col: u64, row: u64, r: u64) -> u64 {
+pub(crate) fn coverage(col: u64, row: u64, r: u64) -> u64 {
     if col >= r || row >= r {
         return 255;
     }
@@ -406,22 +429,34 @@ pub fn preview(x: u64, y: u64, w: u64, h: u64, blue: bool) {
     }
 }
 pub fn begin() {
-    copy(BACK, WALL);
+    copy(BACK, WALL, WIDTH * HEIGHT * 4);
 }
 pub fn present() {
-    copy(SCREEN, BACK);
+    let frame = layout();
+    let dst = SCREEN + (frame.top * frame.width + frame.left) * 4;
+    if frame.width == WIDTH {
+        copy(dst, BACK, WIDTH * HEIGHT * 4);
+    } else {
+        let mut y = 0u64;
+        while y < HEIGHT {
+            copy(dst + y * frame.width * 4, BACK + pix(0, y), WIDTH * 4);
+            y = y + 1;
+        }
+    }
     unsafe {
         asm!("dsb sy", options(nostack));
     }
 }
 pub fn pointer(x: u64, y: u64, show: bool) {
+    let frame = layout();
     let mut j = 0u64;
     while j < 21 && y + j < HEIGHT {
         let mut i = 0u64;
         while i < 16 && x + i < WIDTH {
             let at = pix(x + i, y + j);
+            let dst = SCREEN + ((frame.top + y + j) * frame.width + frame.left + x + i) * 4;
             if !show {
-                set(SCREEN + at, rgb(BACK + at));
+                set(dst, rgb(BACK + at));
             } else {
                 // Supersample the arrow outline to smooth diagonal edges.
                 let mut n = 0u64;
@@ -444,7 +479,7 @@ pub fn pointer(x: u64, y: u64, show: bool) {
                 }
                 if outer != 0 {
                     set(
-                        SCREEN + at,
+                        dst,
                         mix(
                             rgb(BACK + at),
                             mix(0xffffff, 0x142534, div(inner * 256, outer)),

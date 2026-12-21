@@ -102,7 +102,9 @@ class Updates:
     No text from an app or a model is interpreted as a filesystem path or
     command. Each frame carries the boot cookie and a single language ID.
     """
-    def __init__(self, disk):
+    def __init__(self, disk, service=0):
+        self.service = service
+        self.request = None
         self.disk = disk
         self.cookie = secrets.randbits(64) or 1
         self.prefix = b'\x1e' + hex(self.cookie).encode('ascii')
@@ -126,6 +128,13 @@ class Updates:
             if (data.startswith(self.prefix) and 48 <= data[size] < 48 + len(LANGUAGES)
                     and data[size+1] == 31):
                 save(self.disk, LANGUAGES[data[size] - 48])
+                data = data[size+2:]
+            elif (self.service and data.startswith(self.prefix) and data[size+1] == 31
+                  and data[size] in b'CP'):
+                # EL1 requests a fixed action only. Drop repeats and invalid
+                # prepare requests. No guest text is passed to the supervisor.
+                if self.request is None and (data[size] == 67 or self.service == 3):
+                    self.request = data[size]
                 data = data[size+2:]
             else:
                 out.append(data[0])

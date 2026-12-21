@@ -6,10 +6,82 @@ use crate::memory::byte;
 use crate::memory::{write, Frames, SYSTEM};
 const IO: u64 = 0x0902_0000;
 const REQUEST: u64 = 0xc200_0010;
+const HOST_SIZE: u64 = 0xc300_d088;
 pub const ATLAS: u64 = 0xc400_0000;
 pub const SCREEN: u64 = 0xc600_0000;
+pub const WALL: u64 = 0xc700_0000;
+// Preview RGB data ends at 0xc7be8300. The compositor occupies
+// [0xc7c00000, 0xc7ffc000) before the network region at 0xc8000000.
+pub const BACK: u64 = 0xc7c0_0000;
+// All desktop layout and application coordinates remain logical pixels.
 pub const WIDTH: u64 = 1360;
 pub const HEIGHT: u64 = 768;
+
+pub struct Layout {
+    pub width: u64,
+    pub height: u64,
+    pub left: u64,
+    pub top: u64,
+}
+
+// Extend one axis to the nearest even pixel count, so both margins have
+// the same size. Bound the calculation by the reserved 16 MiB scanout.
+fn extent(span: u64, ratio: u64, other: u64) -> u64 {
+    let pixels = crate::paint::div(span * ratio + other, other * 2);
+    let limit = crate::paint::div(WALL - SCREEN, span * 8);
+    if pixels > limit {
+        limit * 2
+    } else {
+        pixels * 2
+    }
+}
+
+pub fn layout() -> Layout {
+    let hint = unsafe { crate::memory::read(HOST_SIZE) };
+    let w = hint >> 32;
+    let h = hint & 0xffff_ffff;
+    let mut width = WIDTH;
+    let mut height = HEIGHT;
+    if w != 0 && h != 0 {
+        if w * HEIGHT > h * WIDTH {
+            width = extent(HEIGHT, w, h);
+        } else {
+            height = extent(WIDTH, h, w);
+        }
+    }
+    Layout {
+        width,
+        height,
+        left: (width - WIDTH) >> 1,
+        top: (height - HEIGHT) >> 1,
+    }
+}
+
+pub struct Cursor {
+    pub x: u64,
+    pub y: u64,
+    pub inside: bool,
+}
+
+// VirtIO tablet reports span the whole framebuffer, including wallpaper.
+// Outside coordinates are deliberately not clamped onto a live control.
+pub fn cursor(event: u64) -> Cursor {
+    let frame = layout();
+    let x = ((event & 65535) * frame.width) >> 15;
+    let y = (((event >> 16) & 65535) * frame.height) >> 15;
+    if x < frame.left || y < frame.top || x >= frame.left + WIDTH || y >= frame.top + HEIGHT {
+        return Cursor {
+            x: WIDTH,
+            y: HEIGHT,
+            inside: false,
+        };
+    }
+    Cursor {
+        x: x - frame.left,
+        y: y - frame.top,
+        inside: true,
+    }
+}
 
 fn select(key: u64) {
     unsafe {
@@ -73,14 +145,19 @@ pub fn init(frames: &mut Frames) -> bool {
     }
     let key = directory();
     ensure(key >= 32, 0x800);
+    let fb = layout();
+    ensure(
+        fb.width >= WIDTH && fb.height >= HEIGHT && fb.width * fb.height * 4 <= WALL - SCREEN,
+        0x802,
+    );
     let dma = frames.need(SYSTEM);
     let info = dma + 64;
     unsafe {
         // Address, XR24, flags, dimensions and stride in bytes.
         write(info, big(SCREEN));
         write(info + 8, big(0x34325258u64 << 32));
-        write(info + 16, big((WIDTH << 32) | HEIGHT));
-        write(info + 24, big((WIDTH * 4) << 32));
+        write(info + 16, big((fb.width << 32) | fb.height));
+        write(info + 24, big((fb.width * 4) << 32));
         // fw_cfg SELECT + WRITE. Length 28 bytes, physical address.
         write(dma, big((key << 48) | (0x18u64 << 32) | 28));
         write(dma + 8, big(info));
@@ -100,6 +177,14 @@ pub fn init(frames: &mut Frames) -> bool {
         asm!("dsb sy", options(nostack));
     }
     frames.put(SYSTEM, dma);
-    say!(b"DISPLAY PASS ramfb 1360x768 XR24 desktop\r\n\0");
+    if fb.width == WIDTH && fb.height == HEIGHT {
+        say!(b"DISPLAY PASS ramfb 1360x768 XR24 desktop\r\n\0");
+    } else {
+        say!(b"DISPLAY PASS ramfb XR24 desktop width=\0");
+        crate::hex(fb.width);
+        say!(b" height=\0");
+        crate::hex(fb.height);
+        crate::newline();
+    }
     true
 }

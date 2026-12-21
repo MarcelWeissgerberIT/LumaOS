@@ -86,7 +86,7 @@ def graphical(tmp, disk, password):
         with Guest(args, tmp) as vm:
             vm.wait('READY desktop')
             desktop.expect_event(vm, lambda: vm.key('f3'), 'WM OPEN id=0x2')
-            vm.click(965, 225)
+            vm.click(862, 225)  # Third System tab, across localized tab widths.
             headers = set()
             for code, x, y in (('en', 700, 345), ('de', 702, 413), ('fr', 955, 347),
                                ('it', 955, 407), ('fi', 955, 470), ('zh', 702, 470)):

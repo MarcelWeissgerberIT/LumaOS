@@ -1,6 +1,6 @@
 //! Only the boot CPU owns this state. Account names are persisted in LumaFS.
 //! The lock reuses the already mounted volume key. No password verifier is saved.
-use super::{idle, input, local_minute, login_view, pointer, wallpaper, HEIGHT, WIDTH};
+use super::{idle, input, local_minute, login_view, pointer, wallpaper};
 use crate::memory::{byte, put, read, write};
 use crate::vault::{clear, copy};
 use crate::{account_kdf, pulse, vault};
@@ -130,11 +130,12 @@ fn prompt(stage: u64, initial: u64) -> u64 {
         }
         if key >> 63 != 0 {
             pointer(x, y, false);
-            x = ((key & 65535) * WIDTH) >> 15;
-            y = (((key >> 16) & 65535) * HEIGHT) >> 15;
+            let cursor = crate::display::cursor(key);
+            x = cursor.x;
+            y = cursor.y;
             pointer(x, y, true);
             let down = key >> 32 & 1 != 0;
-            let submit = down && !held && login_view::submit(x, y);
+            let submit = down && !held && cursor.inside && login_view::submit(x, y);
             held = down;
             if !submit {
                 continue;
@@ -307,7 +308,6 @@ pub(super) fn lock_button(e: u64) -> bool {
     if e >> 63 == 0 || e >> 32 & 1 == 0 {
         return false;
     }
-    let x = ((e & 65535) * WIDTH) >> 15;
-    let y = (((e >> 16) & 65535) * HEIGHT) >> 15;
-    super::inside(x, y, 177, 10, 42, 42)
+    let p = crate::display::cursor(e);
+    p.inside && super::inside(p.x, p.y, 177, 10, 42, 42)
 }

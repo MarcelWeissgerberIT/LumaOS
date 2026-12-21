@@ -1,18 +1,22 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.9
+# LumaOS 0.10.0
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.0/LumaOS-0.10.0-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+
+**New in 0.10.0** · In [System → Updates](Kernel/update/README.md#english) the Mac launcher verifies signed guest kernels. Trials boot on a copy of the encrypted drive. An unconfirmed boot failure restores the previous pair. The desktop now matches the available full-screen aspect ratio at startup.
+
+Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Edit Markdown, run saved LumaScript apps and use single-file Git history, diffs, commits and bundle export.
+
+![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
+
 **[0.9.9 · M4 MacBook Air preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.9)** · The [reset test](Kernel/apple/RAM-System.md#english) reaches the [LumaOS welcome screen](Kernel/apple/PowerOn-QEMU.png) in QEMU with no macOS login in the guest. **Physical power-on is unverified.** This package has no installer. [Pending hardware tests](Kernel/apple/Hardwaretests-0.9.9.md#english)
 
 Run `./LumaCheck --startup` on the Air to check for a separate candidate LumaOS volume group on the internal SSD. This read-only check cannot establish firmware authorization. Use `--keyboard` to check the device tree. On a second Mac, `--usb` can only identify the model. [LumaCheck guide](Kernel/apple/check/README.md)
-
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.9/LumaOS-0.9.9-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
-
-![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
 Open [Luma Pulse](Kernel/LumaPulse.md) with **Ctrl+P** to see [CPU, guest RAM and local AI history](Desktop/LumaPulse.png). Press **G** for [Devices](Desktop/LumaPulse-Devices.png) or enter `pulse hardware` in the terminal to check memory usage, network traffic and drive activity. GPU and NPU usage remain unavailable until a driver supplies hardware counters. Select a desktop app under **History** or **Details** to [stop or restart it](Desktop/LumaPulse-Action.png). **Details** shows individual cores, model throughput and LumaFLY warnings. In the Luma terminal, try `pulse live` or `pulse history`. LumaFLY can [restart a frozen desktop app](Kernel/LumaPulse.md#automatic-recovery) with the previous window state. Hover over another workspace for a [preview](Desktop/WorkspacePreview.png) without document text.
 

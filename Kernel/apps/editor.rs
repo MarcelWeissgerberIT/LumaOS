@@ -215,21 +215,79 @@ impl Editor {
         self.seek(first + div(y, 23), x);
     }
     pub fn paint(&self, ui: &App, x: u64, y: u64, rows: u64) {
+        self.render(ui, x, y, rows, false);
+    }
+    pub fn code_width(&mut self, ui: &App) {
+        self.width = ui.w - 126;
+    }
+    pub fn paint_code(&self, ui: &App, rows: u64) {
+        // Report logical Unicode positions independently of soft wrapping.
+        let mut i = 0u64;
+        let mut line = 1u64;
+        let mut column = 1u64;
+        while i < self.pos {
+            if self.get(i) == 10 {
+                line = line + 1;
+                column = 1;
+            } else {
+                column = column + 1;
+            }
+            i = i + utf8::decode(self.data + i, self.len - i).len;
+        }
+        ui.small(ui.w - 238, 112, SOFT, desktop::CODE_LINE.addr());
+        ui.num(ui.w - 190, 111, WHITE, line);
+        ui.small(ui.w - 142, 112, SOFT, desktop::CODE_COL.addr());
+        ui.num(ui.w - 85, 111, WHITE, column);
+        self.render(ui, 90, 146, rows, true);
+    }
+    fn render(&self, ui: &App, x: u64, y: u64, rows: u64, code: bool) {
         let at = self.location();
         let current = at >> 16;
         let first = self.start(current, rows);
         self.save_view(ui, first);
         let mut row = 0u64;
         let mut from = 0u64;
+        let mut number = 1u64;
+        let mut numbered = true;
         while row < first + rows && from <= self.len {
             let line = self.line(from);
+            let newline = line.end < self.len && self.get(line.end) == 10;
             if row >= first {
                 let py = y + 23 * (row - first);
                 let mut px = x;
+                if code {
+                    if row == current {
+                        ui.panel(83, py - 4, ui.w - 113, 22, 6, 0xe7f6f1);
+                    }
+                    if numbered {
+                        let p = ui.s + 112;
+                        let n = script_window::number(p, number);
+                        ui.words(
+                            SMALL,
+                            67 - 8 * n,
+                            py + 1,
+                            if row == current { MINT } else { SOFT },
+                            p,
+                            n,
+                            0,
+                        );
+                        let lead = code::keyword(self.data + from, line.end - from);
+                        if lead != 0 && get(ui.d + NPAINT) < MAX_CMDS - 24 {
+                            ui.words(CAPTION, px, py, 0x6844a0, self.data + from, lead, 0);
+                            px = px + self.span(from, from + lead);
+                            from = from + lead;
+                        }
+                    }
+                }
+                let color = if code && from < line.end && self.get(from) == 35 {
+                    MINT
+                } else {
+                    WHITE
+                };
                 // A long line may require multiple drawing commands.
                 while from < line.end {
                     let n = utf8::prefix(self.data + from, line.end - from, TEXT_BYTES);
-                    ui.words(CAPTION, px, py, WHITE, self.data + from, n, 0);
+                    ui.words(CAPTION, px, py, color, self.data + from, n, 0);
                     if from + n < line.end {
                         px = px + self.span(from, from + n);
                     }
@@ -238,6 +296,10 @@ impl Editor {
                 if row == current && get(ui.d + ACTIVE) != 0 {
                     ui.panel(x + (at & 65535) - 1, py - 2, 2, 17, 0, PEACH);
                 }
+            }
+            numbered = newline;
+            if newline {
+                number = number + 1;
             }
             from = line.next;
             row = row + 1;

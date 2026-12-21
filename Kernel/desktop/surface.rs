@@ -303,6 +303,9 @@ impl Desktop {
             if a + 28 >= win.w && b + 28 >= win.h {
                 return 25;
             }
+            if self.front() == SYSTEM_APP && win.updates_open() && self.updates.hit(win, x, y) {
+                return updates::HOVER;
+            }
             let hot = win.control_at(a, b);
             if hot != 0 {
                 return 100 + hot;

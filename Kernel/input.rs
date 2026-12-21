@@ -213,6 +213,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         // For example, Ctrl+M must never trigger Enter by accident.
         if bits & 12 != 0 {
             return match letter {
+                101 => 5,  // Luma Code
                 115 => 19, // Save
                 108 if shift && crate::desktop::login::active() => crate::desktop::login::LOCK,
                 108 => 12, // Address bar

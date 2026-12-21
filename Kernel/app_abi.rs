@@ -143,6 +143,8 @@ pub const FILE_GUARD: u64 = 44;
 pub const ACK_PULSE: u64 = 47;
 pub const OPEN_PULSE: u64 = 48;
 pub const PULSE_TAB: u64 = 3;
+// The window manager renders this pane and owns the consent button.
+pub const UPDATES_TAB: u64 = 4;
 // System-only drawing command, no guest-supplied pointers or samples.
 pub const PULSE_CHART: u64 = 13;
 // Control requests carry the role in ARG and its current serial in LEN.
@@ -210,3 +212,14 @@ pub const PULSE_OPT_REASON: u64 = 3608;
 pub const PULSE_OPT_TARGET: u64 = 3616;
 pub const PULSE_OPT_ACTIONS: u64 = 3624;
 pub const FLY_PULSE: u64 = 3872;
+
+// Notes and Luma Code share the editor on page 2. EL1 writes up to ten
+// NUL-terminated result lines on page 4, with a 64-byte stride. Git
+// revisions start at 1. GIT_LOG with ARG = 0 starts at the latest revision.
+pub const CODE_RUN: u64 = 57;
+pub const GIT_STATUS: u64 = 58;
+pub const GIT_COMMIT: u64 = 59;
+pub const GIT_LOG: u64 = 60;
+pub const GIT_DIFF: u64 = 61;
+pub const GIT_EXPORT: u64 = 62;
+pub const GIT_RESTORE: u64 = 63;
