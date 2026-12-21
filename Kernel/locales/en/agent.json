@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Only part of the task list is shown.",
   "REPORT_FILES": "Project contents",
   "NOTE_NAME_LIMIT": "Use up to 12 characters for the name before .md.",
-  "DB_HELP": "LumaDB 0.1  /  db stats\ndb put KEY VALUE\ndb get KEY\ndb delete KEY\ndb list [PREFIX|*] [PAGE]\ndb history KEY [PAGE]",
+  "DB_HELP": "LumaDB 0.2 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
   "DB_SAVED": "Saved",
   "DB_DELETED": "Deleted",
   "DB_KEYS": "Keys",
@@ -139,5 +139,14 @@
   "DB_OFFLINE": "LumaDB requires an encrypted LumaFS volume.",
   "DB_DAMAGED": "LumaDB log damaged. Database access is disabled.",
   "DB_IO": "LumaDB storage error. Restart and check the last change.",
-  "DB_FULL": "LumaDB log full. Existing records are still readable."
+  "DB_FULL": "LumaDB log full. Existing records are still readable.",
+  "DB_ACTIVE": "Transaction open.",
+  "DB_BUSY": "Finish with db commit or db rollback.",
+  "DB_TRANSACTION": "Use db begin and 1 to 16 different keys.",
+  "DB_PINNED": "Snapshot active. Use db release first.",
+  "DB_NO_SNAPSHOT": "No snapshot.",
+  "DB_STAGED": "Staged. Use db commit.",
+  "DB_EPOCH": "Epoch",
+  "DB_COMPACTED": "Compacted.",
+  "DB_DONE": "Done."
 }

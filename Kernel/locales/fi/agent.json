@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Tehtäväluettelo on puutteellinen.",
   "REPORT_FILES": "Projektin sisältö",
   "NOTE_NAME_LIMIT": "Nimessä voi olla enintään 12 merkkiä ennen päätettä .md.",
-  "DB_HELP": "LumaDB 0.1  /  db stats\ndb put AVAIN ARVO\ndb get AVAIN\ndb delete AVAIN\ndb list [ALKU|*] [SIVU]\ndb history AVAIN [SIVU]",
+  "DB_HELP": "LumaDB 0.2 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
   "DB_SAVED": "Tallennettu",
   "DB_DELETED": "Poistettu",
   "DB_KEYS": "Avaimet",
@@ -139,5 +139,14 @@
   "DB_OFFLINE": "LumaDB edellyttää avattua, salattua LumaFS-asemaa.",
   "DB_DAMAGED": "LumaDB-loki on vioittunut. Tietokannan käyttö on estetty.",
   "DB_IO": "LumaDB-tallennusvirhe. Käynnistä uudelleen ja tarkista viimeisin muutos.",
-  "DB_FULL": "LumaDB-loki on täynnä. Aiemmat tietueet ovat yhä luettavissa."
+  "DB_FULL": "LumaDB-loki on täynnä. Aiemmat tietueet ovat yhä luettavissa.",
+  "DB_ACTIVE": "Tapahtuma avoinna.",
+  "DB_BUSY": "Päätä komennolla db commit tai db rollback.",
+  "DB_TRANSACTION": "Käytä db begin ja 1–16 eri avainta.",
+  "DB_PINNED": "Tilannekuva käytössä. Anna ensin db release.",
+  "DB_NO_SNAPSHOT": "Ei tilannekuvaa.",
+  "DB_STAGED": "Odottaa. Käytä db commit.",
+  "DB_EPOCH": "Sukupolvi",
+  "DB_COMPACTED": "Tiivistetty.",
+  "DB_DONE": "Valmis."
 }

@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "仅显示部分任务。",
   "REPORT_FILES": "项目内容",
   "NOTE_NAME_LIMIT": "文件名在 .md 前最多可包含 12 个字符。",
-  "DB_HELP": "LumaDB 0.1  /  db stats\ndb put 键 值\ndb get 键\ndb delete 键\ndb list [前缀|*] [页码]\ndb history 键 [页码]",
+  "DB_HELP": "LumaDB 0.2 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
   "DB_SAVED": "已保存",
   "DB_DELETED": "已删除",
   "DB_KEYS": "键数",
@@ -139,5 +139,14 @@
   "DB_OFFLINE": "LumaDB 需要已解锁的加密 LumaFS 卷。",
   "DB_DAMAGED": "LumaDB 日志已损坏。数据库访问已停用。",
   "DB_IO": "LumaDB 存储错误。请重启并检查最后一次更改。",
-  "DB_FULL": "LumaDB 日志已满。仍可读取原有记录。"
+  "DB_FULL": "LumaDB 日志已满。仍可读取原有记录。",
+  "DB_ACTIVE": "事务已开启。",
+  "DB_BUSY": "请先执行 db commit 或 db rollback。",
+  "DB_TRANSACTION": "使用 db begin 和 1 到 16 个不同的键。",
+  "DB_PINNED": "快照正在使用。请先执行 db release。",
+  "DB_NO_SNAPSHOT": "没有快照。",
+  "DB_STAGED": "已暂存。请执行 db commit。",
+  "DB_EPOCH": "代次",
+  "DB_COMPACTED": "已压缩。",
+  "DB_DONE": "完成。"
 }

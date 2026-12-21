@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Die Aufgabenliste ist unvollständig.",
   "REPORT_FILES": "Projektinhalt",
   "NOTE_NAME_LIMIT": "Vor .md sind bis zu 12 Zeichen möglich.",
-  "DB_HELP": "LumaDB 0.1  /  db stats\ndb put SCHLÜSSEL WERT\ndb get SCHLÜSSEL\ndb delete SCHLÜSSEL\ndb list [PRÄFIX|*] [SEITE]\ndb history SCHLÜSSEL [SEITE]",
+  "DB_HELP": "LumaDB 0.2 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact",
   "DB_SAVED": "Gespeichert",
   "DB_DELETED": "Gelöscht",
   "DB_KEYS": "Schlüssel",
@@ -139,5 +139,14 @@
   "DB_OFFLINE": "LumaDB benötigt ein entsperrtes, verschlüsseltes LumaFS-Laufwerk.",
   "DB_DAMAGED": "Das LumaDB-Protokoll ist beschädigt. Der Zugriff auf die Datenbank ist gesperrt.",
   "DB_IO": "LumaDB-Speicherfehler. Starte neu und prüfe die letzte Änderung.",
-  "DB_FULL": "Das LumaDB-Protokoll ist voll. Vorhandene Einträge bleiben lesbar."
+  "DB_FULL": "Das LumaDB-Protokoll ist voll. Vorhandene Einträge bleiben lesbar.",
+  "DB_ACTIVE": "Transaktion offen.",
+  "DB_BUSY": "Erst db commit oder db rollback eingeben.",
+  "DB_TRANSACTION": "Verwende db begin und 1 bis 16 verschiedene Schlüssel.",
+  "DB_PINNED": "Snapshot aktiv. Zuerst db release eingeben.",
+  "DB_NO_SNAPSHOT": "Kein Snapshot.",
+  "DB_STAGED": "Vorgemerkt. Mit db commit speichern.",
+  "DB_EPOCH": "Generation",
+  "DB_COMPACTED": "Verdichtet.",
+  "DB_DONE": "Fertig."
 }

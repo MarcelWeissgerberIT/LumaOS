@@ -50,3 +50,24 @@ python3 -B test_lumadb.py --full
 python3 -B test_lumadb_crash.py
 python3 -B test_db_desktop.py
 ```
+
+## 0.2 · Transactions, snapshots and compaction
+
+```text
+db snapshot
+db begin
+db put Atlas.status Published
+db put Atlas.version 2
+db commit
+db at Atlas.status
+db release
+db compact
+```
+
+One console transaction can stage 1–16 distinct public keys. Reads see only committed values. A rejected operation leaves previously staged entries intact. Use `db rollback` to discard them. Losing power before commit drops staged entries. Each batch shares one pair of heads. Replay chooses the greatest valid publication serial, including changes to metadata alone. A durable snapshot pins a single committed position. Read a public key there with `db at KEY`. A snapshot can outlive a reboot and blocks compaction until released.
+
+Explicit compaction copies live entries in last-write order to the alternate bank at `0x102000` or `0x3000`. It re-encrypts them, flushes and checks the new bank and then publishes both heads with a new epoch. History, tombstones and old record numbers expire. The previous bank can remain on disk until reused. If every record is live, compaction cannot reclaim space. Version 0.2 reads 0.1 volumes. Save a full backup before upgrading. Do not boot older kernels on upgraded volumes.
+
+Mit `db begin` und `db commit` lassen sich bis zu 16 verschiedene Schlüssel gemeinsam speichern. `db rollback` verwirft vorgemerkte Änderungen. `db snapshot` merkt sich einen Stand, den man auch nach dem Neustart mit `db at SCHLUESSEL` lesen kann. Nach `db release` gibt `db compact` den Platz älterer Versionen frei. Dabei geht der Verlauf verloren.
+
+Run `python3 -B test_db_transactions.py` to check interrupted batches, persistent snapshots and interrupted bank switches. Pass `--v01 /path/to/kernel.elf` to seed a volume with a 0.1 kernel.

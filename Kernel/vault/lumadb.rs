@@ -13,6 +13,11 @@ pub const BAD_KEY: u64 = 4;
 pub const BAD_VALUE: u64 = 5;
 pub const NOT_FOUND: u64 = 6;
 pub const FULL: u64 = 7;
+pub const BUSY: u64 = 8;
+pub const INVALID: u64 = 9;
+pub const PINNED: u64 = 10;
+pub const NO_SNAPSHOT: u64 = 11;
+pub const STAGED: u64 = 12;
 
 const PUT: u64 = 1;
 const DELETE: u64 = 2;
@@ -27,15 +32,19 @@ const RECOVERED: u64 = BASE + 24;
 const TABLE: u64 = BASE + 0x10000;
 const CACHE_DB: u64 = TABLE + BUCKETS * 8;
 const END: u64 = CACHE_DB + CAPACITY * SECTOR;
+const MAX_BATCH: u64 = 16;
+const ACTIVE: u64 = BASE + 64;
+const LENGTH: u64 = BASE + 72;
+const BATCH: u64 = BASE + 0x8000;
 // Offsets in one plaintext sector. The final padding word is repurposed
 // in RAM after verification. Never write a history pointer to disk.
 const CONTROL_WORD: u64 = 64;
 const KEY_AT: u64 = 80;
 const VALUE_AT: u64 = KEY_AT + 32;
-const PREVIOUS: u64 = 480;
+const PREVIOUS: u64 = 488;
 
 pub(super) fn wipe() {
-    clear(BASE, END - BASE);
+    clear(BASE, END - BASE + CAPACITY * SECTOR);
     set(STATUS, OFFLINE);
 }
 pub(super) fn empty() {
@@ -48,7 +57,7 @@ fn damage() {
 }
 pub(super) fn mount(dev: u64) -> bool {
     empty();
-    let result = log::replay(dev);
+    let result = log::replay(dev, true);
     if result == DAMAGED {
         damage();
     }
@@ -206,6 +215,89 @@ fn publish(seq: u64) -> bool {
     true
 }
 
+fn retain(seq: u64) -> bool {
+    let at = bucket(key(seq), key_len(seq));
+    !deleted(seq) && at != 0 && get(at) == seq
+}
+pub fn epoch() -> u64 {
+    log::epoch()
+}
+pub fn snapshot() -> u64 {
+    log::pinned()
+}
+pub fn at(k: u64, n: u64) -> u64 {
+    let mut seq = latest(k, n);
+    let marker = snapshot();
+    if marker == 0 {
+        return 0;
+    }
+    while seq >= marker {
+        seq = previous(seq);
+    }
+    seq
+}
+pub fn active() -> bool {
+    get(ACTIVE) != 0
+}
+pub fn rollback() {
+    clear(BATCH, MAX_BATCH * SECTOR);
+    set(ACTIVE, 0);
+    set(LENGTH, 0);
+}
+pub fn begin() -> u64 {
+    if active() {
+        return BUSY;
+    }
+    set(ACTIVE, 1);
+    OK
+}
+pub fn commit() -> u64 {
+    if !active() || get(LENGTH) == 0 {
+        return INVALID;
+    }
+    let result = log::append(BATCH, get(LENGTH));
+    rollback();
+    result
+}
+pub fn pin(keep: bool) -> u64 {
+    if active() {
+        return BUSY;
+    }
+    if keep && snapshot() != 0 {
+        return PINNED;
+    }
+    if !keep && snapshot() == 0 {
+        return NO_SNAPSHOT;
+    }
+    log::pin(if keep { count() + 1 } else { 0 })
+}
+pub fn compact() -> u64 {
+    if active() {
+        return BUSY;
+    }
+    if snapshot() != 0 {
+        return PINNED;
+    }
+    log::compact()
+}
+fn staged_key(k: u64, n: u64) -> bool {
+    let mut i = 0u64;
+    while i < get(LENGTH) {
+        let p = BATCH + i * SECTOR;
+        if (get(p + CONTROL_WORD) >> 8) & 255 == n {
+            let mut j = 0u64;
+            while j < n && unsafe { byte(k + j) == byte(p + KEY_AT + j) } {
+                j = j + 1;
+            }
+            if j == n {
+                return true;
+            }
+        }
+        i = i + 1;
+    }
+    false
+}
+
 fn change(op: u64, k: u64, n: u64, v: u64, len: u64) -> u64 {
     if status() != OK {
         return status();
@@ -222,17 +314,28 @@ fn change(op: u64, k: u64, n: u64, v: u64, len: u64) -> u64 {
             return NOT_FOUND;
         }
     }
-    if count() >= CAPACITY {
+    if count() + get(LENGTH) >= CAPACITY {
         return FULL;
     }
-    let p = log::STAGE_DB;
+    if active() && (get(LENGTH) >= MAX_BATCH || staged_key(k, n)) {
+        return INVALID;
+    }
+    let p = if active() {
+        BATCH + get(LENGTH) * SECTOR
+    } else {
+        log::STAGE_DB
+    };
     clear(p, SECTOR);
     set(p + CONTROL_WORD, op | (n << 8) | (len << 16));
     copy(p + KEY_AT, k, n);
     if len != 0 {
         copy(p + VALUE_AT, v, len);
     }
-    log::append(p)
+    if active() {
+        set(LENGTH, get(LENGTH) + 1);
+        return STAGED;
+    }
+    log::append(p, 1)
 }
 pub fn put(k: u64, n: u64, v: u64, len: u64) -> u64 {
     change(PUT, k, n, v, len)

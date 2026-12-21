@@ -81,6 +81,11 @@ fn error(out: &mut Text, status: u64) {
         db::BAD_VALUE => messages::DB_BAD_VALUE,
         db::NOT_FOUND => messages::DB_NOT_FOUND,
         db::FULL => messages::DB_FULL,
+        db::BUSY => messages::DB_BUSY,
+        db::INVALID => messages::DB_TRANSACTION,
+        db::PINNED => messages::DB_PINNED,
+        db::NO_SNAPSHOT => messages::DB_NO_SNAPSHOT,
+        db::STAGED => messages::DB_STAGED,
         _ => messages::DB_IO,
     };
     add!(out, entry.ptr());
@@ -101,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 0.1\n\0");
+    add!(out, b"LumaDB 0.2\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -111,6 +116,18 @@ fn stats(out: &mut Text) {
     out.number(db::count());
     out.push(47);
     out.number(db::CAPACITY);
+    out.push(10);
+    add!(out, messages::DB_EPOCH.ptr());
+    out.push(32);
+    out.number(db::epoch());
+    if db::snapshot() != 0 {
+        add!(out, b"\nsnapshot #\0");
+        out.number(db::snapshot() - 1);
+    }
+    if db::active() {
+        out.push(10);
+        add!(out, messages::DB_ACTIVE.ptr());
+    }
     if db::recovered() {
         out.push(10);
         add!(out, messages::DB_RECOVERED.ptr());
@@ -223,7 +240,39 @@ fn run(out: &mut Text, input: &mut Input) {
         return;
     }
     let mut key = input.word();
-    if is!(verb, b"list\0") {
+    if key.n == 0
+        && (is!(verb, b"begin\0")
+            || is!(verb, b"rollback\0")
+            || is!(verb, b"commit\0")
+            || is!(verb, b"snapshot\0")
+            || is!(verb, b"release\0")
+            || is!(verb, b"compact\0"))
+    {
+        let mut reply = messages::DB_DONE;
+        let code = if is!(verb, b"begin\0") {
+            reply = messages::DB_ACTIVE;
+            db::begin()
+        } else if is!(verb, b"rollback\0") {
+            if !db::active() {
+                db::INVALID
+            } else {
+                db::rollback();
+                db::OK
+            }
+        } else if is!(verb, b"commit\0") {
+            db::commit()
+        } else if is!(verb, b"compact\0") {
+            reply = messages::DB_COMPACTED;
+            db::compact()
+        } else {
+            db::pin(is!(verb, b"snapshot\0"))
+        };
+        if code == db::OK {
+            add!(out, reply.ptr());
+        } else {
+            error(out, code);
+        }
+    } else if is!(verb, b"list\0") {
         if is!(key, b"*\0") {
             key.n = 0;
         }
@@ -236,6 +285,7 @@ fn run(out: &mut Text, input: &mut Input) {
         stats(out);
     } else if is!(verb, b"put\0")
         || is!(verb, b"get\0")
+        || is!(verb, b"at\0")
         || is!(verb, b"delete\0")
         || is!(verb, b"history\0")
     {
@@ -257,7 +307,15 @@ fn run(out: &mut Text, input: &mut Input) {
         } else if is!(verb, b"delete\0") {
             acknowledge(out, db::delete(key.p, key.n), true);
         } else {
-            let seq = db::latest(key.p, key.n);
+            let seq = if is!(verb, b"at\0") {
+                if db::snapshot() == 0 {
+                    error(out, db::NO_SNAPSHOT);
+                    return;
+                }
+                db::at(key.p, key.n)
+            } else {
+                db::latest(key.p, key.n)
+            };
             if seq == 0 || db::deleted(seq) {
                 error(out, db::NOT_FOUND);
             } else {
