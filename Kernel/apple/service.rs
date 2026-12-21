@@ -128,7 +128,7 @@ fn valid(text: u64) -> bool {
     }
     true
 }
-pub fn run(fb: &Video, report: u64) -> ! {
+pub fn run(fb: &Video, report: u64, input: u64) -> ! {
     let el: u64;
     let hz: u64;
     let isa: u64;
@@ -158,6 +158,8 @@ pub fn run(fb: &Video, report: u64) -> ! {
         write(report + 200, hz);
         write(report + 208, isa & 15);
     }
+    let mut receiver = crate::mtp::Receiver::new(input);
+    receiver.show(fb, report);
     let start = now();
     let mut target = start;
     let mut count = 0u64;
@@ -166,6 +168,7 @@ pub fn run(fb: &Video, report: u64) -> ! {
             // J713 has no power-state restoration path yet. Avoid entering
             // device-specific idle states during this early display probe.
             if fb.air {
+                receiver.poll(now(), hz, fb, report);
                 unsafe {
                     asm!("yield", options(nostack));
                 }

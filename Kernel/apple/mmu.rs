@@ -91,7 +91,7 @@ pub fn supported() -> bool {
     let granule = (caps >> 20) & 15;
     (granule == 1 || granule == 2) && caps & 15 >= 3
 }
-pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
+pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool {
     let root = (&raw const __tables) as u64;
     let guard = (&raw const __guard) as u64;
     let ro = (&raw const __ro) as u64;
@@ -120,6 +120,12 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
             return false;
         }
         p = p + PAGE;
+    }
+    // The J713 receive FIFO has a dedicated privileged, read-only, XN
+    // mapping. MAIR attribute 2 is Device-nGnRnE (no posted accesses).
+    let fifo = crate::mtp::DATA;
+    if input && !tab.alias(root, fifo, fifo, RO | 8) {
+        return false;
     }
     // ASIDs 1 and 2 are reserved. The 32nd and 31st pages hold their table roots
     // and stay out of the free pool.
@@ -151,6 +157,7 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
              out("x9") _,options(nostack));
     }
     test(start + PAGE, false)
+        && (!input || (test(fifo, false) && !test(fifo, true)))
         && !test(start + PAGE, true)
         && !test(ro, true)
         && test(root, true)

@@ -311,7 +311,7 @@ fn nodes(tree: &str) -> Option<Vec<&'static str>> {
     found.sort_unstable();
     root.then_some(found)
 }
-pub fn detect() -> Hardware {
+fn identity() -> Hardware {
     let mut h = Hardware {
         version: sysctl("kern.osproductversion").filter(|s| {
             s.len() <= 24
@@ -338,31 +338,42 @@ pub fn detect() -> Hardware {
     } else {
         positive("hw.pagesize")
     };
-    let entry = |name| {
-        probe(
-            "/usr/sbin/ioreg",
-            &[
-                "-p",
-                "IODeviceTree",
-                "-r",
-                "-n",
-                name,
-                "-d",
-                "1",
-                "-l",
-                "-w",
-                "0",
-            ],
-        )
-        .unwrap_or_default()
-    };
     read_tree(&mut h, &entry("device-tree"), &entry("chosen"));
     h.product = product_name(&entry("product"));
-    h.nodes = probe("/usr/sbin/ioreg", &["-p", "IODeviceTree", "-w", "0"])
-        .as_deref()
-        .and_then(nodes);
     h
 }
+
+fn entry(name: &str) -> String {
+    probe(
+        "/usr/sbin/ioreg",
+        &[
+            "-p",
+            "IODeviceTree",
+            "-r",
+            "-n",
+            name,
+            "-d",
+            "1",
+            "-l",
+            "-w",
+            "0",
+        ],
+    )
+    .unwrap_or_default()
+}
+
+fn topology() -> Option<String> {
+    probe("/usr/sbin/ioreg", &["-p", "IODeviceTree", "-w", "0"])
+}
+
+pub fn detect() -> Hardware {
+    let mut h = identity();
+    h.nodes = topology().as_deref().and_then(nodes);
+    h
+}
+
+#[path = "keyboard.rs"]
+pub mod keyboard;
 
 // A normal Mac-to-Mac USB data link names a peer, not its board.
 // Keep this observation separate from every local compatibility decision.

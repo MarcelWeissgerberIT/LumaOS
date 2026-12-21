@@ -38,7 +38,10 @@ mod memory {
     pub use crate::phys::{read, write};
 }
 mod adt;
+mod cpu;
+mod keyboard;
 mod mmu;
+mod mtp;
 mod profile;
 mod screen;
 mod service;
@@ -218,9 +221,13 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     // On J713, establish visible progress while still on the firmware's
     // physical addressing. Never draw before identity, range and CPU checks.
     if tree.air {
+        if !cpu::prepare(midr, report) {
+            return 10;
+        }
         fb.first_frame(report, midr >> 24 == 0x61);
     }
-    if !mmu::start(start, end, fb.pa, fb.bytes()) {
+    let input = tree.input.bind(tree.air, tree.chosen, base, size);
+    if !mmu::start(start, end, fb.pa, fb.bytes(), input == mtp::ACTIVE) {
         return 9;
     }
     if tree.air {
@@ -235,5 +242,5 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     } else {
         fb.show(el, size, tree.nodes, tree.wlan, midr >> 24 == 0x61);
     }
-    service::run(&fb, report)
+    service::run(&fb, report, input)
 }

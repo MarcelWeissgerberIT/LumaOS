@@ -65,7 +65,7 @@ fn after(node: u64) -> u64 {
     }
     p
 }
-fn string(node: u64, key: u64, text: u64) -> bool {
+pub fn string(node: u64, key: u64, text: u64) -> bool {
     let p = property(node, key);
     let size = length(p);
     if size == 0 || size > 64 || !equal(value(p), text, size) {
@@ -83,7 +83,7 @@ fn string(node: u64, key: u64, text: u64) -> bool {
     }
     true
 }
-fn profile_cell(node: u64, key: u64, expected: u64) -> bool {
+pub fn profile_cell(node: u64, key: u64, expected: u64) -> bool {
     let p = property(node, key);
     length(p) == 4 && cell(value(p)) == expected
 }
@@ -145,6 +145,7 @@ pub struct Tree {
     pub chosen: u64,
     pub map: u64,
     pub wlan: u64,
+    pub input: crate::mtp::Path,
     path: crate::wlan::Path,
 }
 impl Tree {
@@ -155,6 +156,7 @@ impl Tree {
             chosen: 0,
             map: 0,
             wlan: 0,
+            input: crate::mtp::Path::new(),
             path: crate::wlan::Path::new(),
         }
     }
@@ -222,6 +224,7 @@ impl Tree {
             self.map = n;
         }
         self.path.record(n, parent, depth);
+        self.input.record(n, parent, depth);
         self.nodes = self.nodes + 1;
         count = 0;
         while count < children {
@@ -281,13 +284,18 @@ impl Tree {
         }
         // Centauri is specific to K116c. No N1 handoff on the M4 Air.
         self.air = air;
-        if air {
-            return true;
-        }
         unsafe {
             write(index(), start);
             write(index() + 8, used);
             write(index() + 16, 0);
+        }
+        if air {
+            self.input.validate();
+            unsafe {
+                write(index(), 0);
+                write(index() + 8, 0);
+            }
+            return true;
         }
         p = start;
         while p < used {

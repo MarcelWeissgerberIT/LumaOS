@@ -1,6 +1,6 @@
 # Apple N1 auf dem K116c
 
-**LumaOS 0.9.7 liest das K116c-Geräteprofil und bereitet die Gerätedaten für einen künftigen Treiber auf. Der interne Funk bleibt in beiden Apple-Profilen offline.** Der [Apple-Silicon-Port](../README.md) startet im Test mit einer nachgebildeten Firmwareübergabe. Ein separater, rein lesender Vergleich nutzt die tatsächlich vom Mac veröffentlichten Felder.
+**LumaOS 0.9.8 liest das K116c-Geräteprofil und bereitet die Gerätedaten für einen künftigen Treiber auf. Der interne Funk bleibt in beiden Apple-Profilen offline.** Der [Apple-Silicon-Port](../README.md) startet im Test mit einer nachgebildeten Firmwareübergabe. Ein separater, rein lesender Vergleich nutzt die tatsächlich vom Mac veröffentlichten Felder.
 
 ## Abgrenzung zum MacBook Air mit M4
 

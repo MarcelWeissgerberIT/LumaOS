@@ -1,14 +1,14 @@
-# LumaCheck · LumaOS 0.9.7
+# LumaCheck · LumaOS 0.9.8
 
-[Deutsch](#deutsch) · [Build](#build) · [Source](https://github.com/MarcelWeissgerberIT/LumaOS/tree/v0.9.7/Kernel/apple/check)
+[Deutsch](#deutsch) · [Build](#build) · [Source](https://github.com/MarcelWeissgerberIT/LumaOS/tree/v0.9.8/Kernel/apple/check)
 
 **Run LumaCheck on the target Mac for a full hardware check.** The default report describes the Mac running this read-only macOS program. It can also indicate that another Mac is connected by USB. Use [`--usb`](#identify-a-mac-over-usb) to identify the connected model separately. Neither mode needs a USB stick or a LumaOS installation.
 
-**No physical Mac is cleared for installation in 0.9.7.** Keep macOS and the Apple boot and recovery volumes. The [Apple boot image](../README.md) runs diagnostic services with a simulated firmware handoff. The desktop runs on the separate QEMU target.
+**No physical Mac is cleared for installation in 0.9.8.** Keep macOS and the Apple boot and recovery volumes. The [Apple boot image](../README.md) runs diagnostic services with a simulated firmware handoff. The desktop runs on the separate QEMU target.
 
 ## Run on a second Mac
 
-1. Download [LumaCheck-0.9.7-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.7/LumaCheck-0.9.7-macOS.zip) from the [0.9.7 prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7) on the target Mac. Extract it and open Terminal in the extracted folder. The universal binary targets macOS 11 or later. Its Intel slice can report an unsupported processor.
+1. Download [LumaCheck-0.9.8-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.8/LumaCheck-0.9.8-macOS.zip) from the [0.9.8 prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8) on the target Mac. Extract it and open Terminal in the extracted folder. The universal binary targets macOS 11 or later. Its Intel slice can report an unsupported processor.
 2. Run `./LumaCheck --brief` for a short profile. It skips disk and USB probes. Run `./LumaCheck` for a full report.
 3. To check whether LumaOS could be the only operating system, run `./LumaCheck --luma-only`. This produces a report and exits with status 3. **It never erases a volume.** Leave the working OS and boot security settings in place. No DFU mode is needed.
 
@@ -27,7 +27,28 @@ This optional mode checks the local USB registry and the local CoreDevice invent
 
 The JSON report uses `scope` = `usb_mac` and `assessment` = `model_only`. Status 0 means the model was identified. A known model can still lack a simulated target. The `simulated_*` fields come from the [kernel profiles](../profile.rs). The report includes no local hardware or disk results. It leaves `profile_verified`, `physical_boot_verified` and `installable` false. Run the full check on the connected Mac to verify its hardware profile.
 
-Use `--usb` with `--lang` and optionally `--markdown` or `--json`. Combining it with `--brief`, `--luma-only`, `--require-profile` or `--plan-gib` returns status 2.
+Use `--usb` with `--lang` and optionally `--markdown` or `--json`. Combining it with `--keyboard`, `--brief`, `--luma-only`, `--require-profile` or `--plan-gib` returns status 2.
+
+## Check the internal keyboard path
+
+Run this optional check **on the 13-inch M4 MacBook Air itself** while it is running macOS.
+
+```sh
+./LumaCheck --keyboard
+./LumaCheck --keyboard --json
+```
+
+The [local diagnostic](keyboard.rs) first checks the complete J713 profile. It then compares the parent chain and the two controller identifiers with the [public J713 device tree](https://github.com/aurora-silicon/adt-collection/blob/main/live/27.2/t8132-j713.txt#L4392-L4440). The reference is a redacted firmware snapshot. Different versions may expose different properties.
+
+| Field | Required value |
+| --- | --- |
+| Device path | `/arm-io/dockchannel-mtp/mtp-transport/keyboard` |
+| DockChannel compatibility | `dockchannel,t8002` |
+| MTP transport compatibility | `aht-hibernator` |
+
+Exit status 0 means the tree contains this unique path and both identifiers. Missing or conflicting data and all other models return 1. This mode skips APFS and USB, reads no keystrokes and never opens an HID device. The result cannot establish that the keyboard will deliver events to the boot kernel. JSON reports use `scope` = `local_mac` and `assessment` = `keyboard_transport`. The `keyboard_path` is present only for `keyboard_status` = `keyboard_observed`, otherwise its value is `null`. The fields `keyboard_input_verified`, `physical_boot_verified` and `installable` stay false.
+
+Use `--keyboard` with `--lang` and optionally `--json` or `--markdown`. Combining it with a different check returns 2.
 
 ## Interpretation
 
@@ -84,7 +105,7 @@ Apple silicon uses an internal boot policy and OS-specific startup files. A futu
 
 ## Deutsch
 
-**Starte LumaCheck für die vollständige Prüfung direkt auf dem vorgesehenen Mac.** Lade dort [LumaCheck-0.9.7-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.7/LumaCheck-0.9.7-macOS.zip) aus der [Vorabversion 0.9.7](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7) herunter. Entpacke die Datei und öffne das Terminal im entpackten Ordner. Ein USB-Stick ist überflüssig.
+**Starte LumaCheck für die vollständige Prüfung direkt auf dem vorgesehenen Mac.** Lade dort [LumaCheck-0.9.8-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.8/LumaCheck-0.9.8-macOS.zip) aus der [Vorabversion 0.9.8](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8) herunter. Entpacke die Datei und öffne das Terminal im entpackten Ordner. Ein USB-Stick ist überflüssig.
 
 ```sh
 ./LumaCheck --lang de --brief
@@ -93,7 +114,22 @@ Apple silicon uses an internal boot policy and OS-specific startup files. A futu
 
 Der erste Befehl zeigt eine kurze Modellübersicht ohne Laufwerks- und USB-Abfragen. Der zweite prüft das Ziel **LumaOS als einziges Betriebssystem**. Status 3 bedeutet, dass dafür noch Voraussetzungen fehlen. Die Prüfung verändert weder Laufwerke noch Startoptionen. Ein gewünschtes Platzbudget lässt sich mit `--plan-gib 64` vergleichen. Freier Speicher ist keine Zusage, dass APFS um diesen Betrag verkleinert werden kann. Die Rollen System, Preboot und Recovery beziehen sich auf den aktuellen APFS-Verbund. Ein vorhandenes Recovery-Volume beweist noch keine funktionierende Wiederherstellung.
 
-**Erkennung über USB.** Verbinde einen laufenden Mac per USB-Datenkabel. Starte die folgende Abfrage auf dem Rechner mit LumaCheck und einer kompatiblen Version von Apples `devicectl`.
+### Interne Tastatur des MacBook Air
+
+Starte die optionale Prüfung **direkt auf dem 13-Zoll-MacBook Air mit M4** unter macOS.
+
+```sh
+./LumaCheck --lang de --keyboard
+./LumaCheck --keyboard --json
+```
+
+LumaCheck prüft zunächst das lokale J713-Profil. Der Gerätepfad `/arm-io/dockchannel-mtp/mtp-transport/keyboard` muss eindeutig sein. Auch die Kennungen von DockChannel und MTP müssen mit dem [veröffentlichten J713-Gerätebaum](https://github.com/aurora-silicon/adt-collection/blob/main/live/27.2/t8132-j713.txt#L4392-L4440) übereinstimmen. Andere Firmwareversionen können abweichende Daten liefern. Status 0 bestätigt die Angaben im Gerätebaum. Bei anderen Modellen oder unklaren Ergebnissen endet die Abfrage mit Status 1.
+
+Die Prüfung liest keine Tastendrücke, öffnet kein Eingabegerät und überspringt APFS und USB. Ob der Startkern echte Tastendrücke empfängt, bleibt offen. Verwende `--keyboard` bei Bedarf mit `--lang` und `--markdown` oder `--json`. Die Kombination mit anderen Prüfungen ergibt Status 2.
+
+### Erkennung über USB
+
+Verbinde einen laufenden Mac per USB-Datenkabel. Starte die folgende Abfrage auf dem Rechner mit LumaCheck und einer kompatiblen Version von Apples `devicectl`.
 
 ```sh
 ./LumaCheck --lang de --usb

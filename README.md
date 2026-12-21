@@ -1,14 +1,14 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.7
+# LumaOS 0.9.8
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
-**[0.9.7 experimental prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7)** · The [Apple boot kernel](Kernel/apple/README.md) now recognizes the 13-inch M4 MacBook Air (`Mac16,12`). The [first frame](Kernel/apple/Air-QEMU.png) comes directly from a QEMU run with a simulated firmware handoff. **Physical boot and display output on the Air are unverified. Keep macOS and the recovery volumes in place.**
+**[0.9.8 experimental prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8)** · The [Apple boot kernel](Kernel/apple/README.md) checks the boot core on the 13-inch M4 Air (`Mac16,12`) and reads keyboard reports from a preconfigured DockChannel. QEMU tests the unchanged ARM64 image with a simulated device. [See the keyboard test screen](Kernel/apple/Keyboard-QEMU.png). **Physical boot and input on the Air remain unverified. Keep macOS and recovery volumes in place.**
 
-Use [LumaCheck](Kernel/apple/check/README.md) on the target Mac with `./LumaCheck --brief` to check the local profile. On a Mac connected to it by cable, `./LumaCheck --usb` can identify the other model. Neither command installs anything. No USB stick is needed.
+Run [LumaCheck](Kernel/apple/check/README.md) on the Air with `./LumaCheck --keyboard` to check the device tree without reading keystrokes. From a second Mac, `./LumaCheck --usb` can identify the connected model only. These checks do not install LumaOS or require a USB stick.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -108,6 +108,8 @@ python3 -B verify.py --boot
 sh apple/build.sh
 python3 -B apple/test.py
 python3 -B apple/test_air.py
+python3 -B apple/test_mtp_tree.py
+python3 -B apple/test_mtp.py
 python3 -B test_locales.py
 python3 -B test_languages.py
 python3 -B test_packs.py

@@ -79,6 +79,78 @@ fn air_13_m4_matches_the_complete_local_identity() {
     assert_eq!(h.status(), "incomplete");
 }
 
+const KEY_TREE: &str = "+-o Root\n  +-o device-tree\n    +-o arm-io@1\n    | +-o dockchannel-mtp@2\n    | | +-o mtp-transport\n    | |   +-o multi-touch\n    | |   +-o keyboard\n    | +-o mtp\n";
+
+fn transport(name: &str) -> String {
+    let id = match name {
+        "dockchannel-mtp" => r#""dockchannel,t8002""#,
+        "mtp-transport" => "6168742d68696265726e61746f7200",
+        _ => panic!("unexpected property query"),
+    };
+    format!("+-o {name}@1\n  \"compatible\" = <{id}>\n")
+}
+
+#[test]
+fn keyboard_path_is_scoped_to_j713() {
+    use keyboard::{inspect, Status};
+    let mut h = air();
+    assert_eq!(
+        inspect(&h, || Some(KEY_TREE.into()), transport),
+        Status::Observed
+    );
+    let siblings = KEY_TREE.replace("multi-touch", "@0");
+    assert_eq!(inspect(&h, || Some(siblings), transport), Status::Observed);
+    h.board = Some(0x2e);
+    assert_eq!(inspect(&h, || panic!(), |_| panic!()), Status::Profile);
+    h.model = Some("Mac17,10".to_owned());
+    assert_eq!(inspect(&h, || panic!(), |_| panic!()), Status::OtherModel);
+    assert_eq!(
+        inspect(&Hardware::default(), || panic!(), |_| panic!()),
+        Status::Profile
+    );
+}
+
+#[test]
+fn keyboard_requires_unique_ancestry() {
+    use keyboard::{inspect, Status};
+    let h = air();
+    assert_eq!(inspect(&h, || None, |_| panic!()), Status::Path);
+    for tree in [
+        String::new(),
+        KEY_TREE.repeat(2),
+        KEY_TREE.replace("keyboard", "keyboard-alt"),
+        KEY_TREE.replace("mtp-transport", "other"),
+        KEY_TREE.replace("mtp-transport", "@0"),
+        KEY_TREE.replace("| |   +-o keyboard", "| | +-o keyboard"),
+        KEY_TREE.replace("multi-touch", "keyboard"),
+        KEY_TREE.replace("+-o keyboard", "  +-o keyboard"),
+        KEY_TREE.replace("+-o arm-io", " +-o arm-io"),
+        KEY_TREE.replace("dockchannel-mtp", "dockchannel-aux"),
+    ] {
+        assert_eq!(inspect(&h, || Some(tree), |_| panic!()), Status::Path);
+    }
+}
+
+#[test]
+fn keyboard_rejects_missing_or_ambiguous_controller_ids() {
+    use keyboard::{inspect, Status};
+    let h = air();
+    let tree = || Some(KEY_TREE.to_owned());
+    for name in ["dockchannel-mtp", "mtp-transport"] {
+        for bad in [
+            String::new(),
+            transport(name).repeat(2),
+            transport(name).replace("compatible", "other"),
+            transport(name).replace(name, "wrong"),
+            format!("+-o {name}\n  \"compatible\" = <\"other\">\n"),
+            format!("{}  \"compatible\" = <\"other\">\n", transport(name)),
+        ] {
+            let query = |n: &str| if n == name { bad.clone() } else { transport(n) };
+            assert_eq!(inspect(&h, tree, query), Status::Compatible);
+        }
+    }
+}
+
 #[test]
 fn air_sibling_models_and_partial_identities_cannot_match() {
     for (from, to) in [

@@ -1,5 +1,5 @@
 {
-  "TITLE": "LumaOS 0.9.7   /   Apple Silicon ABI",
+  "TITLE": "LumaOS 0.9.8   /   Apple Silicon ABI",
   "EARLY_START": "内核早期启动",
   "SIMULATED_CPU": "模拟测试，未使用 Apple 芯片",
   "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
@@ -12,7 +12,14 @@
   "IPC": "IPC   1024 条消息    FIFO 正常",
   "WIFI": "Wi-Fi",
   "SERVICES": "EL0   2 个服务运行中    运行时间",
-  "AIR_SIMULATED": "模拟测试   /   0.9.7",
+  "AIR_SIMULATED": "模拟测试   /   0.9.8",
   "AIR_DEVICE": "MacBook Air   /   Apple M4",
-  "AIR_EARLY": "内核早期启动   /   0.9.7"
+  "AIR_EARLY": "内核早期启动   /   0.9.8",
+  "AIR_DETECTED": "已检测键盘",
+  "AIR_WAIT": "键盘待连接",
+  "AIR_READY": "键盘已就绪   /   Enter",
+  "AIR_DOWN": "已按下",
+  "AIR_STOP": "键盘异常",
+  "AIR_BACK": "返回   /   Esc",
+  "AIR_DETAILS": "EL1   /   MMU 16 KiB   /   IPC 1024"
 }

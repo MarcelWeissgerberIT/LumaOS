@@ -157,6 +157,52 @@ fn usb_only_reports_a_model_and_theoretical_target() {
 }
 
 #[test]
+fn keyboard_only_checks_local_transport() {
+    use keyboard::Status::*;
+    assert!(options("--keyboard --json").unwrap().keyboard);
+    assert!(options("--lang it --keyboard --markdown").unwrap().keyboard);
+    for invalid in [
+        "--usb",
+        "--keyboard",
+        "--brief",
+        "--require-profile",
+        "--luma-only",
+        "--plan-gib 1",
+    ] {
+        assert!(options(&format!("--keyboard {invalid}")).is_err());
+    }
+    let h = Hardware {
+        model: Some("Mac16,12".into()),
+        ..Hardware::default()
+    };
+    for status in [OtherModel, Profile, Path, Compatible, Observed] {
+        let json = report::keyboard(&h, status, "en", Format::Json);
+        assert!(json.contains("\"scope\": \"local_mac\""));
+        assert!(json.contains("\"assessment\": \"keyboard_transport\""));
+        assert!(json.contains(status.key()));
+        assert_eq!(json.contains(keyboard::PATH), status == Observed);
+        for key in [
+            "keyboard_input_verified",
+            "physical_boot_verified",
+            "installable",
+        ] {
+            assert!(json.contains(&format!("\"{key}\": false")));
+        }
+        for key in ["usb", "apfs", "ecid", "serial", "dram", "nodes"] {
+            assert!(!json.contains(key));
+        }
+        for lang in ["en", "de", "fr", "it", "fi", "zh"] {
+            assert!(report::help(lang).contains("--keyboard"));
+            let md = report::keyboard(&h, status, lang, Format::Markdown);
+            assert!(md.starts_with("# LumaCheck"));
+            assert!(md.contains(report::label(lang, status.key())));
+            assert!(md.contains(report::label(lang, "keyboard_note")));
+            assert_eq!(md.contains(keyboard::PATH), status == Observed);
+        }
+    }
+}
+
+#[test]
 fn locale_keys_and_presentations() {
     fn keys(code: &str) -> Vec<&str> {
         let mut names = Vec::new();
@@ -177,7 +223,7 @@ fn locale_keys_and_presentations() {
         let short = report::brief(&s.hw, lang);
         assert!(short.contains(report::label(lang, "blocked")));
         assert!(!short.contains("APFS"));
-        assert!(text.starts_with("# LumaOS 0.9.7"));
+        assert!(text.starts_with("# LumaOS 0.9.8"));
         assert!(text.contains(report::label(lang, "peer_note")));
         assert!(text.contains(report::label(lang, "incomplete")));
         assert!(text.contains(report::label(lang, "blocked")));

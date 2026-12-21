@@ -1,6 +1,6 @@
 //! Render only the selected fields. Never pass command output, volume names,
 //! addresses or hardware serials to the presentation layer.
-use super::{hardware::expected, profile, Format, Hardware, Scan, GIB, VERSION};
+use super::{hardware::expected, keyboard, profile, Format, Hardware, Scan, GIB, VERSION};
 use std::fmt::Write;
 
 pub fn strings(code: &str) -> Option<&'static str> {
@@ -42,6 +42,7 @@ pub fn help(lang: &str) -> String {
         ("--require-profile", "help_require"),
         ("--luma-only", "help_only"),
         ("--usb", "help_usb"),
+        ("--keyboard", "help_keyboard"),
         ("--help", "help_help"),
     ] {
         writeln!(out, "  {flag:26} {}", label(lang, key)).unwrap();
@@ -139,6 +140,46 @@ pub fn usb(model: Option<&str>, lang: &str, format: Format) -> String {
         out,
         "\n{}\n\n{} · {}",
         l("usb_note"),
+        l("native"),
+        l("blocked")
+    )
+    .unwrap();
+    out
+}
+
+pub fn keyboard(hw: &Hardware, status: keyboard::Status, lang: &str, format: Format) -> String {
+    let path = (status == keyboard::Status::Observed).then_some(keyboard::PATH);
+    if format == Format::Json {
+        return object(&[
+            ("schema", "1".into()),
+            ("lumaos", quoted(VERSION)),
+            ("scope", quoted("local_mac")),
+            ("assessment", quoted("keyboard_transport")),
+            ("model", optional(hw.model.as_deref())),
+            ("profile", quoted(hw.status())),
+            ("keyboard_status", quoted(status.key())),
+            ("keyboard_path", optional(path)),
+            ("keyboard_input_verified", "false".into()),
+            ("physical_boot_verified", "false".into()),
+            ("installable", "false".into()),
+        ]);
+    }
+    let l = |key| label(lang, key);
+    let prefix = if format == Format::Markdown { "# " } else { "" };
+    let mut out = format!(
+        "{prefix}LumaCheck {VERSION} · {} · {}\n\n{}\n\n{}\n",
+        l("keyboard"),
+        hw.model.as_deref().unwrap_or(l("unknown")),
+        l("local"),
+        l(status.key())
+    );
+    if let Some(path) = path {
+        writeln!(out, "\n{path}").unwrap();
+    }
+    writeln!(
+        out,
+        "\n{}\n\n{} · {}",
+        l("keyboard_note"),
         l("native"),
         l("blocked")
     )

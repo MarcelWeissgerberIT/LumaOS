@@ -13,6 +13,12 @@ def boot(f, el, seconds=0):
     require(r['air'] == (0x2c8132, f['width'], f['height'], f['pitch'], 0x01828384),
             str(r['air']))
     require(not any(r['handoff']), 'N1 handoff on J713')
+    kind, midr, affinity, mmfr0, hz, before, after, delta = r['cpu']
+    require((kind, midr, affinity) == (1, 0xf0510, 0), 'TCG CPU identity')
+    require(1 <= (mmfr0 >> 20) & 15 <= 2 and 3 <= mmfr0 & 15 <= 7, 'translation granules')
+    require(1000 <= hz <= 0xffffffff and delta > 0, 'timer')
+    require(before & 1 == 0 and after == before | 0x80018, 'EL1 WXN and stack checks')
+    require(not any(r['mtp']), 'unexpected keyboard without transport')
     print(f"APPLE AIR PASS | EL{el} | {f['ram'] >> 30} GiB profile | "
           f"{f['width']}x{f['height']} pitch={f['pitch']} RGB{f['depth']} | "
           "physical addressing, MMU, IPC, EL0 | guard and padding unchanged")
@@ -89,6 +95,11 @@ def main():
                               depth=32, ram=24 << 30)
         check_scene(f, boot(f, el=1)['pixels'])
     board.test_air_rejections()
+    incompatible = board.run(board.air_fixture(width=640, height=360, pitch=2560),
+                             cpu='neoverse-n1')
+    require(incompatible['code'] == 10 and not any(incompatible['pixels']),
+            'foreign CPU accepted for J713')
+    print('APPLE AIR CPU PASS | EL1 protection and timer readback | foreign CPU rejected')
 
 
 if __name__ == '__main__':

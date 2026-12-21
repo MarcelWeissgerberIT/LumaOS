@@ -173,6 +173,9 @@ impl Video {
     }
     // A measurement pass keeps the wordmark and translated labels centered.
     fn label(&self, p: u64, y: u64, style: u64, ink: u64, badge: bool) {
+        self.caption(p, y, style, ink, if badge { 0x283744 } else { 0 }, badge);
+    }
+    fn caption(&self, p: u64, y: u64, style: u64, ink: u64, bg: u64, badge: bool) {
         let s = self.unit();
         let mut end = p;
         while end < p + 160 && unsafe { byte(end) } != 0 {
@@ -189,7 +192,6 @@ impl Video {
             return;
         }
         let mut x = (self.width - width + s) >> 1;
-        let bg = if badge { 0x283744u64 } else { 0 };
         if badge {
             let radius = 17 * s;
             let mut i = 0u64;
@@ -272,6 +274,59 @@ impl Video {
             let sample = stage | ((control & 1) << 7);
             write(report + 248, (read(report + 248) << 8) | sample);
         }
+    }
+    pub fn details(&self, visible: bool) {
+        let s = self.unit();
+        let top = (self.height >> 1) + 27 * s;
+        self.sky_rows(top, 22 * s);
+        let line = if visible {
+            boot::AIR_DETAILS as *const _ as u64
+        } else {
+            boot::AIR_DEVICE as *const _ as u64
+        };
+        self.label(line, top, 0, MUTED, false);
+    }
+    pub fn keyboard(&self, status: u64, pressed: bool, details: bool) {
+        let s = self.unit();
+        let top = (self.height >> 1) + 112 * s;
+        let tint = if pressed { 0x185650u64 } else { 0x132d40 };
+        let ink = if status == 4 {
+            0xffcd90u64
+        } else if pressed || status == 3 {
+            MINT
+        } else {
+            MUTED
+        };
+        let name = if status == 1 {
+            boot::AIR_DETECTED as *const _ as u64
+        } else if status == 2 {
+            boot::AIR_WAIT as *const _ as u64
+        } else if status == 4 {
+            boot::AIR_STOP as *const _ as u64
+        } else if pressed {
+            boot::AIR_DOWN as *const _ as u64
+        } else if details {
+            boot::AIR_BACK as *const _ as u64
+        } else {
+            boot::AIR_READY as *const _ as u64
+        };
+        let left = (self.width - 340 * s) >> 1;
+        let mut i = 0u64;
+        while i < 16 * s {
+            let mut dx = 0u64;
+            while (dx + 1) * (dx + 1) + i * i <= 256 * s * s {
+                dx = dx + 1;
+            }
+            self.rect(
+                left - dx,
+                top + 11 * s - i,
+                340 * s + 2 * dx,
+                2 * i + 1,
+                tint,
+            );
+            i = i + 1;
+        }
+        self.caption(name, top, 0, ink, tint, false);
     }
     pub fn air_clock(&self, text: u64) {
         let s = self.unit();

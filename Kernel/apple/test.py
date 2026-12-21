@@ -142,7 +142,7 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30,
 
 
 def air_fixture(*, width=2560, height=1664, pitch=10368, depth=30,
-                case='valid', ram=16<<30, slide=0x800000):
+                case='valid', ram=16<<30, slide=0x800000, mtp=None, handover=None):
     """Synthetic J713 handoff with independent installed, usable and video ranges."""
     phys = HIGH + (32 << 20)
     image = phys + slide
@@ -187,7 +187,9 @@ def air_fixture(*, width=2560, height=1664, pitch=10368, depth=30,
     io = node({'name': b'arm-io\0', 'device_type': b't8132-io\0'},
               node({'name': b'aic\0', 'compatible': b'aic,3\0'}),
               node({'name': b'dcp\0'}))
-    adt = node(root, node(chosen, node(memory)), io)
+    if handover is not None:
+        chosen['luma,mtp-rx-v1'] = handover
+    adt = node(root, node(chosen, node(memory)), io if mtp is None else mtp)
     boot = bytearray(0x4000)
     struct.pack_into('<HH4x4Q6QI4xQI', boot, 0, 3, 2, VA, phys, usable_end-phys, top,
                      fb, 1, pitch, width, height, depth | (2 << 16), 0,
@@ -254,7 +256,7 @@ def startup(args,entry):
     return struct.pack('<IIIIQQ',0x58000080,0x580000a1,0xd61f0020,0xd503201f,args,entry)
 
 
-def run(f,cpu='max',el=2,seconds=0):
+def run(f,cpu='max',el=2,seconds=0,*,dock=None):
     image=IMAGE.read_bytes()
     pc,offset=parse(image)
     address=f['base']+offset
@@ -281,6 +283,12 @@ def run(f,cpu='max',el=2,seconds=0):
         load('arguments',f['args'],f['boot'])
         load('tree',f['tree_pa'],f['tree'])
         air = f.get('air', False)
+        if dock is not None:
+            require(air and f['high'], 'J713 test only')
+            # Cover the two FIFO registers with sparse guest RAM. The test
+            # fixture supplies words locally through QEMU's Unix socket.
+            command[command.index('128M,maxmem=1152G,slots=2')]='14G,maxmem=1152G,slots=2'
+            command.extend(['-gdb','unix:fixture.sock,server=on,wait=off'])
         frame_size = f['pitch']*f['height']
         if air:
             # Seed all bytes, including visible pixels. This also catches an
@@ -323,6 +331,8 @@ def run(f,cpu='max',el=2,seconds=0):
                 return pixels
             require('QMP' in read(),'QMP greeting')
             qmp('qmp_capabilities')
+            if dock is not None:
+                dock(work, address, dump, framebuffer)
             qmp('cont')
             deadline=time.monotonic()+(15 if air else 4)
             while True:
@@ -373,10 +383,13 @@ def run(f,cpu='max',el=2,seconds=0):
                 require(dump(status[9],192)==bytes(192),'IPC channel not cleared')
             handoff=dump(address+3072,96)
             air_state=struct.unpack('<5Q',dump(address+216,40)) if air else None
+            cpu_state=struct.unpack('<8Q',dump(address+384,64)) if air else None
+            mtp_state=struct.unpack('<8Q',dump(address+448,64)) if air else None
             qmp('quit')
             proc.wait(timeout=3)
             return dict(code=status[1],el=status[2],nodes=status[4],wlan=status[5],
-                        status=status,pixels=pixels,snapshots=snapshots,handoff=handoff,air=air_state)
+                        status=status,pixels=pixels,snapshots=snapshots,handoff=handoff,air=air_state,
+                        cpu=cpu_state,mtp=mtp_state)
         finally:
             if proc.poll() is None:
                 proc.kill()
