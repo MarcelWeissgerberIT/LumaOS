@@ -8,6 +8,8 @@ LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
+Try the native [LumaDB](Kernel/LumaDB.md) key-value store with `db put Atlas.status Draft`, `db get Atlas.status` and `db history Atlas.status` in Luma.
+
 ## Run it locally
 
 The desktop runs on QEMU's four-core ARM64 `virt` board. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.

@@ -151,6 +151,7 @@ macro_rules! add {
 fn token_byte(p: u64) -> u64 {
     get(p)
 }
+mod database;
 mod dialog;
 mod jobs;
 mod lumafly;
@@ -367,6 +368,15 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     };
     if n == 0 || n > 128 {
         return bad;
+    }
+    // Keep literal database keys and values out of the model, personal
+    // memory, project dialogue and general-purpose command planner.
+    if database::command(&mut out, input, n) {
+        return Answer {
+            n: out.n,
+            kind: GUIDE,
+            target: 0,
+        };
     }
     // Only the two direct user input paths enter the personal assistant.
     // No model, file reader or scheduled job submits generated commands here.

@@ -168,6 +168,7 @@ fn zeros(a: u64, n: u64) -> bool {
     true
 }
 pub fn wipe() {
+    lumadb::wipe();
     clear(CONTROL + 8, 48);
     clear(KEY, 64);
     if mode() {
@@ -323,7 +324,11 @@ pub fn mount(dev: u64, template: u64) -> bool {
         return false;
     }
     if zeros(HEADER, SECTOR) {
-        return initialize(dev, template);
+        if !initialize(dev, template) {
+            return false;
+        }
+        lumadb::empty();
+        return true;
     }
     // Only an explicitly enlarged working image may use an older header
     // on a large device. Keep the original until the operation succeeds.
@@ -386,6 +391,11 @@ pub fn mount(dev: u64, template: u64) -> bool {
     {
         return false;
     }
+    // LumaDB has a separate commit point. Invalid log contents disable
+    // only the database. A transport failure still stops the whole device.
+    if !lumadb::mount(dev) {
+        return false;
+    }
     if size() == SIZE {
         say!(b"STORAGE OPEN LumaFS06 encrypted=on disk=256MiB\r\n\0");
     } else {
@@ -396,6 +406,8 @@ pub fn mount(dev: u64, template: u64) -> bool {
 
 #[path = "vault/blocks.rs"]
 mod blocks;
+#[path = "vault/lumadb.rs"]
+pub(crate) mod lumadb;
 pub use self::blocks::{available, blocks_for, erase, load, patch, store};
 
 pub fn lifetime(id: u64) -> u64 {

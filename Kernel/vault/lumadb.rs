@@ -1,0 +1,242 @@
+//! LumaDB. CPU 0 serializes access to a private, bounded log. The hash
+//! table only stores record numbers. Replay and live writes use the same
+//! publication path, including tombstones and per-key history links.
+use super::*;
+#[path = "lumadb/log.rs"]
+mod log;
+
+pub const OK: u64 = 0;
+pub const OFFLINE: u64 = 1;
+pub const DAMAGED: u64 = 2;
+pub const IO: u64 = 3;
+pub const BAD_KEY: u64 = 4;
+pub const BAD_VALUE: u64 = 5;
+pub const NOT_FOUND: u64 = 6;
+pub const FULL: u64 = 7;
+
+const PUT: u64 = 1;
+const DELETE: u64 = 2;
+// Leave a second aligned bank for copy-on-write compaction.
+pub const CAPACITY: u64 = 2032;
+const BUCKETS: u64 = 8192;
+const BASE: u64 = 0xce80_0000;
+const STATUS: u64 = BASE;
+const COUNT: u64 = BASE + 8;
+const LIVE: u64 = BASE + 16;
+const RECOVERED: u64 = BASE + 24;
+const TABLE: u64 = BASE + 0x10000;
+const CACHE_DB: u64 = TABLE + BUCKETS * 8;
+const END: u64 = CACHE_DB + CAPACITY * SECTOR;
+// Offsets in one plaintext sector. The final padding word is repurposed
+// in RAM after verification. Never write a history pointer to disk.
+const CONTROL_WORD: u64 = 64;
+const KEY_AT: u64 = 80;
+const VALUE_AT: u64 = KEY_AT + 32;
+const PREVIOUS: u64 = 480;
+
+pub(super) fn wipe() {
+    clear(BASE, END - BASE);
+    set(STATUS, OFFLINE);
+}
+pub(super) fn empty() {
+    wipe();
+    set(STATUS, OK);
+}
+fn damage() {
+    wipe();
+    set(STATUS, DAMAGED);
+}
+pub(super) fn mount(dev: u64) -> bool {
+    empty();
+    let result = log::replay(dev);
+    if result == DAMAGED {
+        damage();
+    }
+    result == OK || result == DAMAGED
+}
+pub fn status() -> u64 {
+    if !lumafs::encrypted() {
+        OFFLINE
+    } else {
+        get(STATUS)
+    }
+}
+pub fn count() -> u64 {
+    get(COUNT)
+}
+pub fn live() -> u64 {
+    get(LIVE)
+}
+pub fn recovered() -> bool {
+    get(RECOVERED) != 0
+}
+fn record(seq: u64) -> u64 {
+    CACHE_DB + (seq - 1) * SECTOR
+}
+pub fn previous(seq: u64) -> u64 {
+    get(record(seq) + PREVIOUS)
+}
+pub fn key(seq: u64) -> u64 {
+    record(seq) + KEY_AT
+}
+pub fn key_len(seq: u64) -> u64 {
+    (get(record(seq) + CONTROL_WORD) >> 8) & 255
+}
+pub fn value(seq: u64) -> u64 {
+    record(seq) + VALUE_AT
+}
+pub fn value_len(seq: u64) -> u64 {
+    (get(record(seq) + CONTROL_WORD) >> 16) & 65535
+}
+pub fn deleted(seq: u64) -> bool {
+    get(record(seq) + CONTROL_WORD) & 255 == DELETE
+}
+
+pub fn valid_key(p: u64, n: u64) -> bool {
+    if n == 0 || n > 32 {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let c = unsafe { byte(p + i) };
+        if !((c >= 48 && c <= 57)
+            || (c >= 65 && c <= 90)
+            || (c >= 97 && c <= 122)
+            || c == 45
+            || c == 46
+            || c == 95)
+        {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+fn valid_value(p: u64, n: u64) -> bool {
+    if n == 0 || n > 96 {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let c = unsafe { byte(p + i) };
+        if c < 32 || c > 126 {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+fn matches(seq: u64, k: u64, n: u64) -> bool {
+    if key_len(seq) != n {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        if unsafe { byte(key(seq) + i) != byte(k + i) } {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+// FNV-1a is used solely for bucket selection. Compare the complete key
+// even on a hash hit. Deleted keys keep their history and probe chains.
+fn bucket(k: u64, n: u64) -> u64 {
+    let mut h = 0xcbf29ce484222325u64;
+    let mut i = 0u64;
+    while i < n {
+        h = (h ^ unsafe { byte(k + i) }) * 0x100000001b3;
+        i = i + 1;
+    }
+    let mut probe = 0u64;
+    while probe <= CAPACITY {
+        let slot = TABLE + ((h + probe) & (BUCKETS - 1)) * 8;
+        let seq = get(slot);
+        if seq == 0 || matches(seq, k, n) {
+            return slot;
+        }
+        probe = probe + 1;
+    }
+    0
+}
+pub fn latest(k: u64, n: u64) -> u64 {
+    if status() != OK || !valid_key(k, n) {
+        return 0;
+    }
+    let at = bucket(k, n);
+    if at == 0 {
+        0
+    } else {
+        get(at)
+    }
+}
+
+fn publish(seq: u64) -> bool {
+    let len = key_len(seq);
+    let bytes = value_len(seq);
+    let op = get(record(seq) + CONTROL_WORD) & 255;
+    if !valid_key(key(seq), len)
+        || get(record(seq) + CONTROL_WORD) >> 32 != 0
+        || get(record(seq) + 72) != 0
+        || (op == PUT && !valid_value(value(seq), bytes))
+        || (op == DELETE && bytes != 0)
+        || (op != PUT && op != DELETE)
+    {
+        return false;
+    }
+    let at = bucket(key(seq), len);
+    if at == 0 {
+        return false;
+    }
+    let prior = get(at);
+    let existed = prior != 0 && !deleted(prior);
+    if op == DELETE {
+        if !existed {
+            return false;
+        }
+        set(LIVE, live() - 1);
+    } else if !existed {
+        set(LIVE, live() + 1);
+    }
+    set(record(seq) + PREVIOUS, prior);
+    set(at, seq);
+    set(COUNT, seq);
+    true
+}
+
+fn change(op: u64, k: u64, n: u64, v: u64, len: u64) -> u64 {
+    if status() != OK {
+        return status();
+    }
+    if !valid_key(k, n) {
+        return BAD_KEY;
+    }
+    if op == PUT && !valid_value(v, len) {
+        return BAD_VALUE;
+    }
+    if op == DELETE {
+        let seq = latest(k, n);
+        if seq == 0 || deleted(seq) {
+            return NOT_FOUND;
+        }
+    }
+    if count() >= CAPACITY {
+        return FULL;
+    }
+    let p = log::STAGE_DB;
+    clear(p, SECTOR);
+    set(p + CONTROL_WORD, op | (n << 8) | (len << 16));
+    copy(p + KEY_AT, k, n);
+    if len != 0 {
+        copy(p + VALUE_AT, v, len);
+    }
+    log::append(p)
+}
+pub fn put(k: u64, n: u64, v: u64, len: u64) -> u64 {
+    change(PUT, k, n, v, len)
+}
+pub fn delete(k: u64, n: u64) -> u64 {
+    change(DELETE, k, n, 0, 0)
+}

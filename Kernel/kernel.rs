@@ -136,6 +136,7 @@ pub mod script_abi;
 mod storage;
 mod transfer;
 mod vault;
+use self::vault::lumadb;
 mod virtio;
 mod wifi;
 #[macro_use]

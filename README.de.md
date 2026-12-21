@@ -8,6 +8,8 @@ LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
+Mit `db put Atlas.status Entwurf`, `db get Atlas.status` und `db history Atlas.status` verwendest du die integrierte [LumaDB](Kernel/LumaDB.md#deutsch) in Luma.
+
 [Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
 **Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.

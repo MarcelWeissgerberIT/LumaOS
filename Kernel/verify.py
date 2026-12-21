@@ -151,15 +151,19 @@ def verify_elf():
             sym['__smp_state'] + PAGE == sym['__smp_end'] == previous_end ==
             named['.bss'][3] + named['.bss'][5], 'SMP control page extent')
     previous = POOL_END
-    for part in ('apps', 'llm', 'probe', 'weights_en', 'weights_fly', 'weights'):
+    for part in ('apps', 'llm', 'probe', 'weights_en', 'weights_fly', 'weights_script',
+                 'kernel_literals', 'weights'):
         start, end = sym['__'+part+'_start'], sym['__'+part+'_end']
         require(start == (0x48200000 if part == 'weights' else aligned(previous))
                 and previous <= start < end <= addr+mem, 'EL0 region ' + part)
         if part.startswith('weights'):
-            filename = {'weights_en': 'model-en.bin', 'weights_fly': 'fly-model.bin', 'weights': 'model.bin'}[part]
+            filename = {'weights_en': 'model-en.bin', 'weights_fly': 'fly-model.bin',
+                        'weights_script': 'script-model.bin', 'weights': 'model.bin'}[part]
             require(raw[offset+start-addr:offset+end-addr] == (root/'llm'/filename).read_bytes(),
                     'embedded model mismatch ' + filename)
             require(not any(raw[offset+end-addr:offset+aligned(end)-addr]), 'model page padding')
+        elif part == 'kernel_literals':
+            require(end <= sym['__weights_start'], 'kernel literal region')
         elif part != 'probe':
             require(end-start <= 0x80000, 'program extent')
             binary = build / (part+'.bin')

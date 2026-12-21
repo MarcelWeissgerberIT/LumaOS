@@ -113,6 +113,7 @@ Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät m
 | Gast-Offset | Inhalt |
 |---|---|
 | `0` | 512-Byte-Sektor mit `LVAULT06` oder `LVAULT07`, Auswahl A/B, Nonce und 16-Byte-Tag für die Metadaten |
+| `0x1000` bis vor `0x200000` | [LumaDB](LumaDB.md#deutsch) mit zwei Kopfsektoren und einem unabhängigen verschlüsselten Log |
 | `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` bzw. `0x190000` Bytes plus optional `0x18000` Bytes |
 | `0x600000` bis zum Ende | Verschlüsselte Blöcke für große Dateien |
 

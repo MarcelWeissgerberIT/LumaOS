@@ -11,7 +11,9 @@ SECTIONS {
     .text : { KEEP(*(.text.boot)) *(.text .text.*) } :code
     . = ALIGN(4096);
     __text_end = .;
-    .rodata : { *(.rodata .rodata.*) } :ro
+    /* Keep local branch tables and assembler data close to EL1 code.
+       Rust string and bitmap literals live in the RO image below. */
+    .rodata : { *(.rodata .rodata._* .rodata..Lswitch* .rodata.cst* .rodata.intent) } :ro
     . = ALIGN(4096);
     .user : { __user_start = .; KEEP(*(.user.text)) __user_end = .; . = ALIGN(4096); } :ro =0
     . = ALIGN(4096);
@@ -65,6 +67,11 @@ SECTIONS {
         __weights_script_start = .;
         KEEP(*(.weights_script))
         __weights_script_end = .;
+        /* Separate pages, never part of a model or an EL0 mapping. */
+        . = ALIGN(4096);
+        __kernel_literals_start = .;
+        *(.rodata.*)
+        __kernel_literals_end = .;
         . = ALIGN(0x200000);
         __weights_start = .;
         KEEP(*(.weights))
@@ -86,4 +93,5 @@ ASSERT(__weights_en_end > __weights_en_start && __weights_en_end <= 0x48200000, 
 ASSERT(__weights_fly_end > __weights_fly_start && __weights_fly_end <= 0x48200000, "invalid fly weights")
 ASSERT(__weights_script_end > __weights_script_start && __weights_script_end <= 0x48200000, "invalid script weights")
 ASSERT(__weights_start == 0x48200000, "incorrect weights alignment")
+ASSERT(__kernel_literals_end <= __weights_start, "kernel literals overlap weights")
 ASSERT(__weights_end > __weights_start && __weights_end - __weights_start <= 0x20000000, "invalid weights")

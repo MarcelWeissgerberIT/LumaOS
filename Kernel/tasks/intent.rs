@@ -10,16 +10,23 @@ extern "C" {
     static __stack_guard: u8;
     static __intent_weights: u8;
     static __intent_end: u8;
+    static __kernel_literals_start: u8;
+    static __kernel_literals_end: u8;
 }
 
 const CLASSIFY: u64 = 40;
 const WRITE_PROBE: u64 = 41;
 const NO_RESULT: u64 = 0xff;
 
-// The monitor API accepts only allocated readable bytes in the low EL1
-// direct mapping. The caller owns the input buffer.
+// The caller owns the input buffer. Embedded examples live on separate
+// EL1-only literal pages beyond the regular frame pool.
 fn valid_text(text: u64, len: u64) -> bool {
-    if len == 0 || len > 64 || text < 0x40080000 || text > crate::memory::END - len {
+    if len == 0 || len > 64 {
+        return false;
+    }
+    let literal = text >= (&raw const __kernel_literals_start) as u64
+        && text <= (&raw const __kernel_literals_end) as u64 - len;
+    if !literal && (text < 0x40080000 || text > crate::memory::END - len) {
         return false;
     }
     let mut guard = (&raw const __stack_guard) as u64;
