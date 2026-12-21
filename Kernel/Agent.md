@@ -1,6 +1,6 @@
 # Luma · System agent
 
-Press **Ctrl+T** in Luma or type `fly` in the console to open [LumaFLY](LumaFLY.md#english). Use [Tasks](../Desktop/LumaFLY.png) for reminders and scheduled backups. [Memory](../Desktop/LumaFLY-Gedaechtnis.png) lets you review saved details and control automatic memory. By default, LumaFLY resumes the last project after a restart if the same folder still exists.
+Press **Ctrl+T** in Luma or type `fly` in the console to open [LumaFLY](LumaFLY.md#english). Use [Tasks](../Desktop/LumaFLY.png) for reminders, scheduled backups and [work across apps](LumaFLY.md#work-across-apps). [Memory](../Desktop/LumaFLY-Gedaechtnis.png) lets you review saved details and control automatic memory. By default, LumaFLY resumes the last project after a restart if the same folder still exists.
 
 Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, use `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
 
@@ -31,11 +31,11 @@ The [planner](apps/planner.rs) recognizes commands in the selected language. Chi
 
 After a build, run `python3 -B test_agent_languages.py` and `python3 -B test_packs.py` from `Kernel` to exercise the six languages, project boundaries and queued work on a temporary encrypted disk.
 
-The LumaFLY tests cover [learning and automatic execution](test_fly_learning.py), [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py) and [desktop controls](test_fly_desktop.py).
+The LumaFLY tests cover [learning and automatic execution](test_fly_learning.py), [memory and schedules](test_fly.py), [storage across restarts](test_fly_storage.py), [desktop controls](test_fly_desktop.py), [cross-app plans](test_flow.py), [window handoff](test_flow_desktop.py) and [workflow controls](test_flow_ui.py).
 
 ## Systemagent auf Deutsch
 
-Mit **Strg+T** in Luma oder `fly` im Terminal öffnest du [LumaFLY](LumaFLY.md#deutsch). Unter [Aufgaben](../Desktop/LumaFLY.png) planst du Erinnerungen und Sicherungen. Im [Gedächtnis](../Desktop/LumaFLY-Gedaechtnis.png) verwaltest du gespeicherte Informationen.
+Mit **Strg+T** in Luma oder `fly` im Terminal öffnest du [LumaFLY](LumaFLY.md#deutsch). Unter [Aufgaben](../Desktop/LumaFLY.png) planst du Erinnerungen, Sicherungen und [Abläufe über mehrere Apps](LumaFLY.md#app-übergreifende-abläufe). Im [Gedächtnis](../Desktop/LumaFLY-Gedaechtnis.png) verwaltest du gespeicherte Informationen.
 
 Im Terminal wählst du in Luma mit `lang de` Deutsch. Weitere [Sprachcodes](locales/README.de.md) sind `en`, `zh`, `fr`, `it` und `fi`. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
 

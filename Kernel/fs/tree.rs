@@ -445,6 +445,43 @@ pub fn watchable(id: u64) -> bool {
     count <= 32 && bytes <= 8388608
 }
 
+// Reserve no space here. The agent serializes its short plan on CPU 0.
+// Check every destination before publishing even the first document.
+pub fn fits_project(id: u64, entries: u64, bytes: u64, backup: bool) -> bool {
+    if !encrypted()
+        || !is_dir(id)
+        || entries > CHILDREN
+        || count(ROOT) + (if id == 0 || backup { 1 } else { 0 }) > CHILDREN
+        || (id != 0 && count(id) + entries > CHILDREN)
+    {
+        return false;
+    }
+    let mut free = 0u64;
+    let mut nodes = 0u64;
+    let mut size = bytes;
+    let mut blocks = 0u64;
+    let mut i = 1u64;
+    while i < LIMIT {
+        if kind(i) == 0 {
+            free = free + 1;
+        } else if backup && below(i, id) {
+            nodes = nodes + 1;
+            size = size + length(i);
+            blocks = blocks + vault::blocks_for(bulk_len(i));
+        }
+        i = i + 1;
+    }
+    if backup {
+        id != 0
+            && nodes + entries <= 32
+            && size <= 8388608
+            && free >= nodes + entries * 2
+            && vault::available(blocks)
+    } else {
+        free >= entries + (if id == 0 { 1 } else { 0 })
+    }
+}
+
 fn set_name(id: u64, src: u64, n: u64) {
     unsafe {
         write(row(id) + 24, n);

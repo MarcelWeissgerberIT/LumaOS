@@ -68,6 +68,10 @@ Alternativ öffnest du Luma mit **F5** und drückst **Strg+T**. Unter **Aufgaben
 
 ![Zeitplan von LumaFLY im LumaOS-Desktop](LumaFLY.png)
 
+Unter **Aufgaben → + Ablauf** kannst du ein Projekt einrichten, einen Projektstand aus gespeicherten Dateien erstellen oder eine Übergabe vorbereiten. Bei **Jetzt** zeigt **Vorschau** die geplanten Ausgaben. Für geplante Abläufe kannst du das letzte Ergebnis später öffnen. Die [Anleitung](../Kernel/LumaFLY.md#app-übergreifende-abläufe) erklärt auch, wie du Erinnerungen von offenen Aufgaben abhängig machst.
+
+![LumaFLY mit einem geplanten Projektstand](LumaFLY-Ablauf.png)
+
 Unter **Gedächtnis → + Merken** kannst du etwa `Editor` und `Notizen` speichern. Mit **Verlauf** steuerst du, ob LumaFLY sich deinen Namen bei einer direkten Vorstellung und die vier zuletzt gewählten Projekte merkt. Beim Ausschalten bestätigst du das Löschen des Projektverlaufs. Gespeicherte Einträge bleiben erhalten.
 
 **KI-Lernen** steuert die Erkennung von Vorlieben und Routinen durch die lokalen Sprachmodelle. Automatisch erkannte Einträge tragen den Hinweis **Lokal erkannt**. Wenn du das Lernen oder den Verlauf ausschaltest, pausiert LumaFLY die erkannten Routinen. Unter **Aufgaben** kannst du sie einzeln fortsetzen.

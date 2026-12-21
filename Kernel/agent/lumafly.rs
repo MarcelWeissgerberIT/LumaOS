@@ -664,7 +664,14 @@ fn natural(out: &mut Text, input: Span) -> bool {
     }
     false
 }
-pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, p: u64, n: u64) -> bool {
+pub(super) fn command(
+    frames: &mut Frames,
+    kernel: u64,
+    out: &mut Text,
+    p: u64,
+    n: u64,
+    workspace: &mut u64,
+) -> bool {
     let mut input = Span { p, n }.after(0);
     if !input.printable() {
         return false;
@@ -675,11 +682,19 @@ pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, p: u64, 
     while input.n > 0 && get(input.p + input.n - 1) == 32 {
         input.n = input.n - 1;
     }
-    if input.prefix(b"lumafly," as *const _ as u64, 8) {
+    let addressed = input.prefix(b"lumafly," as *const _ as u64, 8);
+    if addressed {
         input = input.rest();
     }
-    if input.prefix(b"fly" as *const _ as u64, 3) || input.prefix(b"lumafly" as *const _ as u64, 7)
-    {
+    let prefixed_name = input.prefix(b"fly" as *const _ as u64, 3)
+        || input.prefix(b"lumafly" as *const _ as u64, 7);
+    if available() && (prefixed_name || addressed) {
+        let direct = if prefixed_name { input.rest() } else { input };
+        if plan::workflow(frames, kernel, out, direct, workspace) {
+            return true;
+        }
+    }
+    if prefixed_name {
         if !available() {
             out.msg(fly::LOCKED);
         } else if !plan::natural(out, input.rest()) {
@@ -697,7 +712,7 @@ pub fn due() -> u64 {
     }
 }
 pub fn view(d: u64) {
-    clear(d + 512, 3160);
+    clear(d + 512, 3352);
     if !available() {
         return;
     }
@@ -709,11 +724,11 @@ pub fn view(d: u64) {
         put64(d + 544, fs::name(dialog::current(), d + 552, 15));
     }
     put64(d + 568, 1 - val(PRIVATE));
-    plan::view(d + 576);
+    plan::view(d);
     copy(d + 1600, FACTS, 2048);
     learn::view(d);
 }
-pub(super) fn tick() -> bool {
+pub(super) fn tick(frames: &mut Frames, kernel: u64) -> bool {
     if !available() {
         return false;
     }
@@ -722,7 +737,7 @@ pub(super) fn tick() -> bool {
         return false;
     }
     put64(LAST, now);
-    plan::tick(now)
+    plan::tick(frames, kernel, now)
 }
 pub(super) fn greet(p: u64) {
     if !available() {

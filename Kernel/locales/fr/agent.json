@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\nAucun plan disponible. Vérifiez les fichiers de destination.",
   "GOAL_SAVE_FAILED": "\nÉchec de l'enregistrement. Vérifiez l'espace libre et les limites.",
   "GOAL_MODEL_EMPTY": "\nLe modèle local n'a renvoyé aucun texte.",
-  "GOAL_RESULT_UNCONFIRMED": "\nImpossible de vérifier le résultat."
+  "GOAL_RESULT_UNCONFIRMED": "\nImpossible de vérifier le résultat.",
+  "REPORT_TITLE": "Bilan du projet",
+  "REPORT_OPEN": "Tâches en attente",
+  "REPORT_HINT": "Indiquez les tâches par TODO: ou [ ] dans un fichier .txt.",
+  "REPORT_LIMIT": "La liste des tâches est partielle.",
+  "REPORT_FILES": "Contenu du projet"
 }

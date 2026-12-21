@@ -2,6 +2,9 @@
 //! by a local model. Its text never enters the command parser or shell.
 //! Backups are bound to their original node lifetime.
 use super::*;
+#[path = "fly_flow.rs"]
+mod flow;
+pub(super) use self::flow::workflow;
 
 const STATE: u64 = 0;
 const KIND: u64 = 8;
@@ -23,6 +26,7 @@ const FINISHED: u64 = 4;
 const BLOCKED: u64 = 5;
 const REMINDER: u64 = 1;
 const BACKUP: u64 = 2;
+const FLOW: u64 = 3;
 pub(super) const DAY: u64 = 86400;
 const MAX_DEADLINE: u64 = 253402300800 + 365 * DAY;
 const EPOCH: u64 = 0xc300d058;
@@ -91,7 +95,7 @@ pub(super) fn valid() -> bool {
             let period = val(p + INTERVAL);
             if val(p) > BLOCKED
                 || val(p + KIND) < 1
-                || val(p + KIND) > 2
+                || val(p + KIND) > FLOW
                 || val(p + LENGTH) == 0
                 || val(p + LENGTH) > 72
                 || val(p + DEADLINE) > MAX_DEADLINE
@@ -113,7 +117,7 @@ pub(super) fn valid() -> bool {
                 p: p + LABEL,
                 n: val(p + LENGTH),
             };
-            if !label.printable() {
+            if !label.printable() || (val(p + KIND) == FLOW && !flow::valid_task(p)) {
                 return false;
             }
         }
@@ -161,7 +165,7 @@ pub(super) fn view(dst: u64) {
     let mut i = 0u64;
     while i < 8 {
         let p = task(i);
-        let b = dst + i * 128;
+        let b = dst + 576 + i * 128;
         if val(p) != 0 {
             put64(b, val(p));
             put64(b + 8, remaining(p, now));
@@ -171,6 +175,9 @@ pub(super) fn view(dst: u64) {
             copy(b + 40, p + LABEL, val(p + LENGTH));
             put64(b + 112, val(p + RULE));
             put64(b + 120, val(p + LOCAL));
+            if val(p + KIND) == FLOW {
+                flow::project_view(p, dst, i);
+            }
         }
         i = i + 1;
     }
@@ -209,7 +216,11 @@ pub(super) fn summary(out: &mut Text, i: u64) {
     let p = task(i);
     out.number(i + 1);
     out.space();
-    out.msg(state_label(val(p)));
+    if val(p + KIND) == FLOW && val(p) == BLOCKED {
+        out.msg(fly::FLOW_BLOCKED);
+    } else {
+        out.msg(state_label(val(p)));
+    }
     out.space();
     if val(p + KIND) == BACKUP {
         out.msg(fly::BACKUP);
@@ -261,6 +272,9 @@ fn detail(out: &mut Text, i: u64) {
     out.msg(fly::RUNS);
     out.space();
     out.number(val(p + RUNS));
+    if val(p + KIND) == FLOW {
+        flow::receipt(out, p);
+    }
     if val(p + KIND) == BACKUP && val(p + LAST_COPY) != 0 {
         out.line();
         out.msg(fly::SNAPSHOT);
@@ -552,7 +566,9 @@ pub(super) fn freeze() {
             put64(p, PAUSED);
         }
         // Never learn across a disabled interval.
-        put64(p + learn::STAMP, 0);
+        if val(p + KIND) == REMINDER {
+            put64(p + learn::STAMP, 0);
+        }
         i = i + 1;
     }
 }
@@ -761,11 +777,11 @@ fn execute(p: u64, now: u64) -> bool {
     }
     true
 }
-pub(super) fn tick(now: u64) -> bool {
+pub(super) fn tick(frames: &mut Frames, kernel: u64, now: u64) -> bool {
     // All simultaneous reminders share one commit. Bound the more expensive
-    // file work to one backup per second so input cannot be starved.
+    // file work to one backup or workflow per second.
     let mut i = 0u64;
-    let mut backup = 0u64;
+    let mut work = 0u64;
     let mut changed = false;
     while i < 8 {
         let p = task(i);
@@ -773,8 +789,8 @@ pub(super) fn tick(now: u64) -> bool {
             if val(p + KIND) == REMINDER {
                 put64(p, DUE);
                 changed = true;
-            } else if backup == 0 {
-                backup = p;
+            } else if work == 0 {
+                work = p;
             }
         }
         i = i + 1;
@@ -785,9 +801,13 @@ pub(super) fn tick(now: u64) -> bool {
         }
         put64(NOTICE, 1);
     }
-    if backup != 0 {
-        execute(backup, now);
-        if available() && val(backup) == BLOCKED {
+    if work != 0 {
+        if val(work + KIND) == FLOW {
+            flow::background(frames, kernel, work, now);
+        } else {
+            execute(work, now);
+        }
+        if available() && val(work) == BLOCKED {
             put64(NOTICE, 1);
         }
         changed = true;
@@ -856,6 +876,10 @@ pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, op: Span
         out.msg(fly::CLOCK);
         return;
     } else if op.matches(fly::VERB_RESUME) && (state == PAUSED || state == BLOCKED) {
+        if val(p + KIND) == FLOW && !flow::can_resume(p) {
+            out.msg(fly::FLOW_BLOCKED);
+            return;
+        }
         if val(p + KIND) == BACKUP && (!verified(p) || val(p + RUNS) >= 4) {
             out.msg(fly::BLOCKED);
             return;
@@ -885,7 +909,7 @@ pub(super) fn command(frames: &mut Frames, kernel: u64, out: &mut Text, op: Span
         }
         put64(p + DEADLINE, when);
         put64(p, if when == 0 { FINISHED } else { SCHEDULED });
-    } else if op.matches(fly::VERB_RUN) && state == SCHEDULED {
+    } else if op.matches(fly::VERB_RUN) && state == SCHEDULED && val(p + KIND) != FLOW {
         if execute(p, now) {
             detail(out, num - 1);
         } else {

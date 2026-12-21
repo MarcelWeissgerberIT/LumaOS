@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\nSuunnitelmaa ei ole. Tarkista kohdetiedostot.",
   "GOAL_SAVE_FAILED": "\nTallennus epäonnistui. Tarkista vapaa tila ja rajoitukset.",
   "GOAL_MODEL_EMPTY": "\nPaikallinen malli ei palauttanut tekstiä.",
-  "GOAL_RESULT_UNCONFIRMED": "\nTulosta ei voitu varmistaa."
+  "GOAL_RESULT_UNCONFIRMED": "\nTulosta ei voitu varmistaa.",
+  "REPORT_TITLE": "Projektin katsaus",
+  "REPORT_OPEN": "Avoimet tehtävät",
+  "REPORT_HINT": "Merkitse tehtävät .txt-tiedostoon tunnisteella TODO: tai [ ].",
+  "REPORT_LIMIT": "Tehtäväluettelo on puutteellinen.",
+  "REPORT_FILES": "Projektin sisältö"
 }

@@ -217,9 +217,9 @@ impl Desktop {
         self.web.send(LOAD, n, LOCAL_PAGE, false, free);
     }
     pub(super) fn load(&mut self, id: u64) -> bool {
-        self.load_at(id, 0)
+        self.load_at(id, 0, false)
     }
-    fn load_at(&mut self, id: u64, offset: u64) -> bool {
+    fn load_at(&mut self, id: u64, offset: u64, flow: bool) -> bool {
         let page = self.notes.proc.page(2);
         // Keep the existing document if the read result is invalid.
         let temp = self.notes.proc.page(4);
@@ -267,11 +267,94 @@ impl Desktop {
         self.offset = offset;
         set(self.notes.proc.page(0) + DOCUMENT_SIZE, size);
         set(self.notes.proc.page(0) + DOCUMENT_OFFSET, offset);
-        self.notes.send(LOAD, len, 0, false, 0);
+        self.notes
+            .send(LOAD, len, if flow { LUMAFLY } else { 0 }, false, 0);
         say!(b"WM LOAD bytes=\0");
         crate::hex(len);
         crate::newline();
-        true
+        !self.notes.failed
+    }
+    fn load_html(&mut self, id: u64, new_tab: bool) -> bool {
+        if self.web.failed || (new_tab && self.web.send(FLOW_TAB, 1, 0, false, 0) != FLOW_TAB) {
+            return false;
+        }
+        let bytes = crate::browser::file(&self.web.proc, id);
+        if bytes > BODY_LIMIT {
+            if new_tab {
+                self.web.send(FLOW_TAB, 0, 0, false, 0);
+            }
+            return false;
+        }
+        set(self.web.proc.page(0) + TLS_OK, 0);
+        self.web.send(LOAD, bytes, LOCAL_FILE, false, 0);
+        !self.web.failed
+    }
+    // Called synchronously after a foreground request. Only the agent's
+    // verified result can supply these IDs, never a request from an app.
+    fn show_flow(&mut self, target: u64, free: u64) -> bool {
+        let folder = target & 255;
+        let note = (target >> 8) & 255;
+        let web = target >> 16;
+        if !lumafs::encrypted()
+            || folder == 0
+            || !lumafs::is_dir(folder)
+            || lumafs::parent(folder) != 0
+            || lumafs::parent(note) != folder
+            || lumafs::is_dir(note)
+            || lumafs::size(note) > 4096
+            || (web != 0
+                && (web > 255
+                    || lumafs::parent(web) != folder
+                    || !crate::browser::html_file(web)
+                    || lumafs::is_dir(web)))
+        {
+            say!(b"WM FLOW INVALID\r\n\0");
+            return false;
+        }
+        self.drag = NONE;
+        let mut complete = true;
+        if !self.files.failed && val(self.files.proc.page(0) + MODAL) == 0 {
+            self.folder = folder;
+            self.prepare(FILES);
+            self.files.send(REPLY, 1, 1, false, free);
+            if !self.files.failed {
+                self.snap(FILES, true);
+                self.raise(FILES);
+            }
+        } else {
+            say!(b"WM FLOW KEEP FILES\r\n\0");
+            complete = false;
+        }
+        if !self.notes.failed
+            && val(self.notes.proc.page(0) + UNSAVED) == 0
+            && self.load_at(note, 0, true)
+        {
+            self.snap(NOTES, false);
+            self.raise(NOTES);
+        } else {
+            say!(b"WM FLOW KEEP NOTES\r\n\0");
+            complete = false;
+        }
+        if web != 0 {
+            if self.load_html(web, true) {
+                self.snap(WEB, true);
+                self.raise(WEB);
+                say!(b"WM FLOW WEB\r\n\0");
+            } else {
+                say!(b"WM FLOW KEEP WEB\r\n\0");
+                complete = false;
+            }
+        }
+        if complete && !self.files.failed {
+            // Hide the launcher behind the pair. F5 restores the same session and receipt.
+            self.close(LUMA);
+            say!(b"WM FLOW READY\r\n\0");
+            true
+        } else {
+            self.raise(LUMA);
+            say!(b"WM FLOW PARTIAL\r\n\0");
+            false
+        }
     }
     pub(super) fn prepare(&self, id: u64) {
         if id == SYSTEM_APP {
@@ -394,17 +477,24 @@ impl Desktop {
         if id == 0 {
             return 2;
         }
+        // A newly published file can take a lower free ID and shift the
+        // visible rows while a confirmation is open. Never retarget an edit.
+        if (op == REMOVE || op == RENAME)
+            && (op != self.pending_op
+                || id != self.pending_id
+                || lumafs::generation(id) != self.pending_life)
+        {
+            say!(b"WM FS STALE\r\n\0");
+            return 2;
+        }
         let dir = lumafs::is_dir(id);
         if op == OPEN {
             if dir {
                 self.folder = id;
             } else if crate::browser::html_file(id) {
-                let bytes = crate::browser::file(&self.web.proc, id);
-                if bytes > BODY_LIMIT {
+                if !self.load_html(id, false) {
                     return 2;
                 }
-                set(self.web.proc.page(0) + TLS_OK, 0);
-                self.web.send(LOAD, bytes, LOCAL_FILE, false, 0);
                 self.raise(WEB);
                 say!(b"WM WEB LumaFS\r\n\0");
             } else {
@@ -460,6 +550,23 @@ impl Desktop {
         }
         self.prepare(id);
         let op = self.edit_window(id).send(ev, a, b, true, frames.free);
+        if id == FILES {
+            let d = self.files.proc.page(0);
+            let mode = val(d + MODAL);
+            if mode != self.pending_op {
+                self.pending_op = 0;
+            }
+            if op == FILE_GUARD {
+                let row = val(d + ARG);
+                self.pending_op = 0;
+                if (mode == REMOVE || mode == RENAME) && row > 0 && row < 127 {
+                    self.pending_id = lumafs::item(self.folder, row - 1);
+                    self.pending_life = lumafs::generation(self.pending_id);
+                    self.pending_op = mode;
+                }
+                return;
+            }
+        }
         if op == 0 {
             return;
         }
@@ -529,7 +636,7 @@ impl Desktop {
             } else {
                 return;
             };
-            if self.load_at(self.document, next) {
+            if self.load_at(self.document, next, false) {
                 return;
             }
         } else if id == NOTES
@@ -570,8 +677,21 @@ impl Desktop {
                 crate::newline();
                 if result.kind == PROJECT && result.target != 0 {
                     self.folder = result.target;
+                    self.pending_op = 0;
                     self.files.send(REPLY, 1, 1, false, frames.free);
                     self.show_project();
+                } else if result.kind == LUMAFLY && result.target != 0 {
+                    if !self.show_flow(result.target, frames.free) {
+                        let notice = crate::text::fly::FLOW_KEPT;
+                        if reply + 1 + notice.len() <= 256 {
+                            let at = self.agent.proc.page(4) + reply;
+                            unsafe {
+                                put(at, 10);
+                            }
+                            crate::vault::copy(at + 1, notice.addr(), notice.len());
+                            reply = reply + 1 + notice.len();
+                        }
+                    }
                 } else if result.kind == OPEN_APP && result.target != 0 {
                     self.raise(result.target);
                 } else if result.kind == DESK && result.target != 0 {
@@ -589,6 +709,7 @@ impl Desktop {
         } else if id == FILES && op >= OPEN && op <= UP {
             let prev = self.folder;
             reply = self.manage(op, arg, n);
+            self.pending_op = 0;
             extra = enabled(prev != self.folder);
             say!(b"WM FS op=\0");
             crate::hex(op);

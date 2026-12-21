@@ -4,7 +4,7 @@
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
-LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can set reminders and back up a project automatically.
+LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -29,6 +29,8 @@ python3 -B desktop.py
 <img src="Desktop/LumaFLY-Icon.png" alt="LumaFLY" width="76" height="76">
 
 Click the hummingbird beside Luma in the dock to open LumaFLY. Click the star to return to your chat.
+
+Choose **Tasks → + Workflow**. Try **Set up project** with `Aurora`, add a line starting with `TODO:` in Notes and save. Choose **Handoff** to create a note, a local web page and a project copy. [Schedule a workflow and check its results](Kernel/LumaFLY.md#work-across-apps).
 
 In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. LumaFLY can use your saved start time to schedule a Monday-to-Friday reminder. Type `fly why` to check how it chose the time. This example creates a reminder without accessing your inbox.
 
@@ -77,6 +79,9 @@ python3 -B test_fly.py
 python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
+python3 -B test_flow.py
+python3 -B test_flow_desktop.py
+python3 -B test_flow_ui.py
 python3 -B desktop.py --check
 ```
 

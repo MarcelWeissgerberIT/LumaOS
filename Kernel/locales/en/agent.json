@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\nNo available plan. Check the destination files.",
   "GOAL_SAVE_FAILED": "\nCould not save. Check free space and limits.",
   "GOAL_MODEL_EMPTY": "\nThe local model returned no text.",
-  "GOAL_RESULT_UNCONFIRMED": "\nCould not verify the result."
+  "GOAL_RESULT_UNCONFIRMED": "\nCould not verify the result.",
+  "REPORT_TITLE": "Project review",
+  "REPORT_OPEN": "Open tasks",
+  "REPORT_HINT": "Mark tasks with TODO: or [ ] in a .txt file.",
+  "REPORT_LIMIT": "Only part of the task list is shown.",
+  "REPORT_FILES": "Project contents"
 }

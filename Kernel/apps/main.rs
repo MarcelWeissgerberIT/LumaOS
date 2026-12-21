@@ -212,7 +212,8 @@ fn notes(ui: &App) {
     let foot = ui.h - 64;
     if ui.ev == LOAD {
         e.len = ui.a;
-        e.pos = if large { 0 } else { e.len };
+        // Open generated project notes at their heading, even when long.
+        e.pos = if large || ui.b == LUMAFLY { 0 } else { e.len };
         e.dirty = false;
         set(s + 32, 0);
     } else if ui.ev == REPLY {

@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\nKein freier Plan. Zieldateien pruefen.",
   "GOAL_SAVE_FAILED": "\nSpeichern fehlgeschlagen. Platz und Grenzen pruefen.",
   "GOAL_MODEL_EMPTY": "\nLokales Modell lieferte keinen Text.",
-  "GOAL_RESULT_UNCONFIRMED": "\nErgebnis konnte nicht bestaetigt werden."
+  "GOAL_RESULT_UNCONFIRMED": "\nErgebnis konnte nicht bestaetigt werden.",
+  "REPORT_TITLE": "Projektübersicht",
+  "REPORT_OPEN": "Offene Aufgaben",
+  "REPORT_HINT": "Markiere Aufgaben in einer .txt-Datei mit TODO: oder [ ].",
+  "REPORT_LIMIT": "Die Aufgabenliste ist unvollständig.",
+  "REPORT_FILES": "Projektinhalt"
 }

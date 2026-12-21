@@ -91,7 +91,8 @@ pub fn html_file(id: u64) -> bool {
     }
     html
 }
-// Only the file browser may call this function. The URL parser never accepts file paths.
+// Only Files and explicit LumaFLY results may supply local file IDs.
+// The URL parser never accepts file paths.
 pub fn file(proc: &Program, id: u64) -> u64 {
     let n = lumafs::size(id);
     if n > BODY_LIMIT || lumafs::read_at(id, STAGE, n, 0) != n {

@@ -341,7 +341,7 @@ fn flags() -> u64 {
         LOCAL
     }
 }
-fn start() -> u64 {
+pub(super) fn start() -> u64 {
     let mut i = 0u64;
     while i < 16 {
         let p = FACTS + i * 128;

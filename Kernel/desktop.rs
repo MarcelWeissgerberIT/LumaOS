@@ -115,6 +115,9 @@ struct Desktop {
     folder: u64,
     clip: u64,
     source: u64,
+    pending_op: u64,
+    pending_id: u64,
+    pending_life: u64,
 }
 fn app_name(id: u64) -> crate::text::entry::Entry {
     match id {
@@ -645,6 +648,9 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         folder: 0,
         clip: 0,
         source: 0,
+        pending_op: 0,
+        pending_id: 0,
+        pending_life: 0,
     };
     ui.home(frames.free);
     ui.load(0);

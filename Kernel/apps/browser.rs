@@ -829,6 +829,17 @@ fn draw(ui: &App, rows: u64) {
 }
 pub fn update(ui: &App) {
     tabs::init(ui);
+    if ui.ev == FLOW_TAB {
+        // Save the previous tab including its address draft and find query.
+        // A full browser never replaces a document to admit a workflow.
+        if ui.a == 1 && tabs::room(ui) {
+            tabs::shortcut(ui, true);
+            ui.request(FLOW_TAB, 0, 0);
+        } else if ui.a == 0 {
+            tabs::shortcut(ui, false);
+        }
+        return;
+    }
     let s = ui.s;
     let rows = div(ui.h - 60 - TOP, STEP);
     let off = get(s + SCROLL);

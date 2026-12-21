@@ -4,7 +4,7 @@
 
 [English](README.md) · Deutsch
 
-LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Erinnerungen anlegen und Projekte automatisch sichern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
+LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
@@ -45,6 +45,8 @@ python3 desktop.py
 <img src="Desktop/LumaFLY-Icon.png" alt="LumaFLY" width="76" height="76">
 
 Ein Klick auf den Kolibri neben Luma öffnet LumaFLY direkt. Mit dem Stern kehrst du in deinen Chat zurück.
+
+Unter **Aufgaben → + Ablauf** kannst du mit **Projektstart** das Projekt `Aurora` anlegen. Speichere in Notizen eine Zeile mit `TODO:` am Anfang. Wähle **Übergabe**, um eine Notiz, eine lokale Webseite und eine Projektkopie zu erstellen. [Einen Ablauf planen und Ergebnisse prüfen](Kernel/LumaFLY.md#app-übergreifende-abläufe).
 
 Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe werktags die Tickets` ein. LumaFLY kann dich dann montags bis freitags um 08:30 Uhr erinnern. Mit `fly warum` siehst du, wie es die Uhrzeit gewählt hat. Die Erinnerung erfordert keinen Zugriff auf dein Ticketsystem.
 
@@ -181,6 +183,9 @@ python3 -B test_fly.py
 python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
+python3 -B test_flow.py
+python3 -B test_flow_desktop.py
+python3 -B test_flow_ui.py
 python3 -B test_javascript.py
 python3 -B test_https.py
 python3 -B test_network.py

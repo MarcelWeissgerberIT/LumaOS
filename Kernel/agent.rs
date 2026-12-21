@@ -157,13 +157,13 @@ mod lumafly;
 pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
 pub use self::jobs::{job, progress, stop};
-pub fn start_fly() {
+pub fn start_fly(frames: &mut Frames, kernel: u64) {
     lumafly::init();
-    lumafly::tick();
+    lumafly::tick(frames, kernel);
 }
 pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
     let a = jobs::tick(frames, kernel);
-    let b = lumafly::tick();
+    let b = lumafly::tick(frames, kernel);
     a || b
 }
 pub struct Answer {
@@ -332,11 +332,12 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     }
     // Only the two direct user input paths enter the personal assistant.
     // No model, file reader or scheduled job submits generated commands here.
-    if lumafly::command(frames, kernel, &mut out, input, n) {
+    let mut workspace = 0u64;
+    if lumafly::command(frames, kernel, &mut out, input, n, &mut workspace) {
         return Answer {
             n: out.n,
             kind: LUMAFLY,
-            target: 0,
+            target: workspace,
         };
     }
     let before = frames.free;

@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\n没有可用的计划，请检查目标文件。",
   "GOAL_SAVE_FAILED": "\n保存失败，请检查可用空间和存储限制。",
   "GOAL_MODEL_EMPTY": "\n本地模型未返回文本。",
-  "GOAL_RESULT_UNCONFIRMED": "\n无法验证结果。"
+  "GOAL_RESULT_UNCONFIRMED": "\n无法验证结果。",
+  "REPORT_TITLE": "项目总览",
+  "REPORT_OPEN": "待办任务",
+  "REPORT_HINT": "请在 .txt 文件中使用 TODO: 或 [ ] 标记任务。",
+  "REPORT_LIMIT": "仅显示部分任务。",
+  "REPORT_FILES": "项目内容"
 }

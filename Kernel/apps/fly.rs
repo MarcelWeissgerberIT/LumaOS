@@ -10,6 +10,9 @@ const RECORD: u64 = 128;
 const LEARNING: u64 = 3648;
 const LEARNED_FACTS: u64 = 3656;
 const LEARNED_TASKS: u64 = 3664;
+const FLOW_RUNS: u64 = 3672;
+const FLOW_GOALS: u64 = 3736;
+const FLOW_OPTIONS: u64 = 3800;
 
 // UI state on page 1. Its first 56 bytes belong to the chat editor.
 const VIEW: u64 = 64;
@@ -20,6 +23,9 @@ const TIMER: u64 = 96;
 const TAB: u64 = 104;
 const CONFIRM: u64 = 112;
 const LENGTH: u64 = 120;
+const FORM_GOAL: u64 = 136;
+const EXTRAS: u64 = 144;
+const RECEIPT_SIZE: u64 = 152;
 const CONTENT: u64 = 160;
 const OPTION: u64 = 240;
 const CHAT: u64 = 320;
@@ -39,6 +45,16 @@ const RECEIPT: u64 = 9;
 const DISABLE: u64 = 10;
 const STOP_LEARNING: u64 = 11;
 const START_LEARNING: u64 = 12;
+const FLOW: u64 = 13;
+const PREVIEW: u64 = 14;
+
+const START: u64 = 1;
+const REVIEW: u64 = 2;
+const HANDOFF: u64 = 3;
+const WEB_PAGE: u64 = 8;
+const COPY_PROJECT: u64 = 16;
+const REMIND: u64 = 32;
+const IF_OPEN: u64 = 64;
 
 const GOLD: u64 = 0x924811;
 const WARM: u64 = 0xfff1de;
@@ -83,7 +99,9 @@ fn tab(ui: &App, which: u64) {
     clear(ui.s + LENGTH, 264 - LENGTH);
 }
 fn back(ui: &App) {
-    if get(ui.s + VIEW) == get(ui.s + TAB) {
+    if get(ui.s + VIEW) == PREVIEW {
+        set(ui.s + VIEW, FLOW);
+    } else if get(ui.s + VIEW) == get(ui.s + TAB) {
         leave(ui);
     } else {
         tab(ui, get(ui.s + TAB));
@@ -188,6 +206,7 @@ fn info(ui: &App, address: u64) -> Buffer {
             2 => desktop::FLY_DUE.addr(),
             3 => desktop::FLY_PAUSED.addr(),
             4 => desktop::FLY_COMPLETE.addr(),
+            _ if get(address + 24) == 3 => desktop::FLOW_FAILED.addr(),
             _ => desktop::FLY_FAILED.addr(),
         });
     }
@@ -373,6 +392,17 @@ fn list(ui: &App, memory: bool) {
     }
     let last = if total == 0 { 0u64 } else { div(total - 1, 3) };
     let page = min(get(ui.s + PAGE), last);
+    if !memory {
+        let x = ui.w - if last > 0 { 304 } else { 174 };
+        if ui.hit(x, 119, 150, 32) {
+            form(ui, FLOW);
+            return;
+        }
+        if drawing {
+            ui.control(x, 119, 150, 32, 12, INK);
+            ui.center(x, 128, 150, PEACH, desktop::FLOW_NEW.addr());
+        }
+    }
     if page > 0 && (ui.hit(ui.w - 144, 119, 38, 32) || ui.key(140)) {
         set(ui.s + PAGE, page - 1);
         return;
@@ -443,7 +473,7 @@ fn list(ui: &App, memory: bool) {
                         42,
                         cy - 17,
                         34,
-                        if memory {
+                        if memory || get(p + 24) == 3 {
                             FLY_ICON
                         } else if get(p + 24) == 2 {
                             FILES
@@ -468,15 +498,19 @@ fn list(ui: &App, memory: bool) {
                             SOFT,
                         );
                     } else {
-                        caption(
-                            ui,
-                            91,
-                            cy - 21,
-                            if inferred { ui.w - 292 } else { ui.w - 162 },
-                            p + 40,
-                            min(get(p + 32), 72),
-                            WHITE,
-                        );
+                        if get(p + 24) == 3 {
+                            flow_title(ui, p, i, 91, cy - 21);
+                        } else {
+                            caption(
+                                ui,
+                                91,
+                                cy - 21,
+                                if inferred { ui.w - 292 } else { ui.w - 162 },
+                                p + 40,
+                                min(get(p + 32), 72),
+                                WHITE,
+                            );
+                        }
                         let meta = info(ui, p);
                         ui.words(SMALL, 91, cy + 7, tint, meta.p, meta.n, 0);
                     }
@@ -558,8 +592,12 @@ fn detail(ui: &App, memory: bool) {
     let resume = status == 3 || status == 5;
     let finish = !memory && (status == 1 || status == 2);
     let backup = !memory && get(p + 24) == 2;
+    let flow = !memory && get(p + 24) == 3;
+    let open = flow && get(ui.d + FLOW_RUNS + 8 * slot) > 0;
     if ui.hit(24, foot, 116, 40) {
         back(ui);
+    } else if open && ui.hit(ui.w - 226, foot - 83, 182, 40) {
+        execute(ui, ptr!(b"fly open \0"), slot);
     } else if ui.hit(x, foot, 139, 40) {
         if confirm {
             execute(
@@ -587,7 +625,7 @@ fn detail(ui: &App, memory: bool) {
     } else if finish && ui.hit(x - 242, foot, 113, 40) {
         execute(
             ui,
-            if backup {
+            if backup || flow {
                 ptr!(b"fly run \0")
             } else {
                 ptr!(b"fly done \0")
@@ -600,7 +638,7 @@ fn detail(ui: &App, memory: bool) {
             44,
             154,
             42,
-            if memory {
+            if memory || flow {
                 FLY_ICON
             } else if backup {
                 FILES
@@ -615,7 +653,33 @@ fn detail(ui: &App, memory: bool) {
         } else {
             let meta = info(ui, p);
             ui.words(STRONG, 102, 168, PEACH, meta.p, meta.n, 0);
-            ui.wrap(44, 227, p + 40, min(get(p + 32), 72), 4);
+            if flow {
+                let flags = get(ui.d + FLOW_OPTIONS + 8 * slot);
+                flow_title(ui, p, slot, 44, 221);
+                route(ui, 260, flags);
+                let mut summary = Buffer::new(ui);
+                if flags & COPY_PROJECT != 0 {
+                    summary.word(desktop::FLY_COPY.addr());
+                    summary.separator();
+                }
+                if flags & REMIND != 0 {
+                    summary.word(if flags & IF_OPEN != 0 {
+                        desktop::FLOW_IF_OPEN.addr()
+                    } else {
+                        desktop::FLOW_REMINDER.addr()
+                    });
+                    summary.separator();
+                }
+                summary.word(desktop::FLOW_RUN_LABEL.addr());
+                summary.push(32);
+                summary.num(get(ui.d + FLOW_RUNS + 8 * slot));
+                ui.words(SMALL, 44, 315, SOFT, summary.p, summary.n, 0);
+                if open {
+                    ui.button(ui.w - 226, foot - 83, 182, desktop::FLOW_OPEN.addr(), true);
+                }
+            } else {
+                ui.wrap(44, 227, p + 40, min(get(p + 32), 72), 4);
+            }
             if backup {
                 ui.small(44, foot - 71, SOFT, desktop::FLY_MAX.addr());
             }
@@ -638,7 +702,7 @@ fn detail(ui: &App, memory: bool) {
             );
         }
         if finish {
-            let label = if backup {
+            let label = if backup || flow {
                 desktop::FLY_RUN.addr()
             } else if status == 1 && get(p + 16) > 0 {
                 desktop::FLY_SKIP.addr()
@@ -691,7 +755,13 @@ fn option(ui: &App, timer: u64, value: u64) {
 fn form(ui: &App, view: u64) {
     clear(ui.s + LENGTH, 264 - LENGTH);
     set(ui.s + VIEW, view);
-    if view == REMEMBER {
+    if view == FLOW {
+        let n = min(get(ui.d + SUMMARY + 32), 15);
+        copy(ui.s + CONTENT, ui.d + SUMMARY + 40, n);
+        set(ui.s + LENGTH, n);
+        set(ui.s + FORM_GOAL, if n > 0 { REVIEW } else { START });
+        option(ui, 0, ptr!(b"09:00\0"));
+    } else if view == REMEMBER {
         focus(ui, 1);
     } else {
         option(
@@ -967,6 +1037,388 @@ fn edit(ui: &App, view: u64) {
     }
     e.persist(ui);
 }
+fn goal_title(goal: u64) -> u64 {
+    match goal {
+        START => desktop::FLOW_START.addr(),
+        REVIEW => desktop::FLOW_REVIEW.addr(),
+        _ => desktop::FLOW_HANDOFF.addr(),
+    }
+}
+
+fn flow_title(ui: &App, p: u64, slot: u64, x: u64, y: u64) {
+    // The first token is the project. Localize the goal from its typed ID.
+    let mut label = Buffer::new(ui);
+    while label.n < min(get(p + 32), 15) && byte(p + 40 + label.n) != 32 {
+        label.push(byte(p + 40 + label.n));
+    }
+    label.separator();
+    label.word(goal_title(get(ui.d + FLOW_GOALS + slot * 8)));
+    caption(ui, x, y, ui.w - x - 68, label.p, label.n, WHITE);
+}
+
+fn label_width(name: crate::text::entry::Entry) -> u64 {
+    let mut width = 0u64;
+    let mut i = 0u64;
+    while i < name.len() {
+        let c = utf8::decode(name.addr() + i, name.len() - i);
+        width = width + widths::advance(c.code);
+        i = i + c.len;
+    }
+    width
+}
+
+fn route(ui: &App, y: u64, flags: u64) {
+    let count = if flags & WEB_PAGE == 0 { 2u64 } else { 3 };
+    let mut i = 0u64;
+    let mut x = 44u64;
+    while i < count {
+        if i > 0 {
+            ui.label(x + 16, y + 8, PEACH, desktop::QUICK_START_ARROW.addr());
+            x = x + 40;
+        }
+        let name = match i {
+            0 => desktop::APP_FILES,
+            1 => desktop::APP_NOTES,
+            _ => desktop::APP_WEB,
+        };
+        ui.icon(
+            x,
+            y,
+            31,
+            match i {
+                0 => FILES,
+                1 => NOTES,
+                _ => WEB,
+            },
+        );
+        x = x + 39;
+        ui.label(x, y + 8, WHITE, name.addr());
+        x = x + label_width(name);
+        i = i + 1;
+    }
+}
+
+fn flow_valid(ui: &App, field: u64) -> bool {
+    if field == 1 {
+        let p = ui.s + OPTION;
+        if get(ui.s + LENGTH + 8) != 5 || byte(p + 2) != 58 {
+            return false;
+        }
+        let mut i = 0u64;
+        while i < 5 {
+            let c = byte(p + i);
+            if i != 2 && (c < 48 || c > 57) {
+                return false;
+            }
+            i = i + 1;
+        }
+        return (byte(p) - 48) * 10 + byte(p + 1) - 48 < 24 && byte(p + 3) < 54;
+    }
+    let n = get(ui.s + LENGTH);
+    if n == 0 || n > 15 {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let c = byte(ui.s + CONTENT + i);
+        let letter = (c >= 65 && c <= 90) || (c >= 97 && c <= 122);
+        if !letter && (c < 48 || c > 57) && c != 45 && c != 95 {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+
+// Only the project token and validated time come from the editor.
+// Goals, options and their order come from explicit choices in the form.
+fn send_flow(ui: &App, goal: u64, flags: u64, timer: u64, preview: bool) {
+    let mut cmd = Buffer::new(ui);
+    if preview {
+        set(ui.s + VIEW, PREVIEW);
+        cmd.word(ptr!(b"fly preview \0"));
+    } else {
+        cmd.word(ptr!(b"fly flow \0"));
+    }
+    cmd.bytes(ui.s + CONTENT, get(ui.s + LENGTH));
+    cmd.word(match goal {
+        START => ptr!(b" start\0"),
+        REVIEW => ptr!(b" review\0"),
+        _ => ptr!(b" handoff\0"),
+    });
+    if goal == REVIEW {
+        if flags & WEB_PAGE != 0 {
+            cmd.word(ptr!(b" web\0"));
+        }
+        if flags & COPY_PROJECT != 0 {
+            cmd.word(ptr!(b" backup\0"));
+        }
+    }
+    if flags & REMIND != 0 {
+        cmd.word(if flags & IF_OPEN != 0 {
+            ptr!(b" ifopen 30m\0")
+        } else {
+            ptr!(b" remind 30m\0")
+        });
+    }
+    if timer == 1 {
+        cmd.word(ptr!(b" in 5m\0"));
+    } else if timer >= 2 {
+        cmd.word(if timer == 2 {
+            ptr!(b" daily \0")
+        } else {
+            ptr!(b" weekdays \0")
+        });
+        cmd.bytes(ui.s + OPTION, 5);
+    }
+    cmd.send(ui);
+}
+
+fn flow_option(ui: &App, x: u64, w: u64, label: u64, flag: u64) {
+    let flags = get(ui.s + EXTRAS);
+    if ui.hit(x, 265, w, 40) {
+        set(
+            ui.s + EXTRAS,
+            if flags & flag == 0 {
+                flags | flag
+            } else if flag == REMIND {
+                flags & (WEB_PAGE | COPY_PROJECT)
+            } else {
+                flags - flag
+            },
+        );
+    } else if ui.ev == DRAW {
+        setting(ui, x, 265, w, label, flags & flag != 0);
+    }
+}
+
+fn flow(ui: &App) {
+    let foot = ui.h - 64;
+    let goal = get(ui.s + FORM_GOAL);
+    let flags = get(ui.s + EXTRAS);
+    let timer = get(ui.s + TIMER);
+    let field = get(ui.s + FIELD);
+    let clock = timer >= 2;
+    let project_ok = flow_valid(ui, 0);
+    let valid = project_ok && (!clock || flow_valid(ui, 1));
+    if ui.hit(24, foot, 130, 40) {
+        back(ui);
+        return;
+    }
+    let preview = timer == 0 && ui.hit(ui.w - 364, foot, 154, 40);
+    if preview || ui.key(13) || ui.hit(ui.w - 198, foot, 174, 40) {
+        if valid {
+            send_flow(ui, goal, flags, timer, preview);
+        } else {
+            focus(ui, if project_ok { 1 } else { 0 });
+        }
+        return;
+    }
+    let w = div(ui.w - 68, 3);
+    let mut i = START;
+    while i <= HANDOFF {
+        let x = 24 + (i - 1) * (w + 10);
+        if ui.hit(x, 125, w, 36) {
+            if i != goal {
+                set(ui.s + FORM_GOAL, i);
+                // Only the reminder toggle is shared by all three forms.
+                let fixed = if i == HANDOFF {
+                    WEB_PAGE | COPY_PROJECT
+                } else {
+                    0
+                };
+                let follow = if i == START && flags & IF_OPEN != 0 {
+                    0
+                } else {
+                    flags & (REMIND | IF_OPEN)
+                };
+                set(ui.s + EXTRAS, fixed | follow);
+                if i == START {
+                    set(ui.s + TIMER, 0);
+                    focus(ui, 0);
+                }
+            }
+            return;
+        }
+        if ui.ev == DRAW {
+            pill(ui, x, 125, w, goal_title(i), i == goal);
+        }
+        i = i + 1;
+    }
+    if goal != START {
+        let w = div(ui.w - 78, 4);
+        i = 0;
+        while i < 4 {
+            let x = 24 + i * (w + 10);
+            if ui.hit(x, 399, w, 36) {
+                set(ui.s + TIMER, i);
+                if i < 2 && field == 1 {
+                    focus(ui, 0);
+                }
+                return;
+            }
+            if ui.ev == DRAW {
+                let name = match i {
+                    0 => desktop::FLOW_NOW.addr(),
+                    1 => desktop::FLOW_LATER.addr(),
+                    2 => desktop::FLY_TIME_DAILY.addr(),
+                    _ => desktop::FLY_WEEKDAYS.addr(),
+                };
+                pill(ui, x, 399, w, name, timer == i);
+            }
+            i = i + 1;
+        }
+    }
+    let rule = goal != START && flags & REMIND != 0;
+    let conditional = flags & IF_OPEN != 0;
+    if rule && ui.hit(36, 219, ui.w - 72, 32) {
+        set(
+            ui.s + EXTRAS,
+            if conditional {
+                flags - IF_OPEN
+            } else {
+                flags | IF_OPEN
+            },
+        );
+        return;
+    }
+    if ui.ev == DRAW {
+        ui.panel(24, 174, ui.w - 48, 81, 16, INK);
+        route(ui, 185, flags);
+        if rule {
+            ui.control(
+                36,
+                219,
+                ui.w - 72,
+                30,
+                11,
+                if conditional { 0xd4f2e7 } else { LIT },
+            );
+            ui.small(46, 228, PEACH, desktop::FLOW_CONDITION.addr());
+            ui.center(
+                ui.w - 91,
+                227,
+                46,
+                PEACH,
+                if conditional {
+                    desktop::FLY_ON.addr()
+                } else {
+                    desktop::FLY_OFF.addr()
+                },
+            );
+        } else {
+            ui.small(
+                44,
+                228,
+                SOFT,
+                match goal {
+                    START => desktop::FLOW_START_HINT.addr(),
+                    REVIEW => desktop::FLOW_REVIEW_HINT.addr(),
+                    _ => desktop::FLOW_HANDOFF_HINT.addr(),
+                },
+            );
+        }
+        ui.button(24, foot, 130, desktop::FLY_BACK.addr(), false);
+        if timer == 0 {
+            ui.button(ui.w - 364, foot, 154, desktop::NOTES_PREVIEW.addr(), false);
+        } else if clock {
+            ui.center(154, foot + 13, ui.w - 352, SOFT, desktop::FLOW_LIMIT.addr());
+        }
+        ui.button(
+            ui.w - 198,
+            foot,
+            174,
+            if timer == 0 {
+                desktop::FLY_RUN.addr()
+            } else {
+                desktop::FLY_SAVE.addr()
+            },
+            valid,
+        );
+    }
+    if goal == REVIEW {
+        // A switch needs 69 pixels besides its translated label.
+        let web = 69 + label_width(desktop::APP_WEB);
+        let copy = 69 + label_width(desktop::FLY_COPY);
+        let need = 68 + web + copy + 69 + label_width(desktop::FLOW_REMIND);
+        let gap = if ui.w > need { div(ui.w - need, 3) } else { 0 };
+        let x = 44 + web + copy + 2 * gap;
+        flow_option(ui, 24, web + gap, desktop::APP_WEB.addr(), WEB_PAGE);
+        flow_option(
+            ui,
+            34 + web + gap,
+            copy + gap,
+            desktop::FLY_COPY.addr(),
+            COPY_PROJECT,
+        );
+        flow_option(ui, x, ui.w - x - 24, desktop::FLOW_REMIND.addr(), REMIND);
+    } else {
+        flow_option(ui, 24, ui.w - 48, desktop::FLOW_REMIND.addr(), REMIND);
+    }
+    // Keep an extra byte so too-long names and times are rejected
+    // instead of silently turning into a different valid request.
+    let mut e = Editor::new(ui, if field == 0 { 16 } else { 6 });
+    e.data = ui.s + if field == 0 { CONTENT } else { OPTION };
+    if ui.ev == KEY && e.edit(ui.a) {
+        set(ui.s + LENGTH + field * 8, e.len);
+    }
+    i = 0;
+    while i < if clock { 2 } else { 1 } {
+        let x = if i == 0 { 24 } else { ui.w - 196 };
+        let w = if i == 1 {
+            172
+        } else if clock {
+            ui.w - 232
+        } else {
+            ui.w - 48
+        };
+        let n = get(ui.s + LENGTH + i * 8);
+        if ui.hit(x, 340, w, 43) {
+            if i != field {
+                focus(ui, i);
+                return;
+            }
+            e.click(if ui.a > x + 12 { ui.a - x - 12 } else { 0 }, 0, 1);
+        } else if ui.ev == DRAW {
+            let bad = n != 0 && !flow_valid(ui, i);
+            let name = if i == 1 {
+                desktop::FLY_TIME_AT.addr()
+            } else if bad {
+                desktop::FLOW_PROJECT_RULE.addr()
+            } else {
+                desktop::FLOW_PROJECT.addr()
+            };
+            ui.strong(x + 2, 318, if bad { DANGER } else { WHITE }, name);
+            ui.panel(
+                x - 1,
+                339,
+                w + 2,
+                45,
+                13,
+                if bad {
+                    DANGER
+                } else if field == i {
+                    MINT
+                } else {
+                    LINE
+                },
+            );
+            ui.control(x, 340, w, 43, 12, INK);
+            if n == 0 && i == 0 {
+                ui.label(x + 18, 354, SOFT, desktop::FLOW_EXAMPLE.addr());
+            }
+            if field == i {
+                e.paint(ui, x + 12, 354, 1);
+            } else {
+                let p = ui.s + if i == 0 { CONTENT } else { OPTION };
+                ui.words(CAPTION, x + 12, 354, WHITE, p, n, 0);
+            }
+        }
+        i = i + 1;
+    }
+    e.persist(ui);
+}
+
 fn change_setting(ui: &App, view: u64) {
     let foot = ui.h - 64;
     let turning_on = view == START_LEARNING;
@@ -1009,7 +1461,7 @@ fn change_setting(ui: &App, view: u64) {
     }
 }
 fn receipt(ui: &App) {
-    let n = get(ui.s + LENGTH);
+    let n = get(ui.s + RECEIPT_SIZE);
     if ui.key(13) || ui.hit(24, ui.h - 64, 130, 40) {
         back(ui);
     } else if ui.ev == DRAW {
@@ -1060,8 +1512,10 @@ pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bo
     }
     let current = get(ui.s + TAB);
     if ui.ev == REPLY {
-        set(ui.s + VIEW, RECEIPT);
-        set(ui.s + LENGTH, ui.a);
+        if view != PREVIEW {
+            set(ui.s + VIEW, RECEIPT);
+        }
+        set(ui.s + RECEIPT_SIZE, ui.a);
         set(ui.s + CONFIRM, 0);
     } else if ui.key(20) || ui.hit(ui.w - 119, 67, 95, 36) {
         leave(ui);
@@ -1086,8 +1540,10 @@ pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bo
             detail(ui, view == FACT);
         } else if view == DISABLE || view == START_LEARNING || view == STOP_LEARNING {
             change_setting(ui, view);
-        } else if view == RECEIPT {
+        } else if view == RECEIPT || view == PREVIEW {
             receipt(ui);
+        } else if view == FLOW {
+            flow(ui);
         } else {
             edit(ui, view);
         }

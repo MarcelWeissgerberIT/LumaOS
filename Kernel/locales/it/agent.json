@@ -117,5 +117,10 @@
   "GOAL_NO_PLAN": "\nNessun piano disponibile. Controlla i file di destinazione.",
   "GOAL_SAVE_FAILED": "\nSalvataggio non riuscito. Controlla spazio libero e limiti.",
   "GOAL_MODEL_EMPTY": "\nIl modello locale non ha restituito testo.",
-  "GOAL_RESULT_UNCONFIRMED": "\nImpossibile verificare il risultato."
+  "GOAL_RESULT_UNCONFIRMED": "\nImpossibile verificare il risultato.",
+  "REPORT_TITLE": "Riepilogo del progetto",
+  "REPORT_OPEN": "Attività aperte",
+  "REPORT_HINT": "Indica le attività con TODO: o [ ] in un file .txt.",
+  "REPORT_LIMIT": "L'elenco delle attività è parziale.",
+  "REPORT_FILES": "Contenuto del progetto"
 }

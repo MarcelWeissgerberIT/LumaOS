@@ -466,6 +466,9 @@ pub fn update(ui: &App) {
                 mode = op;
                 len = 0;
                 set(s + 40, 0);
+                if op == REMOVE || op == RENAME {
+                    ui.request(FILE_GUARD, index, 0);
+                }
                 if op == PASTE || op == RENAME || op == FIND {
                     let source = if op == FIND {
                         s + 64

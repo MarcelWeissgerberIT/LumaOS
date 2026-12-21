@@ -118,3 +118,8 @@ pub const CHANGE_STYLE: u64 = 40;
 pub const CHANGE_LANGUAGE: u64 = 41;
 pub const LANDSCAPE: u64 = 12;
 pub const LUMAFLY: u64 = 42;
+// EL1 asks Web to reserve a fresh tab (A = 1) before copying a local
+// document. Only OP = FLOW_TAB acknowledges success. A = 0 cancels it.
+pub const FLOW_TAB: u64 = 43;
+// Files sends the selected row in ARG when its rename/delete dialog opens.
+pub const FILE_GUARD: u64 = 44;
