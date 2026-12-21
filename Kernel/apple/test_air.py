@@ -25,7 +25,7 @@ def boot(f, el, seconds=0):
     return r
 
 
-def check_scene(f, frame):
+def check_scene(f, frame, *, home=False):
     """Check independent pixel landmarks in XRGB8888, including all four segments."""
     width, height, pitch = f['width'], f['height'], f['pitch']
     s = min(width//640, height//360, 4)
@@ -39,7 +39,12 @@ def check_scene(f, frame):
         row = frame[y*pitch:y*pitch+width*4]
         require(not any(row[3::4]), f'row {y} has unwritten or non-XRGB pixels')
     require(pixel(0, 0) == 0x061325 and pixel(cx-25*s, cy-56*s) == 0x86efd2, 'sky or logo')
-    require(pixel(cx, 22*s) == 0x283744, 'simulation label missing')
+    require(pixel(cx, 29*s) == 0x283744, 'simulation label missing')
+    if home:
+        overview = frame[(cy+52*s)*pitch:(cy+76*s)*pitch]
+        require(overview.count(struct.pack('<I', 0xf3fffc)) > 8, 'missing device label')
+        require(struct.pack('<I', 0x86efd2) not in overview, 'boot progress still visible')
+        return
     for i in range(4):
         x, y = cx+(46*i-90)*s, cy+66*s
         require(pixel(x-1, y) != 0x86efd2 and pixel(x+42*s, y) != 0x86efd2, 'segment edge')

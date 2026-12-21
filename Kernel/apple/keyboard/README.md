@@ -8,7 +8,7 @@ Der [Empfänger](../keyboard.rs) verarbeitet vollständige MTP-Nachrichten in Ru
 
 Der [Treiber](../mtp.rs) prüft die Elternknoten, deren Eindeutigkeit und Status, den MTP-Coprozessor, das RTKit-Gerät sowie DART und dessen Mapper für Stream 0. Die sechs Gerätebereiche müssen sich über genau ein Busfenster an die erwarteten Adressen übersetzen lassen. Für die [Datenregister des DockChannel](https://github.com/aurora-silicon/linux/blob/integration/aurora/arch/arm64/boot/dts/apple/t8132.dtsi#L707-L736) ist die physische Adresse `0x394b34000` vorgesehen. Die Werte für FIFO-Größe und Stream folgen dieser Hardwarebeschreibung. Im veröffentlichten Apple-Gerätebaum sind einige Werte unkenntlich gemacht. Ein Abgleich mit der tatsächlich ausgelieferten Firmware steht aus.
 
-**Ein übereinstimmender Gerätebaum genügt nur zur Erkennung.** Der Zugriff auf Register setzt zusätzlich die LumaOS-eigene Eigenschaft `/chosen/luma,mtp-rx-v1` eines vertrauenswürdigen Vorladers voraus. Die Apple-Firmware liefert sie nicht. LumaOS 0.9.8 enthält keinen Vorlader zum Start der MTP-Firmware. Der Test stellt die Eigenschaft in QEMU bereit. Der 32-Byte-Eintrag hat vier Little-Endian-Felder von je 64 Bit.
+**Ein übereinstimmender Gerätebaum genügt nur zur Erkennung.** Der Zugriff auf Register setzt zusätzlich die LumaOS-eigene Eigenschaft `/chosen/luma,mtp-rx-v1` eines vertrauenswürdigen Vorladers voraus. Die Apple-Firmware liefert sie nicht. LumaOS 0.9.9 enthält keinen Vorlader zum Start der MTP-Firmware. Der Test stellt die Eigenschaft in QEMU bereit. Der 32-Byte-Eintrag hat vier Little-Endian-Felder von je 64 Bit.
 
 | Offset | Wert | Bedeutung |
 | --- | --- | --- |

@@ -13,6 +13,7 @@ from test_mtp_tree import make_tree, HANDOVER
 
 IMAGE = board.IMAGE.with_name('LumaSystem.macho')
 INIT = IMAGE.with_name('init.bin')
+HOME = IMAGE.with_name('home.bin')
 MIB = 1 << 20
 PAGE = 16384
 DISK = 32 * MIB
@@ -37,7 +38,7 @@ def volume(f, data, capture=False):
     require(data[106:108] == bytes(2), 'dirty volume')
     files = {}
     next_cluster = 5
-    for i in range(3):
+    for i in range(4):
         at = ROOT + 96 + i*96
         require(data[at:at+2] == b'\x85\x02' and data[at+32] == 0xc0
                 and data[at+64] == 0xc1, 'entry set')
@@ -48,13 +49,13 @@ def volume(f, data, capture=False):
         next_cluster += (length + 4095) // 4096
         start = 2*MIB + (first-5)*4096
         files[name] = data[start:start+length]
-    require(data[ROOT+384] == 0, 'unexpected extra file')
+    require(data[ROOT+480] == 0, 'unexpected extra file')
     lang = os.environ.get('LUMA_LANG', 'en')
     catalog = Path(__file__).resolve().parents[1] / 'locales' / lang / 'boot.json'
     title = json.loads(catalog.read_text())['AIR_SYSTEM'].encode()
     report = f"# LumaOS\n\n- RAM {f['ram'] >> 30} GiB\n- LumaFS RAM disk 32 MiB\n".encode()
     require(files == {'INIT.BIN': INIT.read_bytes(), 'SYSTEM.MD': b'# '+title+b'\n',
-                      'BOOT.MD': report}, f'unexpected volume contents {list(files)}')
+                      'HOME.BIN': HOME.read_bytes(), 'BOOT.MD': report}, f'unexpected volume contents {list(files)}')
     if capture:
         for name in ('BOOT.MD', 'SYSTEM.MD'):
             IMAGE.with_name(name).write_bytes(files[name])
@@ -69,23 +70,32 @@ def boot(f, el, seconds=0, capture=False):
         require(address < code < disk and code % PAGE == 0, 'init page alignment')
         require(count == INIT.stat().st_size and 0 < count <= PAGE, 'program length')
         require(dump(code, PAGE) == INIT.read_bytes() + bytes(PAGE-count), 'reloaded init')
-        require(trace == 0x08090a, 'init sequence')
+        require(trace == 0x08090a0b, 'init sequence')
         ctx = struct.unpack('<38Q', dump(address+4096, 304))
-        require(ctx[0] == 3 and ctx[35] >> 26 == 0x15 and ctx[35] & 65535 == 10
+        require(ctx[0] == 4 and ctx[35] >> 26 == 0x15 and ctx[35] & 65535 == 11
                 and 0 < ctx[32] - (1 << 45) < count, 'init did not enter EL0')
+        home, length, sizes, frames = struct.unpack('<4Q', dump(address+624, 32))
+        require(home == code + PAGE and length == HOME.stat().st_size, 'HOME page')
+        require(dump(home, PAGE) == HOME.read_bytes() + bytes(PAGE-length), 'reloaded HOME')
+        ctx = struct.unpack('<38Q', dump(address+5120, 304))
+        tick, _, label = struct.unpack('<3Q', dump(address+176, 24))
+        require(sizes == ((f['ram'] >> 30) << 32) + 32, 'RAM and storage')
+        require(ctx[0] == label and ctx[1] == tick == frames and frames >= seconds+1
+                and ctx[35] >> 26 == 0x15 and ctx[35] & 65535 == 13
+                and 0 < ctx[32] - (1 << 45) < length, 'foreground EL0 frame')
         require(volume(f, dump(disk, size), capture) == n, 'wrong title length')
 
     result = board.run(f, el=el, seconds=seconds, image_path=IMAGE, inspect=inspect)
     require(result['code'] == 0 and result['air'][-1] == 0x01828384, str(result['status']))
     if f['depth'] == 32:
-        check_scene(f, result['pixels'])
+        check_scene(f, result['pixels'], home=True)
         scale = min(4, f['width']//640, f['height']//360)
         y = f['height']//2 + 27*scale
         caption = result['pixels'][y*f['pitch']:(y+22*scale)*f['pitch']]
         require(caption.count(struct.pack('<I', 0x86efd2)) > 8, 'missing RAM caption')
     check_clock(f, result['snapshots'])
     print(f"APPLE SYSTEM PASS | EL{el} | {f['ram'] >> 30} GiB | LumaFS 32 MiB | "
-          "INIT.BIN at EL0 | SYSTEM.MD + BOOT.MD | services")
+          "EL0 INIT.BIN → HOME.BIN | SYSTEM.MD + BOOT.MD | active frames")
     return result
 
 
@@ -119,16 +129,17 @@ def rejections():
             struct.pack_into('<QQ', tree, hit+36, where, span)
         result = board.run(dict(base, tree=bytes(tree)), image_path=IMAGE, inspect=unchanged)
         require(result['code'] == 0xb01, f"{problem} {result['status']}")
-    with tempfile.TemporaryDirectory() as tmp:
-        broken = Path(tmp)/'damaged.macho'
-        blob = bytearray(IMAGE.read_bytes())
-        payload = INIT.read_bytes()
-        require(blob.count(payload) == 1, 'unique embedded program')
-        blob[blob.index(payload)] ^= 1
-        broken.write_bytes(blob)
-        result = board.run(base, image_path=broken, inspect=unchanged)
-        require(result['code'] == 0xb02, 'damaged embedded program accepted')
-    print('APPLE SYSTEM NEGATIVE PASS | 6 invalid maps + damaged init | RAM and display unchanged')
+    for executable in (INIT, HOME):
+        with tempfile.TemporaryDirectory() as tmp:
+            broken = Path(tmp)/'damaged.macho'
+            blob = bytearray(IMAGE.read_bytes())
+            payload = executable.read_bytes()
+            require(blob.count(payload) == 1, 'unique embedded program')
+            blob[blob.index(payload)] ^= 1
+            broken.write_bytes(blob)
+            result = board.run(base, image_path=broken, inspect=unchanged)
+            require(result['code'] == 0xb02, 'damaged embedded program accepted')
+    print('APPLE SYSTEM NEGATIVE PASS | 6 invalid maps + damaged init and HOME | RAM and display unchanged')
 
 
 def main():

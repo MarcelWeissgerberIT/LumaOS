@@ -2,6 +2,8 @@
 
 ## Deutsch
 
+**Vollbild ab 0.9.9** · Der Starter aktiviert im Cocoa-Fenster sowohl den Vollbildmodus als auch die automatische Skalierung. Verwende eine aktuelle QEMU-Version mit Cocoa und `zoom-to-fit`. Wenn die App schon läuft, sichere deine Arbeit, beende sie und ersetze die bisherige App. Das verschlüsselte Laufwerk bleibt erhalten. Bei einem abweichenden Seitenverhältnis können sich die Proportionen leicht verändern. In einem Quellstand startet `python3 -B desktop.py --windowed` in einem skalierbaren Fenster.
+
 Falls sich diese Anleitung beim Start öffnet, prüfe zuerst die Voraussetzungen.
 
 1. Installiere Python ab Version 3.9 und QEMU mit dem ARM64-Systememulator und grafischer Ausgabe. Mit Homebrew geht das mit `brew install python qemu`.
@@ -11,6 +13,8 @@ Falls sich diese Anleitung beim Start öffnet, prüfe zuerst die Voraussetzungen
 Die App startet den LumaOS-Desktop als virtuelle Maschine im Vollbild. Beim ersten Start legst du einen Benutzernamen und ein Passwort mit mindestens 15 Zeichen an. Bewahre es auf. Es lässt sich nicht zurücksetzen. Mit **Strg+Umschalt+L** sperrst du die Sitzung. Die App ist lokal signiert und hat keine Apple-Notarisierung. Gib das Passwort ausschließlich im LumaOS-Fenster ein. Das Laufwerk liegt unter `~/Library/Application Support/LumaOS/` und bleibt beim Ersetzen der App erhalten. Sichere dieses Verzeichnis bei ausgeschalteter VM. Die App verändert weder das Startvolume noch die Startsicherheit.
 
 ## English
+
+Version 0.9.9 enables both full screen and guest scaling on the macOS Cocoa display. Use a current QEMU with Cocoa and `zoom-to-fit`. Quit the previous app before replacing it. The disk stays in Application Support. Different display aspect ratios can affect proportions. Use `python3 -B desktop.py --windowed` in a checkout for a resizable window.
 
 If this guide opens at launch, check that Python 3.9 or later and QEMU with its ARM64 system emulator and graphical output are available. With Homebrew, run `brew install python qemu`. The app looks for `qemu-system-aarch64` and `python3` in `/opt/homebrew/bin` and `/usr/local/bin`, with `/usr/bin/python3` also supported. Quit any other LumaOS session before reopening the complete app.
 

@@ -12,9 +12,9 @@ use std::io::{self, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
 use std::time::{Duration, Instant};
 use std::{env, thread};
-use storage::Storage;
+use storage::{startup, Storage};
 
-const VERSION: &str = "0.9.8";
+const VERSION: &str = "0.9.9";
 const GIB: u64 = 1 << 30;
 
 fn probe(path: &str, args: &[&str]) -> Option<String> {
@@ -71,6 +71,7 @@ struct Options {
     only: bool,
     usb: bool,
     keyboard: bool,
+    startup: bool,
     help: bool,
 }
 impl Options {
@@ -94,6 +95,7 @@ impl Options {
             only: false,
             usb: false,
             keyboard: false,
+            startup: false,
             help: false,
         }
     }
@@ -130,14 +132,19 @@ impl Options {
                 "--luma-only" if !self.only => self.only = true,
                 "--usb" if !self.usb => self.usb = true,
                 "--keyboard" if !self.keyboard => self.keyboard = true,
+                "--startup" if !self.startup => self.startup = true,
                 "-h" | "--help" => self.help = true,
                 _ => return Err(()),
             }
         }
+        let scoped = [self.usb, self.keyboard, self.startup]
+            .into_iter()
+            .filter(|&v| v)
+            .count();
         if self.format == Format::Brief && (self.plan.is_some() || self.only)
             || self.only && self.require_profile
-            || self.usb && self.keyboard
-            || (self.usb || self.keyboard)
+            || scoped > 1
+            || scoped == 1
                 && (self.only
                     || self.require_profile
                     || self.plan.is_some()
@@ -220,9 +227,17 @@ fn main() -> ExitCode {
         eprintln!("LumaCheck {} · macOS", VERSION);
         return ExitCode::from(2);
     }
-    // Neither scoped query inspects APFS or runs the other query.
-    if opts.usb || opts.keyboard {
-        let (text, observed) = if opts.keyboard {
+    // Scoped queries do not run the other probes. Only the local startup
+    // assessment needs the APFS inventory.
+    if opts.usb || opts.keyboard || opts.startup {
+        let (text, observed) = if opts.startup {
+            let hw = hardware::identity();
+            let status = startup::detect(&hw);
+            (
+                report::startup(&hw, status, &opts.lang, opts.format),
+                status.location().is_some(),
+            )
+        } else if opts.keyboard {
             let (hw, status) = keyboard::detect();
             (
                 report::keyboard(&hw, status, &opts.lang, opts.format),

@@ -2,6 +2,9 @@
 //! Free space is shared by the container. It does not predict resize limits.
 use std::collections::{BTreeMap, BTreeSet};
 
+#[path = "startup.rs"]
+pub mod startup;
+
 const DATA: &str = "/System/Volumes/Data";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]

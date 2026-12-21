@@ -1,8 +1,8 @@
-# LumaOS 0.9.8 auf Apple Silicon
+# LumaOS 0.9.9 auf Apple Silicon
 
-[Offene Hardwaretests für das MacBook Air M4](Hardwaretests-0.9.8.md#deutsch) · [On-device test checklist](Hardwaretests-0.9.8.md#english)
+[Offene Hardwaretests für das MacBook Air M4](Hardwaretests-0.9.9.md#deutsch) · [On-device test checklist](Hardwaretests-0.9.9.md#english)
 
-**[Eigenständiges RAM-Startsystem](RAM-System.md#deutsch)** · Mit `sh apple/build.sh --system` entsteht zusätzlich `LumaSystem.macho`. Das Abbild startet in QEMU ein erstes Rust-Programm von LumaFS. Die folgenden Beschreibungen und Größenangaben beziehen sich auf das Diagnoseabbild `LumaOS.macho`.
+**[Eigenständiges RAM-Startsystem](RAM-System.md#deutsch)** · Mit `sh apple/build.sh --system` entsteht zusätzlich `LumaSystem.macho`. Mit `sh apple/reset/build.sh` und `python3 -Bu apple/test_reset.py` prüfst du den automatischen Start von INIT und HOME ab dem QEMU-Reset. Die Startansicht ist von der Desktop-VM getrennt. Die folgenden Beschreibungen und Größenangaben beziehen sich auf das Diagnoseabbild `LumaOS.macho`.
 
 ## Den Test-Mac ohne USB-Stick prüfen
 
@@ -10,7 +10,7 @@
 
 ## Stand des Ports
 
-Ein eigener ARM64-Kernel für das Apple-Startprotokoll prüft die Übergabe, aktiviert seine Speicherverwaltung, testet einen LumaOS-Nachrichtenkanal und zeichnet einen Statusbildschirm. Zwei getrennte EL0-Dienste liefern fortlaufend die seit dem Start verstrichene Zeit. **Beide Startprofile sind ausschließlich in QEMU mit synthetischen Firmwaredaten geprüft. Ein physischer Start ist auf beiden Macs unbestätigt. LumaOS 0.9.8 enthält keinen Installer für Apple Silicon.**
+Ein eigener ARM64-Kernel für das Apple-Startprotokoll prüft die Übergabe, aktiviert seine Speicherverwaltung, testet einen LumaOS-Nachrichtenkanal und zeichnet einen Statusbildschirm. Zwei getrennte EL0-Dienste liefern fortlaufend die seit dem Start verstrichene Zeit. **Beide Startprofile sind ausschließlich in QEMU mit synthetischen Firmwaredaten geprüft. Ein physischer Start ist auf beiden Macs unbestätigt. LumaOS 0.9.9 enthält keinen Installer für Apple Silicon.**
 
 ### MacBook Air mit M4
 
@@ -64,12 +64,12 @@ build/apple/test-keys
 
 Der Statusbildschirm verwendet beim Build eine der [sechs Sprachen](../locales/README.de.md). Englisch ist voreingestellt. Für vereinfachtes Chinesisch verwende `LUMA_LANG=zh sh apple/build.sh` und prüfe das Abbild mit `LUMA_LANG=zh python3 -Bu apple/test.py`.
 
-Der [Build](build.sh) schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das eigenständige Abbild. `apple.elf` dient der Linkprüfung. Die Tests erzeugen `Air.png` und `Start.png` direkt aus den RGB-Werten des jeweiligen 32-Bit-Bildspeichers. Sie laufen ohne Netzwerkkarte, Laufwerke, fremde Firmware oder Änderungen der Startkonfiguration des Hosts.
+Der [Build](build.sh) benötigt für LumaPack einen Rust-Compiler mit Host-Standardbibliothek (`HOST_RUSTC`). Er schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das eigenständige Abbild. `apple.elf` dient der Linkprüfung. Die Tests erzeugen `Air.png` und `Start.png` direkt aus den RGB-Werten des jeweiligen 32-Bit-Bildspeichers. Sie laufen ohne Netzwerkkarte, Laufwerke, fremde Firmware oder Änderungen der Startkonfiguration des Hosts.
 
 ## Was zur Laufzeit geschieht
 
-1. Der [Packer](pack.py) prüft die Verweise im ELF und erstellt ein ARM64-Mach-O mit 16-KiB-Segmentgrenzen und `LC_UNIXTHREAD`. Die Zieladresse ergibt sich aus dem PC im Threadzustand und der Verschiebung des Abbilds. Der [Assembler-Einstieg](entry.S) benötigt weder Laufzeitbibliothek noch dynamische Relokationen. Er erwartet die MMU ausgeschaltet, EL1 oder EL2 und den physischen Zeiger auf `boot_args` in `x0`. Bei einer Übergabe aus EL2 wechselt der Einstieg per `ERET` nach EL1. Separate Ausnahmevektoren halten unerwartete Abbrüche im privaten Statusbereich fest.
-2. [Der frühe Kernel](main.rs) liest nur den 108-Byte-Präfix von `boot_args`. Unterstützt sind Revision 1 bis 3 und Version 1 oder 2. Die Wertegrenzen für RAM, Abbild und Baum werden vor dem jeweiligen Zugriff geprüft. Den ADT-Zeiger berechnet der Kernel als `physBase + (deviceTreeP − virtBase)`. Die Lesbarkeit der ursprünglichen Übergabe und die Richtigkeit der Firmwareangaben sind notwendige Voraussetzungen.
+1. Der [Packer](pack.rs) prüft die Verweise im ELF und erstellt ein ARM64-Mach-O mit 16-KiB-Segmentgrenzen und `LC_UNIXTHREAD`. Die Zieladresse ergibt sich aus dem PC im Threadzustand und der Verschiebung des Abbilds. Der [Assembler-Einstieg](entry.S) benötigt weder Laufzeitbibliothek noch dynamische Relokationen. Er erwartet die MMU ausgeschaltet, EL1 oder EL2 und den physischen Zeiger auf `boot_args` in `x0`. Bei einer Übergabe aus EL2 wechselt der Einstieg per `ERET` nach EL1. Separate Ausnahmevektoren halten unerwartete Abbrüche im privaten Statusbereich fest.
+2. [Der frühe Kernel](main.rs) liest zuerst den 108-Byte-Präfix von `boot_args`. Fehlt `dram-size`, liest er bei Revision 2 oder 3 die physische Speichergröße nur aus einer vollständig abgedeckten Struktur. Unterstützt sind Revision 1 bis 3 und Version 1 oder 2. Die Wertegrenzen für RAM, Abbild und Baum werden vor dem jeweiligen Zugriff geprüft. Den ADT-Zeiger berechnet der Kernel als `physBase + (deviceTreeP − virtBase)`. Die Lesbarkeit der ursprünglichen Übergabe und die Richtigkeit der Firmwareangaben sind notwendige Voraussetzungen.
 3. Der [ADT-Leser](adt.rs) prüft den vollständigen Apple Device Tree mit höchstens 16 MiB, 65.536 Knoten, 4.096 Eigenschaften pro Knoten und Tiefe 40. Er prüft Schlüssel, Längen, Kindzahlen und das Zielprofil. Nur beim K116c folgt der [WLAN-Abgleich](wlan/README.md) mit einem eindeutigen Mapper-Verweis. Beim J713 überspringt der Kernel die N1-Erkennung. Beide Profile bleiben offline. Der Kernel kontrolliert außerdem die Zuordnungen für `DeviceTree` sowie `BootArgs` im Knoten `/chosen/memory-map` vor dem Speichertest.
 4. Eine reservierte 16-KiB-Seite innerhalb des Abbilds wird mit adressabhängigen Werten beschrieben, vollständig gelesen, gelöscht und nochmals kontrolliert. Der Test beschränkt sich auf diese Seite. Die [MMU](mmu.rs) bildet das eigene Abbild und den geprüften Bildschirmbereich ab. Nur bei vollständiger Übergabe des MTP-Kanals kommt eine privilegierte, ausschließlich lesbare Geräteseite hinzu. Sie benötigt 16-KiB-Seiten und mindestens 42 physische Adressbits. Code ist lesbar und ausführbar, Konstanten sind nur lesbar, Daten und der 128-KiB-Stack sind beschreibbar und nicht ausführbar. Eine unzugeordnete Seite trennt den Stack vom übrigen Speicher. Der Prozessor prüft Übersetzungen und Schreibrechte über `AT` und `PAR_EL1`.
 5. Derselbe [IPC-Code](../ipc.rs) wie im Vierkern-Kernel prüft fehlende Rechte, eine volle Warteschlange und widerrufene Endpunkte. Danach laufen 1.024 Nachrichten in Reihenfolge über den Kanal. Beide Endpunkte werden hier auf dem Bootkern ausgeführt. Auch [Speicherzugriffe](../phys.rs), [Rust-Sprachdefinitionen](../lang.rs), [Schrift](../font.rs) und [Marke](../mark.rs) stammen aus dem gemeinsamen Kern.
@@ -77,7 +77,7 @@ Der [Build](build.sh) schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das
 
 ## Laufende Dienste im Benutzermodus
 
-Der [Dienstkern](service.rs) wechselt zwischen zwei festen Adressräumen. Beide verwenden denselben nur lesbaren EL0-Code und eine jeweils eigene beschreibbare, nicht ausführbare 16-KiB-Seite für Stack und Daten. Unterschiedliche Tabellenwurzeln und Adressraumkennungen trennen die Seiten trotz gleicher virtueller Adresse. Beim Wechsel sichert der [Assembler](entry.S) die 31 allgemeinen Register, Stackzeiger, Rücksprungadresse, Status und den lokalen Threadzeiger. Die Prozesse erhalten keinen FP- oder SIMD-Zugriff.
+Der [Dienstkern](service.rs) wechselt im Diagnoseabbild zwischen zwei festen Adressräumen. Beide verwenden denselben nur lesbaren EL0-Code und eine jeweils eigene beschreibbare, nicht ausführbare 16-KiB-Seite für Stack und Daten. Unterschiedliche Tabellenwurzeln und Adressraumkennungen trennen die Seiten trotz gleicher virtueller Adresse. Beim Wechsel sichert der [Assembler](entry.S) die 31 allgemeinen Register, Stackzeiger, Rücksprungadresse, Status und den lokalen Threadzeiger. Die Prozesse erhalten keinen FP- oder SIMD-Zugriff.
 
 Der Zeitdienst berechnet aus dem von EL1 gelieferten Zählerstand und der Frequenz die abgelaufenen Sekunden. Nach `SVC #6` vermittelt der Kernel den Wert über einen eigenen IPC-Kanal an einen zweiten EL0-Prozess. Dieser formatiert acht Zeichen als `HH:MM:SS` und meldet das Ergebnis über `SVC #7` zurück. EL1 prüft die Aufrufstelle und die Rückgabewerte und aktualisiert im Bildspeicher nur das Zeitfeld. Die Stunden beginnen nach 100 Stunden wieder bei null.
 

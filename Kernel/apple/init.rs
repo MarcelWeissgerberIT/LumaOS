@@ -28,7 +28,12 @@ pub extern "C" fn _start(capacity: u64, memory: u64) -> ! {
             }
             if saved == 1 {
                 unsafe {
-                    asm!("svc #10", in("x0") 3u64, options(nostack));
+                    let services: u64;
+                    asm!("svc #10", inout("x0") 3u64 => services, options(nostack));
+                    if services == 2 {
+                        // Only the built-in foreground application can be launched.
+                        asm!("svc #11", in("x0") 4u64, options(nostack));
+                    }
                 }
             }
         }

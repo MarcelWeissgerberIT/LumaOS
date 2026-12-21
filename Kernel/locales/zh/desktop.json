@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "毛玻璃效果",
   "GLASS_EFFECT_HINT": "透过窗口显示模糊的背景。",
   "APPEARANCE_DURATION": "外观设置在重启后恢复默认。",
-  "OS_VERSION": "LumaOS 0.9.8",
+  "OS_VERSION": "LumaOS 0.9.9",
   "DEVICE_SUMMARY": "ARM64  ·  四核  ·  6 个独立运行的应用",
   "FREE_MEMORY": "可用内存",
   "MEMORY_UNIT": "MiB",

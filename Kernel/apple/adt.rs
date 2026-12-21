@@ -144,6 +144,7 @@ pub struct Tree {
     pub nodes: u64,
     pub chosen: u64,
     pub map: u64,
+    pub vram: u64,
     pub wlan: u64,
     pub input: crate::mtp::Path,
     path: crate::wlan::Path,
@@ -155,6 +156,7 @@ impl Tree {
             nodes: 0,
             chosen: 0,
             map: 0,
+            vram: 0,
             wlan: 0,
             input: crate::mtp::Path::new(),
             path: crate::wlan::Path::new(),
@@ -213,6 +215,12 @@ impl Tree {
                 return 0;
             }
             self.chosen = n;
+        }
+        if depth == 1 && string(n, name, b"vram\0" as *const _ as u64) {
+            if self.vram != 0 {
+                return 0;
+            }
+            self.vram = n;
         }
         if depth == 2
             && parent == self.chosen

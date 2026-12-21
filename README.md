@@ -1,18 +1,16 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.8
+# LumaOS 0.9.9
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8-desktop.1)** · The full-screen Mac app runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[0.9.9 · M4 MacBook Air preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.9)** · The [reset test](Kernel/apple/RAM-System.md#english) reaches the [LumaOS welcome screen](Kernel/apple/PowerOn-QEMU.png) in QEMU with no macOS login in the guest. **Physical power-on is unverified.** This package has no installer. [Pending hardware tests](Kernel/apple/Hardwaretests-0.9.9.md#english)
 
-**[M4 Air RAM system](Kernel/apple/RAM-System.md#english)** · The separate Apple image loads its first Rust process from a 32 MiB LumaFS volume in QEMU. A physical cold boot and installation on the Air remain open.
+Run `./LumaCheck --startup` on the Air to check for a separate candidate LumaOS volume group on the internal SSD. This read-only check cannot establish firmware authorization. Use `--keyboard` to check the device tree. On a second Mac, `--usb` can only identify the model. [LumaCheck guide](Kernel/apple/check/README.md)
 
-**[0.9.8 experimental prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8)** · The [Apple boot kernel](Kernel/apple/README.md) checks the boot core on the 13-inch M4 Air (`Mac16,12`) and reads keyboard reports from a preconfigured DockChannel. QEMU tests the unchanged ARM64 image with a simulated device. [See the keyboard test screen](Kernel/apple/Keyboard-QEMU.png). **Physical boot and input on the Air remain unverified. Keep macOS and recovery volumes in place.** [Open M4 Air hardware tests](Kernel/apple/Hardwaretests-0.9.8.md#english)
-
-Run [LumaCheck](Kernel/apple/check/README.md) on the Air with `./LumaCheck --keyboard` to check the device tree without reading keystrokes. From a second Mac, `./LumaCheck --usb` can identify the connected model only. These checks do not install LumaOS or require a USB stick.
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.9/LumaOS-0.9.9-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 

@@ -9,6 +9,7 @@ import time
 from unittest.mock import patch
 
 import boot
+import launch
 from guest import Guest
 from verify import verify_smp
 
@@ -19,6 +20,14 @@ def require(ok, message):
 
 
 def selection():
+    with patch.object(launch.sys, 'platform', 'darwin'):
+        require(launch.display_options(False) == ['-name', 'LumaOS', '-display',
+                'cocoa,full-screen=on,zoom-to-fit=on'], 'Unscaled Cocoa full screen')
+        require(launch.display_options(True)[-1] == 'cocoa,full-screen=off,zoom-to-fit=on',
+                'Windowed Cocoa resizing')
+    with patch.object(launch.sys, 'platform', 'linux'):
+        require(launch.display_options(False)[-1] == '-full-screen', 'Generic full screen')
+        require(launch.display_options(True) == ['-name', 'LumaOS'], 'Unexpected window flags')
     with patch.object(boot.sys, 'platform', 'darwin'), \
             patch.object(boot.platform, 'machine', return_value='arm64'), \
             patch.object(boot.subprocess, 'run') as probe:

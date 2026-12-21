@@ -22,8 +22,10 @@ SECTIONS {
         __tables = .;
         . += 32 * 0x4000;
         __private = .;
-        . += (2 + SYSTEM_IMAGE) * 0x4000;
+        . += (2 + 2 * SYSTEM_IMAGE) * 0x4000;
         __init_exec = .;
+        . += SYSTEM_IMAGE * 0x4000;
+        __home_exec = .;
         . += SYSTEM_IMAGE * 0x4000;
         __guard = .;
         . += 0x4000;

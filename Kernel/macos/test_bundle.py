@@ -26,16 +26,21 @@ def require(ok, message):
 def qemu(args):
     """Keep the real launcher's UART handshake. Add a private QMP socket for keys."""
     binary = os.environ['LUMA_TEST_QEMU']
+    if args == ['-help']:
+        os.execv(binary, [binary, *args])
     if '-kernel' in args:
         tmp = Path(os.environ['TMPDIR'])
-        require('-full-screen' in args and '-display' not in args, 'Expected full-screen desktop')
+        require('-full-screen' not in args and args.count('-display') == 1, 'Ambiguous display')
+        display = args.index('-display')
+        require(args[display+1] == 'cocoa,full-screen=on,zoom-to-fit=on',
+                'Expected full-screen Cocoa display with guest scaling')
         require('-netdev' not in args and args[args.index('-nic') + 1] == 'none', 'Expected offline guest')
         require(args.count('-blockdev') == 1, 'Expected a single disposable drive')
         image = json.loads(args[args.index('-blockdev') + 1])['file']['filename']
         require(Path(image).resolve().parent == Path.home() / DATA, 'Unexpected volume path')
         require(Path(args[args.index('-kernel') + 1]).resolve() ==
                 tmp / 'LumaOS.app/Contents/Resources/Kernel/build/kernel.elf', 'Wrong kernel')
-        args.remove('-full-screen')
+        del args[display:display+2]
         i = args.index('-serial')
         require(args[i + 1] == 'stdio', 'Missing guest login handshake')
         args[i:i+2] = ['-chardev', f'stdio,id=uart,signal=off,logfile={tmp}/uart.log',
@@ -133,7 +138,7 @@ def run(tmp):
             require(os.path.samestat(before, disk.stat()), 'Drive replaced on second launch')
     require(not (app / 'Contents/Resources/Kernel/data').exists(), 'Bundle contains mutable data')
     subprocess.run(verify, check=True)
-    print('BUNDLE PASS | signed app, full-screen request, private home, account, reboot, Pulse')
+    print('BUNDLE PASS | signed app, Cocoa full screen + zoom-to-fit, private home, account, reboot, Pulse')
 
 
 if __name__ == '__main__':

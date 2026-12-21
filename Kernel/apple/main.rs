@@ -210,8 +210,21 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     if !tree.air || !system::owned(tree.map, start, end, args) {
         return 0xb01;
     }
+    if tree.air && !firmware::image(tree.map, start, end) {
+        return 0xb01;
+    }
     let fb = screen::Video::load(args + 40, tree.air);
-    if !fb.valid(phys + ram, base + size) {
+    if !fb.valid(phys + ram, base + size)
+        || (tree.air
+            && !firmware::video(
+                adt_pa,
+                tree.vram,
+                fb.pa,
+                fb.bytes(),
+                phys + ram,
+                base + size,
+            ))
+    {
         return 7;
     }
     let page = (&raw const __test_page) as u64;

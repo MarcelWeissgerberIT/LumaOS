@@ -44,6 +44,13 @@ fn store(base: u64, name: u64, chars: u64, src: u64, size: u64) -> u64 {
     file
 }
 
+pub fn install_home(base: u64, program: u64, len: u64) -> u64 {
+    if len == 0 || len > 16384 {
+        return 0;
+    }
+    store(base, b"HOME.BIN" as *const _ as u64, 8, program, len)
+}
+
 fn system_name() -> u64 {
     b"SYSTEM.MD" as *const _ as u64
 }

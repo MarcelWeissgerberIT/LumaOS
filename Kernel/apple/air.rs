@@ -226,7 +226,9 @@ impl Video {
         } else {
             boot::AIR_SIMULATED as *const _ as u64
         };
-        self.label(mode, 25 * s, 0, 0xffd69a, true);
+        // Keep the status clear of the upper camera area, even on a
+        // full-height panel. No assumption about a firmware notch crop.
+        self.label(mode, 31 * s, 0, 0xffd69a, true);
         let logo = Glyph {
             data: 0,
             width: 72,
@@ -284,6 +286,36 @@ impl Video {
     #[cfg(system_image)]
     pub fn system_ready(&self, headline: u64) {
         self.subtitle(headline, MINT);
+    }
+    // Replace the boot progress indicator only after a frame from HOME.BIN.
+    // Preserve row padding, the live clock area and the keyboard status.
+    #[cfg(system_image)]
+    pub fn home(&self, sizes: u64) {
+        let s = self.unit();
+        let top = (self.height >> 1) + 52 * s;
+        self.sky_rows(top, 24 * s);
+        // A bounded label beside the detected memory size. The text area
+        // is separate from the clock and the directory reader's scratch page.
+        crate::ensure(
+            boot::AIR_HARDWARE_LEN <= 80 && boot::AIR_UNIT_LEN <= 24,
+            0xb0e,
+        );
+        let buf = (&raw const crate::__test_page) as u64 + 4352;
+        let pos = super::decimal(buf, sizes >> 32);
+        let start = pos - boot::AIR_HARDWARE_LEN;
+        unsafe {
+            let mut i = 0u64;
+            while i < boot::AIR_HARDWARE_LEN {
+                put(start + i, byte(boot::AIR_HARDWARE as *const _ as u64 + i));
+                i = i + 1;
+            }
+            i = 0;
+            while i <= boot::AIR_UNIT_LEN {
+                put(buf + 16 + i, byte(boot::AIR_UNIT as *const _ as u64 + i));
+                i = i + 1;
+            }
+        }
+        self.label(start, top, 0, WHITE, false);
     }
     pub fn details(&self, visible: bool) {
         if visible {

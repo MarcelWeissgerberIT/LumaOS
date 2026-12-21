@@ -1,4 +1,4 @@
-# LumaOS 0.9.8 · Desktop
+# LumaOS 0.9.9 · Desktop
 
 ![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.5.png)
 

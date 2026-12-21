@@ -1,4 +1,4 @@
-# LumaOS 0.9.8 · ARM64-Kernel
+# LumaOS 0.9.9 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
@@ -9,6 +9,8 @@ Mit `sh apple/check/build.sh` und einem stabilen Rust-Compiler baust du [LumaChe
 Mit `./build/check/LumaCheck --lang de --keyboard` prüfst du auf dem Air den Gerätebaum. Der [Empfangstest](apple/keyboard/README.md) braucht einen bereits aktiven MTP-Coprozessor. QEMU stellt dafür zwei virtuelle Register und synthetische Nachrichten bereit.
 
 ## Zweites Startziel für Apple Silicon
+
+Für 0.9.9 gibt es einen [Starttest ab dem Reset](apple/RAM-System.md#deutsch). Das eigene Rust-Test-ROM lädt in QEMU das unveränderte Mach-O. Der Kernel startet zwei Dienste sowie INIT und HOME in eigenen Adressräumen. Mit `./build/check/LumaCheck --lang de --startup` lässt sich auf dem Air nach einer passenden Volumegruppe suchen. Die [Tests am echten Gerät](apple/Hardwaretests-0.9.9.md#deutsch) stehen noch aus.
 
 Das [Air-Startbild](apple/Air-QEMU.png) stammt aus dem zusätzlichen Test `python3 -B apple/test_air.py` mit einem simulierten 13-Zoll-MacBook Air M4. Der physische Start auf dem Air ist noch offen. Es gibt keinen Installer. macOS und die Apple-Startbereiche müssen für den Test nicht verändert werden.
 

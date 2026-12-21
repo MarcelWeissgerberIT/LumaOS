@@ -1,4 +1,4 @@
-"""Export reproducible source translation packs for LumaOS 0.9.8."""
+"""Export reproducible source translation packs for LumaOS 0.9.9."""
 import argparse
 from io import BytesIO
 import json
@@ -12,9 +12,9 @@ CODES = ('zh', 'fr', 'it', 'fi')
 
 
 def package(code, name):
-    instructions = f"""# LumaOS 0.9.8 · {name} (`{code}`)
+    instructions = f"""# LumaOS 0.9.9 · {name} (`{code}`)
 
-This source pack updates an existing six-language checkout of LumaOS 0.9.8.
+This source pack updates an existing six-language checkout of LumaOS 0.9.9.
 It requires the language registry, fonts and selection code in that checkout.
 
 1. Extract the archive into a separate directory and review the changes.

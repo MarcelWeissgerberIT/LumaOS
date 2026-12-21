@@ -21,7 +21,7 @@ const RO: u64 = RX | (3u64 << 53);
 const VIDEO: u64 = 0x707 | (3u64 << 53);
 const MASK: u64 = 0xffffffffc000;
 #[cfg(system_image)]
-const TASKS: u64 = 3;
+const TASKS: u64 = 4;
 #[cfg(not(system_image))]
 const TASKS: u64 = 2;
 const FIRST_ROOT: u64 = 32 - TASKS;
@@ -127,18 +127,19 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
         next: root + PAGE,
     };
     #[cfg(system_image)]
-    let init_page = crate::system::code();
+    let init_page = crate::system::code(3);
     #[cfg(not(system_image))]
     let init_page = end;
     let mut p = start;
     while p < end {
-        let flags = if p == start || p == init_page || (p >= ro && p < rw) {
-            RO
-        } else if p >= rw {
-            RW
-        } else {
-            RX
-        };
+        let flags =
+            if p == start || (p >= init_page && p < init_page + 2 * PAGE) || (p >= ro && p < rw) {
+                RO
+            } else if p >= rw {
+                RW
+            } else {
+                RX
+            };
         if p != guard && !tab.alias(root, p, p, flags) {
             return false;
         }
@@ -170,7 +171,11 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
         }
         let page = (&raw const __el0) as u64;
         #[cfg(system_image)]
-        let page = if id == 3 { crate::system::code() } else { page };
+        let page = if id >= 3 {
+            crate::system::code(id)
+        } else {
+            page
+        };
         if !tab.alias(target, TEXT, page, USER_RX) || !tab.alias(target, STACK, data(id), USER_RW) {
             return false;
         }
@@ -187,8 +192,15 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
              out("x9") _,options(nostack));
     }
     #[cfg(system_image)]
-    if !test(crate::system::code(), false) || test(crate::system::code(), true) {
-        return false;
+    {
+        let mut id = 3u64;
+        while id <= 4 {
+            let code = crate::system::code(id);
+            if !test(code, false) || test(code, true) {
+                return false;
+            }
+            id = id + 1;
+        }
     }
     test(start + PAGE, false)
         && (!input || (test(fifo, false) && !test(fifo, true)))

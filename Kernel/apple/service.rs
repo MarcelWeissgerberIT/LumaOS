@@ -35,17 +35,25 @@ pub(crate) struct Task {
 }
 impl Task {
     #[cfg(system_image)]
-    pub(crate) fn first(ctx: u64, disk: u64) -> Self {
-        let task = Self { id: 3, ctx };
+    pub(crate) fn foreground(ctx: u64) -> Self {
+        Self { id: 4, ctx }
+    }
+
+    #[cfg(system_image)]
+    pub(crate) fn application(id: u64, ctx: u64, disk: u64) -> Self {
+        ensure(id == 3 || id == 4, 0xb09);
+        let task = Self { id, ctx };
         task.reset(mmu::TEXT, 0);
         switch(task.id);
-        let protected = mmu::user_mapping(mmu::TEXT, false) == crate::system::code()
+        let protected = mmu::user_mapping(mmu::TEXT, false) == crate::system::code(id)
             && mmu::user_mapping(mmu::TEXT, true) == 0
             && mmu::user_mapping(mmu::STACK, true) == mmu::data(task.id)
             && mmu::user_mapping(mmu::STACK - mmu::PAGE, false) == 0
             && mmu::user_mapping(disk, false) == 0
             && mmu::user_mapping(ctx, false) == 0
-            && mmu::user_mapping(mmu::data(1), false) == 0;
+            && mmu::user_mapping(mmu::data(1), false) == 0
+            && mmu::user_mapping(mmu::data(7 - id), false) == 0
+            && mmu::user_mapping(crate::system::code(7 - id), false) == 0;
         switch(0);
         ensure(protected, 0xb08);
         task
@@ -57,7 +65,8 @@ impl Task {
         unsafe {
             let pc = read(self.ctx + 256);
             ensure(
-                self.id == 3
+                ((self.id == 3 && call >= 8 && call <= 11)
+                    || (self.id == 4 && (call == 12 || call == 13)))
                     && esr >> 26 == 0x15
                     && esr & 65535 == call
                     && pc > mmu::TEXT
@@ -233,6 +242,9 @@ pub fn run(fb: &Video, report: u64, input: u64) -> ! {
         if fb.air && count == 1 {
             fb.progress(report, 4);
         }
+        #[cfg(system_image)]
+        crate::system::present(fb, report, text, count);
+        #[cfg(not(system_image))]
         fb.clock(text);
         // Update the sequence only after a complete frame.
         unsafe {

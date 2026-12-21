@@ -6,7 +6,7 @@
 
 ### Vom Einschalten bis zum Desktop
 
-Diese experimentelle Version läuft auf einem Apple-Silicon-Mac als virtuelle Maschine. Die [Mac-App](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8-desktop.1) enthält den fertigen ARM64-Kernel. Sie benötigt Python ab 3.9 und QEMU mit grafischer Ausgabe auf dem Mac. Mit [Homebrew](https://brew.sh/) installiert `brew install python qemu` beide Programme. Die App ist lokal signiert und hat keine Apple-Notarisierung. macOS kann den Start blockieren. Für einen eigenen Build siehe [Mac-Starter](macos/README.md).
+Diese experimentelle Version läuft auf einem Apple-Silicon-Mac als virtuelle Maschine. Die [Mac-App](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.9/LumaOS-0.9.9-Desktop-Mac.zip) enthält den fertigen ARM64-Kernel. Sie benötigt Python ab 3.9 und QEMU mit Cocoa und automatischer Skalierung auf dem Mac. Das Gastbild bleibt 1360 × 768 Pixel groß. Auf dem M5 Max füllte die Ersteinrichtung die gesamte 3472 × 2176 Pixel große Vollbildfläche. Je nach Bildschirmformat kann die Skalierung die Proportionen leicht verändern. Mit [Homebrew](https://brew.sh/) installiert `brew install python qemu` beide Programme. Die App ist lokal signiert und hat keine Apple-Notarisierung. macOS kann den Start blockieren. Für einen eigenen Build siehe [Mac-Starter](macos/README.md).
 
 1. Entpacke die ZIP-Datei, lege die vollständige **LumaOS.app** in Programme und öffne sie. Beim ersten Start folgt LumaOS der erkannten Sprache. Die Oberfläche kannst du später unter **F3 → Sprache** umstellen.
 2. Gib einen lokalen Namen mit 3 bis 20 Zeichen ein. Erlaubt sind A–Z, a–z, Ziffern, Bindestrich und Unterstrich. Mit Enter oder **Weiter** gelangst du zum Passwort.
@@ -26,7 +26,7 @@ Diese experimentelle Version läuft auf einem Apple-Silicon-Mac als virtuelle Ma
 
 ## English
 
-Install Python 3.9 or later and graphical QEMU on the Apple Silicon host. See [Finder launcher](macos/README.md). Extract the complete **LumaOS.app**, put it in Applications and double-click it. The launcher requests full screen. Optionally add the app to [Login Items](https://support.apple.com/guide/mac-help/mh15189/mac) to open it after signing in to macOS. This preview is ad hoc signed and has no Apple notarization. macOS may block it.
+Install Python 3.9 or later and graphical QEMU on the Apple Silicon host. See [Finder launcher](macos/README.md). Extract the complete **LumaOS.app**, put it in Applications and double-click it. The launcher requests both Cocoa full screen and zoom-to-fit. The guest still renders at 1360 × 768. Scaling to a different display aspect ratio can affect proportions. Optionally add the app to [Login Items](https://support.apple.com/guide/mac-help/mh15189/mac) to open it after signing in to macOS. This preview is ad hoc signed and has no Apple notarization. macOS may block it.
 
 Choose a local name (3–20 ASCII letters, digits, hyphens or underscores) and type a unique test password twice (at least 15 characters, at most 96 UTF-8 bytes). The graphical keyboard uses German QWERTZ with umlauts, ß and Option+L for @. Use **F3 → Language** to change the interface. New terminal installations also ask for a name and a password. For earlier disks, enter the existing passphrase first and add a name once in the graphical interface. Use the terminal for existing passphrases outside the graphical keyboard repertoire.
 
@@ -54,7 +54,7 @@ sh macos/build.sh
 python3 -B macos/test_bundle.py
 ```
 
-The bundle test exercises the signed executable in a temporary home. It verifies the full-screen launch arguments and substitutes a headless display for the test. Visible Finder behavior, sleep and wake, the physical Air keyboard and the [M4 cold boot](apple/Hardwaretests-0.9.8.md#english) still require device tests.
+The bundle test exercises the signed executable in a temporary home. It verifies the full-screen launch arguments and substitutes a headless display for the test. A separate visible test of the app executable on an M5 Max with QEMU 11.2.0 confirmed that the setup surface filled a 3472 × 2176 Cocoa window. Finder launch from a downloaded package, sleep and wake, the physical Air keyboard and the [M4 cold boot](apple/Hardwaretests-0.9.9.md#english) still require device tests.
 
 ### Development Mac timings
 

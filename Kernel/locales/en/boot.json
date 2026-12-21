@@ -1,5 +1,5 @@
 {
-  "TITLE": "LumaOS 0.9.8   /   Apple Silicon ABI",
+  "TITLE": "LumaOS 0.9.9   /   Apple Silicon ABI",
   "EARLY_START": "Early kernel startup",
   "SIMULATED_CPU": "Test without Apple CPU",
   "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
@@ -12,15 +12,17 @@
   "IPC": "IPC   1024 messages    FIFO OK",
   "WIFI": "Wi-Fi",
   "SERVICES": "EL0   2 services running    Uptime",
-  "AIR_SIMULATED": "Simulation   /   0.9.8",
+  "AIR_SIMULATED": "Simulation   /   0.9.9",
   "AIR_DEVICE": "MacBook Air   /   Apple M4",
-  "AIR_SYSTEM": "LumaFS   /   32 MiB in RAM",
-  "AIR_EARLY": "Early kernel startup   /   0.9.8",
+  "AIR_SYSTEM": "Welcome",
+  "AIR_EARLY": "Early kernel startup   /   0.9.9",
   "AIR_DETECTED": "Keyboard detected",
   "AIR_WAIT": "Waiting for keyboard",
   "AIR_READY": "Keyboard ready   /   Enter",
   "AIR_DOWN": "Key pressed",
   "AIR_STOP": "Keyboard paused",
   "AIR_BACK": "Back   /   Esc",
-  "AIR_DETAILS": "EL1   /   MMU 16 KiB   /   IPC 1024"
+  "AIR_DETAILS": "EL1   /   MMU 16 KiB   /   IPC 1024",
+  "AIR_HARDWARE": "MacBook Air M4   /   ",
+  "AIR_UNIT": " GiB"
 }

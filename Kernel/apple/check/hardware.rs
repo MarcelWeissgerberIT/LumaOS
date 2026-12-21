@@ -311,7 +311,7 @@ fn nodes(tree: &str) -> Option<Vec<&'static str>> {
     found.sort_unstable();
     root.then_some(found)
 }
-fn identity() -> Hardware {
+pub(crate) fn identity() -> Hardware {
     let mut h = Hardware {
         version: sysctl("kern.osproductversion").filter(|s| {
             s.len() <= 24

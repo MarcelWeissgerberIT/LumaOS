@@ -1,6 +1,6 @@
 //! Render only the selected fields. Never pass command output, volume names,
 //! addresses or hardware serials to the presentation layer.
-use super::{hardware::expected, keyboard, profile, Format, Hardware, Scan, GIB, VERSION};
+use super::{hardware::expected, keyboard, profile, startup, Format, Hardware, Scan, GIB, VERSION};
 use std::fmt::Write;
 
 pub fn strings(code: &str) -> Option<&'static str> {
@@ -43,6 +43,7 @@ pub fn help(lang: &str) -> String {
         ("--luma-only", "help_only"),
         ("--usb", "help_usb"),
         ("--keyboard", "help_keyboard"),
+        ("--startup", "help_startup"),
         ("--help", "help_help"),
     ] {
         writeln!(out, "  {flag:26} {}", label(lang, key)).unwrap();
@@ -180,6 +181,46 @@ pub fn keyboard(hw: &Hardware, status: keyboard::Status, lang: &str, format: For
         out,
         "\n{}\n\n{} · {}",
         l("keyboard_note"),
+        l("native"),
+        l("blocked")
+    )
+    .unwrap();
+    out
+}
+
+pub fn startup(hw: &Hardware, status: startup::Status, lang: &str, format: Format) -> String {
+    if format == Format::Json {
+        return object(&[
+            ("schema", "1".into()),
+            ("lumaos", quoted(VERSION)),
+            ("scope", quoted("local_mac")),
+            ("assessment", quoted("startup_layout")),
+            ("model", optional(hw.model.as_deref())),
+            ("profile", quoted(hw.status())),
+            ("startup_status", quoted(status.key())),
+            ("container_relation", optional(status.location())),
+            ("boot_authorization_verified", "false".into()),
+            ("default_selection_verified", "false".into()),
+            ("physical_boot_verified", "false".into()),
+            ("installable", "false".into()),
+        ]);
+    }
+    let l = |key| label(lang, key);
+    let prefix = if format == Format::Markdown { "# " } else { "" };
+    let mut out = format!(
+        "{prefix}LumaCheck {VERSION} · {} · {}\n\n{}\n\n{}\n",
+        l("startup"),
+        hw.model.as_deref().unwrap_or(l("unknown")),
+        l("notice"),
+        l(status.key())
+    );
+    if let Some(location) = status.location() {
+        writeln!(out, "{}", l(location)).unwrap();
+    }
+    writeln!(
+        out,
+        "\n{}\n\n{} · {}",
+        l("startup_note"),
         l("native"),
         l("blocked")
     )

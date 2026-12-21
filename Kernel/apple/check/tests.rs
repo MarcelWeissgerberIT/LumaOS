@@ -223,7 +223,7 @@ fn locale_keys_and_presentations() {
         let short = report::brief(&s.hw, lang);
         assert!(short.contains(report::label(lang, "blocked")));
         assert!(!short.contains("APFS"));
-        assert!(text.starts_with("# LumaOS 0.9.8"));
+        assert!(text.starts_with(&format!("# LumaOS {VERSION}")));
         assert!(text.contains(report::label(lang, "peer_note")));
         assert!(text.contains(report::label(lang, "incomplete")));
         assert!(text.contains(report::label(lang, "blocked")));

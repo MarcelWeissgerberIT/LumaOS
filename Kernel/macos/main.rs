@@ -80,6 +80,11 @@ fn run(kernel: &Path, check: bool) -> Result<(), String> {
         "QEMU with ARM64 CPU support is required",
     )?;
     probe(
+        Command::new(&qemu).arg("-help"),
+        "zoom-to-fit=on|off",
+        "Install a current QEMU with Cocoa zoom-to-fit support",
+    )?;
+    probe(
         Command::new(&python)
             .args(PYTHON_FLAGS)
             .args(["-c", "import sys; print(sys.version_info >= (3, 9))"]),

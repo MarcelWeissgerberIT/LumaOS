@@ -1,4 +1,4 @@
-"""LumaOS 0.9.8 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.9.9 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -229,6 +229,16 @@ def import_previous(folder):
             host_file(previous, SIZE)
             return boot.blob(BUFFER, previous) + boot.flag(0xc300c038, 1)
     return []
+
+
+def display_options(windowed):
+    # Cocoa treats entering a full-screen Space and scaling the guest
+    # surface as two independent operations. Request both explicitly.
+    result = ['-name', 'LumaOS']
+    if sys.platform == 'darwin':
+        mode = 'off' if windowed else 'on'
+        return result + ['-display', f'cocoa,full-screen={mode},zoom-to-fit=on']
+    return result if windowed else result + ['-full-screen']
 
 
 def render_graphics(tmp):
@@ -578,9 +588,7 @@ def start(opts, disk=DISK, password=ask):
         else:
             args += graphics(tmp)
             if guest_login:
-                args += ['-name', 'LumaOS']
-                if not opts.windowed:
-                    args += ['-full-screen']
+                args += display_options(opts.windowed)
         large = installing and (tmp / 'input.elf').stat().st_size + 32 > MAX_FILE
         enroll = None
 
