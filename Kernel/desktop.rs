@@ -1,5 +1,6 @@
 //! The window manager controls geometry, focus and display in EL1.
 //! Each app handles events and generates drawing commands in EL0.
+mod control;
 mod recovery;
 mod script;
 mod service;
@@ -11,6 +12,7 @@ use crate::paint::*;
 use crate::program::Program;
 use crate::text::desktop;
 use crate::{input, lumafs};
+use control::Control;
 use script::{is_script, Script, SCRIPT_A, SCRIPT_B};
 use surface::*;
 const NONE: u64 = 0;
@@ -98,6 +100,7 @@ impl Window {
     }
 }
 struct Desktop {
+    control: Control,
     notes: Window,
     system: Window,
     help: Window,
@@ -217,9 +220,10 @@ impl Desktop {
         id
     }
     fn raise(&mut self, id: u64) {
-        if id == NONE || id > SCRIPT_B || (is_script(id) && self.script(id).file == 0) {
+        if id == NONE || id > SCRIPT_B || self.window(id).stopped() {
             return;
         }
+        self.control.clear();
         self.serial = self.serial + 1;
         let desk = self.desk;
         let serial = self.serial;
@@ -255,6 +259,12 @@ impl Desktop {
     }
     fn request_close(&mut self, id: u64, frames: &mut Frames) {
         if is_script(id) && self.script(id).dirty() {
+            // A failed renderer cannot confirm discarding a draft. Keep
+            // the binding and checkpoint available for a Pulse restart.
+            if self.window(id).failed {
+                self.hide(id);
+                return;
+            }
             if self.front() != id {
                 self.raise(id);
             }
@@ -274,6 +284,7 @@ impl Desktop {
         if id == NONE {
             return;
         }
+        self.control.clear();
         self.edit_window(id).order = 0;
         self.drag = NONE;
         say!(b"WM CLOSE id=\0");
@@ -281,6 +292,7 @@ impl Desktop {
         crate::newline();
     }
     fn switch(&mut self, desk: u64) {
+        self.control.clear();
         self.desk = desk;
         self.drag = NONE;
         say!(b"WM SPACE id=\0");
@@ -288,6 +300,10 @@ impl Desktop {
         crate::newline();
     }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
+        if k == 27 && self.control.armed() {
+            self.control.cancel();
+            return;
+        }
         if k == 16 {
             if self.search {
                 self.toggle_search();
@@ -303,22 +319,23 @@ impl Desktop {
             if (k >= 128 && k <= 133) || (k >= 136 && k <= 139) {
                 self.toggle_search();
             } else {
-                self.search_key(k);
+                self.search_key(k, frames, kernel);
                 return;
             }
         }
         let f = self.front();
         match k {
-            128 => self.raise(HELP),
-            129 => self.raise(NOTES),
+            128 => self.launch(HELP, frames, kernel),
+            129 => self.launch(NOTES, frames, kernel),
             130 => self.raise(SYSTEM_APP),
-            131 => self.raise(FILES),
-            136 => self.raise(WEB),
+            131 => self.launch(FILES, frames, kernel),
+            136 => self.launch(WEB, frames, kernel),
             137 => crate::agent::stop(),
             139 => crate::wifi::disconnect(),
-            132 => self.raise(LUMA),
+            132 => self.launch(LUMA, frames, kernel),
             133 => self.switch(if self.desk == 3 { 1 } else { self.desk + 1 }),
             138 => {
+                self.control.clear();
                 if f != 0 {
                     self.edit_window(f).maximize();
                 }
@@ -337,7 +354,8 @@ impl Desktop {
         }
     }
     fn luma_index(&self) -> u64 {
-        if !self.agent.failed
+        if !self.agent.stopped()
+            && !self.agent.failed
             && unsafe { crate::memory::read(self.agent.proc.page(0) + MODAL) } != 0
         {
             FLY_INDEX
@@ -350,7 +368,7 @@ impl Desktop {
         let x = self.mx;
         let y = self.my;
         if self.search {
-            self.search_click();
+            self.search_click(frames, kernel);
             return;
         }
         if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
@@ -369,7 +387,7 @@ impl Desktop {
         if inside(x, y, APPS_X, APPS_Y, PITCH * DOCK_COUNT, 70) {
             let index = div(x - APPS_X, PITCH);
             let id = dock_target(index);
-            self.raise(id);
+            self.launch(id, frames, kernel);
             // Both launcher entries share a session. Only switch modes when
             // needed, so clicking twice preserves the selected tab or draft.
             if id == LUMA && self.luma_index() != index {
@@ -389,6 +407,7 @@ impl Desktop {
             i = i + 1;
         }
         if id == NONE {
+            self.control.clear();
             return;
         }
         let a = x - self.window(id).x;
@@ -396,6 +415,9 @@ impl Desktop {
         let w = self.window(id).w;
         let h = self.window(id).h;
         let control = button_at(a, b, w);
+        if id != SYSTEM_APP || b < 54 || (a + 28 >= w && b + 28 >= h) {
+            self.control.clear();
+        }
         if control == 4 {
             self.request_close(id, frames);
             return;
@@ -510,6 +532,9 @@ impl Desktop {
         }
         self.draw_search();
         present();
+        if self.front() == SYSTEM_APP && self.pulse_visible() && !self.search {
+            self.control.presented();
+        }
     }
     fn draw_window(&self, id: u64, x: u64, y: u64, active: bool) {
         let win = self.window(id);
@@ -676,6 +701,7 @@ pub fn idle() {
 pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     let count = input::init();
     let mut ui = Desktop {
+        control: Control::empty(),
         notes: Window::new(frames, kernel, NOTES, 628, 164, 644, 468),
         system: Window::new(frames, kernel, SYSTEM_APP, 575, 133, 584, 403),
         help: Window::new(frames, kernel, HELP, 450, 172, 624, 418),
@@ -721,6 +747,9 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     loop {
         let mut n = 0u64;
         let mut dirty = crate::agent::tick(frames, kernel);
+        if ui.control.expire() {
+            dirty = true;
+        }
         if crate::pulse_watch::notice() {
             dirty = true;
         }

@@ -32,21 +32,37 @@ impl Script {
     }
 
     pub(super) fn release(&mut self, frames: &mut Frames) {
-        self.win.proc.destroy(frames);
-        self.win.order = 0;
+        self.stop(frames);
         self.file = 0;
         self.life = 0;
         self.rev = 0;
+    }
+
+    pub(super) fn stop(&mut self, frames: &mut Frames) {
+        self.win.proc.destroy(frames);
+        self.win.order = 0;
         vault::clear((&raw mut self.title) as u64, ls::STRIDE);
+    }
+
+    pub(super) fn reload(&mut self, frames: &mut Frames, kernel: u64) -> bool {
+        let view = self.win.proc.page(3);
+        if !self.current()
+            || !agent::script_reload(frames, kernel, self.file, view, self.win.proc.page(4))
+        {
+            return false;
+        }
+        vault::copy((&raw mut self.title) as u64, view + ls::TITLE, ls::STRIDE);
+        self.win.send(LOAD, 0, 0, false, frames.free);
+        !self.win.failed
     }
 
     pub(super) fn dirty(&self) -> bool {
         self.file != 0
-            && !self.win.failed
+            && !self.win.stopped()
             && unsafe { crate::memory::read(self.win.proc.page(0) + UNSAVED) } != 0
     }
 
-    fn current(&self) -> bool {
+    pub(super) fn current(&self) -> bool {
         self.file != 0
             && lumafs::generation(self.file) == self.life
             && lumafs::revision(self.file) == self.rev
@@ -105,9 +121,9 @@ impl Desktop {
             SCRIPT_A
         } else if self.script_b.file == file {
             SCRIPT_B
-        } else if self.script_a.file == 0 {
+        } else if self.script_a.win.stopped() {
             SCRIPT_A
-        } else if self.script_b.file == 0 {
+        } else if self.script_b.win.stopped() {
             SCRIPT_B
         } else {
             say!(b"WM SCRIPT FULL\r\n\0");
@@ -115,6 +131,9 @@ impl Desktop {
         };
 
         // A replaced file must not silently discard a draft bound to the old one.
+        if self.script(id).dirty() && self.window(id).failed {
+            return message(err, fly::FLOW_KEPT);
+        }
         if self.script(id).dirty() && !self.script(id).current() {
             self.request_close(id, frames);
             return message(err, fly::LS_WINDOW_STALE);
@@ -125,7 +144,7 @@ impl Desktop {
         let view = self.agent.proc.page(3);
         agent::script_view(view, ls::WINDOW);
         let slot = self.edit_script(id);
-        if slot.win.failed || !slot.current() {
+        if slot.win.stopped() || slot.win.failed || !slot.current() {
             slot.release(frames);
             let mode = if id == SCRIPT_A {
                 SCRIPT_A_PROCESS
@@ -174,7 +193,7 @@ impl Desktop {
         let failed = if !slot.current() {
             message(err, fly::LS_WINDOW_STALE)
         } else if op == ls::ACT_SOURCE && arg == 0 && n == 0 {
-            if self.open_script_source(file) {
+            if self.open_script_source(file, frames, kernel) {
                 0
             } else {
                 message(err, fly::FLOW_KEPT)

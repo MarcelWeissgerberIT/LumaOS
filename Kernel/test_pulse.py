@@ -46,12 +46,19 @@ def console(disk, password):
         require(len(loads) >= 5 and all(0 <= float(p) <= 100 and int(w) >= 1000000 for p, w in loads),
                 f'Invalid idle samples {loads!r}')
         require(b'KiB=0 CPU=0.0%' in live, 'Completed process still consuming CPU')
+        for key in (b'samples=', b'CPU [', b'RAM [', b'AI  ['):
+            require(live.count(key) == 7, f'Missing live history {key!r}')
         u.send(b'q')
         u.until(PROMPT)
+        history = ask(u, 'pulse history', 'CPU [', 'RAM [', 'AI  [', 'max=')
+        count = int(re.search(r'samples=(\d+)', history)[1])
+        series = re.findall(r'\[([ .:\-=+*#%@]+)\]', history)
+        require(5 <= count <= 60 and len(series) == 3 and
+                all(len(s) == count and '@' in s for s in series), history)
         ask(u, 'pulse watch', 'Monitoring on.')
         for code in ('de', 'fr', 'it', 'fi', 'zh', 'en'):
             ask(u, 'lang ' + code)
-            ask(u, 'pulse help', 'pulse live', 'Ctrl+P')
+            ask(u, 'pulse help', 'pulse live', 'history', 'pulse run APP', 'Ctrl+P')
     print('PULSE CONSOLE PASS | roles, planner lifetime, LumaLM, live refresh, literal facts, locales')
 
 
@@ -123,6 +130,34 @@ def watcher(tmp, disk, password):
     with guest(disk, password) as u:
         ask(u, 'pulse watch', 'No alerts.')
         ask(u, 'pulse process 11', 'No matching process')
+        ask(u, 'pulse run missing', 'App not installed')
+        ask(u, 'pulse process 11', 'No matching process')
+        ask(u, 'pulse run summe 17 25', '42', 'OK')
+        u.send(b'pulse run probe t\r')
+        u.until(b'Ctrl+R', 10)
+        u.send(b'\x12')
+        u.until(b'Press R within', 10)
+        u.send(b'r')
+        u.until(b'Ctrl+R', 10)
+        u.send(b'\x18')
+        require(b'Stopped.' in u.until(PROMPT, 10), 'Manual stop failed')
+        ask(u, 'pulse process 11', 'calls=3', 'starts=3', 'errors=0', 'KiB=0', 'restarts=1')
+        u.send(b'pulse run probe t\r')
+        u.until(b'Ctrl+R', 10)
+        u.send(b'\x12')
+        u.until(b'Press R within', 10)
+        u.send(b'c')
+        u.until(PROMPT, 10)
+        ask(u, 'pulse process 11', 'starts=4', 'errors=0', 'restarts=1')
+        ask(u, 'pulse watch', 'No alerts.')
+        ask(u, 'pulse run probe t', 'Time limit reached')
+        ask(u, 'pulse process 11', 'starts=5', 'errors=1', 'restarts=1')
+        ask(u, 'pulse watch', 'Time limit')
+    require(digest(disk) == before, 'Manual process controls wrote to disk')
+    with guest(disk, password) as u:
+        ask(u, 'fly remember command pulse run probe t', 'Remembered')
+        ask(u, 'fly memory command', 'pulse run probe t')
+        ask(u, 'pulse process 11', 'No matching process')
     print('PULSE WATCH PASS | failure streak, ack, recovery, off/on, timeout, fault, no disk writes')
 
 
@@ -156,8 +191,19 @@ def gui(tmp, disk, password):
                         and desktop.crop(rgb, x+w-40, y+130, 5, 5) == bytes.fromhex('e1f6ed')*25)
 
             def calls(rgb):
-                return desktop.crop(rgb, 869, 399, 52, 22)
+                return desktop.crop(rgb, 869, 424, 52, 22)
 
+            def plots(rgb):
+                return [desktop.crop(rgb, 236 + 308 * i, 229, 272, 85) for i in range(3)]
+
+            def history(rgb):
+                return all(plot.count(bytes.fromhex(c)) > 130 for plot, c in
+                           zip(plots(rgb), ('008778', '4863cf', '904bb8')))
+
+            # At least two real intervals. All three paths must be drawn.
+            graph = wait_frame(vm, history)
+            wait_frame(vm, lambda f: history(f) and plots(f) != plots(graph))
+            vm.click(380, 349)
             first = wait_frame(vm, cards)
             # No input between these frames. System's own invocation
             # counter changes on the automatic redraw.
@@ -170,13 +216,17 @@ def gui(tmp, disk, password):
             wait_frame(vm, lambda f: cards(f, 70, 68, 1220))
             vm.key('f11')
             wait_frame(vm, cards)
+            vm.key('h')
+            wait_frame(vm, history)
+            vm.key('d')
+            wait_frame(vm, cards)
             desktop.expect_event(vm, lambda: vm.drag(1150, 660, 774, 463), 'WM RESIZE w=0x248 h=0x193')
             def compact(f):
                 return cards(f, 200, 72, 584) and not cards(f)
             small = wait_frame(vm, compact)
             vm.key('down')
-            labels = desktop.crop(small, 230, 337, 141, 94)
-            wait_frame(vm, lambda f: compact(f) and desktop.crop(f, 230, 337, 141, 94) != labels)
+            labels = desktop.crop(small, 230, 380, 141, 33)
+            wait_frame(vm, lambda f: compact(f) and desktop.crop(f, 230, 380, 141, 33) != labels)
             vm.key('up')
             vm.key('left')
             wait_frame(vm, lambda f: not compact(f))
@@ -199,7 +249,7 @@ def gui(tmp, disk, password):
             wait_frame(vm, lambda f: not preview(f))
             require(not any(t in vm.log() for t in ('APP STOP', 'WM DENIED', 'Was ist ein Kernel')),
                     'Desktop error or prompt in log')
-    print('PULSE DESKTOP PASS | four meters, timed refresh, paging, resize, tabs, command, workspace preview')
+    print('PULSE DESKTOP PASS | 3 live plots, four meters, timed refresh, paging, resize, tabs, command, workspace preview')
 
 
 if __name__ == '__main__':

@@ -27,6 +27,7 @@ pub use crate::phys::{byte, put, read, write};
 pub struct Frames {
     head: u64,
     pub free: u64,
+    minimum_free: u64,
 }
 fn valid(pa: u64) -> bool {
     pa >= BASE && pa < END && (pa & 4095) == 0
@@ -39,7 +40,25 @@ impl Frames {
     // A restart reclaims only the old instance's scrubbed pages. Never
     // splice this temporary pool into the general allocator.
     pub fn empty() -> Self {
-        Self { head: 0, free: 0 }
+        Self {
+            head: 0,
+            free: 0,
+            minimum_free: 0,
+        }
+    }
+
+    // Sample only the main pool. Borrowed CPU pools and the restart
+    // allocator have independent counters, so no page is counted twice.
+    pub fn peak_used(&mut self) -> u64 {
+        let used = COUNT - self.minimum_free;
+        self.minimum_free = self.free;
+        used
+    }
+    fn account(&mut self, n: u64) {
+        self.free = self.free - n;
+        if self.free < self.minimum_free {
+            self.minimum_free = self.free;
+        }
     }
 
     pub fn init() -> Self {
@@ -55,6 +74,7 @@ impl Frames {
         Self {
             head: BASE,
             free: COUNT,
+            minimum_free: COUNT,
         }
     }
 
@@ -76,7 +96,7 @@ impl Frames {
                 fill_frame(pa, 0);
             }
         }
-        self.free = self.free - 1;
+        self.account(1);
         pa
     }
 
@@ -146,6 +166,12 @@ impl Frames {
             }
         }
         ensure(self.free == start, 0x10b);
+        // A sample must see the transient peak, even after every test
+        // allocation has already returned to the free list.
+        ensure(
+            self.peak_used() == COUNT && self.peak_used() == COUNT - start,
+            0x112,
+        );
         say!(b"FRAMES PASS owner double-free bounds scrub exhausted pressure restored=\0");
         crate::hex(start);
         crate::newline();
@@ -166,12 +192,16 @@ impl Frames {
             self.head = read(record(tail) + 8);
             write(record(tail) + 8, 0);
         }
-        self.free = self.free - n;
+        self.account(n);
         head
     }
     pub unsafe fn borrowed(head: u64, n: u64) -> Self {
         ensure(valid(head), 0x10e);
-        Self { head, free: n }
+        Self {
+            head,
+            free: n,
+            minimum_free: n,
+        }
     }
     pub fn finish(self, n: u64) -> u64 {
         ensure(self.free == n, 0x10f);

@@ -157,16 +157,22 @@ mod jobs;
 mod lumafly;
 #[path = "markdown_name.rs"]
 mod markdown_name;
-pub use self::lumafly::script::{present as script_view, script_action, script_file};
+pub use self::lumafly::script::{present as script_view, script_action, script_file, script_reload};
 pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
 pub use self::jobs::{job, progress, stop};
+// Drop the foreground conversation and Studio session with their renderer.
+// Persistent memories, scheduled work and detached windows are independent.
+pub fn end_desktop_session() {
+    dialog::clear();
+    lumafly::script::reset();
+}
 pub fn start_fly(frames: &mut Frames, kernel: u64) {
     lumafly::init();
     lumafly::tick(frames, kernel);
 }
 pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
-    crate::pulse_cpu::poll();
+    crate::pulse_cpu::poll(frames);
     let a = jobs::tick(frames, kernel);
     let b = lumafly::tick(frames, kernel);
     a || b

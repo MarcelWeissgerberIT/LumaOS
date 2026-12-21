@@ -111,6 +111,7 @@ fn status_left(status: u64, minute: u64) -> u64 {
 }
 impl Desktop {
     pub(super) fn toggle_search(&mut self) {
+        self.control.clear();
         self.search = !self.search;
         self.query = 0;
         self.selected = 0;
@@ -119,19 +120,19 @@ impl Desktop {
             say!(b"WM SEARCH\r\n\0");
         }
     }
-    fn choose(&mut self, index: u64) {
+    fn choose(&mut self, index: u64, frames: &mut Frames, kernel: u64) {
         let id = match_at(self.query, index);
         if id != 0 {
             self.toggle_search();
-            self.raise(id);
+            self.launch(id, frames, kernel);
         }
     }
-    pub(super) fn search_key(&mut self, k: u64) {
+    pub(super) fn search_key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
         let count = match_count(self.query);
         if k == 27 {
             self.toggle_search();
         } else if k == 13 {
-            self.choose(self.selected);
+            self.choose(self.selected, frames, kernel);
         } else if k == 141 && count != 0 {
             self.selected = if self.selected > 0 {
                 self.selected - 1
@@ -172,10 +173,10 @@ impl Desktop {
         }
         0
     }
-    pub(super) fn search_click(&mut self) {
+    pub(super) fn search_click(&mut self, frames: &mut Frames, kernel: u64) {
         let target = self.search_index();
         if target != 0 {
-            self.choose(target - 1);
+            self.choose(target - 1, frames, kernel);
         } else if !inside(self.mx, self.my, FIND_X, FIND_Y, 564, self.search_height())
             || inside(self.mx, self.my, FIND_X + 494, FIND_Y + 19, 50, 40)
         {

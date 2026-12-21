@@ -153,6 +153,7 @@ mod phys;
 mod pulse;
 mod pulse_ai;
 mod pulse_cpu;
+mod pulse_history;
 mod pulse_watch;
 mod smp;
 mod tasks;
@@ -178,6 +179,7 @@ pub extern "C" fn kernel_main() -> ! {
     program::test(&mut frames, kernel);
     language::test(&mut frames, kernel);
     pulse::init();
+    frames.peak_used();
     linux::batch(&mut frames, kernel);
     agent::start_fly(&mut frames, kernel);
     if gui {

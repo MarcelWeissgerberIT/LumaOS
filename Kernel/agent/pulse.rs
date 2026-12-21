@@ -2,7 +2,8 @@
 //! Do not route model output, file contents or stored facts into this parser.
 use super::*;
 use crate::{
-    pulse as stats, pulse_ai as ai, pulse_cpu as cpu, pulse_watch as watch, text::desktop,
+    pulse as stats, pulse_ai as ai, pulse_cpu as cpu, pulse_history as history,
+    pulse_watch as watch, text::desktop,
 };
 
 macro_rules! word {
@@ -277,8 +278,11 @@ pub(in crate::agent) fn command(out: &mut Text, p: u64, n: u64, free: u64, gui: 
     }
     let verb = args.word();
     let arg = args.rest();
-    cpu::poll();
-    if args.n == 0 || word!(args, b"live\0") || word!(args, b"processes\0") {
+    if args.n == 0
+        || word!(args, b"live\0")
+        || word!(args, b"processes\0")
+        || word!(args, b"history\0")
+    {
         summary(out, free);
         if gui {
             return OPEN_PULSE;
@@ -347,14 +351,66 @@ fn table(out: &mut Text) {
         print(out);
     }
 }
+fn reading(out: &mut Text, ppm: u64) {
+    if ppm > 0 && ppm < 1000 {
+        add!(out, b"<0.1%\0");
+    } else {
+        percent(out, div(ppm + 500, 1000));
+    }
+}
+// One printable character per completed interval, oldest on the left.
+fn trends(out: &mut Text) {
+    let count = history::count();
+    add!(out, b"samples=\0");
+    out.number(count);
+    add!(out, b" span_s=\0");
+    out.number(div(history::span() + 500000, 1000000));
+    print(out);
+    let mut s = 0u64;
+    while s < 3 {
+        match s {
+            0 => add!(out, b"CPU \0"),
+            1 => add!(out, b"RAM \0"),
+            _ => add!(out, b"AI  \0"),
+        }
+        let high = history::peak(s);
+        out.push(91);
+        let mut i = 0u64;
+        while i < count {
+            let v = history::value(i, s);
+            let k = if v == 0 { 0 } else { 1 + div(v * 8, high) };
+            out.push(get(b" .:-=+*#%@" as *const _ as u64 + k));
+            i = i + 1;
+        }
+        out.push(93);
+        if count != 0 {
+            out.space();
+            reading(out, history::latest(s));
+            add!(out, b" max=\0");
+            reading(out, high);
+        }
+        print(out);
+        s = s + 1;
+    }
+}
 pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: u64) -> bool {
     let args = parse(buf, n);
     if args.p == 0 {
         return false;
     }
     let mut out = Text { p: buf + 256, n: 0 };
+    if word!(args, b"history\0") {
+        cpu::poll(frames);
+        trends(&mut out);
+        return true;
+    }
+    if word!(args.word(), b"run\0") {
+        let command = args.rest();
+        crate::linux::supervise(frames, kernel, command.p, command.n);
+        return true;
+    }
     if word!(args, b"processes\0") {
-        cpu::poll();
+        cpu::poll(frames);
         table(&mut out);
         return true;
     }
@@ -370,13 +426,14 @@ pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: 
             next = now + period;
             sample = sample + 1;
             say!(b"\x1b[2J\x1b[H\0");
-            cpu::poll();
+            cpu::poll(frames);
             summary(&mut out, frames.free);
             print(&mut out);
             cores(&mut out);
             out.space();
             recovery(&mut out);
             print(&mut out);
+            trends(&mut out);
             table(&mut out);
             inference(&mut out);
             print(&mut out);

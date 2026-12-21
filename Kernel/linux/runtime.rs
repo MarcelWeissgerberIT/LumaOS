@@ -5,6 +5,7 @@
 //! <https://github.com/torvalds/linux/blob/master/include/uapi/linux/auxvec.h>
 use crate::memory::{byte, put, read, write, Frames, PAGE};
 use crate::mmu::{self, USER_RW, USER_RX};
+use crate::text::agent as messages;
 
 const FIRST: u64 = 0x10000;
 const END: u64 = 0x20000000;
@@ -554,7 +555,15 @@ fn enter(ctx: u64, deadline: u64) -> u64 {
     }
 }
 
-fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) -> u64 {
+fn execute(
+    kernel: u64,
+    root: u64,
+    table: u64,
+    ctx: u64,
+    entry: u64,
+    big: bool,
+    managed: bool,
+) -> u64 {
     let hz: u64;
     unsafe {
         write(ctx + 248, TOP - 3072);
@@ -580,18 +589,49 @@ fn execute(kernel: u64, root: u64, table: u64, ctx: u64, entry: u64, big: bool) 
         4096u64
     };
     let mut calls = 0u64;
+    if managed {
+        say!(messages::PULSE_KEYS.ptr());
+        crate::newline();
+    }
     loop {
         if expired(deadline) {
             return TIMEOUT;
         }
         mmu::switch(root | (ASID << 48));
-        let trap = enter(ctx, if active { now() + (hz >> 7) } else { deadline });
+        let until = if active || managed {
+            let slice = now() + (hz >> 7);
+            if slice < deadline {
+                slice
+            } else {
+                deadline
+            }
+        } else {
+            deadline
+        };
+        let trap = enter(ctx, until);
         let esr: u64;
         let far: u64;
         unsafe {
             asm!("mrs {},esr_el1","mrs {},far_el1",out(reg)esr,out(reg)far,options(nostack));
             mmu::switch(kernel);
             timer_stop();
+        }
+        // Only a command explicitly started from the Luma terminal owns
+        // these controls. Never read a batch or interactive CLI stream.
+        if managed
+            && (trap == 1 || (trap == 0 && esr >> 26 == 0x15 && esr & 65535 == 0 && calls < limit))
+            && !expired(deadline)
+        {
+            let key = unsafe { crate::tasks::poll_uart() };
+            if key == 24 {
+                return super::MANUAL_STOP;
+            }
+            if key == 18 {
+                return super::MANUAL_RESTART;
+            }
+            if trap == 1 {
+                continue;
+            }
         }
         if trap == 1 && active && !expired(deadline) {
             if super::abi::schedule(ctx, table, deadline) != 0 {
@@ -677,7 +717,15 @@ fn release(frames: &mut Frames, table: u64) {
 
 /// Return 0..255 for exit status, 256 for invalid data, 257 for busy or out of
 /// space, 258 for timeout, 259 for an exception or 260 for a rejected call.
-pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64) -> u64 {
+/// Supervised execution can additionally yield MANUAL_STOP or MANUAL_RESTART.
+pub(super) fn run(
+    frames: &mut Frames,
+    kernel: u64,
+    src: u64,
+    argv: u64,
+    n: u64,
+    managed: bool,
+) -> u64 {
     if n == 0 || n > 127 || argv == 0 || src == 0 {
         return BAD;
     }
@@ -728,8 +776,18 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
         use crate::pulse;
         pulse::created(pulse::EXTERNAL, before - frames.free, 1);
         let start = pulse::now();
-        let status = execute(kernel, root, table, ctx, entry, big);
-        pulse::completed(pulse::EXTERNAL, start, status != 0, status == TIMEOUT, status == TRAP);
+        let status = execute(kernel, root, table, ctx, entry, big, managed);
+        if managed && (status == super::MANUAL_STOP || status == super::MANUAL_RESTART) {
+            pulse::interrupted(pulse::EXTERNAL, start);
+        } else {
+            pulse::completed(
+                pulse::EXTERNAL,
+                start,
+                status != 0,
+                status == TIMEOUT,
+                status == TRAP,
+            );
+        }
         pulse::released(pulse::EXTERNAL);
         status
     } else {

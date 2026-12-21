@@ -11,6 +11,30 @@ use crate::{pulse_watch as watch, vault};
 const CHECKPOINT: u64 = 0xce10_0000;
 
 impl Window {
+    // Keep edits across a user-requested replacement but discard pending
+    // operations. No key, click, reply, fetch or file write is redelivered.
+    pub(super) fn replace(&mut self, free: u64) -> bool {
+        let pages = if self.proc.mode() == WEB_PROCESS {
+            32
+        } else {
+            5
+        };
+        self.header(DRAW, 0, 0, false, free);
+        self.transfer_state(pages, false);
+        let fresh = self.proc.replace_desktop();
+        self.transfer_state(pages, true);
+        let ok = fresh && self.check_replacement(DRAW);
+        if fresh && !ok {
+            self.transfer_state(pages, true);
+        }
+        unsafe {
+            write(self.proc.page(0) + OP, 0);
+        }
+        self.failed = !ok;
+        wipe_checkpoint(pages);
+        ok
+    }
+
     fn transfer_state(&self, pages: u64, restore: bool) {
         let mut i = 0u64;
         while i < pages {
@@ -82,7 +106,11 @@ impl Window {
             self.recover(id, pages, ev);
             0
         };
-        vault::clear(CHECKPOINT, pages * PAGE);
+        wipe_checkpoint(pages);
         op
     }
+}
+
+fn wipe_checkpoint(pages: u64) {
+    vault::clear(CHECKPOINT, pages * PAGE);
 }

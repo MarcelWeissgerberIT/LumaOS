@@ -2,6 +2,9 @@
 //! The guest composites windows and the custom bitmap font.
 #[path = "mark.rs"]
 mod mark;
+#[path = "pulse_plot.rs"]
+mod pulse_plot;
+pub use self::pulse_plot::chart;
 use crate::display::{ATLAS, HEIGHT, SCREEN, WIDTH};
 use crate::memory::{byte, write};
 const BACK: u64 = 0xc6800000;

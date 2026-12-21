@@ -18,7 +18,7 @@ const SCRATCH: u64 = SESSION + 704;
 const GENERATED: u64 = SESSION + 768;
 const LIBRARY: u64 = SESSION + 1024;
 
-pub(super) fn reset() {
+pub(in crate::agent) fn reset() {
     clear(SESSION, 4096);
     windows::reset();
 }
@@ -179,7 +179,7 @@ fn diagnostic(out: &mut Text, code: u64, line: u64, column: u64) {
 mod design;
 #[path = "script_windows.rs"]
 mod windows;
-pub use self::windows::{script_action, script_file};
+pub use self::windows::{script_action, script_file, script_reload};
 
 const COUNTER: u64 = 1;
 const REMINDER: u64 = 2;

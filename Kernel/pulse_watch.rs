@@ -70,10 +70,15 @@ pub fn allow_restart(id: u64) -> bool {
     reserve(id, crate::pulse::now(), 60 * crate::pulse::hz())
 }
 pub fn restarted(id: u64) {
+    count_restart(id);
+    set(SIGNAL, 1);
+}
+// A manual launch is already visible to the requesting user. It does
+// not raise an automatic recovery notification or spend a retry.
+pub fn count_restart(id: u64) {
     let p = history(id) + RESTARTS;
     set(p, get(p) + 1);
     set(TOTAL, get(TOTAL) + 1);
-    set(SIGNAL, 1);
 }
 pub fn restart_failed(id: u64) {
     let p = history(id) + BLOCKED;

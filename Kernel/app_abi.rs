@@ -143,6 +143,14 @@ pub const FILE_GUARD: u64 = 44;
 pub const ACK_PULSE: u64 = 47;
 pub const OPEN_PULSE: u64 = 48;
 pub const PULSE_TAB: u64 = 3;
+// System-only drawing command, no guest-supplied pointers or samples.
+pub const PULSE_CHART: u64 = 13;
+// Control requests carry the role in ARG and its current serial in LEN.
+pub const PULSE_STOP: u64 = 49;
+pub const PULSE_RESTART: u64 = 50;
+pub const PULSE_CANCEL: u64 = 51;
+pub const PULSE_DENIED: u64 = 52;
+pub const PULSE_SELECT: u64 = 53;
 // System page 0. Only aggregate counters and a bounded list of fixed
 // size rows, each smaller than the unused tail of this message page.
 pub const PULSE_COUNT: u64 = 384;
@@ -162,8 +170,19 @@ pub const PULSE_RESTARTS: u64 = 504;
 pub const PULSE_BLOCKED: u64 = 512;
 pub const PULSE_WINDOW_US: u64 = 520;
 // Each row holds process type, calls, elapsed microseconds, private
-// frames, state, threads, last duration, errors, CPU load and restarts.
+// frames, state, threads, last duration, errors, CPU load, restarts,
+// current instance serial and capabilities (stop/restart/dirty/stopped).
 pub const PULSE_ROWS: u64 = 528;
-pub const PULSE_STRIDE: u64 = 80;
-pub const PULSE_LIMIT: u64 = 32;
+pub const PULSE_STRIDE: u64 = 96;
+pub const PULSE_LIMIT: u64 = 16;
+pub const PULSE_PENDING: u64 = 2080;
+pub const PULSE_TARGET: u64 = 2088;
+pub const PULSE_SERIAL: u64 = 2096;
+pub const PULSE_RESULT: u64 = 2104;
+// CPU, frame pool and AI in tenths of a percent. History stays in EL1.
+pub const PULSE_VALUES: u64 = 2112;
+pub const PULSE_POINTS: u64 = 2136;
+pub const PULSE_SPAN: u64 = 2144;
+pub const PULSE_TINY: u64 = 2152;
+pub const PULSE_PEAKS: u64 = 2160;
 pub const FLY_PULSE: u64 = 3872;

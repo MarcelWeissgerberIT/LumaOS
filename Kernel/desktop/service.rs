@@ -38,9 +38,13 @@ fn enabled(b: bool) -> u64 {
 }
 impl Window {
     pub(super) fn send(&mut self, ev: u64, a: u64, b: u64, focused: bool, free: u64) -> u64 {
-        if self.failed {
+        if self.failed || self.stopped() {
             return 0;
         }
+        self.header(ev, a, b, focused, free);
+        self.run_event(ev)
+    }
+    pub(super) fn header(&self, ev: u64, a: u64, b: u64, focused: bool, free: u64) {
         let d = self.proc.page(0);
         set(d + EVENT, ev);
         set(d + LANGUAGE, crate::language_id());
@@ -55,10 +59,9 @@ impl Window {
         set(d + IS_SEALED, enabled(lumafs::encrypted()));
         set(d + OP, 0);
         set(d + NPAINT, 0);
-        self.run_event(ev)
     }
     pub(super) fn control_at(&self, x: u64, y: u64) -> u64 {
-        if self.failed {
+        if self.failed || self.stopped() {
             return 0;
         }
         let mut i = val(self.proc.page(0) + NPAINT);
@@ -141,6 +144,23 @@ impl Window {
                             styled(left, top, at + 24, n, c, style);
                         }
                     }
+                    PULSE_CHART => {
+                        let w = arg & 65535;
+                        let h = (arg >> 16) & 65535;
+                        let series = arg >> 32;
+                        if self.proc.mode() == SYSTEM_APP
+                            && val(self.proc.page(1)) == PULSE_TAB
+                            && w >= 70
+                            && w <= avail
+                            && w <= 1200
+                            && h >= 18
+                            && h <= 160
+                            && y + h <= self.h - 6
+                            && series < 3
+                        {
+                            crate::paint::chart(left, top, w, h, c, series);
+                        }
+                    }
                     LANDSCAPE => {
                         let w = arg & 65535;
                         let h = (arg >> 16) & 65535;
@@ -215,7 +235,15 @@ impl Desktop {
     pub(super) fn load(&mut self, id: u64) -> bool {
         self.load_at(id, 0, false)
     }
-    pub(super) fn open_script_source(&mut self, file: u64) -> bool {
+    pub(super) fn open_script_source(
+        &mut self,
+        file: u64,
+        frames: &mut Frames,
+        kernel: u64,
+    ) -> bool {
+        if !self.start_window(NOTES, frames, kernel, true) {
+            return false;
+        }
         let dirty = val(self.notes.proc.page(0) + UNSAVED) != 0;
         if self.notes.failed || (dirty && self.document != file) {
             return false;
@@ -227,7 +255,7 @@ impl Desktop {
         true
     }
     fn load_at(&mut self, id: u64, offset: u64, flow: bool) -> bool {
-        if self.notes.failed {
+        if self.notes.failed || self.notes.stopped() {
             return false;
         }
         let page = self.notes.proc.page(2);
@@ -287,7 +315,10 @@ impl Desktop {
         !self.notes.failed
     }
     fn load_html(&mut self, id: u64, new_tab: bool) -> bool {
-        if self.web.failed || (new_tab && self.web.send(FLOW_TAB, 1, 0, false, 0) != FLOW_TAB) {
+        if self.web.stopped()
+            || self.web.failed
+            || (new_tab && self.web.send(FLOW_TAB, 1, 0, false, 0) != FLOW_TAB)
+        {
             return false;
         }
         let bytes = crate::browser::file(&self.web.proc, id);
@@ -303,7 +334,7 @@ impl Desktop {
     }
     // Called synchronously after a foreground request. Only the agent's
     // verified result can supply these IDs, never a request from an app.
-    fn show_flow(&mut self, target: u64, free: u64) -> bool {
+    fn show_flow(&mut self, target: u64, frames: &mut Frames, kernel: u64) -> bool {
         let folder = target & 255;
         let note = (target >> 8) & 255;
         let web = target >> 16;
@@ -325,10 +356,13 @@ impl Desktop {
         }
         self.drag = NONE;
         let mut complete = true;
-        if !self.files.failed && val(self.files.proc.page(0) + MODAL) == 0 {
+        if self.start_window(FILES, frames, kernel, true)
+            && !self.files.failed
+            && val(self.files.proc.page(0) + MODAL) == 0
+        {
             self.folder = folder;
             self.prepare(FILES);
-            self.files.send(REPLY, 1, 1, false, free);
+            self.files.send(REPLY, 1, 1, false, frames.free);
             if !self.files.failed {
                 self.snap(FILES, true);
                 self.raise(FILES);
@@ -337,7 +371,8 @@ impl Desktop {
             say!(b"WM FLOW KEEP FILES\r\n\0");
             complete = false;
         }
-        if !self.notes.failed
+        if self.start_window(NOTES, frames, kernel, true)
+            && !self.notes.failed
             && val(self.notes.proc.page(0) + UNSAVED) == 0
             && self.load_at(note, 0, true)
         {
@@ -348,7 +383,7 @@ impl Desktop {
             complete = false;
         }
         if web != 0 {
-            if self.load_html(web, true) {
+            if self.start_window(WEB, frames, kernel, true) && self.load_html(web, true) {
                 self.snap(WEB, true);
                 self.raise(WEB);
                 say!(b"WM FLOW WEB\r\n\0");
@@ -393,11 +428,15 @@ impl Desktop {
         say!(b"WM PULSE\r\n\0");
     }
     pub(super) fn prepare(&self, id: u64) {
+        if self.window(id).stopped() {
+            return;
+        }
         if id == SYSTEM_APP {
             use crate::lumadb as db;
             let d = self.system.proc.page(0);
             if self.pulse_visible() {
                 crate::pulse::project(d);
+                self.project_controls(d);
             }
             set(
                 d + APPEARANCE,
@@ -479,13 +518,16 @@ impl Desktop {
     }
     // Status codes 1 success, 2 error, 3 unsaved text, 4/5 clipboard,
     // 6 nonempty folder, 7 protected entry.
-    fn manage(&mut self, op: u64, index: u64, n: u64) -> u64 {
+    fn manage(&mut self, op: u64, index: u64, n: u64, frames: &mut Frames, kernel: u64) -> u64 {
         if index >= 127 || n > 15 {
             return 2;
         }
         let path = self.files.proc.page(0) + NEWNAME;
-        let dirty = val(self.notes.proc.page(0) + UNSAVED) != 0;
+        let dirty = !self.notes.stopped() && val(self.notes.proc.page(0) + UNSAVED) != 0;
         if op == OPEN && index == 0 && self.folder == 0 {
+            if !self.start_window(NOTES, frames, kernel, true) {
+                return 2;
+            }
             if self.document != 0 && dirty {
                 return 3;
             }
@@ -550,7 +592,7 @@ impl Desktop {
             if dir {
                 self.folder = id;
             } else if crate::browser::html_file(id) {
-                if !self.load_html(id, false) {
+                if !self.start_window(WEB, frames, kernel, true) || !self.load_html(id, false) {
                     return 2;
                 }
                 self.raise(WEB);
@@ -559,7 +601,9 @@ impl Desktop {
                 if self.document != id && dirty {
                     return 3;
                 }
-                if self.document != id && !self.load(id) {
+                if !self.start_window(NOTES, frames, kernel, true)
+                    || (self.document != id && !self.load(id))
+                {
                     return 2;
                 }
                 self.raise(NOTES);
@@ -606,16 +650,22 @@ impl Desktop {
         if id == 0
             || id > SCRIPT_B
             || (is_script(id) && self.script(id).file == 0)
+            || self.window(id).stopped()
             || self.window(id).failed
         {
             return;
         }
+        let monitor =
+            id == SYSTEM_APP && self.front() == id && self.pulse_visible() && !self.search;
         self.prepare(id);
         let confirming_close = is_script(id)
             && ev == CLICK
             && self.script(id).dirty()
             && val(self.window(id).proc.page(0) + MODAL) == ls::ACT_CLOSE;
         let op = self.edit_window(id).send(ev, a, b, true, frames.free);
+        if monitor && self.control_input(ev, a, b, op, frames, kernel) {
+            return;
+        }
         if id == FILES {
             let d = self.files.proc.page(0);
             let mode = val(d + MODAL);
@@ -696,7 +746,7 @@ impl Desktop {
             && ((id == LUMA && ((arg >= 1 && arg <= 4) || arg == WEB))
                 || (id == HELP && arg == LUMA))
         {
-            self.raise(arg);
+            self.launch(arg, frames, kernel);
             return;
         }
         let mut reply = 0u64;
@@ -793,19 +843,22 @@ impl Desktop {
                         extra = result.target;
                     } else if result.target > ls::EDIT && result.target < ls::EDIT + 256 {
                         let file = result.target - ls::EDIT;
-                        if !self.open_script_source(file) {
+                        if !self.open_script_source(file, frames, kernel) {
                             let kept = crate::text::fly::FLOW_KEPT;
                             reply = kept.len();
                             crate::vault::copy(self.agent.proc.page(4), kept.addr(), reply);
                         }
                     }
-                } else if result.kind == PROJECT && result.target != 0 {
+                } else if result.kind == PROJECT
+                    && result.target != 0
+                    && self.start_window(FILES, frames, kernel, true)
+                {
                     self.folder = result.target;
                     self.pending_op = 0;
                     self.files.send(REPLY, 1, 1, false, frames.free);
                     self.show_project();
                 } else if result.kind == LUMAFLY && result.target != 0 {
-                    if !self.show_flow(result.target, frames.free) {
+                    if !self.show_flow(result.target, frames, kernel) {
                         let notice = crate::text::fly::FLOW_KEPT;
                         if reply + 1 + notice.len() <= 256 {
                             let at = self.agent.proc.page(4) + reply;
@@ -817,7 +870,7 @@ impl Desktop {
                         }
                     }
                 } else if result.kind == OPEN_APP && result.target != 0 && result.target <= WEB {
-                    self.raise(result.target);
+                    self.launch(result.target, frames, kernel);
                 } else if result.kind == DESK && result.target != 0 {
                     self.switch(result.target);
                 } else if result.kind == END_CHAT {
@@ -832,7 +885,7 @@ impl Desktop {
             crate::newline();
         } else if id == FILES && op >= OPEN && op <= UP {
             let prev = self.folder;
-            reply = self.manage(op, arg, n);
+            reply = self.manage(op, arg, n, frames, kernel);
             self.pending_op = 0;
             extra = enabled(prev != self.folder);
             say!(b"WM FS op=\0");

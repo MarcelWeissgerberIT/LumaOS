@@ -1,7 +1,7 @@
 //! CPU 0 records the lifecycle of the real EL0 programs. IDs name reusable
 //! kernel roles, not PIDs. A serial plus a role identifies each incarnation.
-//! Four private pages between script scratch and the network arena contain
-//! counters, LumaFLY baselines, decoder metrics and per-core accounting.
+//! Five private pages between script scratch and the network arena contain
+//! counters, LumaFLY baselines, decoder metrics, CPU samples and history.
 use crate::app_abi::*;
 use crate::{memory, paint::div, pulse_ai as ai, pulse_cpu as cpu, pulse_watch as watch};
 
@@ -100,6 +100,12 @@ pub fn released(id: u64) {
 // End-of-dispatch samples include time spent waiting for other decoder
 // workers. This measures wall time, never a fabricated CPU percentage.
 pub fn completed(id: u64, start: u64, failed: bool, timeout: bool, trap: bool) {
+    finish(id, start, failed, timeout, trap, false);
+}
+pub fn interrupted(id: u64, start: u64) {
+    finish(id, start, false, false, false, true);
+}
+fn finish(id: u64, start: u64, failed: bool, timeout: bool, trap: bool, manual: bool) {
     if !enabled(id) {
         return;
     }
@@ -115,7 +121,7 @@ pub fn completed(id: u64, start: u64, failed: bool, timeout: bool, trap: bool) {
     set(p + CALLS, get(p + CALLS) + 1);
     set(p + TOTAL_US, get(p + TOTAL_US) + cost);
     // Let the decoder validate its output first. Traps are reported here.
-    if id != LM || failed || ai::active() == 0 {
+    if !manual && (id != LM || failed || ai::active() == 0) {
         watch::observe(id, cost, failed, timeout, trap);
     }
 }
@@ -171,7 +177,7 @@ pub fn known(id: u64) -> bool {
 // Only the System address space receives this projection. No kernel
 // pointer, program data, command line, model input or process handle.
 pub fn project(d: u64) {
-    cpu::poll();
+    crate::pulse_history::project(d);
     let t = now();
     let mut core = 0u64;
     while core < 4 {
@@ -207,6 +213,8 @@ pub fn project(d: u64) {
             set(dst + 56, item.errors);
             set(dst + 64, cpu::load(i));
             set(dst + 72, watch::restarts(i));
+            set(dst + 80, item.serial);
+            set(dst + 88, 0);
             n = n + 1;
         }
         i = i + 1;

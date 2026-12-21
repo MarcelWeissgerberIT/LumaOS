@@ -628,6 +628,10 @@ fn assistant(ui: &App) {
     }
     set(s + 40, choice);
     e.persist(ui);
+    // An answered question can be discarded. An unsent prompt cannot.
+    if e.len == 0 || get(result) != 0 {
+        set(ui.d + UNSAVED, 0);
+    }
 }
 fn language_options(ui: &App) {
     if ui.ev == DRAW {

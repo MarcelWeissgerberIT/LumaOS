@@ -672,7 +672,13 @@ impl Program {
     // mappings, stack and registers using this instance's frames alone.
     // No spare pages or raw pointer to the global allocator are required.
     pub fn restart(&mut self) -> bool {
-        if !self.timed_out() {
+        self.timed_out() && self.replace_desktop()
+    }
+
+    // Called after a deadline, or directly from the window manager after
+    // it has validated an explicit restart of one particular instance.
+    pub(crate) fn replace_desktop(&mut self) -> bool {
+        if self.ctx == 0 {
             return false;
         }
         let mode = self.mode();

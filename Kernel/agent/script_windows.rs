@@ -250,6 +250,28 @@ fn title(b: u64, name: Span) {
     clear(b + ls::NAME, 16);
     copy(b + ls::NAME, name.p, name.n);
 }
+// A stopped window retains no app data. Restore it from the bound
+// document in a clean planner without pressing a button or saving.
+pub fn script_reload(frames: &mut Frames, kernel: u64, id: u64, dst: u64, err: u64) -> bool {
+    let mut out = Text { p: err, n: 0 };
+    if !evaluate(frames, kernel, id, &READ_ONLY, &mut out) {
+        return false;
+    }
+    let len = fs::name(id, PATH, 15);
+    if len <= 3 || len > 15 {
+        return false;
+    }
+    title(
+        DESC,
+        Span {
+            p: PATH,
+            n: len - 3,
+        },
+    );
+    copy(dst, DESC, ls::WINDOW_BYTES);
+    true
+}
+
 pub fn script_action(
     frames: &mut Frames,
     kernel: u64,

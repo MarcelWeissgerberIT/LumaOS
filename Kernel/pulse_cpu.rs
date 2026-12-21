@@ -85,7 +85,7 @@ fn diff(p: u64) -> u64 {
         total - before
     }
 }
-fn sample(end: u64) {
+fn sample(end: u64, peak: u64) {
     let elapsed = end - unsafe { read(START) };
     if elapsed < unsafe { read(PERIOD) } || elapsed == 0 {
         return;
@@ -93,6 +93,8 @@ fn sample(end: u64) {
     unsafe {
         write(START, end);
         write(WINDOW, elapsed);
+        let mut busy_total = 0u64;
+        let mut ai_total = 0u64;
         let mut core = 0u64;
         while core < 4 {
             let at = lane(core, 0);
@@ -101,6 +103,7 @@ fn sample(end: u64) {
             // kernel failure. Bound a sample to the available core time.
             let ticks = if raw > elapsed { elapsed } else { raw };
             let busy = if core != 0 { ticks } else { elapsed - ticks };
+            busy_total = busy_total + busy;
             write(at + 256, percent(busy, elapsed));
             core = core + 1;
         }
@@ -114,6 +117,9 @@ fn sample(end: u64) {
                 core = core + 1;
             }
             write(lane(0, id) + 256, percent(used, elapsed));
+            if id == crate::app_abi::LM || id == crate::pulse::INTENT {
+                ai_total = ai_total + used;
+            }
             let p = instance(id);
             let total = sum(id);
             let delta = total - read(p + 8);
@@ -124,10 +130,14 @@ fn sample(end: u64) {
             );
             id = id + 1;
         }
+        crate::pulse_history::record(elapsed, busy_total, peak, ai_total);
     }
 }
-pub fn poll() {
-    sample(now());
+pub fn poll(frames: &mut crate::memory::Frames) {
+    let end = now();
+    if end - unsafe { read(START) } >= unsafe { read(PERIOD) } {
+        sample(end, frames.peak_used());
+    }
 }
 fn clear(at: u64, period: u64) {
     crate::vault::clear(CPU, 4096);
@@ -137,6 +147,7 @@ fn clear(at: u64, period: u64) {
     }
 }
 pub fn init() {
+    crate::pulse_history::init();
     // A deterministic two-window check, including a parallel process,
     // a partial interval, unattributed kernel work and idle decay.
     clear(10, 1000);
@@ -148,9 +159,9 @@ pub fn init() {
     charge(1, 6, 800);
     charge(2, 6, 750);
     charge(0, 2, 100);
-    sample(1009);
+    sample(1009, 0);
     crate::ensure(load(6) == 0, 0xd74);
-    sample(1010);
+    sample(1010, 100);
     crate::ensure(
         core_load(0) == 750
             && core_load(1) == 900
@@ -158,14 +169,22 @@ pub fn init() {
             && core_load(3) == 0
             && load(6) == 2150
             && instance_load(6) == 1550
+            && crate::pulse_history::latest(0) == 600000
+            && crate::pulse_history::latest(2) == 537500
             && load(2) == 100,
         0xd75,
     );
     add(CPU, 1500);
-    sample(2510);
+    sample(2510, 1);
     crate::ensure(
-        core_load(0) == 0 && core_load(1) == 0 && load(6) == 0 && percent(4000, 1000) == 4000,
+        core_load(0) == 0
+            && core_load(1) == 0
+            && load(6) == 0
+            && percent(4000, 1000) == 4000
+            && crate::pulse_history::latest(0) == 0
+            && crate::pulse_history::latest(2) == 0,
         0xd76,
     );
+    crate::pulse_history::reset();
     clear(now(), hz());
 }

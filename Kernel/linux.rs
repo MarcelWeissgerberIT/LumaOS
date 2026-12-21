@@ -1,6 +1,6 @@
 //! Limited Linux/AArch64 profile for manually started console programs.
 //! File paths, SVCs and buffers stay within the guest.
-use crate::text::console;
+use crate::text::{agent as messages, console};
 use crate::text::{commands, wire};
 use crate::{
     agent, lumafs as fs,
@@ -41,6 +41,8 @@ const NOT_INSTALLED: u64 = 261;
 const STORAGE: u64 = 262;
 const INVALID: u64 = 263;
 const EXISTS: u64 = 264;
+const MANUAL_STOP: u64 = 267;
+const MANUAL_RESTART: u64 = 268;
 
 fn get(p: u64) -> u64 {
     unsafe { byte(p) }
@@ -297,6 +299,9 @@ fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
         crate::newline();
         return;
     }
+    report(result);
+}
+fn report(result: u64) {
     match result {
         0 => say!(console::APPS_OK.ptr()),
         BAD_ARGS => say!(console::APPS_USAGE.ptr()),
@@ -312,6 +317,64 @@ fn execute(frames: &mut Frames, kernel: u64, p: u64, n: u64, machine: bool) {
             crate::hex(result);
             crate::newline();
         }
+    }
+}
+
+// A restart always follows a complete teardown and a second, explicit key.
+// The command buffer belongs to the terminal until this call returns.
+fn confirm_restart(frames: &mut Frames) -> bool {
+    say!(messages::PULSE_AGAIN.ptr());
+    crate::newline();
+    let until = crate::pulse::now() + 10 * crate::pulse::hz();
+    while crate::pulse::now() < until {
+        let key = unsafe { crate::tasks::poll_uart() };
+        if key != 256 {
+            return key == 114 || key == 82;
+        }
+        crate::pulse_cpu::poll(frames);
+        crate::desktop::idle();
+    }
+    false
+}
+pub fn supervise(frames: &mut Frames, kernel: u64, p: u64, n: u64) {
+    use crate::pulse::{sample, EXTERNAL};
+    if !fs::encrypted() {
+        report(STORAGE);
+        return;
+    }
+    if n == 0 || n > 127 {
+        report(BAD_ARGS);
+        return;
+    }
+    let mut i = 0u64;
+    while i < n {
+        if get(p + i) < 32 || get(p + i) > 126 {
+            report(BAD_ARGS);
+            return;
+        }
+        i = i + 1;
+    }
+    let mut previous = 0u64;
+    loop {
+        let before = frames.free;
+        unsafe { write(USED, 0) }
+        let result = packages::launch(frames, kernel, p, n, true);
+        crate::ensure(frames.free == before, 0xb91);
+        let current = sample(EXTERNAL, 0).serial;
+        if previous != 0 && current != previous {
+            crate::pulse_watch::count_restart(EXTERNAL);
+        }
+        output(false);
+        if result != MANUAL_STOP && result != MANUAL_RESTART {
+            report(result);
+            return;
+        }
+        say!(messages::PULSE_HALTED.ptr());
+        crate::newline();
+        if result == MANUAL_STOP || !confirm_restart(frames) {
+            return;
+        }
+        previous = current;
     }
 }
 
