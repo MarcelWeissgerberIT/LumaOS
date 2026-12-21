@@ -23,6 +23,7 @@ pub(super) fn init() -> bool {
         return false;
     }
     w(SIZE, size);
+    crate::pulse_ram::allocate(((size + 4095) >> 12) << 12);
     true
 }
 pub(in super::super) fn batch_call(nr: u64, t: u64, a: u64, b: u64, c: u64) -> u64 {

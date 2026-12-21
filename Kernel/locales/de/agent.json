@@ -130,7 +130,7 @@
   "PULSE_KEYS": "Ctrl+X beenden / Ctrl+R beenden und Neustart anfragen",
   "PULSE_HALTED": "Beendet.",
   "PULSE_AGAIN": "Zum Neustart innerhalb von 10 Sekunden R drücken. Andere Taste bricht ab.",
-  "PULSE_HELP": "Luma Pulse / Prozessübersicht\npulse live / history / processes / process ID\npulse cpu / ai / memory\npulse watch [on / off / ack]\npulse run APP\nCtrl+P",
+  "PULSE_HELP": "Luma Pulse / Prozessübersicht\npulse live / history / processes / process ID\npulse cpu / ai / memory\npulse hardware / io / gpu / npu\npulse watch [on / off / ack]\npulse run APP\nCtrl+P",
   "DB_HELP": "LumaDB 1.2 / db stats / maintenance\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [async|delete KEY]\ndb changes [EPOCH N] / cursor\ndb search QUERY",
   "DB_SAVED": "Gespeichert",
   "DB_DELETED": "Gelöscht",

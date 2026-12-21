@@ -461,7 +461,7 @@ pub(super) fn pin(marker: u64) -> u64 {
 }
 #[path = "maintenance.rs"]
 mod maintenance;
-pub(super) use self::maintenance::{busy, resume_later, FROZEN};
+pub(super) use self::maintenance::{background_bytes, busy, resume_later, FROZEN};
 pub use self::maintenance::{
     copied, metric, phase, scanned, schedule, service, service_tail, target,
 };

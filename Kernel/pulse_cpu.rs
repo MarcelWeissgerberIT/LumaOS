@@ -136,7 +136,13 @@ fn sample(end: u64, peak: u64) {
 pub fn poll(frames: &mut crate::memory::Frames) {
     let end = now();
     if end - unsafe { read(START) } >= unsafe { read(PERIOD) } {
-        sample(end, frames.peak_used());
+        crate::pulse_io::sample(end - unsafe { read(START) });
+        crate::pulse_accel::sample();
+        let used = crate::pulse_ram::sample(frames.peak_used());
+        sample(
+            end,
+            crate::pulse_history::ratio(used, crate::pulse_ram::total()),
+        );
     }
 }
 fn clear(at: u64, period: u64) {
@@ -186,5 +192,6 @@ pub fn init() {
         0xd76,
     );
     crate::pulse_history::reset();
+    crate::pulse_io::rebase();
     clear(now(), hz());
 }

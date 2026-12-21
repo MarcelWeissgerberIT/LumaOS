@@ -111,6 +111,15 @@ fn valid_list() -> bool {
     }
     true
 }
+// Only report the number of committed pages. No certificate bytes or
+// destination identifiers are exposed to the monitor.
+pub(super) fn ram_bytes() -> u64 {
+    let n = at(PINS + 8);
+    if at(TRUST) != 1 || n == 0 || n > MAX_PINS {
+        return 0;
+    }
+    PINS - TRUST + 4096 + n * SLOT
+}
 pub(super) fn init() {
     // Import the previous single-entry format once into the same table.
     if at(TRUST) != 0 {

@@ -130,7 +130,7 @@
   "PULSE_KEYS": "Ctrl+X stop / Ctrl+R stop and request restart",
   "PULSE_HALTED": "Stopped.",
   "PULSE_AGAIN": "Press R within 10 seconds to run again. Any other key cancels.",
-  "PULSE_HELP": "Luma Pulse / Process monitor\npulse live / history / processes / process ID\npulse cpu / ai / memory\npulse watch [on / off / ack]\npulse run APP\nCtrl+P",
+  "PULSE_HELP": "Luma Pulse / Process monitor\npulse live / history / processes / process ID\npulse cpu / ai / memory\npulse hardware / io / gpu / npu\npulse watch [on / off / ack]\npulse run APP\nCtrl+P",
   "DB_HELP": "LumaDB 1.2 / db stats / maintenance\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [async|delete KEY]\ndb changes [EPOCH N] / cursor\ndb search QUERY",
   "DB_SAVED": "Saved",
   "DB_DELETED": "Deleted",

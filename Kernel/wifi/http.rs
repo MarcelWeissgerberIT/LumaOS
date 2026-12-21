@@ -310,7 +310,7 @@ fn abort_stream(code: u64) -> u64 {
 
 // +IPD uses length-prefixed data. Even embedded lines such as "CLOSED"
 // stay separate from the AT control stream.
-fn receive(dst: u64, cap: u64) -> u64 {
+fn receive(dst: u64, cap: u64, sent_bytes: u64) -> u64 {
     let mut total = 0u64;
     let mut sent = false;
     let end = until(15);
@@ -331,7 +331,12 @@ fn receive(dst: u64, cap: u64) -> u64 {
                 total = total + 1;
                 i = i + 1;
             }
-        } else if e == SENT {
+            // ESP-AT exposes payload records rather than radio frames.
+            // Count only complete records and acknowledged sends, never
+            // control messages or UART bytes used during association.
+            crate::pulse_io::completed(crate::pulse_io::RX, n);
+        } else if e == SENT && !sent {
+            crate::pulse_io::completed(crate::pulse_io::TX, sent_bytes);
             sent = true;
         } else if e == END {
             if !sent {
@@ -390,7 +395,7 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
         active(false);
         0
     } else {
-        receive(dst, cap)
+        receive(dst, cap, req.size)
     };
     clear(MESSAGE, req.size);
     clear(RESPONSE, LIMIT);

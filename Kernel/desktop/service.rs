@@ -156,7 +156,7 @@ impl Window {
                             && h >= 18
                             && h <= 160
                             && y + h <= self.h - 6
-                            && series < 3
+                            && series < 7
                         {
                             crate::paint::chart(left, top, w, h, c, series);
                         }
@@ -410,6 +410,9 @@ impl Desktop {
             && val(self.system.proc.page(1)) == PULSE_TAB
     }
     pub(super) fn open_pulse(&mut self, free: u64) {
+        self.open_panel(free, OPEN_PULSE);
+    }
+    fn open_panel(&mut self, free: u64, panel: u64) {
         // Open the monitor with all columns on its first direct launch.
         // Keep any placement, snap or size the user has chosen.
         if self.system.order == 0
@@ -424,7 +427,7 @@ impl Desktop {
             self.system.h = 600;
         }
         self.raise(SYSTEM_APP);
-        self.system.send(SHOW_INFO, PULSE_TAB, 0, true, free);
+        self.system.send(SHOW_INFO, PULSE_TAB, panel, true, free);
         say!(b"WM PULSE\r\n\0");
     }
     pub(super) fn prepare(&self, id: u64) {
@@ -823,8 +826,11 @@ impl Desktop {
                 say!(b" bytes=\0");
                 crate::hex(result.n);
                 crate::newline();
-                if result.kind == OPEN_PULSE {
-                    self.open_pulse(frames.free);
+                if result.kind == OPEN_PULSE
+                    || result.kind == OPEN_HISTORY
+                    || result.kind == OPEN_DEVICES
+                {
+                    self.open_panel(frames.free, result.kind);
                 } else if result.kind == ls::RESULT {
                     if result.target == ls::WINDOW {
                         let error = self.open_script(frames, kernel);

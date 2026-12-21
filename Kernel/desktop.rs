@@ -513,6 +513,9 @@ impl Desktop {
     }
     fn draw(&mut self, free: u64) {
         begin();
+        if self.pulse_visible() {
+            crate::pulse_ram::project(self.system.proc.page(0), free);
+        }
         self.draw_bar();
         let front = self.front();
         let mut id = self.after(0);

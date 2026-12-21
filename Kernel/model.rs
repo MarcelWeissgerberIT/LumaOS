@@ -145,6 +145,7 @@ impl Model {
                     write(slot, pa);
                 }
                 self.resident = self.resident + BLOCK;
+                crate::pulse_ram::model(self.resident);
                 return true;
             }
             i = i + 1;
@@ -209,6 +210,7 @@ impl Model {
             write(word, busy - bit);
         }
         self.resident = self.resident - BLOCK;
+        crate::pulse_ram::model(self.resident);
         true
     }
 

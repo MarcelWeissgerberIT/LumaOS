@@ -152,6 +152,15 @@ pub fn init() {
 pub fn online() -> bool {
     crate::smp::id() == 0 && at(DEVICE) != 0 && virtio::reg(at(DEVICE), 0x70) == 15
 }
+pub fn ram_bytes() -> u64 {
+    let state = 4096 + tls::ram_bytes();
+    if at(DEVICE) == 0 {
+        return state;
+    }
+    // Two queues and 32 receive buffers, then TX, input, request,
+    // DNS, two body pages and the response buffer.
+    state + 6 * 4096 + 65536 + 6 * 4096 + 65536
+}
 pub fn status() -> u64 {
     at(STATUS)
 }

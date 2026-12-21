@@ -93,6 +93,9 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
     # Physical RAM in virt starts at 1 GiB. Keep the model placement fixed
     # and reserve only virtual memory here. QEMU faults pages in on use.
     ram += 4096
+    # Some bare-metal ELF loaders omit the DTB if its padded image
+    # would overlap the kernel. Pass the same MiB allocation as -m.
+    extra += flag(0xc300d068, ram << 20)
     return [emulator(), '-machine', 'virt,gic-version=2', '-cpu', cpu,
             '-accel', 'tcg,thread=multi', '-m', str(ram), '-smp', '4',
             '-nodefaults', '-monitor', 'none', '-kernel', str(kernel)] + extra

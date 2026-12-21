@@ -51,7 +51,7 @@ fn stroke(x: u64, top: u64, y: u64, prev: u64, color: u64) {
     }
 }
 pub fn chart(x: u64, y: u64, w: u64, h: u64, color: u64, series: u64) {
-    if series >= 3 || w < 70 || h < 18 || w > WIDTH || h > HEIGHT || x > WIDTH - w || y > HEIGHT - h
+    if series >= 7 || w < 70 || h < 18 || w > WIDTH || h > HEIGHT || x > WIDTH - w || y > HEIGHT - h
     {
         return;
     }
@@ -77,9 +77,9 @@ pub fn chart(x: u64, y: u64, w: u64, h: u64, color: u64, series: u64) {
     let max = history::peak(series);
     let mut min = 0u64;
     // RAM has a persistent baseline. Show its working range with a
-    // minimum scale of 0.1 percentage points to avoid amplifying noise.
-    if series == 1 && max > 1000 {
-        min = max - 1000;
+    // minimum scale of 0.01 percentage points to show short allocations.
+    if series == 1 && max > 100 {
+        min = max - 100;
         let mut i = 0u64;
         while i < n {
             let v = history::value(i, series);

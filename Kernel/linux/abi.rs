@@ -106,6 +106,8 @@ pub(super) fn reset() {
 }
 pub(super) fn begin(name: u64, n: u64) {
     reset();
+    // ABI state, signal table, first thread, executable path and seed.
+    crate::pulse_ram::allocate(5 * 4096);
     vault::copy(0xcf120000, b"/bin/" as *const _ as u64, 5);
     vault::copy(0xcf120005, name, n);
     put(BRK, HEAP);
@@ -245,6 +247,7 @@ fn clone_thread(ctx: u64, t: u64, flags: u64, sp: u64, parent: u64, tls: u64, ch
         put(slot + CLEAR_TID, child);
     }
     put(slot + STATUS, READY);
+    crate::pulse_ram::allocate(4096);
     let mut live = 0u64;
     let mut index = 0u64;
     while index < MAX_THREADS {
@@ -499,6 +502,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64, deadline: u64) -> u64 {
                 wake(p, 1);
             }
             put(cur + STATUS, 0);
+            crate::pulse_ram::release(4096);
             let mut i = 0u64;
             while i < MAX_THREADS && val(thread(i) + STATUS) == 0 {
                 i = i + 1;

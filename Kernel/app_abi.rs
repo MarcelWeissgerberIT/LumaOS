@@ -151,6 +151,8 @@ pub const PULSE_RESTART: u64 = 50;
 pub const PULSE_CANCEL: u64 = 51;
 pub const PULSE_DENIED: u64 = 52;
 pub const PULSE_SELECT: u64 = 53;
+pub const OPEN_DEVICES: u64 = 54;
+pub const OPEN_HISTORY: u64 = 55;
 // System page 0. Only aggregate counters and a bounded list of fixed
 // size rows, each smaller than the unused tail of this message page.
 pub const PULSE_COUNT: u64 = 384;
@@ -179,10 +181,23 @@ pub const PULSE_PENDING: u64 = 2080;
 pub const PULSE_TARGET: u64 = 2088;
 pub const PULSE_SERIAL: u64 = 2096;
 pub const PULSE_RESULT: u64 = 2104;
-// CPU, frame pool and AI in tenths of a percent. History stays in EL1.
+// CPU, system memory and AI in tenths of a percent. History stays in EL1.
 pub const PULSE_VALUES: u64 = 2112;
 pub const PULSE_POINTS: u64 = 2136;
 pub const PULSE_SPAN: u64 = 2144;
 pub const PULSE_TINY: u64 = 2152;
 pub const PULSE_PEAKS: u64 = 2160;
+// System memory in bytes. Reserved space excludes committed pages.
+pub const PULSE_RAM_USED: u64 = 2184;
+pub const PULSE_RAM_TOTAL: u64 = 2192;
+pub const PULSE_RAM_RESERVED: u64 = 2200;
+// Four u64 values each, in RX / TX / read / write order.
+pub const PULSE_IO_RATES: u64 = 2208;
+pub const PULSE_IO_TOTALS: u64 = 2240;
+pub const PULSE_IO_PEAKS: u64 = 2272;
+// Online network / block, valid GPU / NPU readings, GPU / NPU present.
+pub const PULSE_DEVICES: u64 = 2304;
+// Parts per million, meaningful only with the corresponding valid bit.
+pub const PULSE_GPU: u64 = 2312;
+pub const PULSE_NPU: u64 = 2320;
 pub const FLY_PULSE: u64 = 3872;

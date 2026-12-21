@@ -225,12 +225,14 @@ fn change(table: u64, va: u64, len: u64, prot: u64, action: u64) -> bool {
                 if read(p) != 0 {
                     if !shared_page(read(p) & MASK) {
                         clear(read(p) & MASK);
+                        crate::pulse_ram::release(PAGE);
                     }
                     write(p, 0);
                 }
             } else {
                 if action == 0 {
                     clear(physical(a));
+                    crate::pulse_ram::allocate(PAGE);
                 }
                 let pa = if action == 1 {
                     read(p) & MASK
@@ -330,6 +332,7 @@ fn page(frames: &mut Frames, table: u64, va: u64, flags: u64) -> u64 {
             frames.need(ASID)
         } else {
             clear(BASE + va);
+            crate::pulse_ram::allocate(PAGE);
             BASE + va
         };
         write(pte, pa | flags);
@@ -775,6 +778,7 @@ pub(super) fn run(
         // The separate ELF backing arena is not part of the frame pool.
         use crate::pulse;
         pulse::created(pulse::EXTERNAL, before - frames.free, 1);
+        crate::pulse_ram::image(0);
         let start = pulse::now();
         let status = execute(kernel, root, table, ctx, entry, big, managed);
         if managed && (status == super::MANUAL_STOP || status == super::MANUAL_RESTART) {

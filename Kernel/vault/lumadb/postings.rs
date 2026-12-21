@@ -50,6 +50,9 @@ impl Index {
     // its complete 64-bit fingerprint in the following word.
     fn push(&self, head: u64, at: u64, seq: u64, weight: u64) {
         let old = load(head);
+        if old == 0 {
+            db::ram::vector(self.heads, head);
+        }
         save(
             self.pool + at * 8,
             (old & LINK) | (seq << 27) | (weight << 49),
@@ -102,7 +105,9 @@ impl Index {
             at = at + 1;
             i = i + 1;
         }
-        save(self.cells + (seq - 1) * 8, load(DOC + NORM) << 43);
+        let cell = self.cells + (seq - 1) * 8;
+        db::ram::vector(self.heads, cell);
+        save(cell, load(DOC + NORM) << 43);
         save(meta + USED, at);
         true
     }
@@ -322,6 +327,40 @@ impl Bound {
     }
 }
 
+// The sparse page map counts heads and cells. The posting pool grows
+// contiguously from a potentially unaligned address, separately per bank.
+pub(super) fn ram_bytes(meta: u64) -> u64 {
+    if load(meta + INDEXED) == 0 {
+        return 4096;
+    }
+    let index = Index::new(meta);
+    let prefix = index.cells - meta + load(meta + INDEXED) * 8;
+    let remaining = load(meta + REMAINING);
+    let bytes = if remaining == 0 {
+        load(meta + USED) * 8
+    } else if remaining > prefix {
+        remaining - prefix
+    } else {
+        0
+    };
+    if bytes == 0 {
+        return 4096;
+    }
+    let first = index.pool & 0xffff_ffff_ffff_f000;
+    let last = vault::page_bytes(index.pool + bytes);
+    let shared = if db::ram::shares_pool(index.heads, index.pool) {
+        4096
+    } else {
+        0
+    };
+    let directory = if meta == SMALL && last > DIRECTORY && load(DIRECTORY) != 0 {
+        4096
+    } else {
+        0
+    };
+    4096 + last - first - shared - directory
+}
+
 // Treat the metadata, heads, indexed cells and occupied pool as one
 // logical range. Skip the unused gap between cells and pool. The cursor
 // and all lengths needed to resume are in the first metadata words.
@@ -345,6 +384,10 @@ pub(super) fn reclaim(meta: u64, budget: u64) -> bool {
     }
     if left < end {
         vault::clear(meta + left, end - left);
+        // A terminal reset discards the whole map in one operation.
+        if budget < 2 << 30 {
+            db::ram::scrub_vector(index.heads, left, end);
+        }
     }
     if left != 0 {
         save(meta + REMAINING, left);

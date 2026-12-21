@@ -103,7 +103,7 @@ impl Window {
     fn pick(&self, ev: u64, a: u64, b: u64) -> u64 {
         let s = self.proc.page(1);
         let page = get(s + layout::PAGE_AT);
-        if page >= PULSE_LIMIT {
+        if page >= PULSE_LIMIT || get(s + layout::DETAILS) > 1 {
             return 0;
         }
         let table = Table::new(self.h, get(s + layout::DETAILS) == 1);

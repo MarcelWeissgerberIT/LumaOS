@@ -20,6 +20,10 @@ const BG_STATUS: u64 = BG_REQUEST + 16;
 const BG_EXPECT: u64 = BG_REQUEST + 24;
 const BG_START: u64 = BG_REQUEST + 32;
 const BG_READY: u64 = BG_REQUEST + 40;
+// Completion can be consumed by either path. For writes, VirtIO returns
+// only the status byte, so retain the submitted length in EL1.
+const BG_OP: u64 = BG_REQUEST + 48;
+const BG_LENGTH: u64 = BG_REQUEST + 56;
 // Peak synchronous device latencies while a maintenance job runs.
 // Include queue notification time. An asynchronous background completion
 // observed by io() does not end the foreground sample.
@@ -165,12 +169,22 @@ fn expected(op: u64, length: u64, head: u64) -> u64 {
     (returned << 32) | (head + 1)
 }
 
+fn account(op: u64, length: u64) {
+    use crate::pulse_io;
+    if op == IN {
+        pulse_io::completed(pulse_io::READ, length);
+    } else if op == OUT {
+        pulse_io::completed(pulse_io::WRITE, length);
+    }
+}
+
 fn complete_background(result: u64) -> bool {
     unsafe {
         if result == 0 || result != read(BG_EXPECT) || read(BG_READY) != 0 || byte(BG_STATUS) != 0 {
             return false;
         }
         write(BG_READY, 1);
+        account(read(BG_OP), read(BG_LENGTH));
     }
     true
 }
@@ -187,6 +201,8 @@ pub fn background(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool 
     }
     unsafe {
         write(BG_START, now());
+        write(BG_OP, op);
+        write(BG_LENGTH, length);
         write(BG_EXPECT, expected(op, length, BG_HEAD));
         write(BG_READY, 0);
     }
@@ -237,7 +253,11 @@ pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
                         }
                     }
                 }
-                return unsafe { byte(STATUS) } == 0;
+                if unsafe { byte(STATUS) } != 0 {
+                    return false;
+                }
+                account(op, length);
+                return true;
             }
             if !complete_background(result) {
                 return false;

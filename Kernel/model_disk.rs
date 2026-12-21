@@ -59,6 +59,9 @@ fn load(dev: u64, bytes: u64) -> bool {
                 if item != (((n + 1) << 32) | 1) || unsafe { byte(STATUS) } != 0 {
                     return false;
                 }
+                // Only complete sectors use the block device. The boot
+                // loader supplies any trailing partial sector separately.
+                crate::pulse_io::completed(crate::pulse_io::READ, n);
                 break;
             }
             if now() - begin > hz * 8 {
@@ -97,6 +100,7 @@ pub fn select() -> u64 {
         unsafe { read(0xc300d010) } == bytes & 511 && load(model, bytes),
         0xc22,
     );
+    crate::pulse_io::model_loaded();
     say!(b"GGUF READY read-only bytes=\0");
     crate::hex(bytes);
     crate::newline();

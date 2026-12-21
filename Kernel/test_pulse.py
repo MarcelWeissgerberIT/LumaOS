@@ -53,8 +53,8 @@ def console(disk, password):
         history = ask(u, 'pulse history', 'CPU [', 'RAM [', 'AI  [', 'max=')
         count = int(re.search(r'samples=(\d+)', history)[1])
         series = re.findall(r'\[([ .:\-=+*#%@]+)\]', history)
-        require(5 <= count <= 60 and len(series) == 3 and
-                all(len(s) == count and '@' in s for s in series), history)
+        require(5 <= count <= 60 and len(series) == 5 and
+                all(len(s) == count for s in series) and all('@' in s for s in series[:3]), history)
         ask(u, 'pulse watch', 'Monitoring on.')
         for code in ('de', 'fr', 'it', 'fi', 'zh', 'en'):
             ask(u, 'lang ' + code)
@@ -92,6 +92,7 @@ def watcher(tmp, disk, password):
             bad = (b'summe 18446744073709551615 1', b'Exit 0x3')
             good = (b'summe 17 25', b'42\r\nOK')
             apps([bad, bad])
+            ask(u, 'pulse memory', 'external=0')
             ask(u, 'pulse watch', 'No alerts.')
             back()
             apps([bad])
@@ -114,6 +115,7 @@ def watcher(tmp, disk, password):
             ask(u, 'pulse watch on', 'No alerts.')
             back()
             apps([(b'probe t', b'Time limit')])
+            ask(u, 'pulse memory', 'external=0')
             ask(u, 'pulse watch', 'Time limit')
             report = ask(u, 'pulse process 11', 'restarts=0')
             match = re.search(r'core_us=(\d+)/0/0/0', report)

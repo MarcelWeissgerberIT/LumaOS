@@ -1,6 +1,8 @@
 //! Direct, local commands shared by the Luma prompt and LumaFLY.
 //! Do not route model output, file contents or stored facts into this parser.
 use super::*;
+use crate::pulse_accel as accel;
+use crate::pulse_io as io;
 use crate::{
     pulse as stats, pulse_ai as ai, pulse_cpu as cpu, pulse_history as history,
     pulse_watch as watch, text::desktop,
@@ -178,6 +180,39 @@ fn memory(out: &mut Text, free: u64) {
     out.number(free * 4);
     add!(out, b" pool_KiB=\0");
     out.number((crate::memory::END - crate::memory::BASE) >> 10);
+    let s = crate::pulse_ram::snapshot(free);
+    add!(out, b"\nRAM_KiB=\0");
+    out.number(s.used >> 10);
+    add!(out, b" total_KiB=\0");
+    if crate::pulse_ram::total() == 0 {
+        add!(out, b"-- reserved_KiB=--\0");
+    } else {
+        out.number(crate::pulse_ram::total() >> 10);
+        add!(out, b" reserved_KiB=\0");
+        out.number(s.reserved >> 10);
+    }
+}
+fn breakdown(out: &mut Text, free: u64) {
+    let s = crate::pulse_ram::snapshot(free);
+    memory(out, free);
+    print(out);
+    add!(out, b"KiB kernel=\0");
+    out.number(s.kernel >> 10);
+    add!(out, b" frames=\0");
+    out.number(s.frames >> 10);
+    add!(out, b" graphics=\0");
+    out.number(s.graphics >> 10);
+    add!(out, b" models=\0");
+    out.number(s.models >> 10);
+    add!(out, b" files=\0");
+    out.number(s.files >> 10);
+    add!(out, b" db=\0");
+    out.number(s.db >> 10);
+    add!(out, b" drivers=\0");
+    out.number(s.drivers >> 10);
+    add!(out, b" external=\0");
+    out.number(s.external >> 10);
+    print(out);
 }
 fn summary(out: &mut Text, free: u64) {
     add!(out, b"Luma Pulse  /  CPU 4\n\0");
@@ -278,14 +313,21 @@ pub(in crate::agent) fn command(out: &mut Text, p: u64, n: u64, free: u64, gui: 
     }
     let verb = args.word();
     let arg = args.rest();
-    if args.n == 0
-        || word!(args, b"live\0")
-        || word!(args, b"processes\0")
-        || word!(args, b"history\0")
-    {
+    let devices = word!(args, b"io\0")
+        || word!(args, b"hardware\0")
+        || word!(args, b"gpu\0")
+        || word!(args, b"npu\0");
+    let history = word!(args, b"history\0");
+    if args.n == 0 || word!(args, b"live\0") || word!(args, b"processes\0") || history || devices {
         summary(out, free);
         if gui {
-            return OPEN_PULSE;
+            return if devices {
+                OPEN_DEVICES
+            } else if history {
+                OPEN_HISTORY
+            } else {
+                OPEN_PULSE
+            };
         }
     } else if word!(args, b"cpu\0") {
         cores(out);
@@ -358,6 +400,54 @@ fn reading(out: &mut Text, ppm: u64) {
         percent(out, div(ppm + 500, 1000));
     }
 }
+fn accelerators(out: &mut Text) {
+    let mut id = accel::GPU;
+    while id <= accel::NPU {
+        if id == accel::GPU {
+            add!(out, b"GPU=\0");
+        } else {
+            add!(out, b"  NPU=\0");
+        }
+        if accel::valid(id) {
+            reading(out, accel::ppm(id));
+        } else {
+            out.msg(desktop::PULSE_ABSENT);
+            if accel::present(id) {
+                add!(out, b" (\0");
+                out.msg(desktop::PULSE_NO_METER);
+                out.push(41);
+            }
+        }
+        id = id + 1;
+    }
+    print(out);
+}
+fn transfers(out: &mut Text) {
+    add!(out, b"network=\0");
+    out.number(io::network());
+    add!(out, b" disks=\0");
+    out.number(io::disks());
+    print(out);
+    let mut i = 0u64;
+    while i < 4 {
+        match i {
+            0 => add!(out, b"rx\0"),
+            1 => add!(out, b"tx\0"),
+            2 => add!(out, b"read\0"),
+            _ => add!(out, b"write\0"),
+        }
+        add!(out, b" bytes=\0");
+        out.number(io::bytes(i));
+        add!(out, b" ops=\0");
+        out.number(io::ops(i));
+        add!(out, b" B/s=\0");
+        out.number(io::rate(i));
+        add!(out, b" max=\0");
+        out.number(history::peak(i + 3));
+        print(out);
+        i = i + 1;
+    }
+}
 // One printable character per completed interval, oldest on the left.
 fn trends(out: &mut Text) {
     let count = history::count();
@@ -367,11 +457,24 @@ fn trends(out: &mut Text) {
     out.number(div(history::span() + 500000, 1000000));
     print(out);
     let mut s = 0u64;
-    while s < 3 {
+    while s < 7 {
         match s {
             0 => add!(out, b"CPU \0"),
             1 => add!(out, b"RAM \0"),
-            _ => add!(out, b"AI  \0"),
+            2 => add!(out, b"AI  \0"),
+            3 => add!(out, b"RX  \0"),
+            4 => add!(out, b"TX  \0"),
+            5 => add!(out, b"RD  \0"),
+            _ => add!(out, b"WR  \0"),
+        }
+        if (s == 1 && crate::pulse_ram::total() == 0)
+            || (s >= 3 && s < 5 && io::network() == 0)
+            || (s >= 5 && io::disks() == 0)
+        {
+            add!(out, b"--\0");
+            print(out);
+            s = s + 1;
+            continue;
         }
         let high = history::peak(s);
         out.push(91);
@@ -383,11 +486,16 @@ fn trends(out: &mut Text) {
             i = i + 1;
         }
         out.push(93);
-        if count != 0 {
+        if count != 0 && s < 3 {
             out.space();
             reading(out, history::latest(s));
             add!(out, b" max=\0");
             reading(out, high);
+        } else if count != 0 {
+            out.space();
+            out.number(history::latest(s));
+            add!(out, b" B/s max=\0");
+            out.number(high);
         }
         print(out);
         s = s + 1;
@@ -399,6 +507,25 @@ pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: 
         return false;
     }
     let mut out = Text { p: buf + 256, n: 0 };
+    if word!(args, b"gpu\0") || word!(args, b"npu\0") {
+        cpu::poll(frames);
+        accelerators(&mut out);
+        return true;
+    }
+    if word!(args, b"memory\0") {
+        cpu::poll(frames);
+        breakdown(&mut out, frames.free);
+        return true;
+    }
+    if word!(args, b"io\0") || word!(args, b"hardware\0") {
+        cpu::poll(frames);
+        if word!(args, b"hardware\0") {
+            breakdown(&mut out, frames.free);
+            accelerators(&mut out);
+        }
+        transfers(&mut out);
+        return true;
+    }
     if word!(args, b"history\0") {
         cpu::poll(frames);
         trends(&mut out);
@@ -433,6 +560,7 @@ pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: 
             out.space();
             recovery(&mut out);
             print(&mut out);
+            accelerators(&mut out);
             trends(&mut out);
             table(&mut out);
             inference(&mut out);

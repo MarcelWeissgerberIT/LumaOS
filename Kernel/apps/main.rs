@@ -755,6 +755,9 @@ mod pulse;
 fn info(ui: &App) {
     if ui.ev == SHOW_INFO {
         set(ui.s, if ui.a == PULSE_TAB { PULSE_TAB } else { 1 });
+        if ui.a == PULSE_TAB {
+            pulse::open(ui);
+        }
         return;
     }
     let view = get(ui.s);

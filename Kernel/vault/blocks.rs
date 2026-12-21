@@ -63,10 +63,17 @@ pub(super) fn index() -> bool {
         i = i + 1;
     }
     let mut expected = 0u64;
+    let mut bytes = 0u64;
     i = 1;
     while i < 256 {
-        expected = expected + blocks_for(lumafs::bulk_len(i));
+        let blocks = blocks_for(lumafs::bulk_len(i));
+        expected = expected + blocks;
+        // Each file owns a separate, page-aligned run of pointers.
+        bytes = bytes + page_bytes(blocks * 8);
         i = i + 1;
+    }
+    if expected == count {
+        set(LOOKUP_BYTES, bytes);
     }
     expected == count
 }

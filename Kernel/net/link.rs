@@ -54,6 +54,9 @@ fn transmit(n: u64) -> bool {
         let done = virtio::pop(dev, TX, N);
         if done != 0 {
             if done == 1 {
+                // Count the completed frame including Ethernet padding,
+                // excluding the VirtIO transport header.
+                crate::pulse_io::completed(crate::pulse_io::TX, i);
                 return true;
             }
             break;
@@ -87,6 +90,7 @@ fn receive(deadline: u64) -> u64 {
         virtio::submit(RX, id, N);
         virtio::kick(dev);
         if ok {
+            crate::pulse_io::completed(crate::pulse_io::RX, size - HDR);
             return size - HDR;
         }
     }

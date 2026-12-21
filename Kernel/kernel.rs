@@ -151,9 +151,13 @@ mod model;
 mod model_disk;
 mod phys;
 mod pulse;
+mod pulse_accel;
 mod pulse_ai;
 mod pulse_cpu;
+mod pulse_dtb;
 mod pulse_history;
+mod pulse_io;
+mod pulse_ram;
 mod pulse_watch;
 mod smp;
 mod tasks;
@@ -161,10 +165,22 @@ mod tasks;
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
     say!(b"LumaOS 0.9.5 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    let dtb = pulse_dtb::capacity();
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);
+    let ram = if dtb != 0 {
+        say!(b"RAM DTB bytes=\0");
+        dtb
+    } else {
+        say!(b"RAM boot bytes=\0");
+        pulse_dtb::boot_capacity()
+    };
+    hex(ram);
+    newline();
+    pulse_io::init();
     crypto::test(&mut frames);
     let gui = display::init(&mut frames);
+    pulse_ram::init(ram, gui);
     smp::init(kernel);
     transfer::unlock();
     lumafs::init();

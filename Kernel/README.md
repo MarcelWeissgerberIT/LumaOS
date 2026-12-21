@@ -57,7 +57,7 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 
 ## Luma Pulse
 
-**Strg+P** öffnet die [Live-Ansicht](../Desktop/LumaPulse.png) im Systemfenster. Sie zeigt die letzten 60 Messintervalle für CPU, RAM-Pool und lokale KI. Über die Prozessliste kannst du Desktop-Apps beenden oder mit ihrem Fensterinhalt neu starten. Im Luma-Terminal zeigt `pulse history` den Verlauf einmalig und `pulse live` fortlaufend bis zur Eingabe von **Q**. Über `pulse run APP` lassen sich installierte ARM64-Programme mit Tastatursteuerung starten. Die [Anleitung](LumaPulse.md#deutsch) erklärt Messwerte, Schutz vor Datenverlust und automatische Wiederherstellung.
+**Strg+P** öffnet die [Live-Ansicht](../Desktop/LumaPulse.png) im Systemfenster. Sie zeigt die letzten 60 Messintervalle für CPU, Gast-RAM und lokale KI. Mit **G** öffnest du die [Geräteansicht](../Desktop/LumaPulse-Devices.png) mit RAM-Belegung, GPU- und NPU-Status sowie vier Kurven für Netzwerk und Laufwerk. Ohne Hardwarezähler steht dort „Nicht verfügbar“. Im Terminal liefert `pulse hardware` die Übersicht und `pulse io` die Übertragungsraten. Über die Prozessliste kannst du Desktop-Apps beenden oder mit ihrem Fensterinhalt neu starten. Im Luma-Terminal zeigt `pulse history` den Verlauf einmalig und `pulse live` fortlaufend bis zur Eingabe von **Q**. Über `pulse run APP` lassen sich installierte ARM64-Programme mit Tastatursteuerung starten. Die [Anleitung](LumaPulse.md#deutsch) erklärt Messwerte, Schutz vor Datenverlust und automatische Wiederherstellung.
 
 ## LumaDB 1.2
 

@@ -116,6 +116,23 @@ def restored(vm, expected):
     return False
 
 
+def check_scroll(vm):
+    # The HTTP event precedes the redraw. SECOND has a distinct heading
+    # followed by repeated body rows. Wait for those rows, then require
+    # the next line to move to the top after a single keypress.
+    deadline = time.monotonic() + 3
+    while time.monotonic() < deadline:
+        image = desktop.capture(vm)
+        first, second, third = (desktop.crop(image, 394, PAGE_Y + 24 * i, 170, 28)
+                                for i in range(3))
+        if first != second == third and len(set(second)) > 3:
+            vm.key('down')
+            require(desktop.wait_crop(vm, 394, PAGE_Y, second), 'Scrollen')
+            return
+        time.sleep(.025)
+    raise RuntimeError('Second page did not render the heading and body rows')
+
+
 def gui(tmp, origin, http):
     secret = secrets.token_hex(16)
     disk = tmp / 'test.img'
@@ -143,10 +160,7 @@ def gui(tmp, origin, http):
             require(http.urls == ['/dir/one'], 'Automatischer Linkabruf')
             event(lambda: vm.click(1163, 191), 'BROWSER HTTP status=0xc8')
             require(http.urls == ['/dir/one', '/dir/two?x=3&y=8'], 'Linkaufloesung')
-            before = desktop.crop(desktop.capture(vm), 392, PAGE_Y - 2, 430, 25)
-            vm.key('down')
-            after = desktop.crop(desktop.capture(vm), 392, PAGE_Y - 2, 430, 25)
-            require(before != after, 'Scrollen')
+            check_scroll(vm)
             event(lambda: vm.click(508, 191), 'BROWSER HTTP status=0x8')
             vm.key('left')
             event(lambda: vm.key('ret'), 'BROWSER HTTP status=0xc8')

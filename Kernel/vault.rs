@@ -30,6 +30,7 @@ const META07: u64 = 0x190000;
 // until a window saves its first snapshot. Never trust a disk length.
 const TAIL: u64 = HEADER + 40;
 const EXTENDED: u64 = KEY + 56;
+const LOOKUP_BYTES: u64 = KEY + 64;
 const SNAPSHOT: u64 = crate::script_abi::STATE_BYTES;
 const EXTRA: u64 = 256 * SNAPSHOT;
 pub fn size() -> u64 {
@@ -57,6 +58,19 @@ fn meta_len() -> u64 {
     } else {
         base
     }
+}
+fn page_bytes(n: u64) -> u64 {
+    (n + 4095) & 0xffff_ffff_ffff_f000
+}
+
+// Two authenticated metadata images, header and key pages, the bounded
+// crypto/verification buffers and live block pointers. The common storage
+// cache and launcher control page are accounted for by their owners.
+pub fn ram_bytes() -> u64 {
+    if !lumafs::encrypted() {
+        return 0;
+    }
+    2 * page_bytes(meta_len()) + 8192 + BUFFER_SIZE + BLOCK + get(LOOKUP_BYTES)
 }
 const MAP: u64 = PLAIN + PREFIX - NOTE;
 const DATA: u64 = 6 << 20;

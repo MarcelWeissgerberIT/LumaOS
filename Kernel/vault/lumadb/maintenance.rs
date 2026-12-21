@@ -33,6 +33,23 @@ const HANDOFF: u64 = 6;
 pub fn phase() -> u64 {
     get(STATE)
 }
+pub(in crate::vault::lumadb) fn background_bytes(view: u64) -> u64 {
+    if !busy() {
+        return 0;
+    }
+    // Outstanding read DMA already owns pages beyond the verified prefix.
+    let incoming = if get(PENDING) != 0 && get(STEP) == VERIFY {
+        get(VERIFIED) + get(BLOCK)
+    } else {
+        0
+    };
+    let shadow = if phase() < 3 || get(PENDING) != 0 {
+        SLICE * SECTOR
+    } else {
+        0
+    };
+    shadow + page_bytes((get(CUT) + 7) >> 3) + bank_bytes(VIEW_SIZE - view, incoming, get(SCRUBBED))
+}
 pub fn scanned() -> u64 {
     get(SCANNED)
 }
@@ -353,6 +370,7 @@ fn scrub() -> bool {
             clear(record(1) + at, size);
         } else {
             clear(table() + (at - bytes), size);
+            ram::scrub_index(table(), at - bytes, size);
         }
         set(SCRUBBED, at + size);
         return false;
@@ -360,6 +378,7 @@ fn scrub() -> bool {
     if !vector::reclaim(BUFFER_SIZE) {
         return false;
     }
+    ram::reset();
     clear(meta(), INDEX_BYTES);
     true
 }

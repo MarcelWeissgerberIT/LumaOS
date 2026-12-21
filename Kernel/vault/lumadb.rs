@@ -7,6 +7,8 @@ use super::*;
 mod fixture;
 #[path = "lumadb/log.rs"]
 mod log;
+#[path = "lumadb/ram.rs"]
+mod ram;
 #[path = "lumadb/vector.rs"]
 pub(crate) mod vector;
 #[cfg(db_bench)]
@@ -94,6 +96,28 @@ const PREVIOUS: u64 = 488;
 pub fn mounted() -> bool {
     get(STATUS) == OK
 }
+
+// Each bank has an independent checked/read-ahead prefix. Publication
+// swaps VIEW, so readers must not toggle it to inspect the other bank.
+fn bank_bytes(view: u64, pending: u64, scrubbed: u64) -> u64 {
+    let index = INDEX_A + (view >> 19);
+    let sectors = get(index + LOADED);
+    let rows = if sectors > pending { sectors } else { pending };
+    let bytes = rows * SECTOR;
+    let retired = if scrubbed > bytes { bytes } else { scrubbed };
+    let log_bytes = page_bytes(bytes) - (retired & 0xffff_ffff_ffff_f000);
+    INDEX_BYTES + log_bytes + ram::bytes(view) + vector::ram_bytes(view)
+}
+
+pub fn ram_bytes() -> u64 {
+    if !lumafs::encrypted() || !mounted() {
+        return 0;
+    }
+    let view = get(VIEW);
+    // Control, sealed heads, fence, maintenance, page maps, vector scratch.
+    let fixed = 6 * 4096 + page_bytes(get(LENGTH) * SECTOR) + page_bytes(get(FLY_COUNT) * SECTOR);
+    fixed + bank_bytes(view, 0, 0) + vector::directory_bytes() + log::background_bytes(view)
+}
 fn physical_max() -> u64 {
     if expanded() {
         RESERVE_END
@@ -149,6 +173,7 @@ fn reset_index() {
         clear(bits(), ((capacity() + 63) >> 6) * 8);
         clear(record(1), get(meta() + LOADED) * SECTOR);
     }
+    ram::reset();
     clear(meta(), INDEX_BYTES);
     set(RECOVERED, 0);
 }
@@ -438,6 +463,9 @@ fn publish(seq: u64) -> bool {
         mark(seq, true);
     }
     set(p + PREVIOUS, prior);
+    if prior == 0 {
+        ram::index(at);
+    }
     set(at, fingerprint | seq);
     set(meta() + COUNT, seq);
     true
@@ -458,6 +486,10 @@ fn retain(seq: u64) -> bool {
 // log length even for colliding keys. Only public puts can set a bit.
 fn mark(seq: u64, live: bool) {
     let p = bits() + ((seq - 1) >> 6) * 8;
+    // The small bitmap is part of the shared control page.
+    if live && p >= BIG {
+        ram::index(p);
+    }
     let mask = 1u64 << ((seq - 1) & 63);
     set(
         p,

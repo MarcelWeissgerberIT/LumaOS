@@ -1,7 +1,7 @@
 //! CPU 0 records the lifecycle of the real EL0 programs. IDs name reusable
 //! kernel roles, not PIDs. A serial plus a role identifies each incarnation.
-//! Five private pages between script scratch and the network arena contain
-//! counters, LumaFLY baselines, decoder metrics, CPU samples and history.
+//! Private pages between script scratch and the network arena contain
+//! counters, LumaFLY baselines, CPU samples, memory, I/O and history.
 use crate::app_abi::*;
 use crate::{memory, paint::div, pulse_ai as ai, pulse_cpu as cpu, pulse_watch as watch};
 
@@ -59,6 +59,7 @@ pub fn init() {
     ai::reset();
     watch::test();
     watch::init();
+    crate::pulse_accel::init();
     cpu::init();
     set(READY, 1);
 }
@@ -177,6 +178,16 @@ pub fn known(id: u64) -> bool {
 // Only the System address space receives this projection. No kernel
 // pointer, program data, command line, model input or process handle.
 pub fn project(d: u64) {
+    let mut flags = if crate::pulse_io::network() != 0 {
+        1u64
+    } else {
+        0
+    };
+    if crate::pulse_io::disks() != 0 {
+        flags = flags | 2;
+    }
+    set(d + PULSE_DEVICES, flags | crate::pulse_accel::flags());
+    crate::pulse_accel::project(d);
     crate::pulse_history::project(d);
     let t = now();
     let mut core = 0u64;

@@ -207,6 +207,7 @@ pub(super) fn launch(frames: &mut Frames, kernel: u64, args: u64, len: u64, mana
     }
     let size = fs::size(id) - HEADER;
     let src = IMAGE + HEADER;
+    crate::pulse_ram::image(size + HEADER);
     let status = if fs::read_at(id, src, size, HEADER) != size {
         STORAGE
     } else if elf::check(src, size) != 0 {
@@ -224,5 +225,6 @@ pub(super) fn launch(frames: &mut Frames, kernel: u64, args: u64, len: u64, mana
         code
     };
     vault::clear(IMAGE, HEADER + size);
+    crate::pulse_ram::end_process();
     status
 }

@@ -22,7 +22,7 @@ RESTART = 'WM PULSE RESTART id='
 STOP = 'APP STOP isolated'
 
 
-def build(tree):
+def copy_inputs(tree):
     # Copy build inputs only. No user disk, app package or existing binary.
     for src in ROOT.rglob('*'):
         rel = src.relative_to(ROOT)
@@ -37,6 +37,9 @@ def build(tree):
         dest.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(src, dest)
 
+
+def build(tree):
+    copy_inputs(tree)
     marker = '    match id {\n        WEB_PROCESS => browser::update(&ui),'
     replace_once(tree / 'apps/main.rs', marker, r'''
     // Help's first draw and replacement draw both stall. Files returns

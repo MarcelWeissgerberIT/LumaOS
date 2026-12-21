@@ -129,6 +129,23 @@ fn data(node: u64) -> u64 {
 fn extra(node: u64) -> u64 {
     END + ((node - ROOT) >> 4)
 }
+fn committed(n: u64) -> u64 {
+    ((n + 4095) >> 12) << 12
+}
+// Charge file pages only as contents grow. A shared file owns its
+// entire pinned slot until session teardown, regardless of aliases.
+fn set_size(node: u64, n: u64) {
+    if data(node) < SHM {
+        let before = committed(r(node + 16));
+        let after = committed(n);
+        if after > before {
+            crate::pulse_ram::allocate(after - before);
+        } else if before > after {
+            crate::pulse_ram::release(before - after);
+        }
+    }
+    w(node + 16, n);
+}
 fn suffix(node: u64, pattern: u64, n: u64) -> bool {
     let size = r(node + 24);
     size > n && equal(node + 32 + size - n, pattern, n)
@@ -172,6 +189,7 @@ pub(super) fn shared(fd: u64, len: u64, prot: u64, off: u64) -> u64 {
     copy(dst, src, size);
     clear(src, LIMIT);
     w(SHM_USED, used + 1);
+    crate::pulse_ram::allocate(LIMIT - committed(size));
     w(extra(node), dst);
     dst + off
 }
@@ -294,6 +312,9 @@ pub(super) fn reset() {
 }
 pub(super) fn init() {
     reset();
+    // Node and descriptor storage. end_process releases these pages
+    // together with the remaining file contents after session cleanup.
+    crate::pulse_ram::allocate(0xf000 + 0x2000);
     w(ROOT, DIR | 0o500);
     w(ROOT + 8, ROOT);
     install(HOMES, ROOT, DIR | 0o500, text!(b"home"), 4);
@@ -419,7 +440,7 @@ pub(super) fn seed(path: u64, len: u64, src: u64, n: u64) -> bool {
     if n != 0 {
         copy(data(node), src, n);
     }
-    w(node + 16, n);
+    set_size(node, n);
     true
 }
 
@@ -604,6 +625,7 @@ fn drop_node(node: u64) {
     } else {
         let src = data(node);
         clear(src, capacity(node));
+        set_size(node, 0);
         if src >= LARGE && src < DB_END {
             w(SHM_USED + 8 + ((src - LARGE) >> 22) * 8, 0);
         }
@@ -790,7 +812,7 @@ fn open(at: u64, flags: u64, mode: u64) -> u64 {
     }
     if flags & 512 != 0 {
         clear(data(node), capacity(node));
-        w(node + 16, 0);
+        set_size(node, 0);
     }
     let f = slot(fd);
     w(f, node);
@@ -1050,7 +1072,7 @@ fn file(nr: u64, t: u64, fd: u64, p: u64, n: u64, off: u64) -> u64 {
             if p < size {
                 clear(data(node) + p, size - p);
             }
-            w(node + 16, p);
+            set_size(node, p);
             return 0;
         }
         52 => return chmod(node, p),
@@ -1133,7 +1155,7 @@ fn file(nr: u64, t: u64, fd: u64, p: u64, n: u64, off: u64) -> u64 {
         w(f + 8, pos + len);
     }
     if !output && pos + len > size {
-        w(node + 16, pos + len);
+        set_size(node, pos + len);
     }
     len
 }
@@ -1263,7 +1285,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
         if node >= END {
             return node;
         }
-        w(node + 16, len);
+        set_size(node, len);
         copy(data(node), TARGET, len + 1);
         return 0;
     }

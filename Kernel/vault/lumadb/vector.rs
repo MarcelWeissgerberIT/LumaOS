@@ -60,6 +60,24 @@ fn metadata() -> u64 {
         SMALL
     }
 }
+pub(super) fn ram_bytes(view: u64) -> u64 {
+    if LINEAR {
+        return 0;
+    }
+    let p = if crate::lumadb::expanded() {
+        crate::mmu::DB_WINDOW + view + LARGE
+    } else {
+        SMALL
+    };
+    postings::ram_bytes(p)
+}
+pub(super) fn directory_bytes() -> u64 {
+    if load(DIRECTORY) == 0 {
+        0
+    } else {
+        vault::page_bytes((PREFIXES + 2) * 8)
+    }
+}
 
 // Bound each binary search to rows sharing the high 12 fingerprint
 // bits. The table stores offsets into the sorted immutable model only.

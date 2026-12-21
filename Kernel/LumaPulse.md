@@ -6,6 +6,39 @@ Press **Ctrl+P** on the desktop or open **F3 → Luma Pulse**. The first direct 
 
 ![Luma Pulse in the ARM64 guest after a local model request](../Desktop/LumaPulse.png)
 
+## Devices
+
+Press **G** or enter `pulse hardware` in the desktop Luma app. This read-only view replaces the process list. Return to **H** or **D** to manage an app.
+
+![Memory and device activity during local browser requests and Notes saves](../Desktop/LumaPulse-Devices.png)
+
+### Guest RAM
+
+`pulse memory` reports [committed guest pages](pulse_ram.rs) and their owners. The kernel reads the [virt board's device tree](https://www.qemu.org/docs/master/system/arm/virt.html#hardware-configuration-information) [before enabling translation](pulse_dtb.rs). If it cannot read the single supported RAM range, the [launcher](boot.py) passes the same size it gives QEMU with `-m` in the privileged boot word at `0xc300d068`. If both sources are missing, capacity and percentage remain unknown.
+
+| Field in KiB | Meaning |
+|---|---|
+| `RAM_KiB` | Kernel image and service state, allocated frames, desktop surfaces, model data, files and caches, LumaDB, drivers and external program memory |
+| `pool_free_KiB` | Pages still available in the 126 MiB general frame pool |
+| `reserved_KiB` | Remaining capacity outside that pool, including unused space in dedicated regions. It cannot all be handed to the frame allocator. |
+| `total_KiB` | Sum of the three rows above, normally 12 GiB. Large GGUF configurations can increase it. |
+
+The eight owner fields are `kernel`, `frames`, `graphics`, `models`, `files`, `db`, `drivers` and `external`. The 32 MiB exFAT RAM volume stays mounted alongside a persistent drive. [LumaDB](vault/lumadb/ram.rs) tracks populated index pages, the log, read-ahead and banks being copied or reclaimed. Empty capacity in the two 2 GiB arenas stays reserved. Shared mappings count once. The figures describe LumaOS allocations in the guest. Host resident memory, temporary scratch space released between readings and untracked workspace can differ.
+
+### Network and drives
+
+The four charts show receive, send, read and write rates over the last 60 completed intervals. Each has an independent scale, a current rate, a session byte count and a peak rate over the visible window. The [driver counters](pulse_io.rs) divide completed bytes by actual elapsed time. Startup transfers count towards totals and are excluded from the first rate.
+
+- `pulse io` reports bytes, operations, B/s and peak B/s. `network` is a bit mask with 1 for VirtIO Ethernet, 2 for ESP-AT and 3 for both. `disks` counts the online data drive plus a successfully loaded read-only GGUF drive. A zero device count means that source is offline. Missing traces show `--` in `pulse history`.
+- Ethernet counts complete frames including padding, excluding the VirtIO header. ESP-AT counts acknowledged send payloads and received `+IPD` payloads. These are different protocol layers. Their sum describes guest traffic, including any loopback test server reached through the adapter.
+- Drives count completed block requests, including asynchronous database work, encrypted volume traffic and whole GGUF sectors. A cache hit, flush, failed request or partial final sector passed by the boot loader contributes no transfer.
+
+### GPU and NPU
+
+The current ARM64 guest renders with the CPU and runs local inference on the CPU. Neither accelerator supplies utilization counters here. **Unavailable** means Pulse has no valid measurement. A detected VirtIO GPU without counters also reports **No readings**. This guest cannot report the Mac's physical GPU or NPU usage.
+
+The [Rust driver interface](pulse_accel.rs) runs on CPU 0 in EL1. Call `attach(id, generation)` with `GPU` or `NPU` and a nonzero generation. Publish cumulative `counters(id, generation, busy, clock)` before each sampling boundary with both ticks in the same clock domain. Two consecutive samples with `0 ≤ Δbusy ≤ Δclock` and `Δclock > 0` yield a percentage, including a real 0% when idle. Gaps, resets and invalid deltas invalidate that interval. Old generations are ignored. Attach a new generation after a reset and call `detach(id)` on removal. Boot checks clear their test readings before discovery.
+
 ## History and details
 
 **History** (**H**) draws the [last 60 complete intervals](pulse_history.rs) in memory, oldest first. The first point appears after one sample. The [renderer](pulse_plot.rs) spaces points by elapsed guest time. Each chart has its own vertical scale. Read the percentages to compare workloads across charts. The top right value is the latest interval. Wide windows also show the highest value in view. **Details** (**D**) switches to four core meters, decoder statistics and the LumaFLY watcher.
@@ -13,7 +46,7 @@ Press **Ctrl+P** on the desktop or open **F3 → Luma Pulse**. The first direct 
 | Chart | Measurement per interval |
 |---|---|
 | CPU | Busy time across all four guest cores divided by their combined capacity. One fully busy core contributes 25%. |
-| RAM pool | Highest simultaneous occupancy of the 126 MiB kernel frame pool. A short allocation still counts after it is freed. The graph zooms in on the observed range, at least 0.1 percentage points above its lower bound when the peak permits. |
+| RAM | Estimated share of all guest RAM. The sample combines the latest owner counts with separate frame and external allocation peaks during the interval. These peaks can occur at different times. The chart zooms into the observed range with a minimum span of 0.01 percentage points when possible. |
 | AI | CPU time charged to the local decoder and intent classifier divided by total four-core capacity. This is part of the CPU curve. It excludes GPU, NPU and remote services. |
 
 ## Managing a desktop app
@@ -29,14 +62,17 @@ Type these at the **Luma >** prompt. On the desktop, type `pulse` in Luma to bri
 
 | Command | Result |
 |---|---|
-| `pulse` | Overview of the frame pool, resident programs, AI runs and watcher |
+| `pulse` | Overview of guest RAM, the frame pool, resident programs, AI runs and watcher |
 | `pulse live` | Refresh the terminal once a second. Leave with **Q**, **Esc** or **Ctrl+C** if forwarded by the host. |
-| `pulse history` | Print CPU, RAM pool and AI traces, one character per interval, plus current and peak values |
+| `pulse history` | Print CPU, guest RAM, AI and four I/O traces, one character per interval, plus current and peak values |
 | `pulse run APP [args]` | Start an installed ARM64 program under direct terminal control |
 | `pulse processes` | List observed program roles, including recently ended instances |
 | `pulse process 9` | Show the last planner instance and cumulative counters for role 9 |
 | `pulse cpu` | Busy percentage for each of the four guest cores, sample duration and recovery totals |
-| `pulse memory` | Check allocated private frames and available frame pool space |
+| `pulse memory` | Inspect RAM by owner, reserved capacity, private frames and free pool space |
+| `pulse hardware` | Display memory, accelerator availability and transfers together |
+| `pulse io` | Show network and drive totals, operations and rates |
+| `pulse gpu` or `pulse npu` | Check both accelerator readings and availability |
 | `pulse ai` | Inspect the most recent decoder run and session totals |
 | `pulse watch` | Inspect the highest-priority outstanding LumaFLY warning |
 | `pulse watch ack` | Acknowledge all pending warnings |
@@ -77,7 +113,7 @@ The [kernel recorder](pulse.rs) runs on CPU 0. [Built-in apps](program.rs), the 
 
 - **Calls, elapsed time, launches and errors** accumulate by role since startup. Elapsed time spans each dispatch, including worker synchronization or blocking operations. It is measured with the ARM counter. Use the CPU column for execution time as a share of the sample. A desktop redraw itself causes visible apps to run.
 - **Activity** means a resident program ran within the last two seconds. A hidden app can stay loaded. Completed roles remain visible with zero current private frames. Failure describes the last dispatch or unsuccessful external exit. Thread count refers to the latest instance and includes the peak number of simultaneous threads for external programs.
-- **Memory** counts private 4 KiB frames including stacks, translation tables and decoder scratch. `alloc_KiB` preserves the most recent allocation after release. Shared images, model weights, the external ELF backing area and separate LumaDB arenas are outside these counters. The free pool is the kernel frame allocator, only part of guest RAM.
+- **Per-process memory** counts private 4 KiB frames including stacks, translation tables and decoder scratch. `alloc_KiB` preserves the most recent allocation after release. Shared images, model weights, the external ELF backing area and separate LumaDB arenas are outside these counters. The free pool is the kernel frame allocator, only part of guest RAM.
 - **AI** reports the latest embedded model, local GGUF, LumaFLY classifier or LumaScript decoder. Before the first request the display shows the configured model. The [decoder](llm/main.rs) supplies a bounded token count. [Pulse](pulse_ai.rs) measures elapsed inference time including prompt processing and reports generated tokens per second, effective worker count and matrix rows per worker. `runs`, `total`, `errors` and `empty` are session totals. An empty answer can be a normal abstention.
 - **Scope** covers the interactive ARM64 kernel. The independent Apple boot image, host processes and scheduler self-tests are outside this view. The current kernel runs requests synchronously. A long inference, an external CLI or blocked device can delay both refresh and notifications. Dispatch statistics appear when execution returns. These are guest scheduling measurements. They cannot reveal the host scheduler’s physical CPU load or recover a stalled kernel or device.
 
@@ -100,18 +136,30 @@ A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mo
 
 The watcher never automatically repeats an external command, an inference, a planner job or a filesystem operation. A restart is local to the desktop process. It cannot undo completed writes or recover data after a power loss.
 
-Five dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
+Eight dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
 
 ## Deutsch
 
 **Strg+P** öffnet Luma Pulse als große Übersicht. Alternativ wählst du **F3 → Luma Pulse** oder tippst `pulse` in Luma. **↑ / ↓** wechselt die Seite, **F11** die Fenstergröße. Die sichtbare Ansicht aktualisiert sich etwa einmal pro Sekunde.
+
+### Geräte und Arbeitsspeicher
+
+Mit **G** oder `pulse hardware` in der Luma-App öffnest du die [Geräteansicht](../Desktop/LumaPulse-Devices.png). Hier kannst du keine Prozesse beenden. **H** und **D** führen zurück zur Prozessliste.
+
+**RAM** zeigt die aktuell belegten Seiten im gesamten ARM64-Gast. `pulse memory` schlüsselt sie nach Kernel, Seitenpool, Grafik, Modellen, Dateien, LumaDB, Treibern und externen Programmen auf. Auch das 32 MiB große RAM-Laufwerk und beim Verdichten die zusätzlich belegten Datenbankseiten zählen mit. Mehrfach eingebundene Seiten zählen einmal. Die Gesamtgröße stammt aus dem Gerätebaum oder dem Startparameter. Fehlen beide Angaben, bleibt der Anteil unbekannt.
+
+**Pool frei** bezeichnet die verfügbaren Seiten im 126 MiB großen allgemeinen Speicherpool. **Reserviert** umfasst den Rest außerhalb dieses Pools, etwa noch ungenutzte Bereiche für Modelle und die beiden Datenbankbänke. Belegt, reserviert und im Pool frei ergeben zusammen den Gast-RAM. Der Speicherbedarf des Mac-Prozesses kann davon abweichen. Kurzlebige Arbeitspuffer zwischen zwei Messungen können unberücksichtigt bleiben.
+
+**Netzwerk und Laufwerk** zeigen Empfang, Versand, Lese- und Schreibvorgänge für bis zu 60 Intervalle. Die Zahlen geben die aktuelle Datenrate, die gesamte Datenmenge seit dem Start und die höchste Rate im sichtbaren Zeitraum an. Die Startvorgänge zählen zur Gesamtmenge. `pulse io` zeigt zusätzlich die Anzahl der abgeschlossenen Vorgänge. VirtIO zählt Ethernet-Frames, der ESP-AT-Treiber bestätigte Sendedaten und empfangene Nutzdaten. Beim Laufwerk zählen erfolgreiche Blockübertragungen einschließlich der Hintergrundarbeit von LumaDB. Cachetreffer und reine Flush-Befehle erzeugen keine übertragenen Bytes.
+
+**GPU und NPU** zeigen ohne gültige Zähler **Nicht verfügbar**. Bei einem erkannten Gerät ohne Messwerte erscheint zusätzlich **Keine Messung**. Die [Rust-Schnittstelle](pulse_accel.rs) berechnet die Auslastung aus zwei aufeinanderfolgenden Zählerständen eines Treibers. Nur eine gültige Messung kann 0 % ergeben. Im aktuellen Gast übernehmen die CPU-Kerne Grafik und lokale KI. Auf die GPU- und NPU-Zähler des Macs hat LumaOS hier keinen Zugriff. `pulse gpu` und `pulse npu` zeigen den Status beider Geräte.
 
 ### Verlauf lesen
 
 **H** zeigt die letzten 60 abgeschlossenen Messintervalle, links das älteste. Der Abstand der Punkte folgt der verstrichenen Zeit. Die rechte Zahl zeigt den jüngsten Wert. In breiten Fenstern steht daneben der Höchstwert im sichtbaren Zeitraum. Jede Kurve passt ihre Höhe unabhängig an. Vergleiche die Prozentwerte, wenn du Kurven miteinander vergleichen möchtest.
 
 - **CPU** zählt die Auslastung aller vier Gastkerne zusammen. Ein durchgehend beschäftigter Kern entspricht hier 25 %. In der Prozessliste zählt derselbe Kern als 100 %.
-- **RAM-Pool** zeigt die höchste gleichzeitige Belegung des 126 MiB großen Seitenpools im Kernel je Intervall. So bleiben auch kurzzeitige Spitzen sichtbar. Die Kurve vergrößert den beobachteten Bereich.
+- **RAM** zeigt den geschätzten Anteil am gesamten Gast-RAM. Für den Seitenpool und externe Programme fließt jeweils der höchste Wert des Intervalls ein. Die beiden Spitzen können zeitversetzt auftreten. Für den aktuellen Stand öffne **Geräte**.
 - **KI** zeigt den Anteil der gesamten CPU-Kapazität, den das lokale Sprachmodell und der Klassifikator für Nutzerabsichten verwenden. Dieser Anteil steckt bereits in der CPU-Kurve. GPU, NPU und externe Dienste werden nicht erfasst.
 
 **D** öffnet die Details mit vier Kernanzeigen, Modellgeschwindigkeit und Meldungen von LumaFLY.
@@ -133,7 +181,7 @@ Im Terminal kannst du zuerst `status` und `Was ist ein Kernel?` eingeben. Starte
 
 Die Nummern in Pulse bezeichnen Programmrollen. `pulse process 6` zeigt unter `instance_cpu` und `instance_us` den Anteil und die CPU-Zeit der jüngsten Instanz. `core_us` summiert die CPU-Zeit pro Kern seit dem Start für die gesamte Rolle. Im separaten Kernelmonitor zeigen **l** und anschließend **u** die Auslastung zweier gleichzeitig laufender Prozesse mit ihren Prozessnummern. **p** pausiert den ersten, **c** setzt ihn fort und **x** beendet den Test.
 
-Die Zeitspalten zeigen die verstrichene Aufrufdauer. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die Speicheranzeige zählt private Seiten aus dem Kernel-Speicherpool. Modellgewichte und die separaten Datenbankbereiche sind ausgenommen. Lange synchrone Aufrufe verzögern die Aktualisierung. Die Werte beziehen sich auf den ARM64-Gast. Das eigenständige Apple-Startimage und die Auslastung des Macs liegen außerhalb dieser Messung.
+Die Zeitspalten zeigen die verstrichene Aufrufdauer. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die RAM-Spalte der Prozessliste zählt private Seiten aus dem Kernel-Speicherpool. Modellgewichte und die separaten Datenbankbereiche sind ausgenommen. Lange synchrone Aufrufe verzögern die Aktualisierung. Die Werte beziehen sich auf den ARM64-Gast. Das eigenständige Apple-Startimage und die Auslastung des Macs liegen außerhalb dieser Messung.
 
 **Automatischer Neustart.** Überschreitet ein Aufruf einer Desktop-App die Grenze von 500 ms, unterbricht der ARM-Timer die App. LumaFLY startet die betroffene App in einem frischen Adressraum und stellt den Zustand vor dem Hänger wieder her. Das gilt auch für beide LumaScript-Fenster. Bereits eingegebene Entwürfe bleiben erhalten. Die unterbrochene Eingabe wird verworfen. Ein Neuzeichnen prüft die neue Instanz. Ein temporäres Abbild im geschützten Arbeitsspeicher wird nach jedem Aufruf gelöscht.
 
@@ -149,6 +197,11 @@ From `Kernel`, use the normal build toolchain and offline ARM64 QEMU guests. The
 sh build.sh
 python3 -Bu verify.py --boot
 python3 -Bu test_pulse.py
+python3 -Bu test_pulse_hardware.py
+python3 -Bu test_pulse_accel.py
+python3 -Bu test_pulse_devices.py
+python3 -Bu test_pulse_io.py
+python3 -Bu test_pulse_db.py
 python3 -Bu test_pulse_ai.py
 python3 -Bu test_pulse_control.py
 python3 -Bu test_pulse_restart.py
@@ -156,3 +209,5 @@ python3 -Bu test_locales.py -v
 ```
 
 [Integration checks](test_pulse.py) exercise the terminal, live refresh, reminders, real external exit statuses, deadlines, traps, acknowledgment, recovery, local model counters and the graphical view. [GGUF checks](test_pulse_ai.py) compare the console with the existing raw timer and per-worker row report using synthetic weights on one and four cores. [Manual control tests](test_pulse_control.py) check protected roles, drafts, cancellation, process replacement, released frames, script reload and reboot. [Recovery tests](test_pulse_restart.py) compile a temporary image with blocked apps and verify serial changes, preserved edits, single writes, the restart limit and checkpoint erasure. The kernel also tests CPU arithmetic and watcher thresholds and discards all test data before the user session.
+
+[Hardware checks](test_pulse_hardware.py) cover two RAM sizes, missing or malformed capacity metadata, GGUF and accelerator availability. [Counter checks](test_pulse_accel.py) feed known tick deltas to a disposable kernel and check terminal percentages and graphical gauges. Only this test build has the extra source. [Desktop checks](test_pulse_devices.py) verify resizing, direct navigation and read-only controls. [I/O checks](test_pulse_io.py) compare the counters with a local Ethernet peer, simulated ESP-AT radio and disposable disks. [Database checks](test_pulse_db.py) exercise rollback, growth, online compaction and replay.
