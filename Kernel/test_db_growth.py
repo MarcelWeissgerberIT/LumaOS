@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import secrets
 import tempfile
+import time
 
 import boot
 import launch
@@ -30,7 +31,7 @@ def guest(disk, password, kernel=None, expand=True):
 
 
 def stats(u, keys, epoch, records=None, capacity=None):
-    reply = ask(u, 'db stats', 'LumaDB 1.1')
+    reply = ask(u, 'db stats', 'LumaDB 1.2')
     fields = reply.splitlines()
     require(f'Keys {keys}' in fields and f'Epoch {epoch}' in fields, reply)
     m = re.search(r'Records (\d+)/(\d+)', reply)
@@ -84,7 +85,7 @@ def replace_heads(disk, data):
 
 def seed(disk, password, earlier):
     with guest(disk, password, earlier, expand=False) as u:
-        ask(u, 'db stats', 'LumaDB 1.0' if earlier else 'LumaDB 1.1')
+        ask(u, 'db stats', 'LumaDB 1.0' if earlier else 'LumaDB 1.2')
         ask(u, 'note Anchor.md Original', 'Note saved')
         lines(u, 'put state before', 'Saved #1')
         lines(u, 'snapshot', 'Done.')
@@ -152,22 +153,33 @@ def cuts(disk, password, old, new):
     print('LUMADB GROWTH PASS | pinned snapshot, split batch, torn publication and damaged spill')
 
 
+def wait_swap(u, epoch, timeout=300):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        reply = ask(u, 'db maintenance', 'phase=')
+        if 'phase=0 ' in reply and f'epoch={epoch}' in reply.splitlines()[0].split():
+            return
+        time.sleep(.01)
+    raise RuntimeError(f'Background swap did not finish: {reply}')
+
+
 def reclaim(disk, password):
     with guest(disk, password) as u:
         fill(u, 2040, 4096, 'cycle', recycle=True)
         stats(u, 33, 0, 4096, 4096)
         lines(u, 'at state', 'state = before')
-        lines(u, 'release', 'Done.')
     old = heads(disk)
     original = read(disk, SPILL, (4096 - INITIAL) * SECTOR)
     with guest(disk, password) as u:
-        # A private save triggers the swap while a public transaction is
-        # still pending. The staged put and delete must both survive.
+        # Releasing the snapshot schedules reclamation. A private save
+        # and a staged public transaction must survive either timing.
+        lines(u, 'release', 'Done.')
         ask(u, 'db search marker2040', 'spill.2040 = marker2040')
         lines(u, 'begin', 'Transaction open.')
         ask(u, 'db put pending approved', 'Staged.')
         ask(u, 'db delete spill.2040', 'Staged.')
         ask(u, 'fly remember drink tea', 'updated')
+        wait_swap(u, 1)
         require(stats(u, 33, 1) < 50, 'Obsolete history survived automatic compaction')
         ask(u, 'db changes 0 1', 'Invalid or expired cursor')
         lines(u, 'get pending', 'Key not found.')
@@ -193,7 +205,7 @@ def reclaim(disk, password):
         ask(u, 'fly memory drink', 'drink = tea')
         ask(u, 'fly script run Card', '1 Name Linden')
         # A mostly live bank grows again without a pin. Check retrieval
-        # on each side of the new hash-table boundary after the resize.
+        # on each side of the new allocation boundary after growth.
         fill(u, n, 4104, 'fresh')
         stats(u, 33 + 4104 - n, 1, 4104, 8192)
         for i in (512, 2032, 2033, 4096, 4097, 4104):

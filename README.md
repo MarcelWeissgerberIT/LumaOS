@@ -8,13 +8,13 @@ LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
-Try [LumaDB 1.1](Kernel/LumaDB.md) with `db put Atlas.status Draft`, `db get Atlas.status` and `db stats` in Luma. The encrypted log grows to 2,097,152 records and can compact automatically. It also stores LumaFLY memories and [private app state](Kernel/LumaDB-Apps.md). Use [local vector search](Kernel/LumaDB-Search.md) to find related entries. **System → My device** shows current usage. See the [performance measurements](Kernel/LumaDB.md#measured-on-two-million-keys) for two million keys.
+Try [LumaDB 1.2](Kernel/LumaDB.md) with `db put Atlas.status Draft`, `db get Atlas.status` and `db stats` in Luma. The encrypted log grows to 2,097,152 records and compacts in the background. Reads and writes continue during copying and verification. Use `db maintenance` to check progress. It also stores LumaFLY memories and [private app state](Kernel/LumaDB-Apps.md). Use [local vector search](Kernel/LumaDB-Search.md) to find related entries. **System → My device** shows current usage. See [foreground latency during compaction](Kernel/LumaDB.md#foreground-latency) with two million records.
 
 ## Run it locally
 
 **Upgrading? Shut down the VM and back up the entire `Kernel/data/LumaFS-0.6.img` first.** The first regular desktop or terminal launch automatically [upgrades 256 and 512 MiB disks](Kernel/LumaDB-Volumes.md), even if you only read data. Keep the original for older kernels. The new image contains a 4 KiB header, 512 MiB of LumaFS and two 1 GiB extensions for LumaDB. On filesystems that support sparse files, unused regions take little space.
 
-The desktop runs on QEMU's four-core ARM64 `virt` board with 10 GiB of virtual RAM by default, up to 17 GiB with a large GGUF model. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.
+The desktop runs on QEMU's four-core ARM64 `virt` board with 12 GiB of virtual RAM by default, up to 19 GiB with a large GGUF model. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.
 
 ```sh
 rustup toolchain install nightly-2025-03-01 --profile minimal

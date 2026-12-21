@@ -1,5 +1,6 @@
 //! One VirtIO block device on QEMU virt, MMIO v2, queue 0.
-//! OASIS VirtIO 1.2 section 5.2. CPU 0 issues one request at a time.
+//! OASIS VirtIO 1.2 section 5.2. CPU 0 owns the ring. A foreground request
+//! and one background transfer may coexist and complete in either order.
 //! DMA destinations lie entirely in reserved EL1 RAM.
 use crate::exfat::{put, SIZE};
 use crate::memory::{byte, read, write};
@@ -11,12 +12,43 @@ const N: u64 = 8;
 const REQUEST: u64 = QUEUE + 0x3000;
 const STATUS: u64 = REQUEST + 16;
 const DEVICE: u64 = REQUEST + 64;
+// Descriptors 0..2 are reserved for the synchronous path and 3..5 for
+// compaction. Each chain has its own request header and DMA status.
+const BG_HEAD: u64 = 3;
+const BG_REQUEST: u64 = REQUEST + 128;
+const BG_STATUS: u64 = BG_REQUEST + 16;
+const BG_EXPECT: u64 = BG_REQUEST + 24;
+const BG_START: u64 = BG_REQUEST + 32;
+const BG_READY: u64 = BG_REQUEST + 40;
+// Peak synchronous device latencies while a maintenance job runs.
+// Include queue notification time. An asynchronous background completion
+// observed by io() does not end the foreground sample.
+const TRACK: u64 = REQUEST + 192;
+const PEAKS: u64 = TRACK + 8;
+
+pub fn track_io(enable: bool) {
+    unsafe {
+        if enable {
+            write(PEAKS + IN * 8, 0);
+            write(PEAKS + OUT * 8, 0);
+            write(PEAKS + FLUSH * 8, 0);
+        }
+        write(TRACK, if enable { 1 } else { 0 });
+    }
+}
+pub fn peak_us(op: u64) -> u64 {
+    if op != IN && op != OUT && op != FLUSH {
+        return 0;
+    }
+    let ticks = unsafe { read(PEAKS + op * 8) };
+    crate::paint::div(ticks * 3000000, timeout())
+}
 const BUFFER: u64 = QUEUE + 0x20000;
 const CHUNK: u64 = 0x20000;
 const SECTOR: u64 = 512;
 pub const IN: u64 = 0;
 pub const OUT: u64 = 1;
-const FLUSH: u64 = 4;
+pub const FLUSH: u64 = 4;
 const F_RO: u64 = 1 << 5;
 const F_FLUSH: u64 = 1 << 9;
 
@@ -64,12 +96,12 @@ fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
     )
 }
 
-pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
+fn enqueue(dev: u64, op: u64, offset: u64, length: u64, pa: u64, head: u64) -> bool {
     if dev == 0 || !capacity_ok(dev) || reg(dev, 0x70) != 15 {
         return false;
     }
     if op == FLUSH {
-        if offset != 0 || length != 0 {
+        if offset != 0 || length != 0 || pa != 0 {
             return false;
         }
     } else if (op != IN && op != OUT)
@@ -82,42 +114,137 @@ pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
     {
         return false;
     }
+    let header = if head == 0 { REQUEST } else { BG_REQUEST };
     // The first word contains the LE32 request type and 32 reserved zero bits.
     unsafe {
-        write(REQUEST, op);
-        write(REQUEST + 8, offset >> 9);
-        put(STATUS, 0xff);
+        write(header, op);
+        write(header + 8, offset >> 9);
+        put(header + 16, 0xff);
     }
-    desc(QUEUE, 0, REQUEST, 16, 1, if op == FLUSH { 2 } else { 1 });
+    let next = if op == FLUSH { head + 2 } else { head + 1 };
+    desc(QUEUE, head, header, 16, 1, next);
     if op != FLUSH {
         // VirtIO takes physical addresses. The database cache is mapped
         // above the GGUF virtual range, with a model-dependent RAM base.
         let dma = if pa >= crate::mmu::DB_WINDOW {
             let delta = pa - crate::mmu::DB_WINDOW;
-            if !vault::expanded() || delta > (2 << 30) - length {
+            if !vault::expanded() || delta > crate::mmu::DB_BYTES - length {
                 return false;
             }
             crate::mmu::db_physical() + delta
         } else {
             pa
         };
-        desc(QUEUE, 1, dma, length, if op == IN { 3 } else { 1 }, 2);
+        desc(
+            QUEUE,
+            head + 1,
+            dma,
+            length,
+            if op == IN { 3 } else { 1 },
+            head + 2,
+        );
     }
-    desc(QUEUE, 2, STATUS, 1, 2, 0);
-    submit(QUEUE, 0, N);
+    desc(QUEUE, head + 2, header + 16, 1, 2, 0);
+    submit(QUEUE, head, N);
     kick(dev);
-    let start = now();
+    true
+}
+
+fn timeout() -> u64 {
     let hz: u64;
     unsafe {
         asm!("mrs {}, cntfrq_el0", out(reg)hz, options(nostack));
     }
+    3 * hz
+}
+
+// pop() encodes the number of bytes written by the device in the high
+// word and the descriptor head + 1 in the low word. Zero means pending.
+fn expected(op: u64, length: u64, head: u64) -> u64 {
+    let returned = if op == IN { length + 1 } else { 1 };
+    (returned << 32) | (head + 1)
+}
+
+fn complete_background(result: u64) -> bool {
+    unsafe {
+        if result == 0 || result != read(BG_EXPECT) || read(BG_READY) != 0 || byte(BG_STATUS) != 0 {
+            return false;
+        }
+        write(BG_READY, 1);
+    }
+    true
+}
+
+// The caller owns a disjoint buffer until poll_background returns 1 or
+// the device is reset. A completed request still reserves this slot until
+// the background task consumes its result.
+pub fn background(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
+    if dev == 0 || dev != device() || unsafe { read(BG_EXPECT) } != 0 {
+        return false;
+    }
+    if !enqueue(dev, op, offset, length, pa, BG_HEAD) {
+        return false;
+    }
+    unsafe {
+        write(BG_START, now());
+        write(BG_EXPECT, expected(op, length, BG_HEAD));
+        write(BG_READY, 0);
+    }
+    true
+}
+
+// Return 0 while pending, 1 once complete, or 2 on error. Check for a
+// completion before the timeout, even after a long scheduling delay.
+pub fn poll_background(dev: u64) -> u64 {
+    if dev == 0 || dev != device() || unsafe { read(BG_EXPECT) } == 0 {
+        return 2;
+    }
+    if unsafe { read(BG_READY) } == 0 {
+        let result = pop(dev, QUEUE, N);
+        if result == 0 {
+            return if now() - unsafe { read(BG_START) } > timeout() {
+                2
+            } else {
+                0
+            };
+        }
+        if !complete_background(result) {
+            return 2;
+        }
+    }
+    unsafe {
+        write(BG_EXPECT, 0);
+    }
+    1
+}
+
+pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
+    let start = now();
+    if !enqueue(dev, op, offset, length, pa, 0) {
+        return false;
+    }
+    let limit = timeout();
     loop {
         let result = pop(dev, QUEUE, N);
         if result != 0 {
-            let returned = if op == IN { length + 1 } else { 1 };
-            return result == ((returned << 32) | 1) && unsafe { byte(STATUS) } == 0;
+            if result == expected(op, length, 0) {
+                if unsafe { read(TRACK) } != 0 {
+                    let elapsed = now() - start;
+                    let slot = PEAKS + op * 8;
+                    unsafe {
+                        if elapsed > read(slot) {
+                            write(slot, elapsed);
+                        }
+                    }
+                }
+                return unsafe { byte(STATUS) } == 0;
+            }
+            if !complete_background(result) {
+                return false;
+            }
+            continue;
         }
-        if now() - start > 3 * hz {
+        if now() - start > limit {
             return false;
         }
         unsafe {
@@ -127,7 +254,7 @@ pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
 }
 
 pub fn flush(dev: u64) -> bool {
-    request(dev, FLUSH, 0, 0)
+    io(dev, FLUSH, 0, 0, 0)
 }
 
 // The driver may write only after successful validation of the entire medium.
@@ -220,6 +347,7 @@ fn mount(dev: u64, template: u64) -> bool {
 }
 
 fn disable(dev: u64) {
+    track_io(false);
     unsafe {
         write(DEVICE, 0);
     }
@@ -229,6 +357,12 @@ fn disable(dev: u64) {
     while reg(dev, 0x70) != 0 && limit > 0 {
         limit = limit - 1;
     }
+    // Never reuse memory that a stalled device may still be writing.
+    crate::ensure(reg(dev, 0x70) == 0, 0x72f);
+    unsafe {
+        asm!("dmb sy", options(nostack));
+        write(BG_EXPECT, 0);
+    }
     vault::wipe();
     say!(b"STORAGE DENIED image or device unavailable\r\n\0");
 }
@@ -236,6 +370,7 @@ fn disable(dev: u64) {
 pub fn start(template: u64) {
     unsafe {
         write(DEVICE, 0);
+        write(BG_EXPECT, 0);
     }
     let external = crate::program::gguf() > 0;
     let dev = if external {

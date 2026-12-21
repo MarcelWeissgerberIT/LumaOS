@@ -51,7 +51,11 @@ def upgrade(disk, password, kernels):
     if '1.0' in kernels:
         with stage('1.0') as u:
             lines(u, 'at state', 'state = draft')
-    with patch.object(launch, 'volume', partial(launch.volume, expand=True)), stage('1.1') as u:
+    if '1.1' in kernels:
+        with patch.object(launch, 'volume', partial(launch.volume, expand=True)), stage('1.1') as u:
+            lines(u, 'at state', 'state = draft')
+            ask(u, 'db stats', 'Maximum 2097152')
+    with patch.object(launch, 'volume', partial(launch.volume, expand=True)), stage('1.2') as u:
         ask(u, 'db stats', 'Maximum 2097152')
         lines(u, 'history state', '#3 = ready', '#1 = draft')
         lines(u, 'at state', 'state = draft')
@@ -59,7 +63,7 @@ def upgrade(disk, password, kernels):
         lines(u, 'release', 'Done.')
         lines(u, 'compact', 'Compacted.')
     before = digest(disk)
-    with stage('1.1') as u:
+    with stage('1.2') as u:
         lines(u, 'list', 'grocery', 'state', 'status')
         lines(u, 'get state', 'state = ready')
         ask(u, 'db search Einkaufsliste', 'grocery = Buy bread and milk')
@@ -69,16 +73,19 @@ def upgrade(disk, password, kernels):
         ask(u, 'read Anchor.md', 'Original')
         ask(u, 'read New.md', 'Updated')
     require(digest(disk) == before, 'Read-only reboot changed the upgraded volume')
-    print('LUMADB UPGRADE PASS | 0.1 through 1.1, snapshot, app, facts, search, files and compaction')
+    print('LUMADB UPGRADE PASS | 0.1 through 1.2, snapshot, app, facts, search, files and compaction')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     versions = ('0.1', '0.2', '0.3', '0.4', '0.5')
     parser.add_argument('--v10', type=Path, help='Also open the previous volume in the 1.0 kernel')
+    parser.add_argument('--v11', type=Path, help='Upgrade the test image in the 1.1 kernel')
     parser.add_argument('kernels', type=Path, nargs=5, help='ELFs in order from 0.1 through 0.5')
     args = parser.parse_args()
     targets = {v: p.resolve(strict=True) for v, p in zip(versions, args.kernels)}
+    if args.v11:
+        targets['1.1'] = args.v11.resolve(strict=True)
     if args.v10:
         targets['1.0'] = args.v10.resolve(strict=True)
     with tempfile.TemporaryDirectory(prefix='lumadb-upgrade-') as name:

@@ -380,7 +380,7 @@ impl Desktop {
             );
             let state = match db::status() {
                 // A completely used allocation may still grow on an expanded volume.
-                db::OK if db::count() == db::maximum() => DB_FULL,
+                db::OK if db::full() => DB_FULL,
                 db::OK if db::recovered() => DB_RECOVERED,
                 db::OK => DB_READY,
                 db::OFFLINE => DB_OFFLINE,

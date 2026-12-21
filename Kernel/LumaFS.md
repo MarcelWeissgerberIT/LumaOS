@@ -4,7 +4,7 @@ LumaOS speichert Notizen, Ordner und Dateien auf dem verschlüsselten Laufwerk `
 
 **Die Passphrase lässt sich nicht zurücksetzen.** Sie wird beim ersten Start zweimal abgefragt. Für spätere Starts wird dieselbe Passphrase benötigt. Solange LumaOS läuft, sind Dateien im Gast zugänglich. Die Verschlüsselung ist für ruhende Daten gedacht. Die eigene Implementierung ist experimentell und hat kein unabhängiges Sicherheitsaudit durchlaufen.
 
-## Umstieg auf LumaDB 1.1
+## Umstieg auf LumaDB 1.2
 
 **Vor dem ersten regulären Start die VM beenden und `data/LumaFS-0.6.img` vollständig sichern.** Desktop und Terminal erweitern bestehende 256- und 512-MiB-Abbilder automatisch, auch wenn du anschließend nur Daten liest. Der [Starter](launch.py) legt eine private Kopie an. Bei 256 MiB stellt der Gast außerdem die Dateisystem-Metadaten auf `LVAULT07` um. Erst nach erfolgreicher Prüfung von LumaFS und [LumaDB](LumaDB.md#deutsch) ersetzt die Kopie das alte Abbild. Bewahre die Sicherung für ältere Kernel auf.
 

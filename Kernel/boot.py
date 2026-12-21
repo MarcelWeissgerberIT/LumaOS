@@ -89,10 +89,10 @@ def machine(model=None, tokens=8, cpu='cortex-a72', kernel=KERNEL, tmp=None, cor
                   '-netdev', 'user,id=internet,ipv6=off', '-device', 'virtio-net-device,netdev=internet']
     else:
         extra += ['-nic', 'none']
-    # Reserve two privileged 1 GiB mappings above the external GGUF.
+    # Reserve two privileged 2 GiB database arenas above the external GGUF.
     # Physical RAM in virt starts at 1 GiB. Keep the model placement fixed
     # and reserve only virtual memory here. QEMU faults pages in on use.
-    ram += 2048
+    ram += 4096
     return [emulator(), '-machine', 'virt,gic-version=2', '-cpu', cpu,
             '-accel', 'tcg,thread=multi', '-m', str(ram), '-smp', '4',
             '-nodefaults', '-monitor', 'none', '-kernel', str(kernel)] + extra

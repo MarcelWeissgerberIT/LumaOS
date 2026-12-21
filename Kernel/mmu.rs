@@ -16,8 +16,9 @@ const K_RX: u64 = AF_SH | UXN | 0x80;
 const K_RO: u64 = K_RW | 0x80;
 const MMIO: u64 = NG | 0x604 | PXN | UXN | 1;
 // Kernel-only virtual window, after all possible user GGUF mappings.
-// The launcher provides two GiB beyond the page-aligned model end.
+// The launcher provides two independent 2 GiB arenas above the GGUF.
 pub const DB_WINDOW: u64 = 24 << 30;
+pub const DB_BYTES: u64 = 4 << 30;
 pub fn db_physical() -> u64 {
     let gib = 1u64 << 30;
     (8 + ((crate::program::gguf() + gib - 1) >> 30)) << 30
@@ -123,8 +124,11 @@ pub fn init(frames: &mut Frames) -> u64 {
         if crate::vault::expanded() {
             let pa = db_physical();
             let slot = root + (DB_WINDOW >> 30) * 8;
-            write(slot, pa | NG | K_RW | 1);
-            write(slot + 8, (pa + (1 << 30)) | NG | K_RW | 1);
+            let mut i = 0u64;
+            while i < DB_BYTES >> 30 {
+                write(slot + i * 8, (pa + (i << 30)) | NG | K_RW | 1);
+                i = i + 1;
+            }
         }
     }
     enable(root);

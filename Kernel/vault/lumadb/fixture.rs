@@ -14,13 +14,14 @@ fn digits(p: u64, x: u64) -> u64 {
     }
     at + 1
 }
-pub fn fill(end: u64) -> u64 {
+pub fn fill(end: u64, revise: bool) -> u64 {
     if !expanded()
         || active()
         || count() != live()
         || count() >= end
         || end > LIMIT
-        || snapshot() != 0
+        || (!revise && snapshot() != 0)
+        || (revise && (snapshot() == 0 || count() == 0))
     {
         return INVALID;
     }
@@ -39,8 +40,8 @@ pub fn fill(end: u64) -> u64 {
             let key = p + KEY_AT;
             let value = p + VALUE_AT;
             copy(key, b"row." as *const _ as u64, 4);
-            let k = 4 + digits(key + 4, number);
-            if latest(key, k) != 0 {
+            let k = 4 + digits(key + 4, if revise { 1 } else { number });
+            if !revise && latest(key, k) != 0 {
                 return INVALID;
             }
             copy(value, b"Value-" as *const _ as u64, 6);

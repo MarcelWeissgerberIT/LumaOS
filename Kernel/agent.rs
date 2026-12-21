@@ -608,6 +608,12 @@ pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
     wait_input(frames, kernel, false)
 }
 fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
+    // Give maintenance a turn even under pipelined console requests.
+    if notify {
+        crate::lumadb::service();
+    } else {
+        crate::lumadb::service_tail();
+    }
     // At a prompt or just after a byte, allow a short burst to arrive
     // without sleeping for a timer tick between characters. Once idle,
     // return to the smaller polling budget until the next input.
@@ -626,6 +632,10 @@ fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
                 return unsafe { crate::uart_get() };
             }
             budget = budget - 1;
+        }
+        if crate::lumadb::service() {
+            budget = 4;
+            continue;
         }
         budget = 32;
         crate::desktop::idle();

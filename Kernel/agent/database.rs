@@ -86,6 +86,7 @@ fn error(out: &mut Text, status: u64) {
         db::PINNED => messages::DB_PINNED,
         db::NO_SNAPSHOT => messages::DB_NO_SNAPSHOT,
         db::STAGED => messages::DB_STAGED,
+        db::MAINTENANCE => messages::DB_MAINTENANCE,
         _ => messages::DB_IO,
     };
     add!(out, entry.ptr());
@@ -106,7 +107,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 1.1\n\0");
+    add!(out, b"LumaDB 1.2\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -338,6 +339,45 @@ fn run(out: &mut Text, input: &mut Input) {
         return;
     }
     let mut key = input.word();
+    if is!(verb, b"maintenance\0") && is!(key, b"timing\0") && input.word().n == 0 {
+        add!(out, b"slices=\0");
+        out.number(db::metric(0));
+        add!(out, b" max_us=\0");
+        out.number(db::metric(1));
+        add!(out, b" switch_us=\0");
+        out.number(db::metric(2));
+        add!(out, b" replayed=\0");
+        out.number(db::metric(3));
+        add!(out, b" read_us=\0");
+        out.number(crate::storage::peak_us(crate::storage::IN));
+        add!(out, b" write_us=\0");
+        out.number(crate::storage::peak_us(crate::storage::OUT));
+        add!(out, b" flush_us=\0");
+        out.number(crate::storage::peak_us(crate::storage::FLUSH));
+        return;
+    }
+    if is!(verb, b"maintenance\0") && key.n == 0 {
+        add!(out, b"phase=\0");
+        out.number(db::phase());
+        add!(out, b" scanned=\0");
+        out.number(db::scanned());
+        add!(out, b" copied=\0");
+        out.number(db::copied());
+        add!(out, b" target=\0");
+        out.number(db::target());
+        add!(out, b" epoch=\0");
+        out.number(db::epoch());
+        return;
+    }
+    if is!(verb, b"compact\0") && is!(key, b"async\0") && input.word().n == 0 {
+        let code = db::schedule();
+        if code == db::OK {
+            add!(out, messages::DB_DONE.ptr());
+        } else {
+            error(out, code);
+        }
+        return;
+    }
     #[cfg(db_bench)]
     if is!(verb, b"speed\0") && key.n == 0 {
         add!(out, b"get_ns=\0");
@@ -347,8 +387,8 @@ fn run(out: &mut Text, input: &mut Input) {
         return;
     }
     #[cfg(db_bench)]
-    if is!(verb, b"fill\0") && input.word().n == 0 {
-        let code = db::fill(decimal(key));
+    if (is!(verb, b"fill\0") || is!(verb, b"revise\0")) && input.word().n == 0 {
+        let code = db::fill(decimal(key), is!(verb, b"revise\0"));
         if code == db::OK {
             stats(out);
         } else {

@@ -718,7 +718,14 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
             }
             n = n + 1;
         }
-        if n == 0 && !dirty {
+        let generation = crate::lumadb::epoch();
+        let working = crate::lumadb::service();
+        if generation != crate::lumadb::epoch() {
+            dirty = true;
+        }
+        if n == 0 && !dirty && working {
+            continue;
+        } else if n == 0 && !dirty {
             idle();
         } else {
             if dirty {

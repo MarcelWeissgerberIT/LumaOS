@@ -72,6 +72,9 @@ fn offset(seq: u64) -> u64 {
     address(epoch(), seq)
 }
 fn allocation(n: u64) -> u64 {
+    if n > LIMIT {
+        return RESERVE_END;
+    }
     if n <= SMALL {
         return SMALL;
     }
@@ -103,7 +106,7 @@ fn decode_head(p: u64, raw: u64, offset: u64) -> u64 {
     let n = get(p + SEQ_NO);
     let serial = get(p + 64);
     let extent = get(p + 88);
-    if n > maximum() || get(p + 80) > n + 1 || !zeros(p + 96, TAG - 96) {
+    if n > physical_max() || get(p + 80) > n + 1 || !zeros(p + 96, TAG - 96) {
         return INVALID;
     }
     if (extent == 0 && n > SMALL)
@@ -239,10 +242,10 @@ fn rebuild(chosen: u64, n: u64) -> bool {
 // Keep only the committed prefix and a bounded read-ahead window in
 // memory. Before reusing any destination compare it to its raw copy.
 fn load_to(dev: u64, target: u64) -> bool {
-    let mut i = get(LOADED);
+    let mut i = get(meta() + LOADED);
     while i < target {
         let n = chunk(i + 1, target - i);
-        set(LOADED, i + n);
+        set(meta() + LOADED, i + n);
         if !storage::io(dev, IN, offset(i + 1), n * SECTOR, record(i + 1)) {
             return false;
         }
@@ -313,13 +316,12 @@ fn load_prefix(dev: u64, n: u64, chosen: u64, boot: bool) -> u64 {
     if legacy && n > SMALL {
         return DAMAGED;
     }
-    set(ALLOCATED, allocation(n));
-    clear(table(), buckets() * 8);
-    clear(bits(), ((capacity() + 63) >> 6) * 8);
+    set(meta() + ALLOCATED, allocation(n));
+    vector::start_empty();
     let read = if legacy {
         SMALL
-    } else if n + MAX_BATCH > maximum() {
-        maximum()
+    } else if n + MAX_BATCH > physical_max() {
+        physical_max()
     } else {
         n + MAX_BATCH
     };
@@ -331,7 +333,7 @@ fn load_prefix(dev: u64, n: u64, chosen: u64, boot: bool) -> u64 {
             return IO;
         }
         let mut i = 1u64;
-        while i <= get(LOADED) {
+        while i <= get(meta() + LOADED) {
             if equal(RANDOM, record(i) + 16, 16) {
                 return IO;
             }
@@ -353,7 +355,7 @@ fn load_prefix(dev: u64, n: u64, chosen: u64, boot: bool) -> u64 {
     // from old inactive-bank contents. Only the first pending sector
     // matters. Original 1.0 media retain the strict unused-bank check.
     if !legacy {
-        if n < maximum() && !zeros(record(n + 1), SECTOR) {
+        if n < physical_max() && !zeros(record(n + 1), SECTOR) {
             set(RECOVERED, 1);
         }
     } else {
@@ -450,42 +452,19 @@ pub(super) fn pin(marker: u64) -> u64 {
     if !current(dev) || !commit(dev, count(), LAST, epoch(), marker) {
         return failed();
     }
+    if marker != 0 {
+        maintenance::cancel();
+    } else {
+        maintenance::automatic();
+    }
     OK
 }
-// Rehash only when the power-of-two bucket count actually changes.
-// Tombstones remain indexed until compaction so history is traversable.
-fn grow(required: u64) {
-    let next = allocation(required);
-    if next <= capacity() {
-        return;
-    }
-    let old = buckets();
-    let old_table = table();
-    let used = ((capacity() + 63) >> 6) * 8;
-    set(ALLOCATED, next);
-    clear(bits() + used, ((next + 63) >> 6) * 8 - used);
-    if old != buckets() {
-        // Move only the latest entry per key, including tombstones.
-        // No key rereads or record scan on a resize.
-        set(SIDE, 1 - get(SIDE));
-        let base = table();
-        let mask = buckets() - 1;
-        clear(base, (mask + 1) * 8);
-        let mut i = 0u64;
-        while i < old {
-            let entry = get(old_table + i * 8);
-            if entry != 0 {
-                let mut at = (entry >> 22) & mask;
-                while get(base + at * 8) != 0 {
-                    at = (at + 1) & mask;
-                }
-                set(base + at * 8, entry);
-            }
-            i = i + 1;
-        }
-        clear(old_table, old * 8);
-    }
-}
+#[path = "maintenance.rs"]
+mod maintenance;
+pub(super) use self::maintenance::{busy, resume_later, FROZEN};
+pub use self::maintenance::{
+    copied, metric, phase, scanned, schedule, service, service_tail, target,
+};
 
 // Compute a reclaimable count without scanning the entire log.
 // Private records and reset markers count against capacity as well.
@@ -493,7 +472,7 @@ fn retained() -> u64 {
     let mut n = live();
     let mut i = 1u64;
     while i < 256 {
-        let seq = get(APP_INDEX + i * 8);
+        let seq = get(meta() + APP_INDEX + i * 8);
         if seq != 0 && retain(seq) {
             n = n + 1;
         }
@@ -501,7 +480,7 @@ fn retained() -> u64 {
     }
     i = 1;
     while i <= MAX_BATCH {
-        if get(FLY_INDEX + i * 8) != 0 {
+        if get(meta() + FLY_INDEX + i * 8) != 0 {
             n = n + 1;
         }
         i = i + 1;
@@ -509,32 +488,20 @@ fn retained() -> u64 {
     n
 }
 
+pub(super) fn room(len: u64) -> bool {
+    let n = count() + len;
+    // Spare sectors are for writes which fit after reclamation, never
+    // to increase the live-key quota or bypass a snapshot.
+    n <= physical_max() && (n <= LIMIT || (pinned() == 0 && retained() + len <= LIMIT))
+}
 fn make_room(len: u64) -> u64 {
-    if count() + len <= capacity() {
-        return OK;
-    }
-    if !expanded() {
+    if !room(len) {
         return FULL;
     }
-    let needed = count() + len;
-    if pinned() == 0 {
-        let kept = retained();
-        if kept + len > maximum() {
-            return FULL;
-        }
-        // Amortize bank switches. At the hard limit recover any space
-        // that is sufficient to admit this batch.
-        if (kept < count() && (count() - kept) * 4 >= count()) || needed > maximum() {
-            let code = compact(0);
-            if code != OK {
-                return code;
-            }
-        }
+    let n = count() + len;
+    if n > capacity() {
+        set(meta() + ALLOCATED, allocation(n));
     }
-    if count() + len > maximum() {
-        return FULL;
-    }
-    grow(count() + len);
     OK
 }
 
@@ -542,7 +509,7 @@ fn make_room(len: u64) -> u64 {
 // An explicit zero terminator avoids reporting a stale sector as a
 // crash on the next boot. On fresh sparse extents no write is needed.
 fn fence(dev: u64, generation: u64, n: u64, force: bool) -> bool {
-    if n == maximum() || (!force && zeros(record(n + 1), SECTOR)) {
+    if n == physical_max() || (!force && zeros(record(n + 1), SECTOR)) {
         return true;
     }
     clear(FENCE, SECTOR);
@@ -559,13 +526,13 @@ pub(super) fn append(entries: u64, len: u64) -> u64 {
     let dev = storage::device();
     let start = count() + 1;
     let n = count() + len;
-    let need = if n == maximum() { n } else { n + 1 };
+    let need = if n == physical_max() { n } else { n + 1 };
     if !current(dev) {
         return failed();
     }
-    if need > get(LOADED) {
-        let ahead = if need + 255 > maximum() {
-            maximum()
+    if need > get(meta() + LOADED) {
+        let ahead = if need + 255 > physical_max() {
+            physical_max()
         } else {
             need + 255
         };
@@ -597,7 +564,7 @@ pub(super) fn append(entries: u64, len: u64) -> u64 {
     {
         return failed();
     }
-    if expanded() && n < maximum() && !zeros(record(n + 1), SECTOR) {
+    if expanded() && n < physical_max() && !zeros(record(n + 1), SECTOR) {
         if !fence(dev, epoch(), n, false) {
             return failed();
         }
@@ -611,12 +578,12 @@ pub(super) fn append(entries: u64, len: u64) -> u64 {
     i = 0;
     while i < len {
         if !open(record(start + i), ENTRY_MAGIC, offset(start + i)) || !publish(start + i) {
-            damage();
-            return DAMAGED;
+            return failed();
         }
         i = i + 1;
     }
     vector::prepare();
+    maintenance::automatic();
     OK
 }
 
@@ -662,7 +629,7 @@ pub(super) fn compact(drop: u64) -> u64 {
     if buffered != 0 && !transfer_rows(dev, next, n + 1 - buffered, SHADOW, buffered, true) {
         return failed();
     }
-    if n == maximum() {
+    if n == physical_max() {
         if !storage::flush(dev) {
             return failed();
         }

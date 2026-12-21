@@ -36,13 +36,19 @@ build/search_train
 
 An optional output path such as `build/search_train build/new-model.bin` writes a new file without overwriting an existing one. The trainer has no third-party dependencies. The runtime uses the kernel’s own memory routines.
 
-## LumaDB 1.1 index
+## LumaDB 1.2 index
 
 The [inverted index](vault/lumadb/postings.rs) holds lists of record numbers for each nonzero topic and each lexical bucket. A topic entry contains its weight. A lexical entry keeps the complete 64-bit fingerprint so distinct fingerprints in the same bucket remain distinct. All coordinates are nonnegative. Every record with a positive dot product must share at least one of these coordinates with the query.
 
-CPU 0 builds the index during replay, including after compaction. Each committed batch adds its newly visible rows before returning to the caller. This moves the encoding cost to replay and writes. The first query can use the lists immediately. Updated and deleted entries can still have old postings. A visibility check excludes them from ranking. A volume change, failed mount or compaction wipes the index before sequence numbers can be reused. Searches leave the on-disk database unchanged.
+CPU 0 builds the index during replay. Each committed batch adds its newly visible rows before returning to the caller. The first query can use the lists immediately. Updated and deleted entries can still have old postings. A visibility check excludes them from ranking. Searching makes no persistent changes.
 
-For selective queries the search engine accumulates dot products for rows on the matching lists. Only touched accumulators need to be scored and reset. For long lists the engine first scores a few recent records directly. It then tests whether any unseen row could enter the top three.
+On expanded volumes each log bank has its own postings, score accumulators, visibility bitmap and query cache. During [background compaction](LumaDB.md) foreground queries use the current bank, including newly committed writes. CPU 0 indexes verified batches in the work bank and catches up on any further writes before publishing it. The bank change selects its prepared index. The retired index is erased incrementally before reuse. A cancelled copy also goes through this cleanup.
+
+The encoder builds a shared directory of offsets into the immutable model, keyed by the first 12 bits of each fingerprint. It searches only the corresponding range and checks all 64 bits for a match. The directory contains no query or database entries.
+
+For a single word with no topic weights, every lexical hit contributes exactly 64 to the dot product. The search engine scores it directly from the stored norm, newest first. It can stop when all three scores reach the maximum possible value for the list. Older ties cannot displace them.
+
+For general queries the search engine visits only the active coordinates and accumulates dot products for rows on the matching lists. Only touched accumulators need to be scored and reset. For long lists the engine first scores a few recent records directly. It then tests whether any unseen row could enter the top three.
 
 * Only lists with unexamined entries can contribute to an unseen row. Sum each remaining coordinate’s maximum contribution to bound its dot product from above.
 * Use the smallest squared norm across those lists to bound cosine similarity from above. Obsolete postings and hash collisions can loosen this bound.
@@ -54,9 +60,9 @@ A volatile cache retains up to eight recent public query encodings and their com
 
 ### Space and fallback
 
-* The small arena shares the existing 2 MiB reservation starting at `0xcec00000`. It includes a 4 KiB scratch page and a metadata page. The 8,192 lexical buckets and 80 topic heads are initialized during replay.
-* On an expanded volume above 2,032 records, the kernel rebuilds in a larger EL1 arena starting at `DB_WINDOW + 0x48000000`. The 896 MiB address range bounds the index. The kernel initializes 1,048,576 lexical buckets and 80 topic heads and fills posting storage as needed.
-* A row uses one eight-byte accumulator, sixteen bytes per distinct lexical fingerprint and eight bytes per active topic. If a whole row cannot fit, the search ranks the unindexed suffix with the same exact streaming scorer. All matching rows still compete for the same three positions. LumaFLY always uses the streaming scorer and clears its temporary vectors after the reply.
+* The existing 2 MiB reservation starting at `0xcec00000` holds a 4 KiB scratch page and the model directory. Unexpanded volumes also use this space for a small index with 8,192 lexical buckets and 80 topic heads.
+* Each expanded bank has a dedicated 896 MiB region at offset `0x48000000` in its 2 GiB kernel window. This allows 1,048,576 lexical buckets, 80 topic heads and one accumulator per possible record, including the 2,032 temporary slots for writes during compaction. The kernel touches pages as needed.
+* A row uses one eight-byte accumulator, sixteen bytes per distinct lexical fingerprint and eight bytes per active topic. If a whole row cannot fit, that bank stops adding postings. Subsequent queries rank the unindexed suffix with the same exact streaming scorer. A fresh bank or a reboot can rebuild the lists. All matching rows still compete for the same three positions. LumaFLY always uses the streaming scorer and clears its temporary vectors after the reply.
 
 ### Guest checks
 

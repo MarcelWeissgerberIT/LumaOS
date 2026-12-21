@@ -25,36 +25,57 @@ pub const INVALID: u64 = 9;
 pub const PINNED: u64 = 10;
 pub const NO_SNAPSHOT: u64 = 11;
 pub const STAGED: u64 = 12;
+pub const MAINTENANCE: u64 = 13;
+pub use self::log::{copied, metric, phase, scanned, schedule, service, service_tail, target};
 
 const PUT: u64 = 1;
 const DELETE: u64 = 2;
 const APP: u64 = 3;
 const FLY: u64 = 4;
-const FLY_INDEX: u64 = BASE + 0x5000;
+const FLY_INDEX: u64 = 0x100;
 const FLY_BATCH: u64 = BASE + 0x6000;
 const FLY_COUNT: u64 = BASE + 80;
 const FLY_ACTIVE: u64 = BASE + 88;
-const APP_INDEX: u64 = BASE + 0x4000;
+const APP_INDEX: u64 = 0x800;
 const APP_BYTES: u64 = 392;
 const PAYLOAD: u64 = KEY_AT + 16;
 // Preserve the two original extents. Additional sectors are allocated
 // in geometric steps in a sparse region beyond the filesystem.
 const SMALL: u64 = 2032;
 const LIMIT: u64 = 1 << 21;
-const ALLOCATED: u64 = BASE + 96;
-const LOADED: u64 = BASE + 104;
+// The two original extents add 2032 physical slots beyond the logical
+// quota. Reserve these for acknowledged writes while a bank is draining.
+const RESERVE_END: u64 = LIMIT + SMALL;
+const ALLOCATED: u64 = 16;
+const LOADED: u64 = 24;
 const BIG: u64 = crate::mmu::DB_WINDOW;
-const BIG_TABLE: u64 = BIG + (1 << 30);
+// Keep the spare slots contiguous with the primary record buffer.
+const BIG_TABLE: u64 = BIG + (1025 << 20);
 const BIG_BITS: u64 = BIG_TABLE + (32 << 20);
-const ALT_TABLE: u64 = BIG_TABLE + (64 << 20);
-const SIDE: u64 = BASE + 112;
+const VIEW: u64 = BASE + 112;
+const RECORD_BASE: u64 = BASE + 120;
+const VIEW_SIZE: u64 = 2 << 30;
+const INDEX_A: u64 = BASE + 0xa000;
+const INDEX_BYTES: u64 = 0x1000;
+// CPU 0 temporarily selects the work index only inside one bounded step.
+// No callbacks, disk waits or command handling while the view is swapped.
+fn meta() -> u64 {
+    INDEX_A + (get(VIEW) >> 19)
+}
+pub(crate) fn arena() -> u64 {
+    BIG + get(VIEW)
+}
+fn swap_view() {
+    set(VIEW, VIEW_SIZE - get(VIEW));
+    set(RECORD_BASE, arena());
+}
 const SEQ_MASK: u64 = (1 << 22) - 1;
 const BUCKETS: u64 = 8192;
 const BASE: u64 = 0xce80_0000;
 const CURRENT: u64 = BASE + 0x400;
 const STATUS: u64 = BASE;
-const COUNT: u64 = BASE + 8;
-const LIVE: u64 = BASE + 16;
+const COUNT: u64 = 0;
+const LIVE: u64 = 8;
 const RECOVERED: u64 = BASE + 24;
 const TABLE: u64 = BASE + 0x10000;
 const CACHE_DB: u64 = TABLE + BUCKETS * 8;
@@ -73,6 +94,13 @@ const PREVIOUS: u64 = 488;
 pub fn mounted() -> bool {
     get(STATUS) == OK
 }
+fn physical_max() -> u64 {
+    if expanded() {
+        RESERVE_END
+    } else {
+        SMALL
+    }
+}
 pub fn maximum() -> u64 {
     if expanded() {
         LIMIT
@@ -80,56 +108,59 @@ pub fn maximum() -> u64 {
         SMALL
     }
 }
+pub fn full() -> bool {
+    !log::room(1)
+}
 pub fn capacity() -> u64 {
-    let n = get(ALLOCATED);
+    let n = get(meta() + ALLOCATED);
     if n == 0 {
         SMALL
     } else {
         n
     }
 }
+// Reserve the final hash address range up front on expanded media. The
+// guest touches pages on demand. No table rehash on the foreground path.
 fn table() -> u64 {
-    if !expanded() {
-        TABLE
-    } else if get(SIDE) == 0 {
-        BIG_TABLE
+    if expanded() {
+        BIG_TABLE + get(VIEW)
     } else {
-        ALT_TABLE
+        TABLE
     }
 }
 fn buckets() -> u64 {
-    if capacity() == SMALL {
-        BUCKETS
+    if expanded() {
+        LIMIT * 2
     } else {
-        capacity() * 2
+        BUCKETS
     }
 }
 fn bits() -> u64 {
     if expanded() {
-        BIG_BITS
+        BIG_BITS + get(VIEW)
     } else {
         CURRENT
     }
 }
-// Replaying after a bank switch must not wipe a pending public batch,
-// another caller's staging page, or the private transaction counters.
 fn reset_index() {
     vector::invalidate();
-    clear(table(), buckets() * 8);
-    clear(bits(), ((capacity() + 63) >> 6) * 8);
-    clear(APP_INDEX, 256 * 8);
-    clear(FLY_INDEX, (MAX_BATCH + 1) * 8);
-    clear(record(1), get(LOADED) * SECTOR);
-    set(LOADED, 0);
-    set(SIDE, 0);
-    set(ALLOCATED, SMALL);
-    set(COUNT, 0);
-    set(LIVE, 0);
+    if count() != 0 || get(meta() + LOADED) != 0 {
+        clear(table(), buckets() * 8);
+        clear(bits(), ((capacity() + 63) >> 6) * 8);
+        clear(record(1), get(meta() + LOADED) * SECTOR);
+    }
+    clear(meta(), INDEX_BYTES);
     set(RECOVERED, 0);
 }
 pub(super) fn wipe() {
     reset_index();
+    if expanded() {
+        swap_view();
+        reset_index();
+        clear(log::FROZEN, ((RESERVE_END + 63) >> 6) * 8);
+    }
     clear(BASE, END - BASE + SMALL * SECTOR);
+    set(RECORD_BASE, if expanded() { BIG } else { CACHE_DB });
     set(STATUS, OFFLINE);
 }
 pub(super) fn empty() {
@@ -145,6 +176,8 @@ pub(super) fn mount(dev: u64) -> bool {
     let result = log::replay(dev);
     if result == DAMAGED {
         damage();
+    } else if result == OK && count() > LIMIT && snapshot() == 0 {
+        log::resume_later();
     }
     result == OK || result == DAMAGED
 }
@@ -156,10 +189,10 @@ pub fn status() -> u64 {
     }
 }
 pub fn count() -> u64 {
-    get(COUNT)
+    get(meta() + COUNT)
 }
 pub fn live() -> u64 {
-    get(LIVE)
+    get(meta() + LIVE)
 }
 pub fn recovered() -> bool {
     get(RECOVERED) != 0
@@ -178,8 +211,7 @@ pub fn replay_us() -> u64 {
     crate::paint::div(get(log::TICKS) * 1000000, hz)
 }
 fn record(seq: u64) -> u64 {
-    let cache = if expanded() { BIG } else { CACHE_DB };
-    cache + (seq - 1) * SECTOR
+    get(RECORD_BASE) + (seq - 1) * SECTOR
 }
 pub fn previous(seq: u64) -> u64 {
     get(record(seq) + PREVIOUS)
@@ -211,7 +243,7 @@ pub fn app_read(id: u64, digest: u64, dst: u64) -> u64 {
     if id == 0 || id >= 256 || status() != OK {
         return 3;
     }
-    let seq = get(APP_INDEX + id * 8);
+    let seq = get(meta() + APP_INDEX + id * 8);
     if seq == 0 || get(record(seq) + 72) != lifetime(id) {
         return 0;
     }
@@ -305,6 +337,19 @@ fn matches(seq: u64, k: u64, n: u64) -> bool {
 fn hash(k: u64, n: u64) -> u64 {
     let mut h = 0xcbf29ce484222325u64;
     let mut i = 0u64;
+    // Consume a whole little-endian word from normal RAM at a time.
+    while i + 8 <= n {
+        let word = get(k + i);
+        h = (h ^ (word & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 8) & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 16) & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 24) & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 32) & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 40) & 255)) * 0x100000001b3;
+        h = (h ^ ((word >> 48) & 255)) * 0x100000001b3;
+        h = (h ^ (word >> 56)) * 0x100000001b3;
+        i = i + 8;
+    }
     while i < n {
         h = (h ^ unsafe { byte(k + i) }) * 0x100000001b3;
         i = i + 1;
@@ -350,16 +395,16 @@ fn publish(seq: u64) -> bool {
         if id == 0 || id > MAX_BATCH || len != 0 || bytes == 0 || bytes > 384 || get(p + 72) != 0 {
             return false;
         }
-        set(FLY_INDEX + id * 8, seq);
-        set(COUNT, seq);
+        set(meta() + FLY_INDEX + id * 8, seq);
+        set(meta() + COUNT, seq);
         return true;
     }
     if op == APP {
         if id == 0 || id >= 256 || len != 16 || (bytes != 0 && bytes != APP_BYTES) {
             return false;
         }
-        set(APP_INDEX + id * 8, seq);
-        set(COUNT, seq);
+        set(meta() + APP_INDEX + id * 8, seq);
+        set(meta() + COUNT, seq);
         return true;
     }
     if !valid_key(p + KEY_AT, len)
@@ -382,9 +427,9 @@ fn publish(seq: u64) -> bool {
         if !existed {
             return false;
         }
-        set(LIVE, live() - 1);
+        set(meta() + LIVE, live() - 1);
     } else if !existed {
-        set(LIVE, live() + 1);
+        set(meta() + LIVE, live() + 1);
     }
     if existed {
         mark(prior, false);
@@ -394,18 +439,18 @@ fn publish(seq: u64) -> bool {
     }
     set(p + PREVIOUS, prior);
     set(at, fingerprint | seq);
-    set(COUNT, seq);
+    set(meta() + COUNT, seq);
     true
 }
 
 fn retain(seq: u64) -> bool {
     let control = get(record(seq) + CONTROL_WORD);
     if control & 255 == FLY {
-        return get(FLY_INDEX + (control >> 32) * 8) == seq;
+        return get(meta() + FLY_INDEX + (control >> 32) * 8) == seq;
     }
     if control & 255 == APP {
         let id = control >> 32;
-        return get(APP_INDEX + id * 8) == seq && get(record(seq) + 72) == lifetime(id);
+        return get(meta() + APP_INDEX + id * 8) == seq && get(record(seq) + 72) == lifetime(id);
     }
     visible(seq)
 }
@@ -510,6 +555,9 @@ pub fn compact(k: u64, n: u64) -> u64 {
             return NOT_FOUND;
         }
     }
+    if log::busy() {
+        return MAINTENANCE;
+    }
     log::compact(drop)
 }
 fn staged_key(k: u64, n: u64) -> bool {
@@ -546,7 +594,9 @@ fn change(op: u64, k: u64, n: u64, v: u64, len: u64) -> u64 {
             return NOT_FOUND;
         }
     }
-    if count() + get(LENGTH) >= maximum() && (!expanded() || snapshot() != 0) {
+    if count() + get(LENGTH) >= (if expanded() { LIMIT } else { SMALL })
+        && (!expanded() || snapshot() != 0)
+    {
         return FULL;
     }
     if active() && (get(LENGTH) >= MAX_BATCH || staged_key(k, n)) {
@@ -578,13 +628,13 @@ pub fn delete(k: u64, n: u64) -> u64 {
 
 // Private assistant transactions never alias the console batch.
 pub fn fly_present() -> bool {
-    status() == OK && !zeros(FLY_INDEX + 8, MAX_BATCH * 8)
+    status() == OK && !zeros(meta() + FLY_INDEX + 8, MAX_BATCH * 8)
 }
 pub fn fly_read(slot: u64, dst: u64) -> u64 {
     if status() != OK || slot == 0 || slot > MAX_BATCH {
         return 4096;
     }
-    let seq = get(FLY_INDEX + slot * 8);
+    let seq = get(meta() + FLY_INDEX + slot * 8);
     if seq == 0 {
         return 0;
     }

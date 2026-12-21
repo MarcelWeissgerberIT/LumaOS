@@ -3,12 +3,12 @@
 use super::*;
 use crate::lumadb as db;
 
-const ARENA: u64 = HIGH;
-const INDEXED: u64 = HIGH + 8;
-const USED: u64 = HIGH + 16;
-const LARGE: u64 = crate::mmu::DB_WINDOW + 0x4800_0000;
-const LIMIT: u64 = crate::mmu::DB_WINDOW + (2 << 30);
-const MAX_ROWS: u64 = 1 << 21;
+// Per-bank offsets. Erasure proceeds backwards so its cursor is last.
+const REMAINING: u64 = 0;
+const INDEXED: u64 = 8;
+const USED: u64 = 16;
+const FULL: u64 = 24;
+const MAX_ROWS: u64 = (1 << 21) + SLOTS;
 const LINK: u64 = (1 << 27) - 1;
 const ID: u64 = (1 << 22) - 1;
 const WEIGHT: u64 = (1 << 21) - 1;
@@ -21,9 +21,14 @@ struct Index {
     words: u64,
 }
 impl Index {
-    fn new(large: bool) -> Self {
-        let start = if large { LARGE } else { CACHE };
-        let end = if large { LIMIT } else { BASE + (2 << 20) };
+    fn new(meta: u64) -> Self {
+        let large = meta != SMALL;
+        let start = meta + 4096;
+        let end = if large {
+            meta + (2 << 30) - LARGE
+        } else {
+            DIRECTORY
+        };
         let buckets = if large { 1 << 20 } else { 1 << 13 };
         let cells = start + (buckets + TOPICS) * 8;
         let pool = cells + 8 * if large { MAX_ROWS } else { SLOTS };
@@ -67,7 +72,7 @@ impl Index {
         save(head, (at + 1) | (min << 27) | (max << 48) | (size << 60));
     }
 
-    fn insert(&self, seq: u64) -> bool {
+    fn insert(&self, meta: u64, seq: u64) -> bool {
         build(
             DOC,
             db::key(seq),
@@ -76,7 +81,7 @@ impl Index {
             db::value_len(seq),
         );
         let n = load(DOC + COUNT);
-        let mut at = load(USED);
+        let mut at = load(meta + USED);
         // Reserve the entire row before changing any list head.
         let active = load(DOC + ACTIVE);
         if at + 2 * n + active > self.words || load(DOC + NORM) > WEIGHT {
@@ -98,7 +103,7 @@ impl Index {
             i = i + 1;
         }
         save(self.cells + (seq - 1) * 8, load(DOC + NORM) << 43);
-        save(USED, at);
+        save(meta + USED, at);
         true
     }
 
@@ -166,7 +171,41 @@ impl Index {
         b.complete()
     }
 
+    // A single lexical coordinate contributes exactly once per matching
+    // entry. Score in list order without modifying the per-row cells.
+    fn literal(&self, h: u64) {
+        let head = load(self.bucket(h));
+        let mut link = head & LINK;
+        if link == 0 {
+            return;
+        }
+        let ceiling = if head >> 60 == 15 {
+            percent(LEXICAL, LEXICAL * ((head >> 27) & WEIGHT))
+        } else {
+            101
+        };
+        while link != 0 {
+            let p = self.pool + (link - 1) * 8;
+            let entry = load(p);
+            let seq = (entry >> 27) & ID;
+            if load(p + 8) == h && db::visible(seq) {
+                let norm = load(self.cells + (seq - 1) * 8) >> 43;
+                rank(percent(LEXICAL, LEXICAL * norm), seq);
+                // Every remaining row is older, so ties cannot displace
+                // three hits already at the list's maximum possible score.
+                if score(TOP - 1) >= ceiling {
+                    return;
+                }
+            }
+            link = entry & LINK;
+        }
+    }
+
     fn rank_matches(&self) {
+        if load(QUERY + COUNT) == 1 && load(QUERY + ACTIVE) == 0 {
+            self.literal(load(QUERY + SPARSE));
+            return;
+        }
         if self.frequent() {
             if self.rank_prefix() {
                 return;
@@ -190,15 +229,14 @@ impl Index {
             i = i + 1;
         }
         i = 0;
-        while i < TOPICS {
-            let weight = load(QUERY + DENSE + i * 8);
-            if weight != 0 {
-                let mut link = load(self.heads + i * 8) & LINK;
-                while link != 0 {
-                    let entry = load(self.pool + (link - 1) * 8);
-                    first = self.add((entry >> 27) & ID, weight * (entry >> 49), first);
-                    link = entry & LINK;
-                }
+        while i < load(QUERY + ACTIVE) {
+            let offset = load(QUERY + OFFSETS + i * 8);
+            let weight = load(QUERY + offset);
+            let mut link = load(self.heads + offset - DENSE) & LINK;
+            while link != 0 {
+                let entry = load(self.pool + (link - 1) * 8);
+                first = self.add((entry >> 27) & ID, weight * (entry >> 49), first);
+                link = entry & LINK;
             }
             i = i + 1;
         }
@@ -284,42 +322,59 @@ impl Bound {
     }
 }
 
-pub(super) fn reset() {
-    let arena = load(ARENA);
-    if arena == CACHE || (arena == LARGE && db::expanded()) {
-        let index = Index::new(arena == LARGE);
-        let words = load(USED);
-        if words <= index.words {
-            vault::clear(arena, index.pool - arena + words * 8);
-        }
+// Treat the metadata, heads, indexed cells and occupied pool as one
+// logical range. Skip the unused gap between cells and pool. The cursor
+// and all lengths needed to resume are in the first metadata words.
+pub(super) fn reclaim(meta: u64, budget: u64) -> bool {
+    let index = Index::new(meta);
+    let prefix = index.cells - meta + load(meta + INDEXED) * 8;
+    let mut end = load(meta + REMAINING);
+    if end == 0 {
+        end = if load(meta + INDEXED) == 0 {
+            4096
+        } else {
+            prefix + load(meta + USED) * 8
+        };
     }
-    vault::clear(HIGH, 4096);
+    let bytes = (budget >> 3) << 3;
+    let left = if bytes < end { end - bytes } else { 0 };
+    if end > prefix {
+        let start = if left > prefix { left } else { prefix };
+        vault::clear(index.pool + start - prefix, end - start);
+        end = prefix;
+    }
+    if left < end {
+        vault::clear(meta + left, end - left);
+    }
+    if left != 0 {
+        save(meta + REMAINING, left);
+    }
+    left == 0
 }
 
-pub(super) fn prepare(count: u64) {
-    let large = count > SLOTS && db::expanded();
-    let index = Index::new(large);
-    if index.heads != load(ARENA) || count < load(INDEXED) {
-        reset();
-        vault::clear(index.heads, index.cells - index.heads);
-        save(ARENA, index.heads);
+pub(super) fn prepare(meta: u64, count: u64) {
+    // Never retry an arbitrarily long suffix on the next small append.
+    // It remains searchable by the streaming scorer until the next bank.
+    if load(meta + FULL) != 0 {
+        return;
     }
-    let limit = if large { MAX_ROWS } else { SLOTS };
-    let mut seq = load(INDEXED);
+    let index = Index::new(meta);
+    let limit = if meta != SMALL { MAX_ROWS } else { SLOTS };
+    let mut seq = load(meta + INDEXED);
     while seq < count && seq < limit {
-        if db::visible(seq + 1) && !index.insert(seq + 1) {
+        if db::visible(seq + 1) && !index.insert(meta, seq + 1) {
+            save(meta + FULL, 1);
             break;
         }
         seq = seq + 1;
     }
-    save(INDEXED, seq);
+    save(meta + INDEXED, seq);
 }
 
-pub(super) fn search() -> u64 {
-    let arena = load(ARENA);
-    if arena != CACHE && (arena != LARGE || !db::expanded()) {
-        return 0;
+pub(super) fn search(meta: u64) -> u64 {
+    let count = load(meta + INDEXED);
+    if count != 0 {
+        Index::new(meta).rank_matches();
     }
-    Index::new(arena == LARGE).rank_matches();
-    load(INDEXED)
+    count
 }
