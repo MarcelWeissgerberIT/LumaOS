@@ -4,7 +4,7 @@
 use super::*;
 use crate::memory::{byte, put, read, write};
 use crate::script_abi as ls;
-use crate::{agent, lumafs, tasks};
+use crate::{agent, lumafs, pulse_resources, tasks};
 fn val(a: u64) -> u64 {
     unsafe { read(a) }
 }
@@ -262,6 +262,9 @@ impl Desktop {
         // Keep the existing document if the read result is invalid.
         let temp = self.notes.proc.page(4);
         let size = if id == 0 { 0u64 } else { lumafs::size(id) };
+        // A handoff from Files or LumaFLY reads into the editor's process.
+        let previous = pulse_resources::enter(self.notes.proc.mode());
+        let mut complete = true;
         let len = if id == 0 {
             if lumafs::persistent() {
                 lumafs::load_note(temp, 4096)
@@ -275,14 +278,13 @@ impl Desktop {
                 size - offset
             };
             let got = lumafs::read_at(id, temp, count, offset);
-            if got != count {
-                return false;
-            }
-            count
+            complete = got == count;
+            got
         } else {
             lumafs::read_file(id, temp, 4096)
         };
-        if len > 4096 {
+        pulse_resources::leave(previous);
+        if !complete || len > 4096 {
             return false;
         }
         let mut i = 0u64;
@@ -321,7 +323,9 @@ impl Desktop {
         {
             return false;
         }
+        let previous = pulse_resources::enter(self.web.proc.mode());
         let bytes = crate::browser::file(&self.web.proc, id);
+        pulse_resources::leave(previous);
         if bytes > BODY_LIMIT {
             if new_tab {
                 self.web.send(FLOW_TAB, 0, 0, false, 0);
@@ -791,11 +795,13 @@ impl Desktop {
             && n <= 4096
             && (self.document == 0 || lumafs::size(self.document) <= 4096)
         {
+            let previous = pulse_resources::enter(self.notes.proc.mode());
             let ok = if self.document == 0 {
                 lumafs::save_note(src, n)
             } else {
                 lumafs::write_file(self.document, src, n)
             };
+            pulse_resources::leave(previous);
             if ok {
                 reply = 1;
                 say!(b"WM SAVED bytes=\0");
@@ -814,7 +820,9 @@ impl Desktop {
                 }
             }
             let src = self.agent.proc.page(2);
+            let previous = pulse_resources::enter(self.agent.proc.mode());
             let result = agent::handle(frames, kernel, src, n, self.agent.proc.page(4), true);
+            pulse_resources::leave(previous);
             reply = if result.n == 0 { 257 } else { result.n };
             if result.kind == ASK {
                 say!(b"WM TEXT bytes=\0");
@@ -829,6 +837,7 @@ impl Desktop {
                 if result.kind == OPEN_PULSE
                     || result.kind == OPEN_HISTORY
                     || result.kind == OPEN_DEVICES
+                    || result.kind == OPEN_RESOURCES
                 {
                     self.open_panel(frames.free, result.kind);
                 } else if result.kind == ls::RESULT {
@@ -891,7 +900,9 @@ impl Desktop {
             crate::newline();
         } else if id == FILES && op >= OPEN && op <= UP {
             let prev = self.folder;
+            let previous = pulse_resources::enter(self.files.proc.mode());
             reply = self.manage(op, arg, n, frames, kernel);
+            pulse_resources::leave(previous);
             self.pending_op = 0;
             extra = enabled(prev != self.folder);
             say!(b"WM FS op=\0");

@@ -172,7 +172,10 @@ pub fn fetch(proc: &Program, n: u64, allow_http: bool) -> Page {
     unsafe {
         write(proc.page(0) + TLS_OK, 0);
     }
+    // Both the desktop and the terminal browser use the requesting Web process.
+    let previous = crate::pulse_resources::enter(proc.mode());
     let page = load(proc, n, allow_http);
+    crate::pulse_resources::leave(previous);
     if unsafe { read(proc.page(0) + TLS_OK) } == 1 {
         say!(b"BROWSER TLS1.3 PIN PASS\r\n\0");
     }

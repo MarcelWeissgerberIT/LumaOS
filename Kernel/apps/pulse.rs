@@ -254,7 +254,7 @@ fn watcher(ui: &App, x: u64, width: u64, height: u64, reason: u64) {
     }
 }
 
-// Pulse owns page 1 offsets 80..111. Views retain the page number, but
+// Pulse owns page 1 offsets 80..119. Views retain the page number, but
 // actions refer to a specific role and serial, never to a row index.
 const PICKED: u64 = 88;
 const INSTANCE: u64 = 96;
@@ -572,7 +572,257 @@ fn hardware(ui: &App, h: u64) {
     }
 }
 
-fn process(ui: &App, row: u64, y: u64, extent: u64, columns: u64) {
+// This page never selects or controls a process. It displays the kernel
+// projection in the same row order as the regular process table.
+const TOTALS: u64 = 112;
+const MEMORY_BLUE: u64 = 0x3852b3;
+
+fn resource(ui: &App, index: u64) -> u64 {
+    ui.d + PULSE_RESOURCES + index * PULSE_RESOURCE_STRIDE
+}
+
+fn summary(ui: &App, h: u64, count: u64) {
+    let w = div((ui.w - 60) * 3, 5);
+    let at = w + 36;
+    let mode = get(ui.d + PULSE_OPT_MODE);
+    let reason = get(ui.d + PULSE_OPT_REASON);
+    let target = get(ui.d + PULSE_OPT_TARGET);
+    let accent = match mode {
+        1 => PEACH,
+        2 => ORANGE,
+        _ => SOFT,
+    };
+    let tint = match mode {
+        1 => 0xe1f6ed,
+        2 => 0xffefdd,
+        _ => LIT,
+    };
+    let center = 118 + (h >> 1);
+    let step = if h >= 110 { 32 } else { 23 };
+    let y = center - 8 - step;
+    ui.panel(24, 118, w, h, 15, tint);
+    // Leave room for accents on the status line below the badge.
+    ui.icon(38, y - 4, 19, FLY_ICON);
+    ui.strong(66, y, WHITE, desktop::FLY_NAME.addr());
+    let mut status = Line::new(ui);
+    status.text(desktop::PULSE_ACTIONS.addr());
+    status.text(ptr!(b" \0"));
+    status.add(get(ui.d + PULSE_OPT_ACTIONS));
+    ui.small(
+        24 + w - 14 - min(w - 154, pixels(status.end())),
+        y + 1,
+        SOFT,
+        status.end(),
+    );
+
+    let state = match mode {
+        1 => desktop::PULSE_BALANCED.addr(),
+        2 => desktop::PULSE_PRESSURE.addr(),
+        _ => desktop::PULSE_OPT_OFF.addr(),
+    };
+    if h >= 120 && pixels(state) * 2 <= w - 28 {
+        ui.title(38, center - 16, accent, state);
+    } else {
+        ui.strong(38, center - 8, accent, state);
+    }
+    let mut scope = Line::new(ui);
+    if mode == 2 && reason != 0 {
+        scope.text(match reason {
+            1 => ptr!(b"CPU\0"),
+            2 => desktop::PULSE_MEMORY.addr(),
+            3 => desktop::NETWORK.addr(),
+            _ => desktop::PULSE_DISK.addr(),
+        });
+        scope.sep();
+    }
+    scope.text(if mode == 2 && target != 0 {
+        name(target)
+    } else {
+        desktop::PULSE_SYSTEM_WIDE.addr()
+    });
+    ui.small(38, center + step - 7, SOFT, scope.end());
+
+    // Count private allocations once across *all* pages. Shared images,
+    // database arenas and model weights belong to the system total only.
+    let mut total = 0u64;
+    let mut resident = 0u64;
+    let mut i = 0u64;
+    while i < count {
+        let current = get(resource(ui, i));
+        total = total + current;
+        if current > 0 {
+            resident = resident + 1;
+        }
+        i = i + 1;
+    }
+    ui.panel(at, 118, ui.w - 24 - at, h, 15, 0xe7f0ff);
+    ui.strong(at + 14, y, WHITE, desktop::PULSE_PRIVATE_RAM.addr());
+    let mut amount = Line::new(ui);
+    quantity(&mut amount, total, false);
+    if h >= 120 {
+        ui.title(at + 14, center - 16, MEMORY_BLUE, amount.end());
+    } else {
+        ui.strong(at + 14, center - 8, MEMORY_BLUE, amount.end());
+    }
+    let mut roles = Line::new(ui);
+    roles.text(desktop::PULSE_PROCESS_COUNT.addr());
+    roles.text(ptr!(b" \0"));
+    roles.add(resident);
+    roles.text(ptr!(b" / \0"));
+    roles.add(count);
+    ui.small(at + 14, center + step - 7, SOFT, roles.end());
+}
+
+fn resource_field(ui: &App, at: u64, column: u64, totals: bool, compact: bool) -> u64 {
+    let mut line = Line::field(ui);
+    if compact {
+        line.text(match column {
+            0 => desktop::PULSE_MEMORY.addr(),
+            1 => desktop::PULSE_MAX.addr(),
+            2 => ptr!(b"RX\0"),
+            3 => ptr!(b"TX\0"),
+            4 => ptr!(b"R\0"),
+            _ => ptr!(b"W\0"),
+        });
+        line.text(ptr!(b" \0"));
+    }
+    let rate = column >= 2 && !totals;
+    let mask = if column < 4 { 1 } else { 2 };
+    if rate && (get(ui.d + PULSE_DEVICES) & mask == 0 || get(ui.d + PULSE_POINTS) == 0) {
+        line.text(ptr!(b"--\0"));
+    } else {
+        let offset = column * 8 + if column >= 2 && totals { 32 } else { 0 };
+        quantity(&mut line, get(at + offset), rate);
+    }
+    line.end()
+}
+
+fn resource_title(column: u64) -> u64 {
+    match column {
+        0 => desktop::PULSE_MEMORY.addr(),
+        1 => desktop::PULSE_MAX.addr(),
+        2 => ptr!(b"RX\0"),
+        3 => ptr!(b"TX\0"),
+        4 => desktop::PULSE_READ.addr(),
+        _ => desktop::PULSE_WRITE.addr(),
+    }
+}
+
+// One command for each pair of adjacent values keeps the widest view
+// below the process draw budget even with all eight rows and a pager.
+fn resources(ui: &App, h: u64, count: u64, first: u64, rows: u64, stride: u64, compact: bool) {
+    summary(ui, h, count);
+    let totals = get(ui.s + TOTALS) != 0;
+    let top = 166 + h;
+    let edge = ui.w - 40;
+    let step = div(ui.w - 272, 6);
+    let start = if compact { top } else { top + 24 };
+    let mut i = 0u64;
+    if !compact {
+        ui.label(40, top + 2, SOFT, desktop::PULSE_NAME.addr());
+        while i < 6 {
+            right(ui, edge - (5 - i) * step, top + 2, SOFT, resource_title(i));
+            i = i + 1;
+        }
+    }
+    ui.panel(24, start, ui.w - 48, rows * stride, 15, INK);
+    i = 0;
+    while i < rows && first + i < count {
+        let index = first + i;
+        let row = ui.d + PULSE_ROWS + index * PULSE_STRIDE;
+        let id = get(row);
+        let at = resource(ui, index);
+        let y = start + i * stride;
+        if i & 1 != 0 {
+            ui.panel(28, y, ui.w - 56, stride, 9, 0xf3f8fa);
+        }
+        let text_y = y + ((stride - if compact { 36 } else { 16 }) >> 1);
+        process_icon(ui, id, text_y, SOFT);
+        let mut title = Line::new(ui);
+        title.text(name(id));
+        title.text(ptr!(b" #\0"));
+        title.add(get(row + 80));
+        if pixels(title.end()) > 155 {
+            ui.small(66, text_y + 1, WHITE, title.end());
+        } else {
+            ui.label(66, text_y, WHITE, title.end());
+        }
+        let mut col = 0u64;
+        while col < 6 {
+            let color = if col == 0 {
+                MEMORY_BLUE
+            } else if col == 2 {
+                MINT
+            } else {
+                ORANGE
+            };
+            if compact {
+                // In narrow windows each row labels its own two lines.
+                // Keep all four I/O measurements visible on the second.
+                let mut j = col;
+                while j < col + 2 {
+                    let text = resource_field(ui, at, j, totals, true);
+                    if j < 2 {
+                        right(ui, edge - (1 - j) * 136, text_y, color, text);
+                    } else {
+                        ui.label(40 + (j - 2) * ((ui.w - 80) >> 2), text_y + 20, color, text);
+                    }
+                    j = j + 1;
+                }
+            } else {
+                let mut pair = Line::new(ui);
+                pair.align(90, resource_field(ui, at, col, totals, false));
+                pair.align(90 + step, resource_field(ui, at, col + 1, totals, false));
+                ui.label(edge - (5 - col) * step - 90, text_y, color, pair.end());
+            }
+            col = col + 2;
+        }
+        i = i + 1;
+    }
+}
+
+fn units(ui: &App, left: u64) {
+    let totals = get(ui.s + TOTALS) != 0;
+    let y = ui.h - 48;
+    let mut mode = 0u64;
+    while mode < 2 {
+        let x = ui.w - 292 + 136 * mode;
+        let active = if totals { mode == 1 } else { mode == 0 };
+        ui.control(x, y, 132, 36, 12, if active { PEACH } else { INK });
+        ui.center(
+            x,
+            y + 10,
+            132,
+            if active { INK } else { WHITE },
+            if mode == 1 {
+                desktop::PULSE_LIFETIME.addr()
+            } else {
+                desktop::PULSE_RATES.addr()
+            },
+        );
+        mode = mode + 1;
+    }
+    let mut legend = Line::new(ui);
+    legend.text(desktop::NETWORK.addr());
+    legend.text(ptr!(b" RX/TX\0"));
+    legend.sep();
+    legend.text(desktop::PULSE_DISK.addr());
+    legend.text(ptr!(b" R/W\0"));
+    if pixels(legend.end()) + left + 10 < ui.w - 292 {
+        ui.small(left, y + 12, SOFT, legend.end());
+    }
+}
+
+fn process_icon(ui: &App, id: u64, y: u64, accent: u64) {
+    if (id >= NOTES && id <= LUMA) || id == WEB_PROCESS {
+        ui.icon(39, y - 2, 19, if id == WEB_PROCESS { WEB } else { id });
+    } else {
+        ui.panel(44, y + 3, 9, 9, 4, accent);
+    }
+}
+
+fn process(ui: &App, index: u64, y: u64, extent: u64, columns: u64) {
+    let row = ui.d + PULSE_ROWS + index * PULSE_STRIDE;
     let id = get(row);
     let state = get(row + 32);
     let warning = get(ui.d + PULSE_REASON) != 0 && id == get(ui.d + PULSE_ALERT_ID);
@@ -585,11 +835,7 @@ fn process(ui: &App, row: u64, y: u64, extent: u64, columns: u64) {
     } else {
         SOFT
     };
-    if (id >= NOTES && id <= LUMA) || id == WEB_PROCESS {
-        ui.icon(39, y - 2, 19, if id == WEB_PROCESS { WEB } else { id });
-    } else {
-        ui.panel(44, y + 3, 9, 9, 4, accent);
-    }
+    process_icon(ui, id, y, accent);
     ui.label(66, y, if warning { ORANGE } else { WHITE }, name(id));
     let mut status = Line::new(ui);
     status.text(if get(row + 88) & 8 != 0 {
@@ -624,7 +870,7 @@ fn process(ui: &App, row: u64, y: u64, extent: u64, columns: u64) {
         fields.align(56 + step, value(ui, get(row + 8), false));
         ui.label(edge - (columns - 1) * step - 56, y, WHITE, fields.end());
     }
-    let ram = get(row + 24) * 4;
+    let ram = get(resource(ui, index)) >> 10;
     fields.n = 0;
     if columns == 6 {
         fields.align(80, value(ui, get(row + 8), false));
@@ -646,22 +892,27 @@ fn toolbar(ui: &App, y: u64, view: u64) {
     let blocked = get(ui.d + PULSE_BLOCKED);
     let alerts = get(ui.d + PULSE_ALERTS);
     let mut i = 0u64;
-    while i < 3 {
+    while i < 4 {
         let active = view == i;
         let x = 24 + i * 108;
-        ui.control(x, y, 104, 30, 11, if active { PEACH } else { INK });
+        let width = if i == 3 { 120 } else { 104 };
+        ui.control(x, y, width, 30, 11, if active { PEACH } else { INK });
         ui.center(
             x,
             y + 7,
-            104,
+            width,
             if active { INK } else { WHITE },
             match i {
                 0 => desktop::PULSE_HISTORY.addr(),
                 1 => desktop::PULSE_DETAILS.addr(),
-                _ => desktop::PULSE_DEVICES.addr(),
+                2 => desktop::PULSE_DEVICES.addr(),
+                _ => desktop::PULSE_RESOURCES.addr(),
             },
         );
         i = i + 1;
+    }
+    if view == 3 {
+        return;
     }
     let details = view == 1;
     let narrow = ui.w < 720;
@@ -699,8 +950,25 @@ fn toolbar(ui: &App, y: u64, view: u64) {
             line.text(desktop::PULSE_FOOT.addr());
         }
     }
+    let room = ui.w - 500;
+    if pixels(line.end()) > room {
+        line.n = 0;
+        if details {
+            if blocked == 0 {
+                return;
+            }
+            line.text(ptr!(b"! \0"));
+            line.add(blocked);
+        } else if alerts > 0 {
+            line.text(ptr!(b"! \0"));
+            line.add(alerts);
+        } else {
+            line.add(get(ui.d + PULSE_SPAN));
+            line.text(ptr!(b" s\0"));
+        }
+    }
     let caption = line.end();
-    let width = min(ui.w - 380, pixels(caption));
+    let width = min(room, pixels(caption));
     ui.small(
         ui.w - 24 - width,
         y + 9,
@@ -778,6 +1046,10 @@ fn footer(ui: &App, page: u64, pages: u64, selected: u64, flags: u64) {
             if page + 1 < pages { PEACH } else { SOFT },
             ptr!(b">\0"),
         );
+    }
+    if get(ui.s + DETAILS) == 3 {
+        units(ui, x);
+        return;
     }
     let result = get(ui.d + PULSE_RESULT);
     let mut line = Line::new(ui);
@@ -925,14 +1197,23 @@ fn confirm(ui: &App, op: u64, selected: u64, flags: u64) {
 }
 
 pub(super) fn open(ui: &App) {
-    if ui.b == OPEN_DEVICES || ui.b == OPEN_HISTORY {
-        set(ui.s + DETAILS, if ui.b == OPEN_DEVICES { 2 } else { 0 });
+    if ui.b == OPEN_DEVICES || ui.b == OPEN_HISTORY || ui.b == OPEN_RESOURCES {
+        set(
+            ui.s + DETAILS,
+            match ui.b {
+                OPEN_DEVICES => 2,
+                OPEN_RESOURCES => 3,
+                _ => 0,
+            },
+        );
+        set(ui.s + TOTALS, 0);
         set(ui.s + PAGE_AT, 0);
         clear_selection(ui);
     }
 }
 pub(super) fn show(ui: &App) {
-    let count = min(PULSE_LIMIT, get(ui.d + PULSE_COUNT));
+    let capacity = div(PULSE_OPT_MODE - PULSE_RESOURCES, PULSE_RESOURCE_STRIDE);
+    let count = min(min(PULSE_LIMIT, capacity), get(ui.d + PULSE_COUNT));
     let reason = get(ui.d + PULSE_REASON);
     let view = get(ui.s + DETAILS);
     let details = view == 1;
@@ -943,8 +1224,13 @@ pub(super) fn show(ui: &App) {
     let card = (ui.w - 58) >> 1;
     let right_card = 34 + card;
     let foot = ui.h - 48;
+    let compact = view == 3 && ui.w < 860;
     let available = table.available;
-    let rows = table.rows;
+    let rows = if compact {
+        min(6, div(ui.h - 166 - height - 54, 44))
+    } else {
+        table.rows
+    };
     let pages = if count == 0 {
         1
     } else {
@@ -954,7 +1240,11 @@ pub(super) fn show(ui: &App) {
     let page = min(get(page_at), pages - 1);
     set(page_at, page);
     let first = page * rows;
-    let stride = table.stride;
+    let stride = if compact {
+        div(ui.h - 166 - height - 54, rows)
+    } else {
+        table.stride
+    };
     let mut selected = 0u64;
     let mut i = 0u64;
     // The projected selection is authoritative even if focus or workspace
@@ -984,13 +1274,21 @@ pub(super) fn show(ui: &App) {
     if ui.ev != DRAW {
         let show_details = ui.key(100) || ui.hit(132, 128 + height, 104, 30);
         let show_devices = ui.key(103) || ui.hit(240, 128 + height, 104, 30);
-        if show_details || show_devices || ui.key(104) || ui.hit(24, 128 + height, 104, 30) {
+        let show_resources = ui.key(112) || ui.hit(348, 128 + height, 120, 30);
+        if show_details
+            || show_devices
+            || show_resources
+            || ui.key(104)
+            || ui.hit(24, 128 + height, 104, 30)
+        {
             set(
                 ui.s + DETAILS,
                 if show_details {
                     1
                 } else if show_devices {
                     2
+                } else if show_resources {
+                    3
                 } else {
                     0
                 },
@@ -1010,6 +1308,14 @@ pub(super) fn show(ui: &App) {
         } else if (ui.key(143) || ui.hit(106, foot + 2, 34, 32)) && page + 1 < pages {
             set(page_at, page + 1);
             cancel(ui);
+        } else if view == 3 {
+            if ui.key(116) {
+                set(ui.s + TOTALS, if get(ui.s + TOTALS) == 0 { 1 } else { 0 });
+            } else if ui.hit(ui.w - 292, foot, 132, 36) {
+                set(ui.s + TOTALS, 0);
+            } else if ui.hit(ui.w - 156, foot, 132, 36) {
+                set(ui.s + TOTALS, 1);
+            }
         } else if flags & 1 != 0 && Button::action(ui.w, ui.h, PULSE_STOP).hit(ui.ev, ui.a, ui.b) {
             ui.request(PULSE_STOP, target, serial);
         } else if flags & 2 != 0 && Button::action(ui.w, ui.h, PULSE_RESTART).hit(ui.ev, ui.a, ui.b)
@@ -1034,8 +1340,14 @@ pub(super) fn show(ui: &App) {
         hardware(ui, height);
         return;
     }
+    if view == 3 {
+        resources(ui, height, count, first, rows, stride, compact);
+        footer(ui, page, pages, 0, 0);
+        return;
+    }
+
     // At most 96 commands: tabs 9, cards and meters 22 (or graphs 18),
-    // view switch 7, table 7, rows 40, selection 1 and footer 10.
+    // view switch 9, table 5, rows 40, selection 1 and footer 10.
     if details {
         ai(ui, 24, card, height - 56);
         watcher(ui, right_card, card, height - 56, reason);
@@ -1074,21 +1386,16 @@ pub(super) fn show(ui: &App) {
         SOFT,
         headings.end(),
     );
-    right(ui, edge, header, SOFT, desktop::PULSE_RAM.addr());
-    if columns >= 4 {
-        right(ui, edge - step, header, SOFT, desktop::PULSE_TIME.addr());
-    }
-    right(
-        ui,
-        if columns == 3 {
-            edge - step
-        } else {
-            edge - step * 2
-        },
-        header,
-        SOFT,
-        desktop::PULSE_CALLS.addr(),
-    );
+    headings.n = 0;
+    headings.align(80, desktop::PULSE_CALLS.addr());
+    let last = if columns >= 4 {
+        headings.align(80 + step, desktop::PULSE_TIME.addr());
+        2 * step
+    } else {
+        step
+    };
+    headings.align(80 + last, desktop::PULSE_RAM.addr());
+    ui.label(edge - last - 80, header, SOFT, headings.end());
     i = 0;
     while i < rows && first + i < count {
         let row = ui.d + PULSE_ROWS + (first + i) * PULSE_STRIDE;
@@ -1096,7 +1403,7 @@ pub(super) fn show(ui: &App) {
         if row == selected {
             ui.panel(28, y, ui.w - 56, stride, 9, 0xd8f2ed);
         }
-        process(ui, row, y + ((stride - 16) >> 1), extent, columns);
+        process(ui, first + i, y + ((stride - 16) >> 1), extent, columns);
         i = i + 1;
     }
     footer(ui, page, pages, selected, flags);

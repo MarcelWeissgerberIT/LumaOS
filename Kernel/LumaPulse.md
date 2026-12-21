@@ -6,6 +6,33 @@ Press **Ctrl+P** on the desktop or open **F3 → Luma Pulse**. The first direct 
 
 ![Luma Pulse in the ARM64 guest after a local model request](../Desktop/LumaPulse.png)
 
+## Resources by process
+
+Press **P** inside Pulse or enter `pulse resources` in Luma. **T** switches between rates and byte totals since each process started. The left card shows LumaFLY's current policy, cause and adjustment count. The right card sums private RAM across every page. The two counts show resident processes and tracked roles, including recently ended programs.
+
+![Luma Pulse showing per-process RAM, network and drive totals in the ARM64 guest](../Desktop/LumaPulse-Resources.png)
+
+- **Identify an instance.** In `Web #5`, 5 is the process serial. Use `pulse process #5` to look up that exact instance. A bare number selects a stable role, so `pulse process 10` always selects the latest Web instance. Replacing a role resets its current counters. An old serial cannot select its successor.
+- **RAM and Max.** [The kernel](pulse_resources.rs) counts unique private pages, including stacks, translation tables and runtime data. External programs also own ELF segments, mapped anonymous pages, thread state and their private RAM files. A shared file slot counts once across aliases. On exit, current RAM falls to zero and the peak stays visible until replacement. Shared code, model weights, transfer buffers, caches and LumaDB belong to the system total. The separate scheduler monitor reports its running PIDs' private mapped pages and context with **l** then **m**.
+- **RX, TX, Read, Write.** Rates use completed driver bytes divided by the last full sampling window. A dash in the desktop rate column means no device or no complete interval. The terminal prints raw counters and `window_us`. A short-lived task can finish before the first rate appears. Use totals for exact byte counts.
+- **Attribution.** The kernel records the caller across [desktop service calls](desktop/service.rs), [script actions](desktop/script.rs) and [browser requests](browser.rs). Successful package loads include their drive reads. Failed launches without an instance remain system activity. Network frames and storage blocks can include protocol, metadata and encryption overhead. A cache hit or in-memory file operation produces no device I/O.
+- **Reconcile totals.** `pulse ledger` aggregates all instances of each role since boot. Its serial identifies the latest instance and its RAM is current. Peak RAM is the largest individual peak for that role. Role 0 includes system RAM outside process allocations, boot transfers, direct kernel console work and background maintenance, even when a foreground request collects an asynchronous completion. The system row has a sampled RAM peak. Sum the four byte columns separately and compare each sum with `pulse io` at the same instant. Rounding can affect rates. All counters reset at reboot.
+
+### How LumaFLY adjusts background work
+
+[The optimizer](pulse_opt.rs) evaluates completed intervals locally on CPU 0. It uses counters and rules without a model call or network request. It starts balanced. Three consecutive high readings for one cause enter pressure mode. Four clear intervals return it to balanced operation. Lower thresholds during recovery prevent rapid switching.
+
+| Signal | Trigger | Threshold while recovering from this signal |
+|---|---|---|
+| RAM | At most 16 MiB free in the general pool or at least 90% guest usage | 24 MiB or 80% |
+| Drive | Process reads plus writes ≥32 MiB/s under contention | 16 MiB/s |
+| Network | Process RX plus TX ≥8 MiB/s under contention | 4 MiB/s |
+| CPU | CPU 0 busy ≥85% and combined user execution ≥85% of one core, or user execution ≥300% | 60% and 60%, or 220% |
+
+I/O requires concurrent database copy or verification, or a busy main core (65%, falling to 45% during recovery). System-only transfers do not trigger the I/O thresholds. A role is shown only when its latest serial contributed. The reported role is diagnostic.
+
+During pressure, [LumaDB](vault/lumadb/maintenance.rs) limits initial copy and verification turns to 32 records instead of 128 and scans up to 256 records per copy turn. Smaller requests can increase the request count. Final write catch-up, durability barriers and cleanup retain their normal limits. Pulse can skip every second passive redraw. Input, alarms, window changes and completed jobs still request immediate redraws. The adjustment counter tracks shortened work turns and suppressed redraws. The optimizer never kills programs, discards documents or changes process privileges. `pulse optimize off` immediately restores normal limits. The [watcher](#lumafly-watcher) has separate controls.
+
 ## Devices
 
 Press **G** or enter `pulse hardware` in the desktop Luma app. This read-only view replaces the process list. Return to **H** or **D** to manage an app.
@@ -67,7 +94,12 @@ Type these at the **Luma >** prompt. On the desktop, type `pulse` in Luma to bri
 | `pulse history` | Print CPU, guest RAM, AI and four I/O traces, one character per interval, plus current and peak values |
 | `pulse run APP [args]` | Start an installed ARM64 program under direct terminal control |
 | `pulse processes` | List observed program roles, including recently ended instances |
-| `pulse process 9` | Show the last planner instance and cumulative counters for role 9 |
+| `pulse process 9` | Show the latest planner instance and cumulative counters for role 9 |
+| `pulse process #5` | Look up the exact serial from the desktop |
+| `pulse resources` | Private RAM, peak, four device totals and four rates by latest instance |
+| `pulse resources live` | Refresh the process resource report. Exit with **Q** or **Esc**. |
+| `pulse ledger` | Session totals by role, including system activity and earlier instances |
+| `pulse optimize [on / off]` | Inspect LumaFLY's mode, cause, target and action count, or enable or disable optimization |
 | `pulse cpu` | Busy percentage for each of the four guest cores, sample duration and recovery totals |
 | `pulse memory` | Inspect RAM by owner, reserved capacity, private frames and free pool space |
 | `pulse hardware` | Display memory, accelerator availability and transfers together |
@@ -84,7 +116,7 @@ For a quick check, enter `status`, then `ask Kernel`, then `pulse live`. The con
 
 ### Terminal controls
 
-From the Luma terminal, try `pulse run summe 17 25` after installing the example. For a running foreground program, **Ctrl+X** ends it. **Ctrl+R** ends it and asks to run the same command again. Press **R** within ten seconds to confirm. Any other key or a timeout leaves it stopped. A new run reloads the package with fresh private memory and the existing time limit. Previously completed side effects can occur again.
+From the Luma terminal, try `pulse run summe 17 25` after installing the example. While the foreground program runs, **Ctrl+P** prints a live memory and I/O snapshot. **Ctrl+X** ends it. **Ctrl+R** ends it and asks to run the same command again. Press **R** within ten seconds to confirm. Any other key or a timeout leaves it stopped. A new run reloads the package with fresh private memory and the existing time limit. Previously completed side effects can occur again.
 
 These keys apply only during `pulse run` and require the host to forward them. Batch runs, interactive Codex sessions, the normal Apps prompt and model output cannot trigger a supervised restart. A manual interruption counts as a call without generating a fault. An actual relaunch increments the restart counter.
 
@@ -113,7 +145,7 @@ The [kernel recorder](pulse.rs) runs on CPU 0. [Built-in apps](program.rs), the 
 
 - **Calls, elapsed time, launches and errors** accumulate by role since startup. Elapsed time spans each dispatch, including worker synchronization or blocking operations. It is measured with the ARM counter. Use the CPU column for execution time as a share of the sample. A desktop redraw itself causes visible apps to run.
 - **Activity** means a resident program ran within the last two seconds. A hidden app can stay loaded. Completed roles remain visible with zero current private frames. Failure describes the last dispatch or unsuccessful external exit. Thread count refers to the latest instance and includes the peak number of simultaneous threads for external programs.
-- **Per-process memory** counts private 4 KiB frames including stacks, translation tables and decoder scratch. `alloc_KiB` preserves the most recent allocation after release. Shared images, model weights, the external ELF backing area and separate LumaDB arenas are outside these counters. The free pool is the kernel frame allocator, only part of guest RAM.
+- **Per-process memory** includes the private pages described under [Resources](#resources-by-process). `alloc_KiB` preserves the original frame-pool allocation while `peak_KiB` includes dynamic backing.
 - **AI** reports the latest embedded model, local GGUF, LumaFLY classifier or LumaScript decoder. Before the first request the display shows the configured model. The [decoder](llm/main.rs) supplies a bounded token count. [Pulse](pulse_ai.rs) measures elapsed inference time including prompt processing and reports generated tokens per second, effective worker count and matrix rows per worker. `runs`, `total`, `errors` and `empty` are session totals. An empty answer can be a normal abstention.
 - **Scope** covers the interactive ARM64 kernel. The independent Apple boot image, host processes and scheduler self-tests are outside this view. The current kernel runs requests synchronously. A long inference, an external CLI or blocked device can delay both refresh and notifications. Dispatch statistics appear when execution returns. These are guest scheduling measurements. They cannot reveal the host scheduler’s physical CPU load or recover a stalled kernel or device.
 
@@ -136,11 +168,36 @@ A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mo
 
 The watcher never automatically repeats an external command, an inference, a planner job or a filesystem operation. A restart is local to the desktop process. It cannot undo completed writes or recover data after a power loss.
 
-Eight dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
+Ten dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
 
 ## Deutsch
 
 **Strg+P** öffnet Luma Pulse als große Übersicht. Alternativ wählst du **F3 → Luma Pulse** oder tippst `pulse` in Luma. **↑ / ↓** wechselt die Seite, **F11** die Fenstergröße. Die sichtbare Ansicht aktualisiert sich etwa einmal pro Sekunde.
+
+### Ressourcen pro Prozess
+
+Drücke in Pulse **P** oder gib in Luma `pulse resources` ein. In der [Ressourcenansicht](../Desktop/LumaPulse-Resources.png) wechselst du mit **T** zwischen **Pro Sekunde** und **Seit Start**. Die beiden Prozesszahlen zeigen, wie viele Programme noch Speicher belegen und wie viele Rollen Pulse insgesamt erfasst hat.
+
+| Anzeige oder Befehl | Bedeutung |
+|---|---|
+| `Web #5` | Die Zahl hinter dem Namen ist die Instanznummer. `pulse process #5` findet genau diese Instanz. `pulse process 10` zeigt immer den zuletzt gestarteten Browser. |
+| RAM und Max | Aktueller privater Speicher und Höchstwert seit dem Start der Instanz. Nach ihrem Ende bleibt bis zum nächsten Start nur der Höchstwert erhalten. |
+| RX und TX | Über das Gerät empfangene und gesendete Bytes. |
+| Lesen und Schreiben | Erfolgreiche Blockübertragungen einschließlich Dateisystemaufwand. Ein Zugriff aus dem Cache erzeugt keinen Laufwerksverkehr. |
+| `pulse resources live` | Laufend aktualisierte Messwerte. Mit **Q** oder **Esc** kehrst du zur Eingabe zurück. |
+| `pulse ledger` | Summen über alle Instanzen jeder Rolle seit dem Systemstart. Vergleiche die vier Byte-Spalten mit `pulse io`. |
+
+Zum privaten RAM gehören Seiten für Stapel, Seitentabellen, Arbeitsdaten und bei externen Programmen auch ELF-Segmente, dynamische Speicherbereiche und private RAM-Dateien. Gemeinsame Abbilder und Modellgewichte zählen einmal beim System. Die Systemzeile `role=0` enthält auch Startvorgänge, direkte Kernelbefehle und die Hintergrundarbeit der Datenbank. Die gleichnamige Desktop-App **System** hat die eigene Rolle 2.
+
+Bei einem erfolgreichen Programmstart zählen die Lesezugriffe für das Paket zur neuen Instanz. Schlägt das Laden vor dem Start fehl, bleiben die Bytes beim System. Pulse ordnet abgeschlossene Übertragungen dem jeweiligen Auftraggeber zu. Die Datenraten beziehen sich auf das letzte abgeschlossene Messintervall. Für sehr kurze Läufe sind die Summen seit dem Start aussagekräftiger. Im separaten Kernelmonitor zeigen **l** und anschließend **m** die privaten Seiten der laufenden Testprozesse.
+
+### LumaFLY und die Systemlast
+
+`pulse optimize` zeigt Modus, Ursache, betroffene Rolle und die Zahl der Anpassungen. `pulse optimize off` schaltet die Optimierung sofort ab, `pulse optimize on` wieder ein. Die Einstellung gilt für die laufende Sitzung. Der Prozesswächter bleibt unabhängig bedienbar.
+
+LumaFLY wertet die Zähler lokal mit festen [Regeln](pulse_opt.rs) aus. Nach drei belasteten Intervallen mit derselben Ursache verkleinert es die Arbeitsschritte der LumaDB-Hintergrundverdichtung und zeichnet Pulse bei unverändertem Fenster seltener neu. Vier entlastete Intervalle führen zum Normalbetrieb zurück. Bei knappem Seitenpool oder hoher RAM-Belegung hat der Speicherdruck Vorrang. Hohe Übertragungsraten zählen nur bei gleichzeitiger Belastung des Hauptkerns oder laufender Datenbankkopie beziehungsweise Prüfung. Die [Schwellenwerte](#how-lumafly-adjusts-background-work) sind für jede Messgröße angegeben.
+
+LumaDB verarbeitet dabei bis zu 32 statt 128 Datensätze pro Kopier- oder Prüfschritt. Das kann mehr einzelne Laufwerkszugriffe erfordern. Die abschließende Übernahme neuer Schreibvorgänge und das dauerhafte Speichern bleiben unverändert. Eingaben und Warnungen werden weiterhin direkt angezeigt. Die Optimierung beendet keine App und verwirft keine Arbeit.
 
 ### Geräte und Arbeitsspeicher
 
@@ -173,15 +230,15 @@ Mit **G** oder `pulse hardware` in der Luma-App öffnest du die [Geräteansicht]
 
 ### Terminal
 
-`pulse history` gibt den Verlauf einmalig aus. Jedes Zeichen steht für ein Messintervall. Mit `pulse run APP` startest du ein installiertes ARM64-Programm unter direkter Kontrolle. **Strg+X** beendet es. **Strg+R** beendet es ebenfalls und fragt nach einem neuen Lauf mit denselben Argumenten. Bestätige innerhalb von zehn Sekunden mit **R**. Jede andere Taste bricht ab. Bereits ausgeführte Aktionen können sich beim neuen Lauf wiederholen. Die Steuerung gilt nur für diesen Startmodus und greift nicht in Codex-Sitzungen oder Stapelaufträge ein.
+`pulse history` gibt den Verlauf einmalig aus. Jedes Zeichen steht für ein Messintervall. Mit `pulse run APP` startest du ein installiertes ARM64-Programm unter direkter Kontrolle. **Strg+P** zeigt während der Ausführung RAM und Übertragungen. **Strg+X** beendet es. **Strg+R** beendet es ebenfalls und fragt nach einem neuen Lauf mit denselben Argumenten. Bestätige innerhalb von zehn Sekunden mit **R**. Jede andere Taste bricht ab. Bereits ausgeführte Aktionen können sich beim neuen Lauf wiederholen. Die Steuerung gilt nur für diesen Startmodus und greift nicht in Codex-Sitzungen oder Stapelaufträge ein.
 
 Im Terminal kannst du zuerst `status` und `Was ist ein Kernel?` eingeben. Starte dann `pulse live`. Mit **Q** kehrst du zur Eingabe zurück. `pulse processes` zeigt alle bisher erfassten Programmrollen. `pulse process 9` zeigt die Details des Planers, `pulse memory` die Speicherbelegung und `pulse ai` den letzten Modellaufruf mit Tokenrate und Arbeit pro Kern.
 
 **CPU-Werte.** `pulse cpu` zeigt die vier virtuellen Kerne und die Messdauer. Der Kernel zieht beim Hauptkern die Wartephasen im Leerlauf ab. Die weiteren Kerne messen ihre Aufträge selbst. In der Prozessspalte steht die Summe der Ausführungszeiten aller Threads im Benutzermodus, geteilt durch die Dauer des Messintervalls. 100 % entsprechen einem Kern, 400 % allen vier Kernen. Kernelarbeit kann die Kernanzeige über die Summe der Prozesswerte heben. Ein beendetes Programm bleibt für sein letztes Messintervall sichtbar.
 
-Die Nummern in Pulse bezeichnen Programmrollen. `pulse process 6` zeigt unter `instance_cpu` und `instance_us` den Anteil und die CPU-Zeit der jüngsten Instanz. `core_us` summiert die CPU-Zeit pro Kern seit dem Start für die gesamte Rolle. Im separaten Kernelmonitor zeigen **l** und anschließend **u** die Auslastung zweier gleichzeitig laufender Prozesse mit ihren Prozessnummern. **p** pausiert den ersten, **c** setzt ihn fort und **x** beendet den Test.
+Eine Zahl ohne `#` bezeichnet eine Programmrolle. Die Zahl nach `#` identifiziert eine einzelne Instanz. `pulse process 6` zeigt unter `instance_cpu` und `instance_us` den Anteil und die CPU-Zeit der jüngsten Instanz. `core_us` summiert die CPU-Zeit pro Kern seit dem Start für die gesamte Rolle. Im separaten Kernelmonitor zeigen **l** und anschließend **u** die Auslastung zweier gleichzeitig laufender Prozesse mit ihren Prozessnummern. **p** pausiert den ersten, **c** setzt ihn fort und **x** beendet den Test.
 
-Die Zeitspalten zeigen die verstrichene Aufrufdauer. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die RAM-Spalte der Prozessliste zählt private Seiten aus dem Kernel-Speicherpool. Modellgewichte und die separaten Datenbankbereiche sind ausgenommen. Lange synchrone Aufrufe verzögern die Aktualisierung. Die Werte beziehen sich auf den ARM64-Gast. Das eigenständige Apple-Startimage und die Auslastung des Macs liegen außerhalb dieser Messung.
+Die Zeitspalten zeigen die verstrichene Aufrufdauer. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die RAM-Spalte der Prozessliste zählt die privaten Seiten der jeweiligen Instanz. Modellgewichte und die separaten Datenbankbereiche sind ausgenommen. Lange synchrone Aufrufe verzögern die Aktualisierung. Die Werte beziehen sich auf den ARM64-Gast. Das eigenständige Apple-Startimage und die Auslastung des Macs liegen außerhalb dieser Messung.
 
 **Automatischer Neustart.** Überschreitet ein Aufruf einer Desktop-App die Grenze von 500 ms, unterbricht der ARM-Timer die App. LumaFLY startet die betroffene App in einem frischen Adressraum und stellt den Zustand vor dem Hänger wieder her. Das gilt auch für beide LumaScript-Fenster. Bereits eingegebene Entwürfe bleiben erhalten. Die unterbrochene Eingabe wird verworfen. Ein Neuzeichnen prüft die neue Instanz. Ein temporäres Abbild im geschützten Arbeitsspeicher wird nach jedem Aufruf gelöscht.
 
@@ -197,6 +254,11 @@ From `Kernel`, use the normal build toolchain and offline ARM64 QEMU guests. The
 sh build.sh
 python3 -Bu verify.py --boot
 python3 -Bu test_pulse.py
+python3 -Bu test_pulse_resources.py
+python3 -Bu test_pulse_resources_desktop.py
+python3 -Bu test_pulse_attribution.py
+python3 -Bu test_pulse_services.py
+python3 -Bu test_pulse_opt.py
 python3 -Bu test_pulse_hardware.py
 python3 -Bu test_pulse_accel.py
 python3 -Bu test_pulse_devices.py
@@ -211,3 +273,5 @@ python3 -Bu test_locales.py -v
 [Integration checks](test_pulse.py) exercise the terminal, live refresh, reminders, real external exit statuses, deadlines, traps, acknowledgment, recovery, local model counters and the graphical view. [GGUF checks](test_pulse_ai.py) compare the console with the existing raw timer and per-worker row report using synthetic weights on one and four cores. [Manual control tests](test_pulse_control.py) check protected roles, drafts, cancellation, process replacement, released frames, script reload and reboot. [Recovery tests](test_pulse_restart.py) compile a temporary image with blocked apps and verify serial changes, preserved edits, single writes, the restart limit and checkpoint erasure. The kernel also tests CPU arithmetic and watcher thresholds and discards all test data before the user session.
 
 [Hardware checks](test_pulse_hardware.py) cover two RAM sizes, missing or malformed capacity metadata, GGUF and accelerator availability. [Counter checks](test_pulse_accel.py) feed known tick deltas to a disposable kernel and check terminal percentages and graphical gauges. Only this test build has the extra source. [Desktop checks](test_pulse_devices.py) verify resizing, direct navigation and read-only controls. [I/O checks](test_pulse_io.py) compare the counters with a local Ethernet peer, simulated ESP-AT radio and disposable disks. [Database checks](test_pulse_db.py) exercise rollback, growth, online compaction and replay.
+
+[Process checks](test_pulse_resources.py) compare live and released ARM64 program pages, private files and package loads. [Attribution checks](test_pulse_attribution.py) reconcile browser traffic across launches and database activity with device totals. [Resource view checks](test_pulse_resources_desktop.py) exercise rates, totals, paging and direct commands. [Service checks](test_pulse_services.py) inspect real desktop transfers and restart isolation in a disposable kernel. [Optimizer checks](test_pulse_opt.py) feed deterministic CPU, RAM and device samples into a disposable boot session to test threshold crossings and replacement of a process. After resetting the counters, the test borrows and returns real guest frames. It verifies smaller database requests, unchanged byte totals, manual override and recovery after a reboot.

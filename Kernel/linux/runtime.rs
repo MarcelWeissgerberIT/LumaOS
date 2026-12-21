@@ -559,6 +559,7 @@ fn enter(ctx: u64, deadline: u64) -> u64 {
 }
 
 fn execute(
+    frames: &mut Frames,
     kernel: u64,
     root: u64,
     table: u64,
@@ -631,6 +632,10 @@ fn execute(
             }
             if key == 18 {
                 return super::MANUAL_RESTART;
+            }
+            if key == 16 {
+                crate::pulse_cpu::poll(frames);
+                crate::agent::supervised(ctx + 3072);
             }
             if trap == 1 {
                 continue;
@@ -780,7 +785,7 @@ pub(super) fn run(
         pulse::created(pulse::EXTERNAL, before - frames.free, 1);
         crate::pulse_ram::image(0);
         let start = pulse::now();
-        let status = execute(kernel, root, table, ctx, entry, big, managed);
+        let status = execute(frames, kernel, root, table, ctx, entry, big, managed);
         if managed && (status == super::MANUAL_STOP || status == super::MANUAL_RESTART) {
             pulse::interrupted(pulse::EXTERNAL, start);
         } else {

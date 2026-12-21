@@ -138,11 +138,13 @@ pub fn poll(frames: &mut crate::memory::Frames) {
     if end - unsafe { read(START) } >= unsafe { read(PERIOD) } {
         crate::pulse_io::sample(end - unsafe { read(START) });
         crate::pulse_accel::sample();
+        crate::pulse_resources::sample(end - unsafe { read(START) }, frames.free);
         let used = crate::pulse_ram::sample(frames.peak_used());
         sample(
             end,
             crate::pulse_history::ratio(used, crate::pulse_ram::total()),
         );
+        crate::pulse_opt::sample(frames.free);
     }
 }
 fn clear(at: u64, period: u64) {

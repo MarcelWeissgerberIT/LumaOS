@@ -23,6 +23,7 @@ const BACK_LAST: u64 = BASE + 0x2600;
 const BACK_FENCE: u64 = BASE + 0x2800;
 pub(in crate::vault::lumadb) const FROZEN: u64 = BIG_TABLE + (34 << 20);
 const SLICE: u64 = 128;
+const PACED: u64 = SLICE >> 2;
 const CHECK_SOURCE: u64 = 1;
 const COPY: u64 = 2;
 const BARRIER: u64 = 3;
@@ -192,9 +193,17 @@ fn write_slice(dev: u64, next: u64) -> bool {
     let mut from = scanned();
     let mut n = copied();
     let first = n + 1;
-    let limit = chunk(first, SLICE);
     let end = target();
-    let stop = from + 1024;
+    // Shorten the initial copy only. A writer racing publication must
+    // still get a full-speed catch-up, including the final durability fence.
+    let pace = crate::pulse_opt::pace_copy() && end == get(CUT);
+    let normal = chunk(first, SLICE);
+    let limit = if pace && normal > PACED {
+        PACED
+    } else {
+        normal
+    };
+    let stop = from + if pace { PACED * 8 } else { SLICE * 8 };
     while from < end && from < stop && n + 1 - first < limit {
         from = from + 1;
         if keep(from) {
@@ -220,6 +229,9 @@ fn write_slice(dev: u64, next: u64) -> bool {
     }
     set(SCANNED, from);
     set(COPIED, n);
+    if pace && from < end && (from == stop || limit < normal) {
+        crate::pulse_opt::spared();
+    }
     if n >= first {
         return submit(
             dev,
@@ -315,7 +327,7 @@ fn step(dev: u64) -> bool {
         READ => {
             let first = get(VERIFIED) + 1;
             if first <= copied() {
-                let rows = chunk(
+                let normal = chunk(
                     first,
                     if copied() + 1 - first > SLICE {
                         SLICE
@@ -323,6 +335,13 @@ fn step(dev: u64) -> bool {
                         copied() + 1 - first
                     },
                 );
+                let rows =
+                    if crate::pulse_opt::pace_copy() && target() == get(CUT) && normal > PACED {
+                        crate::pulse_opt::spared();
+                        PACED
+                    } else {
+                        normal
+                    };
                 set(BLOCK, rows);
                 let dest = BIG + (VIEW_SIZE - get(VIEW)) + (first - 1) * SECTOR;
                 return submit(dev, IN, address(next, first), rows * SECTOR, dest, VERIFY);

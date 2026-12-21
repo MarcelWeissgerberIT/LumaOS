@@ -76,7 +76,11 @@ pub fn image(size: u64) {
 }
 pub fn allocate(bytes: u64) {
     set(PRIVATE, get(PRIVATE) + bytes);
+    crate::pulse_resources::external_peak();
     track();
+}
+pub fn private_bytes() -> u64 {
+    get(PRIVATE)
 }
 pub fn release(bytes: u64) {
     let n = get(PRIVATE);
@@ -122,7 +126,7 @@ pub fn snapshot(free: u64) -> Snapshot {
     // Jobs, dialog, LumaFLY, Studio and its window projections, Pulse.
     // The desktop also owns the one reusable 128 KiB restart checkpoint.
     let kernel =
-        get(IMAGE) + (1 + 1 + 2 + 7 + 8) * PAGE + if graphics != 0 { 32 * PAGE } else { 0 };
+        get(IMAGE) + (1 + 1 + 2 + 7 + 10) * PAGE + if graphics != 0 { 32 * PAGE } else { 0 };
     let frames = POOL - free * PAGE;
     let models = pages(crate::program::gguf()) + get(MODEL);
     // The exFAT RAM volume remains mounted for the in-kernel model

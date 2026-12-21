@@ -390,6 +390,10 @@ def test_live(m):
     m.send('l')
     require(m.line().startswith('LIVE s snapshot | '), 'live monitor missing')
     progress(m, 'running', (zero, zero))
+    m.send('m')
+    for pid in (1, 2):
+        require(m.line() == f'PULSE PID={pid:#x} ram_KiB=36', 'Unexpected private pages')
+    require(m.line() == 'PULSE END', 'Incomplete PID memory report')
     require(min(live_usage(m)) > 0, 'Expected time on CPU 0 for both PIDs')
     m.expect('p', 'LIVE A paused')
     live_usage(m)  # discard the interval containing the pause
@@ -409,6 +413,9 @@ def test_live(m):
     m.expect('n', 'LIVE A created')
     progress(m, 'running', (zero, active_b))
     m.expect('k', 'LIVE A killed')
+    m.send('m')
+    require(m.line() == 'PULSE PID=0x2 ram_KiB=36' and m.line() == 'PULSE END',
+            'Killed PID retained private memory')
     progress(m, 'off', snapshot(m, 'off'))
     m.expect('x', f'LIVE closed restored={FREE:#x}')
     m.expect('i', f'FREE FRAMES={FREE:#x}')

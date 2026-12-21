@@ -411,6 +411,7 @@ impl Program {
             ensure(available, 0xb05);
             __program_asids = __program_asids | bit;
         }
+        let before = frames.free;
         let root = frames.need(asid);
         let l2 = frames.need(asid);
         let l3 = frames.need(asid);
@@ -502,7 +503,7 @@ impl Program {
             write(ctx + 384, weights);
         }
         if runnable(mode) {
-            crate::pulse::created(mode, needed, threads);
+            crate::pulse::created(mode, before - frames.free, threads);
         }
         Self { ctx }
     }

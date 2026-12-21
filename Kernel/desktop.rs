@@ -746,6 +746,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     say!(b" apps=6 isolated=6\r\n\0");
     let mut minute = local_minute();
     let mut refreshed = crate::pulse::now();
+    let mut skipped = false;
     let period = crate::pulse::hz();
     loop {
         let mut n = 0u64;
@@ -755,14 +756,6 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         }
         if crate::pulse_watch::notice() {
             dirty = true;
-        }
-        // Avoid periodic redraws on other workspaces or hidden tabs.
-        if ui.pulse_visible() {
-            let now = crate::pulse::now();
-            if now - refreshed >= period {
-                refreshed = now;
-                dirty = true;
-            }
         }
         let current = local_minute();
         if minute != current {
@@ -790,6 +783,19 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         let working = crate::lumadb::service();
         if generation != crate::lumadb::epoch() {
             dirty = true;
+        }
+        // Only coalesce passive monitor refreshes. Input, alarms, expiry
+        // and completed jobs have already had their chance to force a draw.
+        if ui.pulse_visible() {
+            let now = crate::pulse::now();
+            if dirty || now - refreshed >= crate::pulse_opt::refresh_period(period) {
+                refreshed = now;
+                skipped = false;
+                dirty = true;
+            } else if !skipped && now - refreshed >= period {
+                crate::pulse_opt::spared();
+                skipped = true;
+            }
         }
         if n == 0 && !dirty && working {
             continue;

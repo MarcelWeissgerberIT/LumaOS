@@ -61,6 +61,8 @@ pub fn init() {
     watch::init();
     crate::pulse_accel::init();
     cpu::init();
+    crate::pulse_resources::init();
+    crate::pulse_opt::init();
     set(READY, 1);
 }
 fn enabled(id: u64) -> bool {
@@ -85,6 +87,7 @@ pub fn created(id: u64, frames: u64, threads: u64) {
     set(p + FAILED, 0);
     set(p + STARTS, get(p + STARTS) + 1);
     set(p + ALLOCATED, frames);
+    crate::pulse_resources::created(id, serial, frames);
 }
 pub fn external_threads(n: u64) {
     let p = row(EXTERNAL);
@@ -95,6 +98,7 @@ pub fn external_threads(n: u64) {
 pub fn released(id: u64) {
     if enabled(id) {
         set(row(id) + FRAMES, 0);
+        crate::pulse_resources::released(id);
     }
 }
 
@@ -189,6 +193,7 @@ pub fn project(d: u64) {
     set(d + PULSE_DEVICES, flags | crate::pulse_accel::flags());
     crate::pulse_accel::project(d);
     crate::pulse_history::project(d);
+    crate::pulse_resources::policy(d);
     let t = now();
     let mut core = 0u64;
     while core < 4 {
@@ -226,6 +231,7 @@ pub fn project(d: u64) {
             set(dst + 72, watch::restarts(i));
             set(dst + 80, item.serial);
             set(dst + 88, 0);
+            crate::pulse_resources::project(d, n, i);
             n = n + 1;
         }
         i = i + 1;

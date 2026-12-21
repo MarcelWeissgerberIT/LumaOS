@@ -71,7 +71,24 @@ fn decimal(n: u64) {
     }
 }
 fn live_help() {
-    say!(b"LIVE s snapshot | u CPU | p pause A | c continue A | f fault A | k kill A | n new A | x leave\r\n\0");
+    say!(b"LIVE s snapshot | u CPU | m memory | p pause A | c continue A | f fault A | k kill A | n new A | x leave\r\n\0");
+}
+fn resident(queue: &Queue) {
+    let mut i = 0u64;
+    while i < 2 {
+        let ptr = queue.get(i);
+        if ptr != 0 {
+            let p = unsafe { &*(ptr as *const Process) };
+            say!(b"PULSE PID=\0");
+            hex(p.vm.owner);
+            say!(b" ram_KiB=\0");
+            // The context frame is separate from the address space.
+            decimal((1 + p.vm.private_pages()) * 4);
+            newline();
+        }
+        i = i + 1;
+    }
+    say!(b"PULSE END\r\n\0");
 }
 
 pub fn live(frames: &mut Frames, kernel: u64) {
@@ -108,6 +125,7 @@ pub fn live(frames: &mut Frames, kernel: u64) {
         match c {
             256 | 10 | 13 => {}
             115 => snapshot(&queue),
+            109 => resident(&queue),
             117 => {
                 let end = now();
                 usage(&queue, end - since);

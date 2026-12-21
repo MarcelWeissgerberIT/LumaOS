@@ -201,7 +201,9 @@ pub(super) fn launch(frames: &mut Frames, kernel: u64, args: u64, len: u64, mana
     if id == 0 {
         return NOT_INSTALLED;
     }
+    let previous = crate::pulse_resources::begin_launch();
     if !package(id, args, n) {
+        crate::pulse_resources::end_launch(previous);
         vault::clear(IMAGE, HEADER);
         return INVALID;
     }
@@ -226,5 +228,6 @@ pub(super) fn launch(frames: &mut Frames, kernel: u64, args: u64, len: u64, mana
     };
     vault::clear(IMAGE, HEADER + size);
     crate::pulse_ram::end_process();
+    crate::pulse_resources::end_launch(previous);
     status
 }

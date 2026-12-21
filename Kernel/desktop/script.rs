@@ -3,7 +3,7 @@
 use super::*;
 use crate::script_abi as ls;
 use crate::text::fly;
-use crate::{agent, vault};
+use crate::{agent, pulse_resources, vault};
 
 pub(super) const SCRIPT_A: u64 = WEB + 1;
 pub(super) const SCRIPT_B: u64 = WEB + 2;
@@ -46,9 +46,13 @@ impl Script {
 
     pub(super) fn reload(&mut self, frames: &mut Frames, kernel: u64) -> bool {
         let view = self.win.proc.page(3);
-        if !self.current()
-            || !agent::script_reload(frames, kernel, self.file, view, self.win.proc.page(4))
-        {
+        if !self.current() {
+            return false;
+        }
+        let previous = pulse_resources::enter(self.win.proc.mode());
+        let loaded = agent::script_reload(frames, kernel, self.file, view, self.win.proc.page(4));
+        pulse_resources::leave(previous);
+        if !loaded {
             return false;
         }
         vault::copy((&raw mut self.title) as u64, view + ls::TITLE, ls::STRIDE);
@@ -199,7 +203,10 @@ impl Desktop {
                 message(err, fly::FLOW_KEPT)
             }
         } else if op >= ls::ACT_BUTTON && op <= ls::ACT_RESET && n <= ls::INPUT_BYTES {
-            agent::script_action(frames, kernel, file, op, arg, src, n, dst, err)
+            let previous = pulse_resources::enter(slot.win.proc.mode());
+            let error = agent::script_action(frames, kernel, file, op, arg, src, n, dst, err);
+            pulse_resources::leave(previous);
+            error
         } else {
             say!(b"WM DENIED\r\n\0");
             message(err, fly::LS_WINDOW_STALE)

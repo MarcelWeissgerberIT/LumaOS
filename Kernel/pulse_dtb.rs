@@ -8,7 +8,7 @@ const LIMIT: u64 = 0x80000;
 // This board has a fixed layout. A reported range which cannot even
 // contain the running monitor is inconsistent with that layout.
 fn plausible(n: u64) -> bool {
-    n >= crate::pulse::BASE + 8 * 4096 - BASE && n <= (1u64 << 36) - BASE
+    n >= crate::pulse::BASE + 10 * 4096 - BASE && n <= (1u64 << 36) - BASE
 }
 // This word is in the privileged boot page, alongside language and time.
 // A raw launch with neither source reports the capacity as unknown.

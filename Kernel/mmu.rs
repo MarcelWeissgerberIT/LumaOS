@@ -213,6 +213,20 @@ impl Space {
     pub fn data_frame(&self) -> u64 {
         unsafe { read(self.l3 + 8) & MASK }
     }
+    // The diagnostic monitor requests this on CPU 0 between dispatches.
+    // Count the three translation pages and present data, heap and stack
+    // pages. Entry zero maps shared code.
+    pub fn private_pages(&self) -> u64 {
+        let mut pages = 3u64;
+        let mut i = 1u64;
+        while i < 512 {
+            if unsafe { read(self.l3 + i * 8) } & 1 != 0 {
+                pages = pages + 1;
+            }
+            i = i + 1;
+        }
+        pages
+    }
     fn map(&self, frames: &mut Frames, va: u64) -> bool {
         let slot = self.entry(va);
         if unsafe { read(slot) } != 0 {

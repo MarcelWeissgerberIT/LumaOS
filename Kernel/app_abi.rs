@@ -153,6 +153,7 @@ pub const PULSE_DENIED: u64 = 52;
 pub const PULSE_SELECT: u64 = 53;
 pub const OPEN_DEVICES: u64 = 54;
 pub const OPEN_HISTORY: u64 = 55;
+pub const OPEN_RESOURCES: u64 = 56;
 // System page 0. Only aggregate counters and a bounded list of fixed
 // size rows, each smaller than the unused tail of this message page.
 pub const PULSE_COUNT: u64 = 384;
@@ -200,4 +201,12 @@ pub const PULSE_DEVICES: u64 = 2304;
 // Parts per million, meaningful only with the corresponding valid bit.
 pub const PULSE_GPU: u64 = 2312;
 pub const PULSE_NPU: u64 = 2320;
+// In the same order as PULSE_ROWS. Sizes in bytes, four rates in B/s,
+// four totals in bytes, and two reserved words. No addresses or paths.
+pub const PULSE_RESOURCES: u64 = 2336;
+pub const PULSE_RESOURCE_STRIDE: u64 = 96;
+pub const PULSE_OPT_MODE: u64 = 3600;
+pub const PULSE_OPT_REASON: u64 = 3608;
+pub const PULSE_OPT_TARGET: u64 = 3616;
+pub const PULSE_OPT_ACTIONS: u64 = 3624;
 pub const FLY_PULSE: u64 = 3872;

@@ -28,7 +28,21 @@ pub const PINNED: u64 = 10;
 pub const NO_SNAPSHOT: u64 = 11;
 pub const STAGED: u64 = 12;
 pub const MAINTENANCE: u64 = 13;
-pub use self::log::{copied, metric, phase, scanned, schedule, service, service_tail, target};
+pub use self::log::{copied, metric, phase, scanned, schedule, target};
+
+// A console request or desktop event may own the current foreground
+// scope. Never charge maintenance transfers to the interrupted client.
+pub fn service() -> bool {
+    let previous = crate::pulse_resources::enter(0);
+    let result = log::service();
+    crate::pulse_resources::leave(previous);
+    result
+}
+pub fn service_tail() {
+    let previous = crate::pulse_resources::enter(0);
+    log::service_tail();
+    crate::pulse_resources::leave(previous);
+}
 
 const PUT: u64 = 1;
 const DELETE: u64 = 2;

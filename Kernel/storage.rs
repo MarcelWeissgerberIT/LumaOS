@@ -184,7 +184,10 @@ fn complete_background(result: u64) -> bool {
             return false;
         }
         write(BG_READY, 1);
+        // A foreground waiter can reap an unrelated LumaDB maintenance request.
+        let previous = crate::pulse_resources::enter(0);
         account(read(BG_OP), read(BG_LENGTH));
+        crate::pulse_resources::leave(previous);
     }
     true
 }

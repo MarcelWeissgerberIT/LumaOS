@@ -155,6 +155,7 @@ mod database;
 mod dialog;
 mod jobs;
 mod lumafly;
+pub(crate) use self::lumafly::pulse::supervised;
 #[path = "markdown_name.rs"]
 mod markdown_name;
 pub use self::lumafly::script::{present as script_view, script_action, script_file, script_reload};

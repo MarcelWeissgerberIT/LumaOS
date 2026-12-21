@@ -73,7 +73,9 @@ pub(super) fn completed(kind: u64, n: u64) {
     if kind <= WRITE && n != 0 {
         let p = slot(kind);
         let total = get(p + TOTAL);
-        set(p + TOTAL, if n > MAX - total { MAX } else { total + n });
+        let accepted = if n > MAX - total { MAX - total } else { n };
+        set(p + TOTAL, total + accepted);
+        crate::pulse_resources::completed(kind, accepted);
         let count = get(p + OPS);
         if count < MAX {
             set(p + OPS, count + 1);
@@ -84,7 +86,7 @@ pub(super) fn completed(kind: u64, n: u64) {
 // Round bytes * counter frequency / elapsed ticks once. Most samples use
 // a single UDIV. A large transfer at high counter frequencies may overflow
 // that product, so divide the full high:low product in that case.
-fn per_second(n: u64, hz: u64, elapsed: u64) -> u64 {
+pub(super) fn per_second(n: u64, hz: u64, elapsed: u64) -> u64 {
     if elapsed == 0 || n == 0 || hz == 0 {
         return 0;
     }
