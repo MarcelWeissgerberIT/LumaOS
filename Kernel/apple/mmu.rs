@@ -83,15 +83,15 @@ pub fn data(id: u64) -> u64 {
     crate::ensure(id > 0 && id <= 2, 0xa11);
     (&raw const __private) as u64 + (id - 1) * PAGE
 }
-pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
+pub fn supported() -> bool {
     let caps: u64;
     unsafe {
         asm!("mrs {},id_aa64mmfr0_el1",out(reg)caps,options(nostack));
     }
     let granule = (caps >> 20) & 15;
-    if (granule != 1 && granule != 2) || caps & 15 < 3 {
-        return false;
-    }
+    (granule == 1 || granule == 2) && caps & 15 >= 3
+}
+pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
     let root = (&raw const __tables) as u64;
     let guard = (&raw const __guard) as u64;
     let ro = (&raw const __ro) as u64;

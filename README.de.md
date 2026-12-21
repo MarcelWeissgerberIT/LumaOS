@@ -1,12 +1,14 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.6
+# LumaOS 0.9.7
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**Neu in 0.9.6** · Lade [LumaCheck für macOS](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) auf den Test-Mac und starte `./LumaCheck --lang de --brief`. [LumaCheck](Kernel/apple/check/README.md#deutsch) vergleicht die Hardware mit dem Apple-Startprofil und prüft auf Wunsch die APFS-Volumes. `./LumaCheck --lang de --luma-only` zeigt, was für LumaOS als einziges Betriebssystem noch fehlt. Diese Version kann macOS nicht ersetzen. Lass die vorhandene Installation bestehen.
+**[Experimentelle Vorabversion 0.9.7](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7)** · Der [Apple-Startkern](Kernel/apple/README.md) erkennt jetzt das 13-Zoll-MacBook Air mit M4 (`Mac16,12`). Das [erste Bild](Kernel/apple/Air-QEMU.png) stammt direkt aus QEMU mit simulierter Firmwareübergabe. **Der physische Start und die Anzeige am Air sind noch ungeprüft. Behalte macOS und die Wiederherstellungsvolumes bei.**
+
+Prüfe mit [LumaCheck](Kernel/apple/check/README.md#deutsch) auf dem Zielgerät das lokale Profil über `./LumaCheck --lang de --brief`. Auf einem zweiten Mac kann `./LumaCheck --lang de --usb` die Modellkennung des per Kabel angeschlossenen Geräts ermitteln. Die Prüfung benötigt keinen USB-Stick und installiert nichts.
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
@@ -244,6 +246,7 @@ python3 -B ../Desktop/symbole.py --check
 python3 -B ../Desktop/schrift.py --check
 sh apple/build.sh
 python3 -B apple/test.py
+python3 -B apple/test_air.py
 python3 -B apple/wlan/check.py
 ```
 

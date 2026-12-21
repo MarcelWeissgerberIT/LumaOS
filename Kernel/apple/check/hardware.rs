@@ -48,9 +48,26 @@ impl Hardware {
         if self.arm64 != Some(true) || model.is_none() {
             return "incomplete";
         }
-        if model != Some(expected(profile::MODEL)) {
+        let air = model == Some(expected(profile::AIR_MODEL));
+        let (target_type, platform_name, chip_id, board_id, brand) = if air {
+            (
+                expected(profile::AIR_TARGET),
+                expected(profile::AIR_PLATFORM),
+                profile::AIR_CHIP,
+                profile::AIR_BOARD,
+                "Apple M4",
+            )
+        } else if model == Some(expected(profile::MODEL)) {
+            (
+                expected(profile::TARGET),
+                expected(profile::PLATFORM),
+                profile::CHIP,
+                profile::BOARD,
+                "Apple M5 Max",
+            )
+        } else {
             return "missing_profile";
-        }
+        };
         if self.tree_model.is_none()
             || self.vm.is_none()
             || self.cores.is_none()
@@ -63,11 +80,14 @@ impl Hardware {
         else {
             return "incomplete";
         };
-        if target != expected(profile::TARGET)
-            || platform != expected(profile::PLATFORM)
-            || chip != profile::CHIP
-            || board != profile::BOARD
-            || self.brand.as_deref() != Some("Apple M5 Max")
+        // The ADT target is case-sensitive. The firmware's BoardConfig
+        // (J713AP) and Linux's lowercased compatible string are distinct.
+        if target != target_type
+            || platform != platform_name
+            || chip != chip_id
+            || board != board_id
+            || self.brand.as_deref() != Some(brand)
+            || (air && self.product.as_deref().is_some_and(|s| !air_product(s)))
         {
             return "conflict";
         }
@@ -81,6 +101,20 @@ impl Hardware {
         }
         "match"
     }
+}
+
+// Firmware descriptions are optional. If supplied, reject a different
+// product, display size or chip even when the numeric fields match.
+fn air_product(name: &str) -> bool {
+    name == "MacBook Air"
+        || name
+            .strip_prefix("MacBook Air (")
+            .and_then(|s| s.strip_suffix(')'))
+            .is_some_and(|details| {
+                details
+                    .split(", ")
+                    .all(|field| matches!(field, "13-inch" | "M4" | "2025"))
+            })
 }
 
 fn sysctl(key: &str) -> Option<String> {
@@ -102,7 +136,7 @@ fn flag(key: &str) -> Option<bool> {
     }
 }
 
-fn apple_model(s: &str) -> bool {
+pub(super) fn apple_model(s: &str) -> bool {
     let Some((family, revision)) = s.split_once(',') else {
         return false;
     };

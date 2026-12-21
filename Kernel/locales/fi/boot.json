@@ -1,5 +1,5 @@
 {
-  "TITLE": "LumaOS 0.9.6   /   Apple Silicon ABI",
+  "TITLE": "LumaOS 0.9.7   /   Apple Silicon ABI",
   "EARLY_START": "Ytimen alustaminen",
   "SIMULATED_CPU": "Testi ilman Applen suoritinta",
   "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
@@ -11,5 +11,8 @@
   "NODE_COUNT": "solmua",
   "IPC": "IPC   1024 viestiä    FIFO OK",
   "WIFI": "Wi-Fi",
-  "SERVICES": "EL0   2 palvelua   Toiminta-aika"
+  "SERVICES": "EL0   2 palvelua   Toiminta-aika",
+  "AIR_SIMULATED": "Simulaatio   /   0.9.7",
+  "AIR_DEVICE": "MacBook Air   /   Apple M4",
+  "AIR_EARLY": "Ytimen alustaminen   /   0.9.7"
 }

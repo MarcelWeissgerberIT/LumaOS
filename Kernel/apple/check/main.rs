@@ -5,6 +5,7 @@ mod hardware;
 mod profile;
 mod report;
 mod storage;
+mod usb;
 use hardware::Hardware;
 use std::io::{self, Read, Write};
 use std::process::{Command, ExitCode, Stdio};
@@ -12,7 +13,7 @@ use std::time::{Duration, Instant};
 use std::{env, thread};
 use storage::Storage;
 
-const VERSION: &str = "0.9.6";
+const VERSION: &str = "0.9.7";
 const GIB: u64 = 1 << 30;
 
 fn probe(path: &str, args: &[&str]) -> Option<String> {
@@ -67,6 +68,7 @@ struct Options {
     plan: Option<u64>,
     require_profile: bool,
     only: bool,
+    usb: bool,
     help: bool,
 }
 impl Options {
@@ -88,6 +90,7 @@ impl Options {
             plan: None,
             require_profile: false,
             only: false,
+            usb: false,
             help: false,
         }
     }
@@ -122,12 +125,18 @@ impl Options {
                 }
                 "--require-profile" if !self.require_profile => self.require_profile = true,
                 "--luma-only" if !self.only => self.only = true,
+                "--usb" if !self.usb => self.usb = true,
                 "-h" | "--help" => self.help = true,
                 _ => return Err(()),
             }
         }
         if self.format == Format::Brief && (self.plan.is_some() || self.only)
             || self.only && self.require_profile
+            || self.usb
+                && (self.only
+                    || self.require_profile
+                    || self.plan.is_some()
+                    || self.format == Format::Brief)
         {
             return Err(());
         }
@@ -205,6 +214,19 @@ fn main() -> ExitCode {
     if !cfg!(target_os = "macos") {
         eprintln!("LumaCheck {} · macOS", VERSION);
         return ExitCode::from(2);
+    }
+    // Keep USB identification independent of all local hardware and storage probes.
+    if opts.usb {
+        let model = usb::detect();
+        let text = report::usb(model.as_deref(), &opts.lang, opts.format);
+        if io::stdout().write_all(text.as_bytes()).is_err() {
+            return ExitCode::from(2);
+        }
+        return if model.is_some() {
+            ExitCode::SUCCESS
+        } else {
+            ExitCode::FAILURE
+        };
     }
     let brief = opts.format == Format::Brief;
     let scan = Scan {

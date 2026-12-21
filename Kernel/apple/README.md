@@ -1,4 +1,4 @@
-# LumaOS 0.9.6 auf Apple Silicon
+# LumaOS 0.9.7 auf Apple Silicon
 
 ## Den Test-Mac ohne USB-Stick prüfen
 
@@ -6,7 +6,19 @@
 
 ## Stand des Ports
 
-Ein eigener ARM64-Kernel für das Apple-Startprotokoll prüft die Übergabe, aktiviert seine Speicherverwaltung, testet einen LumaOS-Nachrichtenkanal und zeichnet einen Statusbildschirm. Zwei getrennte EL0-Dienste liefern fortlaufend die seit dem Start verstrichene Zeit. Der Test läuft in QEMU mit synthetischen Firmwaredaten. **Der Start auf einem physischen M5 Max ist unbestätigt. Das Abbild ist kein freigegebenes Installationsmedium.**
+Ein eigener ARM64-Kernel für das Apple-Startprotokoll prüft die Übergabe, aktiviert seine Speicherverwaltung, testet einen LumaOS-Nachrichtenkanal und zeichnet einen Statusbildschirm. Zwei getrennte EL0-Dienste liefern fortlaufend die seit dem Start verstrichene Zeit. **Beide Startprofile sind ausschließlich in QEMU mit synthetischen Firmwaredaten geprüft. Ein physischer Start ist auf beiden Macs unbestätigt. LumaOS 0.9.7 enthält keinen Installer für Apple Silicon.**
+
+### MacBook Air mit M4
+
+Das neue Profil gilt für das [MacBook Air mit 13-Zoll-Display von 2025](https://support.apple.com/en-us/122209). [Apple](https://support.apple.com/en-us/102869) nennt die Modellkennung `Mac16,12`. Der [Gerätebaum von Asahi](https://github.com/AsahiLinux/linux/blob/asahi/arch/arm64/boot/dts/apple/t8132-j713.dts) ordnet diesem Modell den Zieltyp `J713` und die Plattform `t8132` zu. Die [Firmwaredaten](https://ipsw.me/Mac16,12/info/) führen die Chip-ID `0x8132` und die Board-ID `0x2c`. Das Feld `target-type` muss exakt `J713` enthalten. Die Firmwarebezeichnung `J713AP` und der Zieltyp [`J715` des 15-Zoll-Modells](https://github.com/AsahiLinux/linux/blob/asahi/arch/arm64/boot/dts/apple/t8132-j715.dts) scheiden aus.
+
+Das [erste Bild](air.rs) erscheint noch vor dem Einschalten der MMU. Zuvor prüft der Kernel die übergebenen Zeiger, das Geräteprofil, die Speichergrenzen, den Bildspeicher und die erforderlichen CPU-Funktionen. Vier Segmente zeigen nacheinander den ersten Bildaufbau mit physischen Adressen, die aktive MMU, den bestandenen IPC-Test und den ersten erfolgreichen Durchlauf beider EL0-Dienste. Anschließend läuft die Zeitanzeige weiter.
+
+![Simulierter Start des MacBook Air in QEMU mit vier abgeschlossenen Schritten und laufender Zeitanzeige](Air-QEMU.png)
+
+Die [Asahi-Übersicht für M4](https://asahilinux.org/docs/platform/feature-support/m4/) unterscheidet den beim Start verfügbaren Bildspeicher von der vollständigen Displayansteuerung. LumaOS nutzt ausschließlich den übergebenen Bildspeicher. Die tatsächliche Auflösung, Zeilenlänge und Farbtiefe beim Start auf dem Gerät sind noch offen.
+
+### MacBook Pro mit M5 Max
 
 Ziel ist ein [MacBook Pro mit der Modellkennung Mac17,10](https://support.apple.com/en-us/108052). Die am Entwicklungsgerät lesbaren Gerätefelder nennen `K116c`, `t6050` und einen DRAM-Bereich ab `0x10000000000`. Dieses Profil bestimmt die Prüfung des Gerätebaums. Der Test enthält keine Kopie eines realen Boot-Datensatzes. Die [Asahi-Matrix für M5](https://asahilinux.org/docs/platform/feature-support/m5/) führt T6050 getrennt vom M5-Grundmodell. Für die [K116c-Platine](https://github.com/aurora-silicon/linux/blob/integration/aurora/arch/arm64/boot/dts/apple/t6050-k116c.dts) liegt eine vorläufige Beschreibung auf Basis des Apple Device Tree vor. Die [Hardwareübersicht von Aurora](https://github.com/aurora-silicon/linux/discussions/142) unterscheidet den K116c von Gerätevarianten mit bereits gemeldeten Linux-Starts.
 
@@ -14,26 +26,27 @@ Ziel ist ein [MacBook Pro mit der Modellkennung Mac17,10](https://support.apple.
 
 ## Lokal nachprüfen
 
-Im Verzeichnis `Kernel/apple` mit der [Werkzeugkette des Kernels](../README.md) ausführen. QEMU benötigt das CPU-Profil `max`, TCG und Unterstützung für das virtuelle ARM-Board mit Speichermodulen. Geprüft wurde mit QEMU 11.2.0.
+Im Verzeichnis `Kernel` mit der [Werkzeugkette des Kernels](../README.md) ausführen. QEMU benötigt das CPU-Profil `max`, TCG und Unterstützung für das virtuelle ARM-Board mit Speichermodulen. Geprüft wurde mit QEMU 11.2.0.
 
 ```sh
-sh build.sh
-python3 -B test.py
-python3 -B wlan/check.py
+sh apple/build.sh
+python3 -Bu apple/test.py
+python3 -Bu apple/test_air.py
+python3 -Bu apple/wlan/check.py
 ```
 
-Der Statusbildschirm verwendet beim Build eine der [sechs Sprachen](../locales/README.de.md). Englisch ist voreingestellt. Für vereinfachtes Chinesisch verwende `LUMA_LANG=zh sh build.sh` und prüfe das Abbild mit `LUMA_LANG=zh python3 -B test.py`.
+Der Statusbildschirm verwendet beim Build eine der [sechs Sprachen](../locales/README.de.md). Englisch ist voreingestellt. Für vereinfachtes Chinesisch verwende `LUMA_LANG=zh sh apple/build.sh` und prüfe das Abbild mit `LUMA_LANG=zh python3 -Bu apple/test.py`.
 
-Der [Build](build.sh) schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das eigenständige Abbild. `apple.elf` dient der Linkprüfung. `Start.png` entsteht aus den unveränderten RGB-Werten des im Gast beschriebenen 32-Bit-Bildspeichers. Die Tests laufen ohne Netzwerkkarte, Laufwerke, fremde Firmware oder Änderungen der Startkonfiguration des Hosts.
+Der [Build](build.sh) schreibt nach `Kernel/build/apple`. `LumaOS.macho` ist das eigenständige Abbild. `apple.elf` dient der Linkprüfung. Die Tests erzeugen `Air.png` und `Start.png` direkt aus den RGB-Werten des jeweiligen 32-Bit-Bildspeichers. Sie laufen ohne Netzwerkkarte, Laufwerke, fremde Firmware oder Änderungen der Startkonfiguration des Hosts.
 
 ## Was zur Laufzeit geschieht
 
 1. Der [Packer](pack.py) prüft die Verweise im ELF und erstellt ein ARM64-Mach-O mit 16-KiB-Segmentgrenzen und `LC_UNIXTHREAD`. Die Zieladresse ergibt sich aus dem PC im Threadzustand und der Verschiebung des Abbilds. Der [Assembler-Einstieg](entry.S) benötigt weder Laufzeitbibliothek noch dynamische Relokationen. Er erwartet die MMU ausgeschaltet, EL1 oder EL2 und den physischen Zeiger auf `boot_args` in `x0`. Bei einer Übergabe aus EL2 wechselt der Einstieg per `ERET` nach EL1. Separate Ausnahmevektoren halten unerwartete Abbrüche im privaten Statusbereich fest.
 2. [Der frühe Kernel](main.rs) liest nur den 108-Byte-Präfix von `boot_args`. Unterstützt sind Revision 1 bis 3 und Version 1 oder 2. Die Wertegrenzen für RAM, Abbild und Baum werden vor dem jeweiligen Zugriff geprüft. Den ADT-Zeiger berechnet der Kernel als `physBase + (deviceTreeP − virtBase)`. Die Lesbarkeit der ursprünglichen Übergabe und die Richtigkeit der Firmwareangaben sind notwendige Voraussetzungen.
-3. Der [ADT-Leser](adt.rs) prüft den vollständigen Apple Device Tree mit höchstens 16 MiB, 65.536 Knoten, 4.096 Eigenschaften pro Knoten und Tiefe 40. Er prüft Schlüssel, Längen, Kindzahlen und das Zielprofil. Erst danach folgt der [WLAN-Abgleich](wlan/README.md) mit einem eindeutigen Mapper-Verweis. Das Funkgerät bleibt offline. Der Kernel kontrolliert außerdem die Zuordnungen für `DeviceTree` sowie `BootArgs` im Knoten `/chosen/memory-map` vor dem Speichertest.
+3. Der [ADT-Leser](adt.rs) prüft den vollständigen Apple Device Tree mit höchstens 16 MiB, 65.536 Knoten, 4.096 Eigenschaften pro Knoten und Tiefe 40. Er prüft Schlüssel, Längen, Kindzahlen und das Zielprofil. Nur beim K116c folgt der [WLAN-Abgleich](wlan/README.md) mit einem eindeutigen Mapper-Verweis. Beim J713 überspringt der Kernel die N1-Erkennung. Beide Profile bleiben offline. Der Kernel kontrolliert außerdem die Zuordnungen für `DeviceTree` sowie `BootArgs` im Knoten `/chosen/memory-map` vor dem Speichertest.
 4. Eine reservierte 16-KiB-Seite innerhalb des Abbilds wird mit adressabhängigen Werten beschrieben, vollständig gelesen, gelöscht und nochmals kontrolliert. Der Test beschränkt sich auf diese Seite. Die [MMU](mmu.rs) bildet anschließend nur das eigene Abbild und den geprüften Bildschirmbereich ab. Sie benötigt 16-KiB-Seiten und mindestens 42 physische Adressbits. Code ist lesbar und ausführbar, Konstanten sind nur lesbar, Daten und der 128-KiB-Stack sind beschreibbar und nicht ausführbar. Eine unzugeordnete Seite trennt den Stack vom übrigen Speicher. Der Prozessor prüft Übersetzungen und Schreibrechte über `AT` und `PAR_EL1`.
 5. Derselbe [IPC-Code](../ipc.rs) wie im Vierkern-Kernel prüft fehlende Rechte, eine volle Warteschlange und widerrufene Endpunkte. Danach laufen 1.024 Nachrichten in Reihenfolge über den Kanal. Beide Endpunkte werden hier auf dem Bootkern ausgeführt. Auch [Speicherzugriffe](../phys.rs), [Rust-Sprachdefinitionen](../lang.rs), [Schrift](../font.rs) und [Marke](../mark.rs) stammen aus dem gemeinsamen Kern.
-6. [Die Anzeige](screen.rs) schreibt eine Statusfläche in den von der Firmware übergebenen Framebuffer mit 30 oder 32 Farbbits in einem 32-Bit-Wort. Sie berücksichtigt die Zeilenlänge und begrenzt Schreibzugriffe auf den sichtbaren Bereich. Für dieses Profil muss der Bildspeicher hinter dem nutzbaren RAM, innerhalb der gemeldeten DRAM-Grenzen und auf einer 16-KiB-Grenze liegen.
+6. [Die Anzeige](screen.rs) schreibt eine Statusfläche in den von der Firmware übergebenen Framebuffer mit 30 oder 32 Bit pro Pixel in einem 32-Bit-Wort. Sie berücksichtigt die Zeilenlänge und begrenzt Schreibzugriffe auf den sichtbaren Bereich. Für beide Profile muss der Bildspeicher hinter dem nutzbaren RAM, innerhalb der gemeldeten DRAM-Grenzen und auf einer 16-KiB-Grenze liegen.
 
 ## Laufende Dienste im Benutzermodus
 
@@ -41,9 +54,17 @@ Der [Dienstkern](service.rs) wechselt zwischen zwei festen Adressräumen. Beide 
 
 Der Zeitdienst berechnet aus dem von EL1 gelieferten Zählerstand und der Frequenz die abgelaufenen Sekunden. Nach `SVC #6` vermittelt der Kernel den Wert über einen eigenen IPC-Kanal an einen zweiten EL0-Prozess. Dieser formatiert acht Zeichen als `HH:MM:SS` und meldet das Ergebnis über `SVC #7` zurück. EL1 prüft die Aufrufstelle und die Rückgabewerte und aktualisiert im Bildspeicher nur das Zeitfeld. Die Stunden beginnen nach 100 Stunden wieder bei null.
 
-Der Takt stammt vom [ARM-Systemzähler](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf). Bei verfügbarer WFxT-Erweiterung kann der Kern mit `WFET` bis zum nächsten Termin warten. Sonst prüft er den Zähler mit `YIELD` aktiv. Die beiden fest eingebauten Dienste geben die CPU kooperativ zurück. Externe Programme und präemptive Zeitbegrenzung sind in diesem Port noch nicht eingerichtet. Die Hardware-Interrupts bleiben maskiert.
+Der Takt stammt vom [ARM-Systemzähler](https://developer.arm.com/-/media/Arm%20Developer%20Community/PDF/Learn%20the%20Architecture/Generic%20Timer.pdf). Auf dem K116c kann der Kern bei verfügbarer WFxT-Erweiterung mit `WFET` bis zum nächsten Termin warten. Sonst prüft er den Zähler mit `YIELD` aktiv. Das Air-Profil verwendet in dieser Schleife immer `YIELD` und verzichtet auf `WFI` und `WFET`. [Asahi dokumentiert für den M4](https://asahilinux.org/2026/08/progress-report-7-2/) einen möglichen Verlust des CPU-Zustands bei `WFI`. LumaOS kann diesen Zustand auf dem Air noch nicht wiederherstellen.
+
+Die beiden fest eingebauten Dienste geben die CPU kooperativ zurück. Externe Programme und präemptive Zeitbegrenzung sind in diesem Port noch nicht eingerichtet. Die Hardware-Interrupts bleiben maskiert.
 
 ## Nachweise und Grenzen
+
+Der [Air-Test](test_air.py) übergibt dem Kernel einen synthetischen J713-Gerätebaum mit 16 GiB gemeldetem DRAM. QEMU stellt nur die benötigten Speicherbereiche bereit. Der Kernel liest nach jedem der vier Anzeigeschritte das MMU-Bit in `SCTLR_EL1`. Das Prüfprogramm erwartet die Phasenfolge `01 82 83 84`, also erst physische Adressen und dann dreimal aktive Übersetzung.
+
+Der Vergleich prüft alle 4.259.840 sichtbaren Pixel bei 2560 × 1664 in 30 und 32 Bit sowie die 128 ungenutzten Bytes jeder Zeile. Schutzbereiche von je 16 KiB vor und hinter dem Bild bleiben unverändert. Drei weitere Tests verwenden andere Geometrien und 24 GiB gemeldeten DRAM. Die 16 Gegenproben umfassen ungültige Ausrichtungen, vermischte Gerätekennungen, falsche Speicherbereiche, einen fehlerhaften Verweis auf den Gerätebaum und unzulässige Videodaten. In jedem Fehlerfall müssen Bildspeicher und WLAN-Übergabeblock unangetastet bleiben.
+
+### Prüfungen des K116c
 
 [Das Prüfprogramm](test.py) liest die Segmentadressen und den Einstieg aus dem erzeugten Mach-O. Das Abbild selbst bleibt unverändert. Ein kurzer ARM64-Testcode setzt das Argumentregister und springt in den Kernel. Über den QEMU-Monitor prüft der Test Status, IPC-Protokoll, freigegebenen Kanal, unveränderte Eingabebereiche und alle 1.597.440 Bytes des Bildspeichers einschließlich Zeilenfüllung gegen eine getrennte Referenzrechnung.
 
@@ -59,7 +80,9 @@ Beim Start werden acht erwartete Ausnahmefälle geprüft. Sie betreffen den Kern
 
 49 fehlerhafte Übergaben sowie die zwei für dieses Speicherprofil ungeeigneten virtuellen CPUs Cortex-A53 und Cortex-A72 wurden ohne Bildschirmschreibzugriff abgewiesen. 22 dieser Gegenproben betreffen Chip und Platine mit und ohne WLAN. Zwei mehrdeutige WLAN-Zuordnungen wurden gesondert erkannt. Der WLAN-Test prüft weitere 33 Fälle. Die zusätzliche Anzeige „Test ohne Apple-CPU“ bestimmt der Gast aus der Herstellerkennung in `MIDR_EL1`.
 
-Der Apple-Pfad umfasst noch keine bestätigte iBoot-Annahme, Apple-spezifische CPU-Initialisierung, Interruptsteuerung über AIC, Mehrkernaktivierung, frei ladbare Anwendungen, Tastatur, Grafiktreiber, Laufwerke oder Funkdatenübertragung. Der vollständige [virtuelle Kernel](../README.md) bleibt ein eigenes Ziel. Die Existenz des Mach-O und die QEMU-Prüfungen belegen keine Freigabe für eine Änderung der Startpolitik oder einen Neustart dieses Macs.
+### Grenzen beider Profile
+
+Für beide Geräte fehlt die Bestätigung, dass die Apple-Firmware das Abbild annimmt. Im Apple-Pfad fehlen außerdem die Apple-spezifische CPU-Initialisierung, Interruptsteuerung über AIC, Mehrkernaktivierung, frei ladbare Anwendungen, Tastatur, Grafiktreiber, Laufwerke und Funkdatenübertragung. Der vollständige [virtuelle Kernel](../README.md) bleibt ein eigenes Ziel. Die QEMU-Prüfungen ändern weder die Startpolitik noch das Startvolume des Macs.
 
 ## Schnittstellenquellen
 

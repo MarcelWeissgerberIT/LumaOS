@@ -1,14 +1,16 @@
-# LumaOS 0.9.6 · ARM64-Kernel
+# LumaOS 0.9.7 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
 ## Den Ziel-Mac prüfen
 
-Mit `sh apple/check/build.sh` und einem stabilen Rust-Compiler baust du [LumaCheck](apple/check/README.md#deutsch). `./build/check/LumaCheck --lang de --brief` zeigt die Modellkennung, den Chip und die Platine des lokalen Macs. `--luma-only` prüft zusätzlich den Datenträger und die APFS-Rollen. Der Status 3 bedeutet, dass der Betrieb als einziges System noch nicht möglich ist. Der Prüfer hat keine Installationsfunktion. Kernel und Prüfer verwenden dasselbe [Hardwareprofil](apple/profile.rs).
+Mit `sh apple/check/build.sh` und einem stabilen Rust-Compiler baust du [LumaCheck](apple/check/README.md#deutsch). `./build/check/LumaCheck --lang de --brief` zeigt die Modellkennung, den Chip und die Platine des lokalen Macs. `--luma-only` prüft zusätzlich den Datenträger und die APFS-Rollen. Der Status 3 bedeutet, dass der Betrieb als einziges System noch nicht möglich ist. Der Prüfer hat keine Installationsfunktion. Kernel und Prüfer teilen zwei [Hardwareprofile](apple/profile.rs). Auf dem per Kabel verbundenen zweiten Mac prüft `./build/check/LumaCheck --lang de --usb` ausschließlich die Modellkennung des Gegenübers.
 
 ## Zweites Startziel für Apple Silicon
 
-Der [Apple-Startkern](apple/README.md) nutzt den gemeinsamen Speicherzugriff, IPC-Kanal und Teile der Anzeige. `sh apple/build.sh` erzeugt ein eigenes Mach-O. `python3 -B apple/test.py` prüft den Einstieg über simulierte Firmwaredaten und eine 16-KiB-MMU. Zwei EL0-Dienste wechseln kooperativ den Adressraum und geben die Laufzeit per IPC und Bildspeicher aus. [Der WLAN-Abgleich](apple/wlan/README.md) erkennt das Geräteprofil bei ausgeschaltetem Funk. Ein physischer Start ist unbestätigt. Die folgenden Abschnitte beschreiben den vollständigen Kernel für QEMU `virt`.
+Das [Air-Startbild](apple/Air-QEMU.png) stammt aus dem zusätzlichen Test `python3 -B apple/test_air.py` mit einem simulierten 13-Zoll-MacBook Air M4. Der physische Start auf dem Air ist noch offen. Es gibt keinen Installer. macOS und die Apple-Startbereiche müssen für den Test nicht verändert werden.
+
+Der [Apple-Startkern](apple/README.md) nutzt den gemeinsamen Speicherzugriff, IPC-Kanal und Teile der Anzeige. `sh apple/build.sh` erzeugt ein eigenes Mach-O. `python3 -B apple/test.py` prüft den Einstieg über simulierte Firmwaredaten und eine 16-KiB-MMU. Zwei EL0-Dienste wechseln kooperativ den Adressraum und geben die Laufzeit per IPC und Bildspeicher aus. Der [WLAN-Abgleich](apple/wlan/README.md) für den M5 Max bleibt auf dem Air deaktiviert. Die folgenden Abschnitte beschreiben den vollständigen Kernel für QEMU `virt`.
 
 ## Start
 

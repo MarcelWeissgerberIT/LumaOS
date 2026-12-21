@@ -11,6 +11,10 @@ pub mod text;
 macro_rules! asm {
     () => {};
 }
+#[rustc_builtin_macro]
+macro_rules! include_bytes {
+    () => {};
+}
 macro_rules! say {
     ($message:literal) => {
         crate::ipc_complete($message as *const _ as u64)
@@ -24,6 +28,8 @@ mod ipc;
 mod mark;
 #[path = "../phys.rs"]
 pub mod phys;
+#[path = "../typeface.rs"]
+mod typeface;
 #[path = "../unifont.rs"]
 pub mod unifont;
 #[path = "../utf8.rs"]
@@ -187,7 +193,7 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     {
         return 6;
     }
-    let fb = screen::Video::load(args + 40);
+    let fb = screen::Video::load(args + 40, tree.air);
     if !fb.valid(phys + ram, base + size) {
         return 7;
     }
@@ -201,18 +207,33 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     if !memory_test(page) {
         return 8;
     }
-    if !mmu::start(start, end, fb.pa, fb.bytes()) {
+    if !mmu::supported() {
         return 9;
     }
-    unsafe {
-        write(report + 80, 16384);
-    }
-    mailbox(page);
     let midr: u64;
     unsafe {
         asm!("mrs {},midr_el1",out(reg)midr,options(nostack));
         write(report + 112, midr);
     }
-    fb.show(el, size, tree.nodes, tree.wlan, midr >> 24 == 0x61);
+    // On J713, establish visible progress while still on the firmware's
+    // physical addressing. Never draw before identity, range and CPU checks.
+    if tree.air {
+        fb.first_frame(report, midr >> 24 == 0x61);
+    }
+    if !mmu::start(start, end, fb.pa, fb.bytes()) {
+        return 9;
+    }
+    if tree.air {
+        fb.progress(report, 2);
+    }
+    unsafe {
+        write(report + 80, 16384);
+    }
+    mailbox(page);
+    if tree.air {
+        fb.progress(report, 3);
+    } else {
+        fb.show(el, size, tree.nodes, tree.wlan, midr >> 24 == 0x61);
+    }
     service::run(&fb, report)
 }

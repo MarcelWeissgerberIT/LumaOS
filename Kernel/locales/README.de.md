@@ -105,6 +105,7 @@ Der [Apple-Startkern](../apple/README.md) verwendet eine beim Bauen festgelegte 
 ```sh
 LUMA_LANG=fr sh apple/build.sh
 LUMA_LANG=fr python3 -B apple/test.py
+LUMA_LANG=fr python3 -B apple/test_air.py
 ```
 
 Das [Exportskript](package.py) schreibt vier reproduzierbare Quellarchive in den gewünschten Ordner, je eines für `zh`, `fr`, `it` und `fi`.
@@ -113,4 +114,4 @@ Das [Exportskript](package.py) schreibt vier reproduzierbare Quellarchive in den
 python3 -B locales/package.py --out build/language-packs
 ```
 
-Jedes Archiv, etwa `LumaOS-zh.zip`, enthält die Kataloge von LumaOS und dem [Konsolenlabor](../../Labor/Konsole/README.de.md), Lizenz und Anleitung. Prüfe die entpackten Dateien, übernimm sie in einen Quellstand von LumaOS 0.9.6 mit Unterstützung für alle sechs Sprachen und baue das System neu. Für die Auswahl einer vorhandenen Sprache ist kein Download nötig.
+Jedes Archiv, etwa `LumaOS-zh.zip`, enthält die Kataloge von LumaOS und dem [Konsolenlabor](../../Labor/Konsole/README.de.md), Lizenz und Anleitung. Prüfe die entpackten Dateien, übernimm sie in einen Quellstand von LumaOS 0.9.7 mit Unterstützung für alle sechs Sprachen und baue das System neu. Für die Auswahl einer vorhandenen Sprache ist kein Download nötig.

@@ -2,6 +2,8 @@
 use crate::phys::{byte, read};
 use crate::text::boot;
 use crate::{unifont, utf8};
+#[path = "air.rs"]
+mod air;
 
 // Lowercase vowels leave their top two rows available for accents.
 fn latin(c: u64) -> u64 {
@@ -15,6 +17,7 @@ fn latin(c: u64) -> u64 {
 }
 
 pub struct Video {
+    pub air: bool,
     pub pa: u64,
     pub depth: u64,
     width: u64,
@@ -22,9 +25,10 @@ pub struct Video {
     stride: u64,
 }
 impl Video {
-    pub fn load(v: u64) -> Self {
+    pub fn load(v: u64, air: bool) -> Self {
         unsafe {
             Self {
+                air,
                 pa: read(v),
                 stride: read(v + 16),
                 width: read(v + 24),
@@ -132,6 +136,10 @@ impl Video {
         }
     }
     pub fn clock(&self, text: u64) {
+        if self.air {
+            self.air_clock(text);
+            return;
+        }
         let scale = self.scale();
         let pos = (&raw const crate::__test_page) as u64 + 4160;
         unsafe {

@@ -1,25 +1,49 @@
-# LumaCheck · LumaOS 0.9.6
+# LumaCheck · LumaOS 0.9.7
 
-[Deutsch](#deutsch) · [Build](#build) · [Source](https://github.com/MarcelWeissgerberIT/LumaOS/tree/v0.9.6/Kernel/apple/check)
+[Deutsch](#deutsch) · [Build](#build) · [Source](https://github.com/MarcelWeissgerberIT/LumaOS/tree/v0.9.7/Kernel/apple/check)
 
-**Run this on the Mac you intend to test.** LumaCheck is a read-only macOS program. It runs locally without a USB stick or a LumaOS installation. A Mac connected by cable can appear in the report, but all model, CPU, memory and disk results describe the Mac running the program. No report is sent.
+**Run LumaCheck on the target Mac for a full hardware check.** The default report describes the Mac running this read-only macOS program. It can also indicate that another Mac is connected by USB. Use [`--usb`](#identify-a-mac-over-usb) to identify the connected model separately. Neither mode needs a USB stick or a LumaOS installation.
 
-**No physical Mac is cleared for installation in 0.9.6.** Keep macOS and the Apple boot and recovery volumes. The [Apple boot image](../README.md) runs diagnostic services with a simulated firmware handoff. The desktop runs on the separate QEMU target.
+**No physical Mac is cleared for installation in 0.9.7.** Keep macOS and the Apple boot and recovery volumes. The [Apple boot image](../README.md) runs diagnostic services with a simulated firmware handoff. The desktop runs on the separate QEMU target.
 
 ## Run on a second Mac
 
-1. Download `LumaCheck-0.9.6-macOS.zip` from the [0.9.6 prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) on the target Mac. Extract it and open Terminal in the extracted folder. The universal binary targets macOS 11 or later. Its Intel slice can report an unsupported processor.
+1. Download [LumaCheck-0.9.7-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.7/LumaCheck-0.9.7-macOS.zip) from the [0.9.7 prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7) on the target Mac. Extract it and open Terminal in the extracted folder. The universal binary targets macOS 11 or later. Its Intel slice can report an unsupported processor.
 2. Run `./LumaCheck --brief` for a short profile. It skips disk and USB probes. Run `./LumaCheck` for a full report.
-3. For the goal of running LumaOS as the only operating system, run `./LumaCheck --luma-only`. This produces a report and exits with status 3. **It never erases a volume.** Do not remove the working OS, change boot security or enter DFU.
+3. To check whether LumaOS could be the only operating system, run `./LumaCheck --luma-only`. This produces a report and exits with status 3. **It never erases a volume.** Leave the working OS and boot security settings in place. No DFU mode is needed.
 
 The downloadable binary has a local ad hoc signature and no Apple notarization. If macOS blocks it, build the reviewed source locally. No change to system security is needed for the source build.
 
+## Identify a Mac over USB
+
+Connect a single running Mac with a USB data cable. Run either command on the Mac that has LumaCheck and a compatible Apple `devicectl` tool.
+
+```sh
+./LumaCheck --usb
+./LumaCheck --usb --json
+```
+
+This optional mode checks the local USB registry and the local CoreDevice inventory. It requires exactly one Apple Mac USB node and one Mac record marked as booted. The device identifiers must match exactly in memory. LumaCheck never requests pairing or runs commands on the connected Mac. A missing tool, unsupported columns, multiple records or an uncertain match yield an unknown model and exit status 1.
+
+The JSON report uses `scope` = `usb_mac` and `assessment` = `model_only`. Status 0 means the model was identified. A known model can still lack a simulated target. The `simulated_*` fields come from the [kernel profiles](../profile.rs). The report includes no local hardware or disk results. It leaves `profile_verified`, `physical_boot_verified` and `installable` false. Run the full check on the connected Mac to verify its hardware profile.
+
+Use `--usb` with `--lang` and optionally `--markdown` or `--json`. Combining it with `--brief`, `--luma-only`, `--require-profile` or `--plan-gib` returns status 2.
+
 ## Interpretation
+
+The local report compares hardware with two [simulated kernel targets](../profile.rs).
+
+| Model | Processor | Target type | Platform |
+| --- | --- | --- | --- |
+| `Mac16,12` · MacBook Air 13-inch | Apple M4 | `J713` | `t8132` |
+| `Mac17,10` | Apple M5 Max | `K116c` | `t6050` |
+
+Local JSON uses `scope` = `local_mac`. The `simulated_models` list names both targets. The selected `simulated_model` is `null` if no target can be selected. Check `profile` for the actual comparison result.
 
 | Field | Meaning |
 | --- | --- |
-| `match` | Static hardware matches the [one simulated target](../profile.rs). The firmware handoff, device initialization and physical boot remain unverified. |
-| `missing_profile` | Apple silicon detected, but this model has no matching boot target. This includes MacBook Air models in 0.9.6. |
+| `match` | Static hardware matches the selected target. The firmware handoff, device initialization and physical boot remain unverified. |
+| `missing_profile` | Apple silicon detected, but this model has no matching boot target. |
 | `unsupported` / `virtual` | This architecture or virtual machine cannot establish physical compatibility. |
 | `incomplete` / `conflict` / `memory` | Required information is missing, identifiers disagree or the memory geometry differs from the kernel's limits. |
 | `observed` | A writable APFS data volume and a single internal solid-state backing device were reported. Available capacity is shared. The checker cannot determine how far the APFS container can shrink. |
@@ -33,12 +57,13 @@ The downloadable binary has a local ad hoc signature and no Apple notarization. 
 ./LumaCheck --help
 ./LumaCheck --lang en --brief
 ./LumaCheck --lang en --markdown --plan-gib 64
+./LumaCheck --json --require-profile
 ./LumaCheck --json --luma-only
 ```
 
-`--plan-gib` accepts a positive integer. The number is your proposed budget, not a required minimum. It is compared with free bytes in the current APFS container. It does not simulate deleting macOS. Redirection is optional, for example `./LumaCheck --markdown > LumaCheck.md`. Use `--lang en|de|zh|fr|it|fi` for the human report. If omitted, the tool checks the terminal locale and falls back to English.
+`--plan-gib` accepts a positive integer and compares your proposed budget with free bytes in the current APFS container. It sets no minimum and does not simulate deleting macOS. Redirection is optional, for example `./LumaCheck --markdown > LumaCheck.md`. Use `--lang en|de|zh|fr|it|fi` for the human report. If omitted, the tool checks the terminal locale and falls back to English.
 
-Normal status 0 means the report was generated. `--require-profile` returns 1 for any hardware status other than `match`. Status 2 indicates invalid arguments, an unsupported host OS or an output error. `--luma-only` returns 3 when standalone deployment is blocked. It cannot be combined with `--brief` or `--require-profile`. A JSON consumer must check `installable` and `standalone_ready`, both false for every model in this version. Unknown values are `null`.
+Normal status 0 means the report was generated. `--require-profile` returns 1 for any hardware status other than `match`. Status 2 indicates invalid arguments, an unsupported host OS or an output error. `--luma-only` returns 3 when standalone deployment is blocked. It cannot be combined with `--brief`, `--require-profile` or `--usb`. Local JSON reports set `installable` and `standalone_ready` to false for every model in this version. Unknown values are `null`.
 
 ## Build
 
@@ -53,13 +78,13 @@ The script runs the Rust tests first. To create a universal binary, install the 
 
 ## Scope and privacy
 
-The checker runs fixed local queries with `sysctl`, `ioreg` and `diskutil`. Under translation it uses the native `sysctl` via `arch` to read the hardware page size. Output is bounded and filtered in memory. Device node names are observations only. Raw property lists, hardware serials, USB identifiers, disk identifiers, volume names, user names, network addresses and physical memory addresses are excluded from reports. A report can still identify a hardware configuration. Review it before sharing.
+The local check runs fixed queries with `sysctl`, `ioreg` and `diskutil`. Under translation it uses the native `sysctl` via `arch` to read the hardware page size. Only `--usb` requests the product type, device identifier and boot state from `devicectl list devices` for comparison with `ioreg`. LumaCheck filters bounded output in memory and sends no report. Device node names are observations only. Raw property lists, hardware serials, unique USB identifiers, disk identifiers, volume names, user names, network addresses and physical memory addresses are excluded from reports. A report can still identify a hardware configuration. Review it before sharing.
 
 Apple silicon uses an internal boot policy and OS-specific startup files. A future sole user OS would still need Apple boot infrastructure. See [Apple's boot process](https://support.apple.com/guide/security/secac71d5623/web) and [the platform layout described by Asahi](https://asahilinux.org/docs/platform/open-os-interop/). LumaOS does not implement a replacement firmware maintenance or recovery process.
 
 ## Deutsch
 
-**Starte LumaCheck direkt auf dem vorgesehenen MacBook Air.** Lade das [Mac-Paket](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) dort herunter und entpacke es. Öffne das Terminal im entpackten Ordner. Ein USB-Stick ist überflüssig. Am Kabel erkennt der Prüfer unter Umständen einen weiteren Mac. Modell und Laufwerk ermittelt er ausschließlich auf dem Rechner, auf dem er läuft.
+**Starte LumaCheck für die vollständige Prüfung direkt auf dem vorgesehenen Mac.** Lade dort [LumaCheck-0.9.7-macOS.zip](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.9.7/LumaCheck-0.9.7-macOS.zip) aus der [Vorabversion 0.9.7](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7) herunter. Entpacke die Datei und öffne das Terminal im entpackten Ordner. Ein USB-Stick ist überflüssig.
 
 ```sh
 ./LumaCheck --lang de --brief
@@ -68,6 +93,15 @@ Apple silicon uses an internal boot policy and OS-specific startup files. A futu
 
 Der erste Befehl zeigt eine kurze Modellübersicht ohne Laufwerks- und USB-Abfragen. Der zweite prüft das Ziel **LumaOS als einziges Betriebssystem**. Status 3 bedeutet, dass dafür noch Voraussetzungen fehlen. Die Prüfung verändert weder Laufwerke noch Startoptionen. Ein gewünschtes Platzbudget lässt sich mit `--plan-gib 64` vergleichen. Freier Speicher ist keine Zusage, dass APFS um diesen Betrag verkleinert werden kann. Die Rollen System, Preboot und Recovery beziehen sich auf den aktuellen APFS-Verbund. Ein vorhandenes Recovery-Volume beweist noch keine funktionierende Wiederherstellung.
 
-**Bitte macOS und die Apple-Startbereiche vorerst behalten.** Das MacBook Air hat noch kein freigegebenes Startprofil. Selbst beim simulierten Ziel Mac17,10 stehen der physische Start, Eingabe- und SSD-Treiber sowie Firmwarepflege und Wiederherstellung aus. Auch bei einem späteren Betrieb mit LumaOS als einzigem Nutzersystem bleiben auf Apple Silicon [Apple-Startkomponenten](https://support.apple.com/de-de/guide/security/secac71d5623/web) erforderlich.
+**Erkennung über USB.** Verbinde einen laufenden Mac per USB-Datenkabel. Starte die folgende Abfrage auf dem Rechner mit LumaCheck und einer kompatiblen Version von Apples `devicectl`.
 
-LumaCheck läuft lokal und überträgt keine Daten. `./LumaCheck --lang de --markdown > LumaCheck.md` speichert auf Wunsch einen Bericht. Teile für die Modellbestimmung am besten nur die erste Zeile der Kurzfassung. Das vorgebaute Programm ist lokal signiert und nicht von Apple notarisiert. Falls macOS es blockiert, kannst du den geprüften Quellcode mit der [Bauanleitung](#build) selbst kompilieren. Die Startsicherheit bleibt dabei unverändert.
+```sh
+./LumaCheck --lang de --usb
+./LumaCheck --usb --json
+```
+
+Der Standardbericht meldet lediglich, ob ein weiterer Mac erkannt wurde. Nur `--usb` gleicht die Gerätekennung im Arbeitsspeicher mit dem lokalen Geräteverzeichnis ab. LumaCheck fordert keine Kopplung an und führt auf dem verbundenen Mac keine Befehle aus. Fehlt das Werkzeug oder ist die Zuordnung nicht eindeutig, bleibt das Modell unbekannt und der Befehl endet mit Status 1. Bei Status 0 steht das Modell fest. Angaben zu Prozessor, Zieltyp und Plattform stammen aus dem simulierten Profil. Die USB-Abfrage prüft weder das vollständige Hardwareprofil noch die Laufwerke.
+
+**Bitte macOS und die Apple-Startbereiche vorerst behalten.** Für das 13-Zoll-MacBook Air mit M4 (`Mac16,12`) und den Mac mit M5 Max (`Mac17,10`) gibt es simulierte Startprofile. Bei beiden stehen der physische Start, Eingabe- und SSD-Treiber sowie Firmwarepflege und Wiederherstellung aus. Auch bei einem späteren Betrieb mit LumaOS als einzigem Nutzersystem bleiben auf Apple Silicon [Apple-Startkomponenten](https://support.apple.com/de-de/guide/security/secac71d5623/web) erforderlich.
+
+LumaCheck verschickt keine Berichte und gibt keine Seriennummern oder eindeutigen USB-Gerätekennungen aus. `./LumaCheck --lang de --markdown > LumaCheck.md` speichert auf Wunsch einen Bericht. Prüfe vor dem Teilen, welche Hardwaredaten du weitergeben möchtest. Das vorgebaute Programm ist lokal signiert und nicht von Apple notarisiert. Falls macOS es blockiert, kannst du den geprüften Quellcode mit der [Bauanleitung](#build) selbst kompilieren. Die Startsicherheit bleibt dabei unverändert.

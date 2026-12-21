@@ -141,6 +141,85 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30,
                 width=width,height=height,x0=0 if case=='null' else args)
 
 
+def air_fixture(*, width=2560, height=1664, pitch=10368, depth=30,
+                case='valid', ram=16<<30, slide=0x800000):
+    """Synthetic J713 handoff with independent installed, usable and video ranges."""
+    phys = HIGH + (32 << 20)
+    image = phys + slide
+    tree_pa = image - 0x80000
+    args = image + 0x200000
+    top = args + 0x4000
+    usable_end = HIGH + ram - (32 << 20)
+    fb = usable_end + (4 << 20)
+    root = {'name': b'device-tree\0', 'model': b'Mac16,12\0',
+            'target-type': b'J713\0', 'platform-name': b't8132'+bytes(27)}
+    chosen = {'name': b'chosen\0', 'board-id': struct.pack('<I', 0x2c),
+              'chip-id': struct.pack('<I', 0x8132), 'dram-base': struct.pack('<Q', HIGH),
+              'dram-size': struct.pack('<Q', ram)}
+    memory = {'name': b'memory-map\0', 'DeviceTree': struct.pack('<QQ', tree_pa, 0x4000),
+              'TrustCache': struct.pack('<QQ', image-0x4000, 0x4000),
+              'SEPFW': struct.pack('<QQ', image+0x100000, 0x100000),
+              'BootArgs': struct.pack('<QQ', args, 0x4000)}
+    # Individually valid values must not authorize combinations from different boards.
+    variants = {
+        'model': (root, 'model', b'Mac16,13\0'),
+        'target': (root, 'target-type', b'J715\0'),
+        'platform': (root, 'platform-name', b't6050'+bytes(27)),
+        'chip': (chosen, 'chip-id', struct.pack('<I', 0x6050)),
+        'board': (chosen, 'board-id', struct.pack('<I', 6)),
+        'range': (chosen, 'dram-size', struct.pack('<Q', ram-(64 << 20))),
+        'tree-map': (memory, 'DeviceTree', struct.pack('<QQ', tree_pa+0x4000, 0x4000)),
+    }
+    if case in variants:
+        props, name, value = variants[case]
+        props[name] = value
+    elif case == 'pro-root':
+        root.update({'model': b'Mac17,10\0', 'target-type': b'K116c\0',
+                     'platform-name': b't6050'+bytes(27)})
+    elif case == 'pro-ids':
+        chosen.update(port_fixture()['chosen'])
+    elif case == 'video-4k':
+        fb += 4096
+    elif case == 'video-ram':
+        fb = usable_end - 0x4000
+    elif case == 'video-end':
+        chosen['dram-size'] = struct.pack('<Q', ram-(16 << 20))
+    io = node({'name': b'arm-io\0', 'device_type': b't8132-io\0'},
+              node({'name': b'aic\0', 'compatible': b'aic,3\0'}),
+              node({'name': b'dcp\0'}))
+    adt = node(root, node(chosen, node(memory)), io)
+    boot = bytearray(0x4000)
+    struct.pack_into('<HH4x4Q6QI4xQI', boot, 0, 3, 2, VA, phys, usable_end-phys, top,
+                     fb, 1, pitch, width, height, depth | (2 << 16), 0,
+                     VA+tree_pa-phys, len(adt))
+    struct.pack_into('<QQ', boot, 1136, 0, ram)
+    changes = {'phys-4k': (16, phys+4096), 'top-4k': (32, top+4096),
+               'pitch': (56, width*4-4), 'depth': (80, 16)}
+    require(case in changes or case in variants or case in
+            ('valid', 'pro-root', 'pro-ids', 'video-4k', 'video-ram', 'video-end'),
+            f'Unknown Air fixture {case}')
+    if case in changes:
+        struct.pack_into('<Q', boot, *changes[case])
+    return dict(base=image, tree_pa=tree_pa, high=True, air=True, phys=phys, ram=ram,
+                args=args, boot=bytes(boot), tree=adt, fb=fb, pitch=pitch,
+                width=width, height=height, depth=depth, x0=args)
+
+
+def test_air_rejections():
+    groups = {3: ['phys-4k', 'top-4k'],
+              5: ['model', 'target', 'platform', 'chip', 'board', 'pro-root', 'pro-ids'],
+              6: ['range', 'tree-map'],
+              7: ['video-4k', 'video-ram', 'video-end', 'pitch', 'depth']}
+    for code, cases in groups.items():
+        for case in cases:
+            result = run(air_fixture(case=case))
+            require(result['code'] == code and not any(result['pixels'])
+                    and not any(result['handoff']), f'{case} {result["status"]}')
+    count = sum(map(len, groups.values()))
+    print(f'APPLE AIR NEGATIVE PASS | {count} invalid handoffs | no framebuffer writes')
+    return count
+
+
 def parse(blob):
     m,cpu,sub,kind,count,size,flags,_=struct.unpack_from('<8I',blob)
     require((m,cpu,sub,kind,count,size,flags)==(0xfeedfacf,0x100000c,2,12,5,576,4),'Mach-O header')
@@ -191,7 +270,7 @@ def run(f,cpu='max',el=2,seconds=0):
             (work/'empty').write_bytes(bytes(4))
             command[command.index('128')]='128M,maxmem=1152G,slots=2'
             command.extend(['-bios','empty'])
-            for slot,where in enumerate((HIGH,HIGH+(128<<30)-(128<<20))):
+            for slot,where in enumerate((HIGH,HIGH+f.get('ram',128<<30)-(128<<20))):
                 command.extend(['-object',f'memory-backend-ram,id=mem{slot},size=128M',
                                 '-device',f'pc-dimm,memdev=mem{slot},addr={where:#x}'])
         def load(label,addr,data,first=False):
@@ -201,6 +280,13 @@ def run(f,cpu='max',el=2,seconds=0):
         load('image',f['base'],image)
         load('arguments',f['args'],f['boot'])
         load('tree',f['tree_pa'],f['tree'])
+        air = f.get('air', False)
+        frame_size = f['pitch']*f['height']
+        if air:
+            # Seed all bytes, including visible pixels. This also catches an
+            # invalid handoff that incorrectly clears the screen to black.
+            guard = b'\xa5' * 16384
+            load('screen', f['fb']-len(guard), b'\xa5' * (frame_size+2*len(guard)))
         load('handoff',BASE+0x200000,startup(f['x0'],f['base']+pc),True)
         proc=subprocess.Popen(command,cwd=work,stdin=subprocess.PIPE,stdout=subprocess.PIPE)
         try:
@@ -219,10 +305,26 @@ def run(f,cpu='max',el=2,seconds=0):
             def dump(addr,n):
                 qmp('pmemsave',val=addr,size=n,filename='dump')
                 return (work/'dump').read_bytes()
+            def framebuffer(rejected):
+                if not air:
+                    return dump(f['fb'], frame_size)
+                data = dump(f['fb']-len(guard), frame_size+2*len(guard))
+                require(len(data) == frame_size+2*len(guard) and data.startswith(guard)
+                        and data.endswith(guard), 'framebuffer guard changed')
+                if rejected:
+                    require(data.count(b'\xa5') == len(data), 'rejected handoff modified framebuffer')
+                    # Preserve the zero-on-rejection convention only after comparing every byte.
+                    return bytes(frame_size)
+                pixels = data[len(guard):-len(guard)]
+                pitch, visible = f['pitch'], f['width']*4
+                padding = b'\xa5' * (pitch-visible)
+                for pos in range(0, frame_size, pitch):
+                    require(pixels[pos+visible:pos+pitch] == padding, 'stride padding changed')
+                return pixels
             require('QMP' in read(),'QMP greeting')
             qmp('qmp_capabilities')
             qmp('cont')
-            deadline=time.monotonic()+4
+            deadline=time.monotonic()+(15 if air else 4)
             while True:
                 status=struct.unpack('<14Q',dump(address,112))
                 if status[0]==0x414d554c:
@@ -247,7 +349,7 @@ def run(f,cpu='max',el=2,seconds=0):
                         require(struct.unpack_from('<Q',ctx,19*8)[0]==turn and
                                 struct.unpack_from('<Q',ctx,272)[0]==turn, 'EL0 register or TLS')
                     require(struct.unpack('<2Q',dump(address+2048+32,16))==(count,count), 'EL0 IPC')
-                    pixels=dump(f['fb'],f['pitch']*f['height'])
+                    pixels=framebuffer(False)
                     snapshots.append((elapsed,pixels))
                     if elapsed>=seconds and len(snapshots)>=seconds+1:
                         break
@@ -260,7 +362,7 @@ def run(f,cpu='max',el=2,seconds=0):
                     qmp('stop')
                 pixels=snapshots[0][1]
             else:
-                pixels=dump(f['fb'],f['pitch']*f['height'])
+                pixels=framebuffer(True)
             require(dump(f['args'],len(f['boot']))==f['boot'],'boot_args modified')
             require(dump(f['tree_pa'],len(f['tree']))==f['tree'],'ADT modified')
             require(dump(f['base'],offset)==image[:offset],'code or constants modified')
@@ -270,10 +372,11 @@ def run(f,cpu='max',el=2,seconds=0):
                         'IPC summary missing')
                 require(dump(status[9],192)==bytes(192),'IPC channel not cleared')
             handoff=dump(address+3072,96)
+            air_state=struct.unpack('<5Q',dump(address+216,40)) if air else None
             qmp('quit')
             proc.wait(timeout=3)
             return dict(code=status[1],el=status[2],nodes=status[4],wlan=status[5],
-                        status=status,pixels=pixels,snapshots=snapshots,handoff=handoff)
+                        status=status,pixels=pixels,snapshots=snapshots,handoff=handoff,air=air_state)
         finally:
             if proc.poll() is None:
                 proc.kill()
@@ -408,6 +511,19 @@ def capture(path, f, frame):
     png = b'\x89PNG\r\n\x1a\n' + chunk(b'IHDR', header)
     png += chunk(b'IDAT', zlib.compress(pixels)) + chunk(b'IEND', b'')
     path.write_bytes(png)
+
+
+def capture_air(path, f, frame):
+    """Preserve native resolution. XRGB2101010 uses the high eight bits per channel."""
+    require(len(frame) == f['pitch']*f['height'] and f['depth'] in (30,32), 'Air framebuffer')
+    if f['depth'] == 30:
+        converted = bytearray(len(frame))
+        for i, (word,) in enumerate(struct.iter_unpack('<I', frame)):
+            converted[4*i] = (word >> 2) & 255
+            converted[4*i+1] = (word >> 12) & 255
+            converted[4*i+2] = (word >> 22) & 255
+        frame = converted
+    capture(Path(path), f, frame)
 
 
 def main():

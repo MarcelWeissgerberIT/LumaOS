@@ -205,7 +205,10 @@ class CatalogTests(unittest.TestCase):
                 folder = texts.ROOT / language
                 label = f'LumaOS {version}'.encode()
                 self.assertEqual(texts.catalog(folder / 'desktop.json')['OS_VERSION'], label)
-                self.assertTrue(texts.catalog(folder / 'boot.json')['TITLE'].startswith(label + b' '))
+                boot = texts.catalog(folder / 'boot.json')
+                self.assertTrue(boot['TITLE'].startswith(label + b' '))
+                for key in ('AIR_SIMULATED', 'AIR_EARLY'):
+                    self.assertTrue(boot[key].endswith(b' /   ' + version.encode()))
                 for key in ('CLI_LAUNCH', 'CLI_DESKTOP'):
                     self.assertIn(version, selection.messages(language)[key])
 

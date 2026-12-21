@@ -1,12 +1,14 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.9.6
+# LumaOS 0.9.7
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Web, then set a reminder if work remains.
 
-**New in 0.9.6** · [Download LumaCheck for macOS](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.6) and run `./LumaCheck --brief` on your target Mac. [LumaCheck](Kernel/apple/check/README.md) compares its hardware with the Apple kernel profile and inspects APFS storage. `./LumaCheck --luma-only` explains what still prevents standalone deployment. This release cannot install or replace macOS. Leave the existing system in place.
+**[0.9.7 experimental prerelease](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.7)** · The [Apple boot kernel](Kernel/apple/README.md) now recognizes the 13-inch M4 MacBook Air (`Mac16,12`). The [first frame](Kernel/apple/Air-QEMU.png) comes directly from a QEMU run with a simulated firmware handoff. **Physical boot and display output on the Air are unverified. Keep macOS and the recovery volumes in place.**
+
+Use [LumaCheck](Kernel/apple/check/README.md) on the target Mac with `./LumaCheck --brief` to check the local profile. On a Mac connected to it by cable, `./LumaCheck --usb` can identify the other model. Neither command installs anything. No USB stick is needed.
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
@@ -103,6 +105,9 @@ Run these checks in `Kernel`. The language tests use temporary disks and require
 
 ```sh
 python3 -B verify.py --boot
+sh apple/build.sh
+python3 -B apple/test.py
+python3 -B apple/test_air.py
 python3 -B test_locales.py
 python3 -B test_languages.py
 python3 -B test_packs.py

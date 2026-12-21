@@ -163,8 +163,16 @@ pub fn run(fb: &Video, report: u64) -> ! {
     let mut count = 0u64;
     loop {
         while now() < target {
-            unsafe {
-                wait_until(target);
+            // J713 has no power-state restoration path yet. Avoid entering
+            // device-specific idle states during this early display probe.
+            if fb.air {
+                unsafe {
+                    asm!("yield", options(nostack));
+                }
+            } else {
+                unsafe {
+                    wait_until(target);
+                }
             }
         }
         count = count + 1;
@@ -180,6 +188,9 @@ pub fn run(fb: &Video, report: u64) -> ! {
         );
         let text = display.step(received, 0, (&raw const format_resume) as u64, count);
         ensure(valid(text), 0xa43);
+        if fb.air && count == 1 {
+            fb.progress(report, 4);
+        }
         fb.clock(text);
         // Update the sequence only after a complete frame.
         unsafe {

@@ -64,12 +64,96 @@ fn peer_cannot_grant_a_match_or_disclose_its_identity() {
     let text = report::json(&s);
     assert!(text.contains("\"usb_mac_detected\": true"));
     assert!(text.contains("\"scope\": \"local_mac\""));
+    assert!(text.contains("\"simulated_model\": null"));
     s.peer = None;
     assert_eq!(s.hw.status(), status);
     assert_eq!(
         report::json(&s),
         text.replace("detected\": true", "detected\": null")
     );
+}
+
+#[test]
+fn local_profile_selects_the_correct_simulated_target() {
+    let mut s = sample();
+    for (model, cpu, board, platform, chip, board_id) in [
+        ("Mac17,10", "Apple M5 Max", "K116c", "t6050", 0x6050, 6),
+        ("Mac16,12", "Apple M4", "J713", "t8132", 0x8132, 0x2c),
+    ] {
+        s.hw = Hardware {
+            arm64: Some(true),
+            vm: Some(false),
+            model: Some(model.into()),
+            tree_model: Some(model.into()),
+            brand: Some(cpu.into()),
+            cores: Some(10),
+            target: Some(board.into()),
+            platform: Some(platform.into()),
+            chip: Some(chip),
+            board: Some(board_id),
+            ram: Some(16 * GIB),
+            page: Some(profile::PAGE),
+            dram_base: Some(32 * GIB),
+            dram_size: Some(16 * GIB),
+            ..Hardware::default()
+        };
+        assert_eq!(s.hw.status(), "match");
+        let json = report::json(&s);
+        assert!(json.contains(&format!("\"simulated_model\": \"{model}\"")));
+        assert!(json.contains("\"simulated_models\": [\"Mac17,10\", \"Mac16,12\"]"));
+        let desc = format!("{model} · {cpu} · {board} · {platform}");
+        assert!(report::summary(&s, "en", false).contains(&desc));
+        s.hw.tree_model = Some("Mac11,1".into());
+        assert!(report::json(&s).contains("\"simulated_model\": null"));
+    }
+}
+
+#[test]
+fn usb_only_reports_a_model_and_theoretical_target() {
+    assert!(options("--usb --json").unwrap().usb);
+    assert!(options("--markdown --lang zh --usb").unwrap().usb);
+    for invalid in [
+        "--usb",
+        "--brief",
+        "--require-profile",
+        "--luma-only",
+        "--plan-gib 1",
+    ] {
+        assert!(options(&format!("--usb {invalid}")).is_err());
+    }
+    let render = |model| report::usb(model, "en", Format::Json);
+    let json = render(Some("Mac16,12"));
+    assert!(json.contains("\"scope\": \"usb_mac\""));
+    assert!(json.contains("\"model\": \"Mac16,12\""));
+    assert!(json.contains("\"simulated_target_type\": \"J713\""));
+    assert!(json.contains("\"simulated_processor\": \"Apple M4\""));
+    for flag in ["profile_verified", "physical_boot_verified", "installable"] {
+        assert!(json.contains(&format!("\"{flag}\": false")));
+    }
+    for local in [
+        "Mac17,10",
+        "memory",
+        "apfs",
+        "ecid",
+        "serial",
+        "macos",
+        "board_id",
+        "\"profile\"",
+    ] {
+        assert!(!json.contains(local));
+    }
+    assert!(render(Some("Mac17,10")).contains("Apple M5 Max"));
+    assert!(render(Some("Mac11,1")).contains("\"simulated_model\": null"));
+    assert!(render(None).contains("\"model\": null"));
+    for lang in ["en", "de", "fr", "it", "fi", "zh"] {
+        assert!(report::help(lang).contains("--usb"));
+        let md = report::usb(Some("Mac16,12"), lang, Format::Markdown);
+        assert!(md.starts_with("# LumaCheck"));
+        assert!(md.contains(report::label(lang, "usb_note")));
+        assert!(!md.contains("Mac17,10"));
+        let missing = report::usb(None, lang, Format::Terminal);
+        assert!(missing.contains(report::label(lang, "usb_unknown")));
+    }
 }
 
 #[test]
@@ -93,7 +177,7 @@ fn locale_keys_and_presentations() {
         let short = report::brief(&s.hw, lang);
         assert!(short.contains(report::label(lang, "blocked")));
         assert!(!short.contains("APFS"));
-        assert!(text.starts_with("# LumaOS 0.9.6"));
+        assert!(text.starts_with("# LumaOS 0.9.7"));
         assert!(text.contains(report::label(lang, "peer_note")));
         assert!(text.contains(report::label(lang, "incomplete")));
         assert!(text.contains(report::label(lang, "blocked")));

@@ -44,18 +44,18 @@ def outline():
     raise ValueError('Offener Pfad')
 
 
-def coverage():
+def coverage(size=SIZE, samples=SAMPLES):
     path = outline()
     xx, yy = zip(*path)
-    scale = SIZE / max(max(xx) - min(xx), max(yy) - min(yy))
+    scale = size / max(max(xx) - min(xx), max(yy) - min(yy))
     cx = (min(xx) + max(xx)) / 2
     cy = (min(yy) + max(yy)) / 2
-    points = [((x - cx)*scale + SIZE/2, (y - cy)*scale + SIZE/2) for x, y in path]
+    points = [((x - cx)*scale + size/2, (y - cy)*scale + size/2) for x, y in path]
     edges = list(zip(points, points[1:]))
-    for row in range(SIZE):
-        areas = [0.] * SIZE
-        for sub in range(SAMPLES):
-            y = row + (sub + .5) / SAMPLES
+    for row in range(size):
+        areas = [0.] * size
+        for sub in range(samples):
+            y = row + (sub + .5) / samples
             cuts = []
             for (x0, y0), (x1, y1) in edges:
                 if y0 <= y < y1 or y1 <= y < y0:
@@ -65,13 +65,13 @@ def coverage():
             left = 0.
             for x, direction in sorted(cuts):
                 if winding:
-                    for col in range(SIZE):
+                    for col in range(size):
                         areas[col] += max(0., min(col + 1, x) - max(col, left))
                 winding += direction
                 left = x
             if winding:
                 raise ValueError('Unvollständige Kontur')
-        yield bytes(round(a * 255 / SAMPLES) for a in areas)
+        yield bytes(round(a * 255 / samples) for a in areas)
 
 
 def rust():
@@ -96,6 +96,10 @@ pub fn alpha(x: u64, y: u64) -> u64 {
 
 
 if __name__ == '__main__':
+    if len(sys.argv) == 3 and sys.argv[1] == '--boot':
+        # The freestanding Air screen renders this larger mask at 1x to 4x.
+        Path(sys.argv[2]).write_bytes(b''.join(coverage(72, 16)))
+        sys.exit(0)
     dest = ROOT.parent / 'Kernel' / 'mark.rs'
     code = rust()
     if sys.argv[1:] == ['--check']:
@@ -105,4 +109,4 @@ if __name__ == '__main__':
     elif len(sys.argv) == 1:
         dest.write_text(code, encoding='utf-8')
     else:
-        raise SystemExit('python3 Desktop/mark.py [--check]')
+        raise SystemExit('python3 Desktop/mark.py [--check | --boot FILE]')

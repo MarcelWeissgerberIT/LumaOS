@@ -1,6 +1,10 @@
 # Apple N1 auf dem K116c
 
-**LumaOS 0.9.6 liest das K116c-Geräteprofil und bereitet die Gerätedaten für einen künftigen Treiber auf. Der interne Funk bleibt in diesem Kernel offline.** Der [Apple-Silicon-Port](../README.md) startet im Test mit einer nachgebildeten Firmwareübergabe. Ein separater, rein lesender Vergleich nutzt die tatsächlich vom Mac veröffentlichten Felder.
+**LumaOS 0.9.7 liest das K116c-Geräteprofil und bereitet die Gerätedaten für einen künftigen Treiber auf. Der interne Funk bleibt in beiden Apple-Profilen offline.** Der [Apple-Silicon-Port](../README.md) startet im Test mit einer nachgebildeten Firmwareübergabe. Ein separater, rein lesender Vergleich nutzt die tatsächlich vom Mac veröffentlichten Felder.
+
+## Abgrenzung zum MacBook Air mit M4
+
+Beim [MacBook Air mit M4 und 13-Zoll-Display](https://support.apple.com/en-us/122209) mit der Kennung `Mac16,12` überspringt der [ADT-Leser](../adt.rs) den N1-Abgleich. Der [Gerätebaum für J713](https://github.com/AsahiLinux/linux/blob/asahi/arch/arm64/boot/dts/apple/t8132-j713.dts) nennt für WLAN den Broadcom-Platinentyp `apple,garden`. Der Übergabeblock für Centauri bleibt in LumaOS leer. Der [Air-Test](../test_air.py) prüft das Verhalten in QEMU. Eine Funkverbindung auf dem Gerät wurde damit nicht geprüft.
 
 ## Was der Kernel prüft
 
@@ -35,16 +39,17 @@ LumaOS hat für dieses Board noch keine verifizierte Strom- und PCIe-Initialisie
 
 ## Nachprüfen
 
-Im Verzeichnis `Kernel/apple` ausführen.
+Im Verzeichnis `Kernel` ausführen.
 
 ```sh
-sh build.sh
-python3 -B test.py
-python3 -B wlan/check.py
+sh apple/build.sh
+python3 -Bu apple/test.py
+python3 -Bu apple/test_air.py
+python3 -Bu apple/wlan/check.py
 ```
 
 Der [WLAN-Test](check.py) prüft 19 Profilfälle und 14 fehlerhafte Zuordnungen oder Ressourcenbeschreibungen. Der allgemeine Starttest ergänzt zwei Fälle mit mehrdeutigen Einträgen. Im Fehlerfall überprüft der WLAN-Test, dass der Beschreibungsblock leer bleibt.
 
-Auf dem Zielgerät prüfte `python3 -B wlan/check.py --host` zusätzlich die über `sysctl` und `ioreg` veröffentlichten Merkmale. Die drei von macOS erkannten PCIe-Funktionen des Herstellers `106b` hatten die Kennungen `1901`, `1902` und `1903`. Der WLAN-Dienst war der Alpha-Funktion zugeordnet. Diese IDs beschreiben den Zustand nach dem macOS-Treiberstart. Der Kernel setzt sie beim Booten nicht voraus.
+Auf dem K116c prüfte `python3 -Bu apple/wlan/check.py --host` zusätzlich die über `sysctl` und `ioreg` veröffentlichten Merkmale. Die drei von macOS erkannten PCIe-Funktionen des Herstellers `106b` hatten die Kennungen `1901`, `1902` und `1903`. Der WLAN-Dienst war der Alpha-Funktion zugeordnet. Diese IDs beschreiben den Zustand nach dem macOS-Treiberstart. Der Kernel setzt sie beim Booten nicht voraus.
 
 Der Hosttest übernimmt ausgewählte Geräteeigenschaften, ersetzt Mapper-Referenzen und lässt die Schreibwerte der Parametereinträge weg. In der Test-VM bestätigte der Rust-Kernel die Adressübersetzung und 17 Parametereinträge dieses Profils. Rohdaten der Registry, MAC-Adressen, Zugangsdaten und Netzwerklisten werden weder als Testdaten abgelegt noch protokolliert.

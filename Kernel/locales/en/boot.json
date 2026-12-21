@@ -1,5 +1,5 @@
 {
-  "TITLE": "LumaOS 0.9.6   /   Apple Silicon ABI",
+  "TITLE": "LumaOS 0.9.7   /   Apple Silicon ABI",
   "EARLY_START": "Early kernel startup",
   "SIMULATED_CPU": "Test without Apple CPU",
   "DEVICE_TREE": "ADT   Mac17,10    K116c    t6050",
@@ -11,5 +11,8 @@
   "NODE_COUNT": "nodes",
   "IPC": "IPC   1024 messages    FIFO OK",
   "WIFI": "Wi-Fi",
-  "SERVICES": "EL0   2 services running    Uptime"
+  "SERVICES": "EL0   2 services running    Uptime",
+  "AIR_SIMULATED": "Simulation   /   0.9.7",
+  "AIR_DEVICE": "MacBook Air   /   Apple M4",
+  "AIR_EARLY": "Early kernel startup   /   0.9.7"
 }

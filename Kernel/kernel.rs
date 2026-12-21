@@ -1,4 +1,4 @@
-//! LumaOS 0.9.6. A freestanding preemptive ARMv8-A kernel for four cores.
+//! LumaOS 0.9.7. A freestanding preemptive ARMv8-A kernel for four cores.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -166,7 +166,7 @@ mod tasks;
 
 #[no_mangle]
 pub extern "C" fn kernel_main() -> ! {
-    say!(b"LumaOS 0.9.6 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
+    say!(b"LumaOS 0.9.7 | AArch64 EL1 | virt GICv2 | 4 CPUs\r\n\0");
     let dtb = pulse_dtb::capacity();
     let mut frames = memory::Frames::init();
     let kernel = mmu::init(&mut frames);

@@ -140,6 +140,7 @@ pub fn phandle(id: u64) -> u64 {
 }
 
 pub struct Tree {
+    pub air: bool,
     pub nodes: u64,
     pub chosen: u64,
     pub map: u64,
@@ -149,6 +150,7 @@ pub struct Tree {
 impl Tree {
     pub fn new() -> Self {
         Self {
+            air: false,
             nodes: 0,
             chosen: 0,
             map: 0,
@@ -244,32 +246,43 @@ impl Tree {
             }
             p = p + 1;
         }
-        if !string(
-            start,
-            b"model\0" as *const _ as u64,
-            crate::profile::MODEL as *const _ as u64,
-        ) || !string(
-            start,
-            b"target-type\0" as *const _ as u64,
-            crate::profile::TARGET as *const _ as u64,
-        ) || !string(
-            start,
-            b"platform-name\0" as *const _ as u64,
-            crate::profile::PLATFORM as *const _ as u64,
-        ) {
+        use crate::profile as hw;
+        // The model selects a whole tuple. A board or chip from a different
+        // profile must never be accepted just because it is known elsewhere.
+        let model = b"model\0" as *const _ as u64;
+        let air = string(start, model, hw::AIR_MODEL as *const _ as u64);
+        if !air && !string(start, model, hw::MODEL as *const _ as u64) {
             return false;
         }
-        // Validate the handoff even when there is no WLAN subtree.
-        if !profile_cell(
-            self.chosen,
-            b"chip-id\0" as *const _ as u64,
-            crate::profile::CHIP,
-        ) || !profile_cell(
-            self.chosen,
-            b"board-id\0" as *const _ as u64,
-            crate::profile::BOARD,
-        ) {
+        let target = if air {
+            hw::AIR_TARGET as *const _ as u64
+        } else {
+            hw::TARGET as *const _ as u64
+        };
+        let platform = if air {
+            hw::AIR_PLATFORM as *const _ as u64
+        } else {
+            hw::PLATFORM as *const _ as u64
+        };
+        if !string(start, b"target-type\0" as *const _ as u64, target)
+            || !string(start, b"platform-name\0" as *const _ as u64, platform)
+            || !profile_cell(
+                self.chosen,
+                b"chip-id\0" as *const _ as u64,
+                if air { hw::AIR_CHIP } else { hw::CHIP },
+            )
+            || !profile_cell(
+                self.chosen,
+                b"board-id\0" as *const _ as u64,
+                if air { hw::AIR_BOARD } else { hw::BOARD },
+            )
+        {
             return false;
+        }
+        // Centauri is specific to K116c. No N1 handoff on the M4 Air.
+        self.air = air;
+        if air {
+            return true;
         }
         unsafe {
             write(index(), start);

@@ -11,6 +11,7 @@ linker=${LLD:-"$root/lib/rustlib/$host/bin/rust-lld"}
 mkdir -p ../build/apple
 python3 -B ../locales/compile.py apple --apple-language "${LUMA_LANG:-en}"
 out=../build/apple
+python3 -B ../../Desktop/mark.py --boot "$out/mark.raw"
 "${CLANG:-clang}" -target aarch64-none-elf -c entry.S -o "$out/entry.o"
 "$compiler" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
     --emit=obj --crate-name apple -C opt-level=s -C panic=abort -C relocation-model=static \

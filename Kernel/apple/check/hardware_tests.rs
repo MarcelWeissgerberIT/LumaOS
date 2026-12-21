@@ -29,6 +29,113 @@ const CHOSEN: &str = r#"+-o chosen@0  <class IORegistryEntry>
   }
 "#;
 
+const AIR_ROOT: &str = r#"+-o device-tree  <class IOPlatformExpertDevice>
+  {
+    "model" = <"Mac16,12">
+    "target-type" = <"J713">
+    "platform-name" = <7438313332000000000000000000000000000000000000000000000000000000>
+  }
+"#;
+const AIR_CHOSEN: &str = r#"+-o chosen@0  <class IORegistryEntry>
+  {
+    "chip-id" = <32810000>
+    "board-id" = <2c000000>
+    "dram-base" = <0000000008000000>
+    "dram-size" = <0000000004000000>
+  }
+"#;
+fn air() -> Hardware {
+    let mut h = Hardware {
+        model: Some("Mac16,12".into()),
+        product: product_name(
+            "+-o product\n  \"product-name\" = <\"MacBook Air (13-inch, M4, 2025)\">\n",
+        ),
+        brand: Some("Apple M4".into()),
+        arm64: Some(true),
+        vm: Some(false),
+        cores: Some(10),
+        page: Some(16384),
+        ram: Some(16 << 30),
+        ..Hardware::default()
+    };
+    read_tree(&mut h, AIR_ROOT, AIR_CHOSEN);
+    h
+}
+
+#[test]
+fn air_13_m4_matches_the_complete_local_identity() {
+    let mut h = air();
+    assert_eq!(h.platform.as_deref(), Some("t8132"));
+    assert_eq!(h.target.as_deref(), Some("J713"));
+    assert_eq!((h.chip, h.board), (Some(0x8132), Some(0x2c)));
+    assert_eq!(h.dram_size, Some(16 << 30));
+    assert!(h.product.is_some());
+    assert_eq!(h.status(), "match");
+    h.product = Some("MacBook Air".into());
+    assert_eq!(h.status(), "match");
+    h.product = None;
+    assert_eq!(h.status(), "match");
+    h.brand = None;
+    assert_eq!(h.status(), "incomplete");
+}
+
+#[test]
+fn air_sibling_models_and_partial_identities_cannot_match() {
+    for (from, to) in [
+        ("J713", "J715"),
+        ("J713", "J713AP"),
+        ("J713", "j713"),
+        ("Mac16,12", "Mac16,13"),
+        ("7438313332", "7438313432"),
+    ] {
+        let mut h = air();
+        read_tree(&mut h, &AIR_ROOT.replace(from, to), AIR_CHOSEN);
+        assert_eq!(h.status(), "conflict", "{to}");
+    }
+    for (from, to, result) in [
+        ("2c000000", "2e000000", "conflict"),
+        ("32810000", "42810000", "conflict"),
+        ("board-id", "missing", "incomplete"),
+        ("chip-id", "missing", "incomplete"),
+    ] {
+        let mut h = air();
+        read_tree(&mut h, AIR_ROOT, &AIR_CHOSEN.replace(from, to));
+        assert_eq!(h.status(), result, "{from}");
+    }
+    let mut sibling = air();
+    sibling.model = Some("Mac16,13".into());
+    sibling.tree_model = sibling.model.clone();
+    assert_eq!(sibling.status(), "missing_profile");
+    for product in [
+        "MacBook Pro",
+        "MacBook Air (15-inch, M4, 2025)",
+        "MacBook Air (M1, 2020)",
+    ] {
+        let mut h = air();
+        h.product = Some(product.into());
+        assert_eq!(h.status(), "conflict", "{product}");
+    }
+    let mut h = air();
+    h.brand = Some("Apple M4 Pro".into());
+    assert_eq!(h.status(), "conflict");
+    h.vm = Some(true);
+    assert_eq!(h.status(), "virtual");
+}
+
+#[test]
+fn air_checks_reported_memory_range_without_assuming_a_capacity() {
+    let mut h = air();
+    h.ram = Some(24 << 30);
+    assert_eq!(h.status(), "memory");
+    h.dram_size = h.ram;
+    assert_eq!(h.status(), "match");
+    h.page = Some(4096);
+    assert_eq!(h.status(), "memory");
+    h.page = Some(16384);
+    h.dram_base = Some(1);
+    assert_eq!(h.status(), "memory");
+}
+
 fn fixture(root: &str, chosen: &str) -> Hardware {
     let mut h = Hardware {
         model: Some("Mac17,10".into()),

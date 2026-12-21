@@ -1,6 +1,6 @@
 //! Render only the selected fields. Never pass command output, volume names,
 //! addresses or hardware serials to the presentation layer.
-use super::{hardware::expected, profile, Scan, GIB, VERSION};
+use super::{hardware::expected, profile, Format, Hardware, Scan, GIB, VERSION};
 use std::fmt::Write;
 
 pub fn strings(code: &str) -> Option<&'static str> {
@@ -41,10 +41,108 @@ pub fn help(lang: &str) -> String {
         ("--json", "help_json"),
         ("--require-profile", "help_require"),
         ("--luma-only", "help_only"),
+        ("--usb", "help_usb"),
         ("--help", "help_help"),
     ] {
         writeln!(out, "  {flag:26} {}", label(lang, key)).unwrap();
     }
+    out
+}
+
+// These fields describe simulated targets. Only a local scan can validate
+// the hardware profile, even if a USB model has a known kernel target.
+struct Target {
+    model: &'static [u8],
+    board: &'static [u8],
+    platform: &'static [u8],
+    processor: &'static str,
+}
+
+const TARGETS: &[Target] = &[
+    Target {
+        model: profile::MODEL,
+        board: profile::TARGET,
+        platform: profile::PLATFORM,
+        processor: "Apple M5 Max",
+    },
+    Target {
+        model: profile::AIR_MODEL,
+        board: profile::AIR_TARGET,
+        platform: profile::AIR_PLATFORM,
+        processor: "Apple M4",
+    },
+];
+
+impl Target {
+    fn find(model: Option<&str>) -> Option<&'static Self> {
+        TARGETS.iter().find(|t| Some(expected(t.model)) == model)
+    }
+
+    fn local(hw: &Hardware) -> Option<&'static Self> {
+        match hw.status() {
+            "conflict" | "virtual" | "unsupported" => None,
+            _ => Self::find(hw.model.as_deref()),
+        }
+    }
+
+    fn description(&self) -> String {
+        format!(
+            "{} · {} · {} · {}",
+            expected(self.model),
+            self.processor,
+            expected(self.board),
+            expected(self.platform)
+        )
+    }
+}
+
+pub fn usb(model: Option<&str>, lang: &str, format: Format) -> String {
+    let target = Target::find(model);
+    if format == Format::Json {
+        return object(&[
+            ("schema", "1".into()),
+            ("lumaos", quoted(VERSION)),
+            ("scope", quoted("usb_mac")),
+            ("assessment", quoted("model_only")),
+            ("model", optional(model)),
+            (
+                "simulated_model",
+                optional(target.map(|t| expected(t.model))),
+            ),
+            (
+                "simulated_target_type",
+                optional(target.map(|t| expected(t.board))),
+            ),
+            (
+                "simulated_platform",
+                optional(target.map(|t| expected(t.platform))),
+            ),
+            ("simulated_processor", optional(target.map(|t| t.processor))),
+            ("profile_verified", "false".into()),
+            ("physical_boot_verified", "false".into()),
+            ("installable", "false".into()),
+        ]);
+    }
+    let l = |key| label(lang, key);
+    let heading = if format == Format::Markdown { "# " } else { "" };
+    let mut out = format!(
+        "{heading}LumaCheck {VERSION} · USB · {}\n\n",
+        model.unwrap_or(l("unknown"))
+    );
+    match target {
+        Some(t) => writeln!(out, "{} · {}", l("target"), t.description()),
+        None if model.is_some() => writeln!(out, "{}", l("missing_profile")),
+        None => writeln!(out, "{}", l("usb_unknown")),
+    }
+    .unwrap();
+    writeln!(
+        out,
+        "\n{}\n\n{} · {}",
+        l("usb_note"),
+        l("native"),
+        l("blocked")
+    )
+    .unwrap();
     out
 }
 
@@ -170,12 +268,16 @@ pub fn summary(scan: &Scan, lang: &str, markdown: bool) -> String {
     row(
         &mut out,
         "target",
-        &format!(
-            "{} · {} · {}",
-            expected(profile::MODEL),
-            expected(profile::TARGET),
-            expected(profile::PLATFORM)
-        ),
+        &value(Target::local(h).map(Target::description)),
+    );
+    row(
+        &mut out,
+        "targets",
+        &TARGETS
+            .iter()
+            .map(|t| expected(t.model))
+            .collect::<Vec<_>>()
+            .join(" · "),
     );
     writeln!(out, "\n{sub}{}\n", l("disk")).unwrap();
     for (name, flag) in [
@@ -241,10 +343,13 @@ fn quoted(s: &str) -> String {
 fn number<T: std::fmt::Display>(n: Option<T>) -> String {
     n.map_or_else(|| "null".to_owned(), |v| v.to_string())
 }
+fn optional(value: Option<&str>) -> String {
+    value.map_or_else(|| "null".to_owned(), quoted)
+}
 pub fn json(scan: &Scan) -> String {
     let h = &scan.hw;
     let d = scan.disk;
-    let text = |s: &Option<String>| s.as_deref().map_or_else(|| "null".to_owned(), quoted);
+    let text = |s: &Option<String>| optional(s.as_deref());
     let nodes = h.nodes.as_ref().map_or_else(
         || "null".to_owned(),
         |names| {
@@ -287,7 +392,21 @@ pub fn json(scan: &Scan) -> String {
         ("board_id", number(h.board)),
         ("dram_bytes", number(h.dram_size)),
         ("nodes", nodes),
-        ("simulated_model", quoted(expected(profile::MODEL))),
+        (
+            "simulated_model",
+            optional(Target::local(h).map(|t| expected(t.model))),
+        ),
+        (
+            "simulated_models",
+            format!(
+                "[{}]",
+                TARGETS
+                    .iter()
+                    .map(|t| quoted(expected(t.model)))
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ),
+        ),
         ("profile", quoted(h.status())),
         ("apfs", number(d.apfs)),
         ("internal", number(d.internal)),
@@ -306,6 +425,10 @@ pub fn json(scan: &Scan) -> String {
         ("physical_boot_verified", "false".into()),
         ("installable", "false".into()),
     ];
+    object(&props)
+}
+
+fn object(props: &[(&str, String)]) -> String {
     let lines = props
         .iter()
         .map(|(key, v)| format!("  \"{key}\": {v}"))
