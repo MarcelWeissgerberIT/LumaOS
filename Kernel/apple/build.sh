@@ -12,12 +12,25 @@ mkdir -p ../build/apple
 python3 -B ../locales/compile.py apple --apple-language "${LUMA_LANG:-en}"
 out=../build/apple
 python3 -B ../../Desktop/mark.py --boot "$out/mark.raw"
+case "$*" in
+    "") name=apple; target=LumaOS; flags=; disk=0 ;;
+    --system)
+        name=system; target=LumaSystem; flags="--cfg system_image"; disk=1
+        "$compiler" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
+            --emit=obj --crate-name init -C opt-level=s -C panic=abort -C relocation-model=static \
+            -C overflow-checks=off -C codegen-units=1 -Dwarnings init.rs -o "$out/init.o"
+        "$linker" -flavor gnu -m aarch64elf -T init.ld -static --no-undefined --no-dynamic-linker \
+            --gc-sections --fatal-warnings --oformat=binary "$out/init.o" -o "$out/init.bin"
+        python3 -B pack.py --embed "$out/init.bin" "$out/embedded.inc"
+        ;;
+    *) echo 'Usage: sh apple/build.sh [--system]' >&2; exit 2 ;;
+esac
 "${CLANG:-clang}" -target aarch64-none-elf -c entry.S -o "$out/entry.o"
 "$compiler" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
     --emit=obj --crate-name apple -C opt-level=s -C panic=abort -C relocation-model=static \
     -C overflow-checks=off -C codegen-units=1 \
-    -Dwarnings main.rs -o "$out/apple.o"
-"$linker" -flavor gnu -m aarch64elf -T image.ld -static --no-undefined --no-dynamic-linker \
+    -Dwarnings $flags main.rs -o "$out/$name.o"
+"$linker" -flavor gnu -m aarch64elf --defsym=SYSTEM_IMAGE=$disk -T image.ld -static --no-undefined --no-dynamic-linker \
     -z max-page-size=16384 --gc-sections --fatal-warnings --emit-relocs \
-    "$out/entry.o" "$out/apple.o" -o "$out/apple.elf"
-python3 -B pack.py "$out/apple.elf" "$out/LumaOS.macho"
+    "$out/entry.o" "$out/$name.o" -o "$out/$name.elf"
+python3 -B pack.py "$out/$name.elf" "$out/$target.macho"

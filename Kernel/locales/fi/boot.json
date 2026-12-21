@@ -14,6 +14,7 @@
   "SERVICES": "EL0   2 palvelua   Toiminta-aika",
   "AIR_SIMULATED": "Simulaatio   /   0.9.8",
   "AIR_DEVICE": "MacBook Air   /   Apple M4",
+  "AIR_SYSTEM": "LumaFS   /   32 MiB RAM-muistissa",
   "AIR_EARLY": "Ytimen alustaminen   /   0.9.8",
   "AIR_DETECTED": "Näppäimistö havaittu",
   "AIR_WAIT": "Odotetaan näppäimistöä",

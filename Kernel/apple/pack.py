@@ -57,5 +57,20 @@ def pack(src, out):
           f'R/RX/R/RW | {relocations} slide-safe references')
 
 
+def embed(path, output):
+    # Detect accidental damage before running init. Authentication of the
+    # whole image is a separate responsibility of the platform boot chain.
+    import binascii
+    data = Path(path).read_bytes()
+    require(0 < len(data) <= PAGE and len(data) % 4 == 0, 'invalid init length')
+    Path(output).write_text(
+        f'pub const SIZE: u64 = {len(data)};\n'
+        f'pub const CRC: u64 = {binascii.crc32(data)};\n'
+        f'pub const INIT: &[u8; {len(data)}] = include_bytes!("init.bin");\n')
+
+
 if __name__ == '__main__':
-    pack(sys.argv[1], sys.argv[2])
+    if len(sys.argv) == 4 and sys.argv[1] == '--embed':
+        embed(sys.argv[2], sys.argv[3])
+    else:
+        pack(sys.argv[1], sys.argv[2])

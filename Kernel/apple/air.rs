@@ -275,16 +275,25 @@ impl Video {
             write(report + 248, (read(report + 248) << 8) | sample);
         }
     }
-    pub fn details(&self, visible: bool) {
+    fn subtitle(&self, text: u64, ink: u64) {
         let s = self.unit();
         let top = (self.height >> 1) + 27 * s;
         self.sky_rows(top, 22 * s);
-        let line = if visible {
-            boot::AIR_DETAILS as *const _ as u64
+        self.label(text, top, 0, ink, false);
+    }
+    #[cfg(system_image)]
+    pub fn system_ready(&self, headline: u64) {
+        self.subtitle(headline, MINT);
+    }
+    pub fn details(&self, visible: bool) {
+        if visible {
+            self.subtitle(boot::AIR_DETAILS as *const _ as u64, MUTED);
         } else {
-            boot::AIR_DEVICE as *const _ as u64
-        };
-        self.label(line, top, 0, MUTED, false);
+            #[cfg(system_image)]
+            self.system_ready(crate::system::headline());
+            #[cfg(not(system_image))]
+            self.subtitle(boot::AIR_DEVICE as *const _ as u64, MUTED);
+        }
     }
     pub fn keyboard(&self, status: u64, pressed: bool, details: bool) {
         let s = self.unit();

@@ -20,6 +20,32 @@ const RX: u64 = 0x783;
 const RO: u64 = RX | (3u64 << 53);
 const VIDEO: u64 = 0x707 | (3u64 << 53);
 const MASK: u64 = 0xffffffffc000;
+#[cfg(system_image)]
+const TASKS: u64 = 3;
+#[cfg(not(system_image))]
+const TASKS: u64 = 2;
+const FIRST_ROOT: u64 = 32 - TASKS;
+
+// Inspect the active EL0 translation without executing on the kernel stack
+// at EL0 or dereferencing any address from a user process.
+#[cfg(system_image)]
+pub fn user_mapping(va: u64, store: bool) -> u64 {
+    let v: u64;
+    unsafe {
+        if store {
+            asm!("at s1e0w, {}",in(reg)va,options(nostack));
+        } else {
+            asm!("at s1e0r, {}",in(reg)va,options(nostack));
+        }
+        asm!("isb","mrs {},par_el1",out(reg)v,options(nostack));
+    }
+    if v & 1 == 0 {
+        v & MASK
+    } else {
+        0
+    }
+}
+
 struct Tables {
     root: u64,
     next: u64,
@@ -31,7 +57,7 @@ impl Tables {
             let mut va = read(slot) & MASK;
             if va == 0 {
                 va = self.next;
-                if va >= self.root + 30 * PAGE {
+                if va >= self.root + FIRST_ROOT * PAGE {
                     return 0;
                 }
                 self.next = va + PAGE;
@@ -76,11 +102,11 @@ pub fn table(id: u64) -> u64 {
     if id == 0 {
         return root;
     }
-    crate::ensure(id <= 2, 0xa10);
-    (root + (29 + id) * PAGE) | (id << 48)
+    crate::ensure(id <= TASKS, 0xa10);
+    (root + (FIRST_ROOT - 1 + id) * PAGE) | (id << 48)
 }
 pub fn data(id: u64) -> u64 {
-    crate::ensure(id > 0 && id <= 2, 0xa11);
+    crate::ensure(id > 0 && id <= TASKS, 0xa11);
     (&raw const __private) as u64 + (id - 1) * PAGE
 }
 pub fn supported() -> bool {
@@ -100,9 +126,13 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
         root,
         next: root + PAGE,
     };
+    #[cfg(system_image)]
+    let init_page = crate::system::code();
+    #[cfg(not(system_image))]
+    let init_page = end;
     let mut p = start;
     while p < end {
-        let flags = if p == start || (p >= ro && p < rw) {
+        let flags = if p == start || p == init_page || (p >= ro && p < rw) {
             RO
         } else if p >= rw {
             RW
@@ -127,10 +157,9 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
     if input && !tab.alias(root, fifo, fifo, RO | 8) {
         return false;
     }
-    // ASIDs 1 and 2 are reserved. The 32nd and 31st pages hold their table roots
-    // and stay out of the free pool.
+    // The last TASKS pages are the private roots, outside the table pool.
     let mut id = 1u64;
-    while id <= 2 {
+    while id <= TASKS {
         let target = table(id) & MASK;
         let mut at = 0u64;
         while at < PAGE {
@@ -139,9 +168,10 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
             }
             at = at + 8;
         }
-        if !tab.alias(target, TEXT, (&raw const __el0) as u64, USER_RX)
-            || !tab.alias(target, STACK, data(id), USER_RW)
-        {
+        let page = (&raw const __el0) as u64;
+        #[cfg(system_image)]
+        let page = if id == 3 { crate::system::code() } else { page };
+        if !tab.alias(target, TEXT, page, USER_RX) || !tab.alias(target, STACK, data(id), USER_RW) {
             return false;
         }
         id = id + 1;
@@ -155,6 +185,10 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64, input: bool) -> bool 
              "isb","tlbi vmalle1","dsb sy","isb","mrs x9,sctlr_el1","orr x9,x9,#1",
              "msr sctlr_el1,x9","isb",in(reg)attrs,in(reg)tcr,in(reg)root,
              out("x9") _,options(nostack));
+    }
+    #[cfg(system_image)]
+    if !test(crate::system::code(), false) || test(crate::system::code(), true) {
+        return false;
     }
     test(start + PAGE, false)
         && (!input || (test(fifo, false) && !test(fifo, true)))

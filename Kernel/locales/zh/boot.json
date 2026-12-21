@@ -14,6 +14,7 @@
   "SERVICES": "EL0   2 个服务运行中    运行时间",
   "AIR_SIMULATED": "模拟测试   /   0.9.8",
   "AIR_DEVICE": "MacBook Air   /   Apple M4",
+  "AIR_SYSTEM": "LumaFS   /   32 MiB 内存",
   "AIR_EARLY": "内核早期启动   /   0.9.8",
   "AIR_DETECTED": "已检测键盘",
   "AIR_WAIT": "键盘待连接",

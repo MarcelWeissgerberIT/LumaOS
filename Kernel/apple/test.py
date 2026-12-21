@@ -142,12 +142,14 @@ def fixture(wlan=WLAN, mapper=MAPPER, *, profile=None, slide=0x400000, depth=30,
 
 
 def air_fixture(*, width=2560, height=1664, pitch=10368, depth=30,
-                case='valid', ram=16<<30, slide=0x800000, mtp=None, handover=None):
+                case='valid', ram=16<<30, slide=0x800000, mtp=None, handover=None,
+                system_data=None):
     """Synthetic J713 handoff with independent installed, usable and video ranges."""
     phys = HIGH + (32 << 20)
     image = phys + slide
     tree_pa = image - 0x80000
-    args = image + 0x200000
+    firmware = image + (0x100000 if system_data is None else 0x2100000)
+    args = firmware + 0x100000
     top = args + 0x4000
     usable_end = HIGH + ram - (32 << 20)
     fb = usable_end + (4 << 20)
@@ -158,8 +160,12 @@ def air_fixture(*, width=2560, height=1664, pitch=10368, depth=30,
               'dram-size': struct.pack('<Q', ram)}
     memory = {'name': b'memory-map\0', 'DeviceTree': struct.pack('<QQ', tree_pa, 0x4000),
               'TrustCache': struct.pack('<QQ', image-0x4000, 0x4000),
-              'SEPFW': struct.pack('<QQ', image+0x100000, 0x100000),
+              'SEPFW': struct.pack('<QQ', firmware, 0x100000),
               'BootArgs': struct.pack('<QQ', args, 0x4000)}
+    if system_data is not None:
+        offset, end = system_data
+        require(offset < end <= firmware-image, 'invalid test DATA range')
+        memory['Kernel-DATA'] = struct.pack('<QQ', image+offset, end-offset)
     # Individually valid values must not authorize combinations from different boards.
     variants = {
         'model': (root, 'model', b'Mac16,13\0'),
@@ -256,8 +262,9 @@ def startup(args,entry):
     return struct.pack('<IIIIQQ',0x58000080,0x580000a1,0xd61f0020,0xd503201f,args,entry)
 
 
-def run(f,cpu='max',el=2,seconds=0,*,dock=None):
-    image=IMAGE.read_bytes()
+def run(f,cpu='max',el=2,seconds=0,*,dock=None,image_path=IMAGE,inspect=None):
+    image=image_path.read_bytes()
+    require(f['base'] + len(image) <= f['args'], 'image overlaps boot_args')
     pc,offset=parse(image)
     address=f['base']+offset
     with tempfile.TemporaryDirectory(prefix='luma-apple-') as name:
@@ -385,6 +392,8 @@ def run(f,cpu='max',el=2,seconds=0,*,dock=None):
             air_state=struct.unpack('<5Q',dump(address+216,40)) if air else None
             cpu_state=struct.unpack('<8Q',dump(address+384,64)) if air else None
             mtp_state=struct.unpack('<8Q',dump(address+448,64)) if air else None
+            if inspect is not None:
+                inspect(address, dump)
             qmp('quit')
             proc.wait(timeout=3)
             return dict(code=status[1],el=status[2],nodes=status[4],wlan=status[5],

@@ -22,17 +22,22 @@ SECTIONS {
         __tables = .;
         . += 32 * 0x4000;
         __private = .;
-        . += 2 * 0x4000;
+        . += (2 + SYSTEM_IMAGE) * 0x4000;
+        __init_exec = .;
+        . += SYSTEM_IMAGE * 0x4000;
         __guard = .;
         . += 0x4000;
         __stack_bottom = .;
         . += 0x20000;
         __stack_top = .;
+        /* The firmware owns every other byte of physical RAM. */
+        __ramdisk = .;
+        . += SYSTEM_IMAGE * 0x2000000;
         __data_end = .;
     } :rw
     .bad : { *(.got* .plt*) }
     ASSERT(__el0_end - __el0 <= 0x4000, "EL0 passt nicht auf eine Seite")
     ASSERT(SIZEOF(.bad) == 0, "absolute Adresse oder dynamisches Binden")
-    ASSERT(__data_end < 0x100000, "Startbereich zu gross")
+    ASSERT(__stack_top < 0x100000, "Startbereich zu gross")
     /DISCARD/ : { *(.comment .note* .eh_frame*) }
 }

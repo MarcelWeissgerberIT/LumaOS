@@ -29,12 +29,51 @@ fn switch(id: u64) {
         asm!("dsb ish","msr ttbr0_el1,{}","isb",in(reg)table,options(nostack));
     }
 }
-struct Task {
+pub(crate) struct Task {
     id: u64,
     ctx: u64,
 }
 impl Task {
+    #[cfg(system_image)]
+    pub(crate) fn first(ctx: u64, disk: u64) -> Self {
+        let task = Self { id: 3, ctx };
+        task.reset(mmu::TEXT, 0);
+        switch(task.id);
+        let protected = mmu::user_mapping(mmu::TEXT, false) == crate::system::code()
+            && mmu::user_mapping(mmu::TEXT, true) == 0
+            && mmu::user_mapping(mmu::STACK, true) == mmu::data(task.id)
+            && mmu::user_mapping(mmu::STACK - mmu::PAGE, false) == 0
+            && mmu::user_mapping(disk, false) == 0
+            && mmu::user_mapping(ctx, false) == 0
+            && mmu::user_mapping(mmu::data(1), false) == 0;
+        switch(0);
+        ensure(protected, 0xb08);
+        task
+    }
+
+    #[cfg(system_image)]
+    pub(crate) fn request(&self, a: u64, b: u64, call: u64, expected: u64, len: u64) {
+        let esr = self.enter(a, b);
+        unsafe {
+            let pc = read(self.ctx + 256);
+            ensure(
+                self.id == 3
+                    && esr >> 26 == 0x15
+                    && esr & 65535 == call
+                    && pc > mmu::TEXT
+                    && pc < mmu::TEXT + len
+                    && pc & 3 == 0
+                    && read(self.ctx) == expected
+                    && read(self.ctx + 248) == SP,
+                0xb10 + call,
+            );
+        }
+    }
+
     fn init(&self, entry: u64, initial: u64) {
+        self.reset(code(entry), initial);
+    }
+    fn reset(&self, pc: u64, initial: u64) {
         unsafe {
             let mut off = 0u64;
             while off < 304 {
@@ -42,7 +81,7 @@ impl Task {
                 off = off + 8;
             }
             write(self.ctx + 248, SP);
-            write(self.ctx + 256, code(entry));
+            write(self.ctx + 256, pc);
             write(self.ctx + 19 * 8, initial);
             write(self.ctx + 272, initial);
             write(mmu::data(self.id) + mmu::PAGE - 16, initial);

@@ -2,6 +2,8 @@
 
 [Offene Hardwaretests für das MacBook Air M4](Hardwaretests-0.9.8.md#deutsch) · [On-device test checklist](Hardwaretests-0.9.8.md#english)
 
+**[Eigenständiges RAM-Startsystem](RAM-System.md#deutsch)** · Mit `sh apple/build.sh --system` entsteht zusätzlich `LumaSystem.macho`. Das Abbild startet in QEMU ein erstes Rust-Programm von LumaFS. Die folgenden Beschreibungen und Größenangaben beziehen sich auf das Diagnoseabbild `LumaOS.macho`.
+
 ## Den Test-Mac ohne USB-Stick prüfen
 
 [LumaCheck](check/README.md#deutsch) läuft unter macOS direkt auf dem Zielgerät. `--brief` liefert die kurze Modellübersicht, `--luma-only` bewertet den eigenständigen Betrieb und die vorhandenen APFS-Rollen. Der [Startkern und der Prüfer](profile.rs) teilen die Kennungen und die Grenzwerte für den Arbeitsspeicher. Zusätzlich zu Modell, Zieltyp und Plattform müssen Chip-ID und Board-ID im Knoten `chosen` als zwei exakt vier Byte lange Werte vorliegen. Diese Bedingung gilt auch ohne WLAN-Knoten. Die Prüfung im Startkern erfolgt vor dem Zugriff auf den Bildspeicher.

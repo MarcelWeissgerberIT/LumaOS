@@ -14,6 +14,7 @@
   "SERVICES": "EL0   2 services running    Uptime",
   "AIR_SIMULATED": "Simulation   /   0.9.8",
   "AIR_DEVICE": "MacBook Air   /   Apple M4",
+  "AIR_SYSTEM": "LumaFS   /   32 MiB in RAM",
   "AIR_EARLY": "Early kernel startup   /   0.9.8",
   "AIR_DETECTED": "Keyboard detected",
   "AIR_WAIT": "Waiting for keyboard",

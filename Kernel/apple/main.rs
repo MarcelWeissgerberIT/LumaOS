@@ -35,16 +35,26 @@ pub mod unifont;
 #[path = "../utf8.rs"]
 pub mod utf8;
 mod memory {
+    #[cfg(system_image)]
+    pub use crate::phys::{byte, put};
     pub use crate::phys::{read, write};
 }
 mod adt;
 mod cpu;
+#[cfg(system_image)]
+#[path = "../exfat.rs"]
+pub mod exfat;
+mod firmware;
 mod keyboard;
 mod mmu;
 mod mtp;
 mod profile;
+#[cfg(system_image)]
+mod ramdisk;
 mod screen;
 mod service;
+#[cfg(system_image)]
+mod system;
 mod wlan;
 use phys::{read, write};
 extern "C" {
@@ -182,7 +192,7 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
         write(report + 40, tree.wlan);
     }
     let base = adt::number(tree.chosen, b"dram-base\0" as *const _ as u64);
-    let size = adt::number(tree.chosen, b"dram-size\0" as *const _ as u64);
+    let size = firmware::dram_size(tree.chosen, tree.map, args, top, revision);
     if !profile::dram(base, size)
         || !inside(phys, ram, base, base + size)
         || !adt::covered(
@@ -195,6 +205,10 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
         || !adt::covered(tree.map, b"BootArgs\0" as *const _ as u64, args, 108, top)
     {
         return 6;
+    }
+    #[cfg(system_image)]
+    if !tree.air || !system::owned(tree.map, start, end, args) {
+        return 0xb01;
     }
     let fb = screen::Video::load(args + 40, tree.air);
     if !fb.valid(phys + ram, base + size) {
@@ -218,6 +232,10 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
         asm!("mrs {},midr_el1",out(reg)midr,options(nostack));
         write(report + 112, midr);
     }
+    #[cfg(system_image)]
+    if !system::valid_payload() {
+        return 0xb02;
+    }
     // On J713, establish visible progress while still on the firmware's
     // physical addressing. Never draw before identity, range and CPU checks.
     if tree.air {
@@ -226,6 +244,8 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
         }
         fb.first_frame(report, midr >> 24 == 0x61);
     }
+    #[cfg(system_image)]
+    system::prepare(report);
     let input = tree.input.bind(tree.air, tree.chosen, base, size);
     if !mmu::start(start, end, fb.pa, fb.bytes(), input == mtp::ACTIVE) {
         return 9;
@@ -242,5 +262,7 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     } else {
         fb.show(el, size, tree.nodes, tree.wlan, midr >> 24 == 0x61);
     }
+    #[cfg(system_image)]
+    system::start(&fb, report, size);
     service::run(&fb, report, input)
 }

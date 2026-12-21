@@ -24,7 +24,7 @@ pub fn value(prop: u64) -> u64 {
         prop + 36
     }
 }
-fn next(p: u64) -> u64 {
+pub fn next(p: u64) -> u64 {
     p + 36 + ((length(p) + 3) & 0xfffffffc)
 }
 fn equal(a: u64, b: u64, limit: u64) -> bool {

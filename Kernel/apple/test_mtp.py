@@ -87,7 +87,7 @@ class Fifo:
         self.ok(f'z3,{WORD:x},4')
 
 
-def exercise(f, mode):
+def exercise(f, mode, *, image_path=board.IMAGE, capture='Keyboard.png'):
     frames = {}
 
     def simulate(work, address, dump, framebuffer):
@@ -145,12 +145,12 @@ def exercise(f, mode):
             fifo.finish()
 
     duration = {'timeout': 2, 'silent': 3, 'no-ready': 3}.get(mode, 1)
-    r = board.run(f, dock=simulate, seconds=duration)
+    r = board.run(f, dock=simulate, seconds=duration, image_path=image_path)
     require(r['code'] == 0 and r['air'][-1] == 0x01828384, 'boot or services stalled')
     expected = 3 if mode == 'live' else 4
     require(r['mtp'] == (expected,)+(0,)*7, str(r['mtp']))
     if mode == 'live':
-        board.capture_air(board.IMAGE.with_name('Keyboard.png'), f, frames['ready'])
+        board.capture_air(image_path.with_name(capture), f, frames['ready'])
         # A second may elapse between snapshots on slower hosts. Exclude
         # only the independent clock, which has its own coverage in test_air.
         s = min(f['width']//640, f['height']//360, 4)

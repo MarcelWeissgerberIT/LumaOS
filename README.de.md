@@ -6,6 +6,8 @@
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
+**[RAM-Startsystem für das M4 Air](Kernel/apple/RAM-System.md#deutsch)** · Das separate Apple-Abbild lädt in QEMU sein erstes Rust-Programm von einem 32-MiB-LumaFS. Kaltstart und Installation auf dem Air stehen noch aus.
+
 **[Experimentelle Vorabversion 0.9.8](https://github.com/MarcelWeissgerberIT/LumaOS/releases/tag/v0.9.8)** · Der [Apple-Startkern](Kernel/apple/README.md) prüft die CPU des 13-Zoll-MacBook Air M4 (`Mac16,12`) und empfängt Tastaturdaten über einen vorbereiteten DockChannel. Der [Bildschirm des Tastaturtests](Kernel/apple/Keyboard-QEMU.png) stammt aus QEMU mit synthetischen Eingaben. **Start und Tastatureingabe auf dem echten Air sind noch ungeprüft. Behalte macOS und die Wiederherstellungsvolumes bei.** [Offene Hardwaretests für das M4 Air](Kernel/apple/Hardwaretests-0.9.8.md#deutsch)
 
 Prüfe mit [LumaCheck](Kernel/apple/check/README.md#deutsch) auf dem Air über `./LumaCheck --lang de --keyboard` den Gerätebaum, ohne Tasteneingaben auszulesen. Auf dem zweiten Mac kann `./LumaCheck --lang de --usb` nur die Modellkennung des per Kabel angeschlossenen Geräts ermitteln. Die Prüfung benötigt keinen USB-Stick und installiert nichts.

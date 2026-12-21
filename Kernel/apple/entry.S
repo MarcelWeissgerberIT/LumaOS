@@ -59,7 +59,8 @@ enter_el1:
     b.lo 3b
     lsr x1, x20, #2
     adr x2, __image
-    adr x3, __data_end
+    adrp x3, __data_end
+    add x3,x3,:lo12:__data_end
     adr x4, __report
     bl apple_main
     mov x1, x0
