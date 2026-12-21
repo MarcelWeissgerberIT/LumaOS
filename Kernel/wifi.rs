@@ -1,5 +1,5 @@
-//! ESP32 mit ESP-AT über einen eigenen PL011. Zugriff nur auf CPU 0.
-//! Ohne explizites Startsignal kein UART1-Zugriff und keine Netzanfrage.
+//! ESP32 running ESP-AT through a dedicated PL011. CPU 0 only.
+//! UART1 access and network requests require an explicit start signal.
 use crate::memory::{byte, put, read, write};
 mod uart;
 use self::uart::{now, until, TIMEOUT};
@@ -215,8 +215,8 @@ fn station() -> bool {
             return false;
         }
     }
-    // Erst Echofunktion und dauerhafte Speicherung abschalten. Die
-    // Zugangsdaten gelangen ausschließlich auf diese serielle Verbindung.
+    // Disable echo and persistent storage first. Credentials are sent
+    // only over this serial connection.
     command(literal!(b"ATE0\r\n\0"))
         && command(literal!(b"AT+SYSSTORE=0\r\n\0"))
         && command(literal!(b"AT+CWMODE=1,0\r\n\0"))
@@ -260,7 +260,7 @@ fn join() -> bool {
     if !valid || !station() {
         return false;
     }
-    // ESP-AT: mindestens WPA2-PSK, kein automatischer Wiederaufbau.
+    // ESP-AT requires at least WPA2-PSK and disables automatic reconnection.
     let end = until(25);
     let sent = text(literal!(b"AT+CWJAP=\"\0"), end)
         && bytes(SECRET, name, end)
@@ -303,8 +303,8 @@ pub fn online() -> bool {
     unsafe { read(ACTIVE) != 0 }
 }
 
-/// Nur beim Leerlauf auf CPU 0. Kein Warten auf weitere Zeichen. Angefangene
-/// Statusmeldungen werden im nächsten Durchlauf fortgesetzt.
+/// Only when idle on CPU 0. Never wait for more characters. Resume
+/// partial status messages on the next pass.
 pub fn poll() {
     if !online() {
         return;

@@ -1,6 +1,6 @@
-//! VirtIO-MMIO v2 auf QEMUs virt-Board. Eine Queue, bei Netzwerken zwei.
-//! CPU 0 besitzt die Ringe exklusiv. Drei Seiten pro Queue im EL1-RAM.
-//! DMA und MMIO: OASIS VirtIO 1.2, Abschnitte 2.7 und 4.2.
+//! VirtIO-MMIO v2 on QEMU virt. One queue, or two for networking.
+//! CPU 0 owns the rings exclusively. Each queue uses three pages of EL1 RAM.
+//! DMA and MMIO follow OASIS VirtIO 1.2 sections 2.7 and 4.2.
 use crate::memory::{read, write};
 
 #[inline(always)]
@@ -99,7 +99,7 @@ fn ring(b: u64, index: u64, q: u64, n: u64) -> bool {
         }
         p = p + 8;
     }
-    put(q + 4096, 1); // NO_INTERRUPT. Polling, kein EVENT_IDX.
+    put(q + 4096, 1); // NO_INTERRUPT. Polling without EVENT_IDX.
     fence();
     set(b, 0x38, n);
     let mut i = 0u64;
@@ -131,8 +131,8 @@ pub fn notify(b: u64, index: u64) {
     fence();
     set(b, 0x50, index);
 }
-// Leseposition am Ende der Treiberseite, außerhalb des normierten Rings.
-// Länge in den oberen 32 Bits. Null bedeutet, dass kein Ergebnis vorliegt.
+// Read position at the end of the driver page, outside the standard ring.
+// Length in the upper 32 bits. Zero means no result is available.
 pub fn pop(b: u64, q: u64, n: u64) -> u64 {
     let at = q + 8184;
     let last = unsafe { read(at) };

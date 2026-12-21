@@ -1,6 +1,6 @@
-//! Enges Vertrauensprofil. Nur das vom Benutzer vorab gewählte DER-Blatt,
-//! exakter SAN, Gültigkeitszeitraum und RSA-2048 mit öffentlichem Exponent 65537.
-//! Kein Zertifikatsdownload, keine Kettensuche und kein Namensrückfall auf CN.
+//! Limited trust profile. Require a preselected DER leaf, exact SAN match,
+//! a valid date range and RSA-2048 with public exponent 65537.
+//! No certificate download, chain discovery or fallback to CN.
 use super::*;
 
 struct Der {
@@ -59,7 +59,7 @@ impl Der {
         self.ok && self.len() == n && eq(self.p, v, n)
     }
 }
-// Sekunden ab 1970, UTC. GeneralizedTime und UTCTime mit Sekunden und Z.
+// UTC seconds since 1970. GeneralizedTime and UTCTime include seconds and Z.
 fn instant(d: &mut Der) -> u64 {
     let tag = d.tag();
     let item = d.take(tag);
@@ -267,7 +267,7 @@ pub(super) fn modulus(t: &http::Target, now: u64) -> u64 {
     n.p + 1
 }
 
-// Nur öffentliche Signaturprüfung nach RFC 8017. 64 Wörter zu 32 Bit.
+// Public signature verification only, RFC 8017. 64 words of 32 bits.
 const R: u64 = WORK + 0x4000;
 const N: u64 = R + 512;
 const SIG: u64 = N + 512;
@@ -346,7 +346,7 @@ pub(super) fn verify(modulus: u64, sig: u64, transcript: u64) -> bool {
     if b(EM + 255) != 188 || b(EM) & 128 != 0 {
         return false;
     }
-    // EMSA-PSS, SHA-256, MGF1-SHA256 und 32 Bytes Salt.
+    // EMSA-PSS, SHA-256, MGF1-SHA256 and a 32-byte salt.
     copy(BUFF, EM + 223, 32);
     i = 0;
     while i < 223 {

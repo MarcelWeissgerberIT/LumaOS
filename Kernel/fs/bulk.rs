@@ -1,13 +1,13 @@
-//! Große Dateien teilen den Namensraum und die Regeln des Dateimanagers.
-//! Die 4-KiB-API der Notizen darf sie nicht versehentlich überschreiben.
-//! Nur der Kernel bestimmt die Adressen und zugänglichen Puffergrößen.
+//! Large files share the file browser's namespace and rules.
+//! The 4 KiB Notes API must never overwrite them accidentally.
+//! Only the kernel determines addresses and accessible buffer sizes.
 use super::*;
 
 pub fn encrypted() -> bool {
     storage::online() && vault::mode()
 }
 
-// Der Mapper benötigt die Längen bereits vor der Freigabe des Laufwerks.
+// The mapper needs lengths before making the drive available.
 pub fn bulk_len(id: u64) -> u64 {
     if kind(id) == LARGE {
         length(id)
@@ -16,8 +16,8 @@ pub fn bulk_len(id: u64) -> u64 {
     }
 }
 
-// Auf Erfolg werden höchstens cap Bytes geliefert. EOF ergibt 0.
-// Ein Fehler ergibt MAX, auch bei einer ungültigen oder beschädigten Datei.
+// Success returns at most cap bytes. EOF returns 0.
+// Errors return MAX, including invalid or damaged files.
 pub fn read_at(id: u64, dst: u64, cap: u64, offset: u64) -> u64 {
     if !storage::online() || (kind(id) != FILE && kind(id) != LARGE) || cap == MAX {
         return MAX;
@@ -43,7 +43,7 @@ pub fn read_at(id: u64, dst: u64, cap: u64, offset: u64) -> u64 {
     n
 }
 
-// Der vollständige Inhalt und der neue Name werden gemeinsam veröffentlicht.
+// Publish the complete contents and new name together.
 pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
     if !encrypted()
         || len > vault::max_file()
@@ -80,8 +80,8 @@ pub fn import_file(p: u64, src_name: u64, n: u64, src: u64, len: u64) -> u64 {
     }
 }
 
-// Teilbereiche überschreiben oder anhängen, ohne Lücken anzulegen. Für die
-// alte Generation sind alle Blöcke bis zur Veröffentlichung reserviert.
+// Overwrite ranges or append without creating holes. Reserve all blocks
+// of the previous generation until publication.
 pub fn write_at(id: u64, src: u64, n: u64, offset: u64) -> bool {
     if !encrypted()
         || (kind(id) != FILE && kind(id) != LARGE)

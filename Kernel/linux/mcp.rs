@@ -1,6 +1,6 @@
-//! Ein virtueller Stream im geprüften Codex-Werkzeugprofil. Es gibt keinen
-//! Listener, keine DNS-Auflösung und keine TCP-Verbindung zum Entwicklungsrechner.
-//! Pro Verbindung wird genau eine HTTP-Anfrage seriell übertragen.
+//! A virtual stream in the verified Codex tool profile. No listener, DNS
+//! resolution or TCP connection to the development host. Each connection carries
+//! exactly one HTTP request over the serial channel.
 use super::super::{get, nibble, set};
 use super::{abi, at, error, save, session, vault};
 const BASE: u64 = 0xce400000;

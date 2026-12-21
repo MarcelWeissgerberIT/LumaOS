@@ -1,5 +1,5 @@
-//! Begrenzter Wertespeicher. Zeichenketten zeigen ausschließlich auf
-//! interpretereigene, unveränderliche Kopien.
+//! Bounded value store. Strings refer only to immutable copies
+//! owned by the interpreter.
 use super::*;
 
 pub(super) fn truth(v: u64) -> bool {

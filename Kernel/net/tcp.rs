@@ -1,6 +1,6 @@
-//! Begrenzter TCP-Client nach RFC 9293 für genau einen HTTP-Abruf.
-//! Stop-and-wait für kurze GETs, kumulative ACKs und Reihenfolgeprüfung.
-//! Keine Listener, keine dauerhaften Verbindungen, keine Offloads.
+//! Bounded TCP client following RFC 9293 for one HTTP request.
+//! Stop-and-wait for short GETs, cumulative ACKs and sequence checks.
+//! No listeners, persistent connections or offloads.
 use super::*;
 
 const FIN: u64 = 1;
@@ -194,9 +194,9 @@ impl Client {
                 }
                 let h = (b(p + 12) >> 4) << 2;
                 let fin = flags & FIN != 0;
-                // Ein erneut gesendetes Segment kann bereits bestätigte und
-                // neue Daten enthalten. Bei einer Lücke wird skip modulo
-                // 2^32 größer als jede mögliche Segmentlänge.
+                // A retransmitted segment may contain both acknowledged and new
+                // data. When there is a gap, skip modulo 2^32 exceeds every
+                // possible segment length.
                 let skip = (self.ack - seq) & MASK;
                 if flags & ACK == 0
                     || flags & SYN != 0
@@ -247,8 +247,8 @@ impl Client {
                         copy(RESPONSE + received, p + h + skip, data);
                         received = received + data;
                     }
-                    // Die reine TCP-FIN-Markierung kann eine unvollständige
-                    // TLS-Antwort ohne Längenfeld nicht beglaubigen.
+                    // A TCP FIN alone cannot authenticate an incomplete TLS
+                    // response without a length field.
                     let closed = if secure { session.closed } else { fin };
                     if reader.consume(received, closed, dst, cap) {
                         if status() == 200 {

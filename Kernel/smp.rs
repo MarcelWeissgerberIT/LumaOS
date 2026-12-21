@@ -1,4 +1,4 @@
-//! QEMU virt mit vier CPUs und einer nur in EL1 sichtbaren Steuerseite.
+//! QEMU virt with four CPUs and a control page visible only to EL1.
 use crate::memory::{read, write, Frames, SYSTEM};
 use crate::{ensure, hex, ipc, mmu, newline, tasks};
 extern "C" {
@@ -114,8 +114,8 @@ pub fn test(frames: &mut Frames, root: u64) {
     newline();
 }
 
-// Fortlaufender Betrieb auf allen CPUs. Der Monitor liest nur die von den
-// jeweiligen Besitzern veröffentlichten Zähler, keine fremden Prozessdaten.
+// Run continuously on every CPU. The monitor reads only counters published
+// by their owners. Process data remains private.
 pub fn checkpoint(cpu: u64, dispatches: u64) -> bool {
     let progress = slot(cpu) + 64;
     unsafe {
@@ -178,7 +178,7 @@ fn run_all(frames: &mut Frames, root: u64, page: u64, epoch: u64) {
         await_state(slot(cpu), DONE);
         cpu = cpu + 1;
     }
-    // Nach den Acquire-Lesezugriffen sind alle Resultate und Freilisten sichtbar.
+    // Acquire loads make all results and free lists visible.
     cpu = 0;
     while cpu < CPUS {
         let s = slot(cpu);
@@ -204,10 +204,10 @@ fn run_all(frames: &mut Frames, root: u64, page: u64, epoch: u64) {
     }
 }
 
-// CPU 0 teilt nur Registerkontexte und TTBR0 eines schon vollständig
-// aufgebauten EL0-Prozesses zu. Die Seitenverwaltung bleibt auf CPU 0.
-// Der normale Scheduler und ein solcher synchroner Auftrag überschneiden
-// sich nicht. Die 256-Byte-Slots sind für EL0 nicht zugänglich.
+// CPU 0 distributes only register contexts and TTBR0 for a fully initialized
+// EL0 process. Page management remains on CPU 0.
+// The regular scheduler never overlaps with a synchronous job of this kind.
+// EL0 cannot access the 256-byte slots.
 pub fn start_model(ctx: u64, ttbr: u64, deadline: u64, data: u64) {
     ensure(id() == 0, 0x431);
     let mut cpu = 1u64;
@@ -234,16 +234,16 @@ fn model_job(cpu: u64, root: u64, s: u64, ctx: u64) {
         write(s + 32, mpidr());
         write(s + 104, if ok { 1 } else { 0 });
         if !ok {
-            // Der Hauptthread erkennt neben jeder erwarteten Quittung
-            // auch einen Fehler. Keine Benutzeradresse wird in EL1 übernommen.
+            // The main thread checks for faults alongside each expected
+            // acknowledgement. EL1 never accepts user addresses.
             signal(data + 512 + 128 * (cpu + 1), 0xffffffffffffffff);
         }
     }
 }
 
 pub fn finish_model(data: u64) -> bool {
-    // STOP ist auch bei fehlerhafter Eingabe oder frühem Ende des
-    // Hauptthreads erforderlich. Erst nach allen DONE ist Abbau erlaubt.
+    // STOP is required even for invalid input or early termination of the
+    // main thread. Wait for every DONE before teardown.
     signal(data + 512, 0xffffffffffffffff);
     let mut ok = true;
     let mut cpu = 1u64;

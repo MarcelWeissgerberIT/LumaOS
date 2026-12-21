@@ -1,5 +1,5 @@
-//! Lokale, begrenzte Regeln für blockorientierten Text. Alle Selektoren
-//! sind Bereiche im aktuellen Dokument. Keine URLs, Importe oder Ausdrücke.
+//! Limited local rules for block text. All selectors are spans in the
+//! current document. URLs, imports and expressions are unsupported.
 use super::*;
 const CACHE: u64 = 28 * 4096;
 const RULES: u64 = CACHE + 64;

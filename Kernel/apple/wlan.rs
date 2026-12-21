@@ -1,6 +1,6 @@
-//! Rein lesende Erkennung des WLAN-Pfads im bereits geprüften Apple Device Tree.
-//! Status 3 bedeutet, dass die Beschreibung zum beobachteten N1-Profil passt.
-//! Kein PCI-Zugriff, kein DMA, kein Firmwarestart und keine Funkfreigabe.
+//! Read-only detection of the Wi-Fi path in the validated Apple Device Tree.
+//! Status 3 indicates a match with the observed N1 profile. This code performs
+//! no PCI access, DMA, firmware startup or radio activation.
 use super::adt::{byte, length, phandle, property, value};
 
 const ABSENT: u64 = 0;
@@ -20,8 +20,8 @@ macro_rules! field {
     };
 }
 
-// Vergleiche einen einzelnen NUL-terminierten String, einschließlich des
-// Terminators. Weder Präfixe noch weitere Listeneinträge genügen.
+// Require exactly one NUL-terminated string, including the terminator. Reject
+// prefixes and extra list entries.
 fn exact(prop: u64, text: u64) -> bool {
     if prop == 0 {
         return false;
@@ -42,8 +42,8 @@ fn exact(prop: u64, text: u64) -> bool {
     false
 }
 
-// Nur 32-Bit-Zellen aus diesem Profil. Eine fehlende oder abgeschnittene
-// Eigenschaft ergibt einen Sentinel außerhalb des Wertebereichs.
+// This profile uses 32-bit cells. Missing or truncated properties return a
+// sentinel outside the value range.
 fn cell(prop: u64) -> u64 {
     if prop == 0 || length(prop) != 4 {
         return 0x100000000;
@@ -89,8 +89,8 @@ pub fn inspect(node: u64) -> u64 {
     if length(built_in) != 0 || cell(unit) != 0 || handle == 0 || handle >= 0xffffffff {
         return REJECTED;
     }
-    // Ein phandle ist nur innerhalb genau dieses Startbaums gültig. Der
-    // ADT-Leser liefert bei Mehrdeutigkeit oder fehlendem Ziel 0.
+    // A phandle is valid only within this boot tree. The ADT reader returns 0
+    // for missing or ambiguous targets.
     let mapper = phandle(handle);
     if mapper == 0 || mapper == node || !mapper_matches(mapper) {
         return REJECTED;
@@ -108,8 +108,8 @@ pub fn label(state: u64) -> u64 {
     }
 }
 
-// Ein eindeutiger WLAN-Pfad ist erforderlich. Ein weiterer Alpha-Kandidat
-// darf einen abweichenden oder schon erkannten Eintrag nicht verdecken.
+// Require a unique Wi-Fi path. Another Alpha candidate must never hide a
+// mismatched or previously detected entry.
 pub fn merge(previous: u64, current: u64) -> u64 {
     if previous >= PARTIAL && current >= PARTIAL {
         REJECTED
@@ -120,8 +120,8 @@ pub fn merge(previous: u64, current: u64) -> u64 {
     }
 }
 
-// T6050 / K116c. Nur ein geprüfter Beschreibungsblock wird an den
-// privilegierten Kern übergeben. Weder PCIe-Konfiguration noch MMIO.
+// T6050 / K116c. Only a validated descriptor reaches the privileged kernel. No
+// PCIe configuration or MMIO access.
 pub struct Path {
     io: u64,
     pci: u64,
@@ -188,8 +188,8 @@ fn tuples(prop: u64) -> u64 {
     }
     count
 }
-// Eine 64-Bit-Adresse des lokalen Busses muss vollständig in genau
-// einem ADT-Fenster liegen. Das Ergebnis ist nur eine Zahl, kein Zeiger.
+// A 64-bit local bus address must fall entirely within exactly one ADT window.
+// Treat the result as an integer, never as a pointer.
 fn translated(ranges: u64, regs: u64, id: u64) -> u64 {
     let n = length(ranges);
     if n > 24 * 128 || length(regs) < (id + 1) * 16 || length(regs) & 15 != 0 {

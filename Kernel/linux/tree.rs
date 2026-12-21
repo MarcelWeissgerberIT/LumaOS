@@ -1,4 +1,4 @@
-//! Privates Dateiabbild für einen Befehl im netzlosen Shell-Gast.
+//! A private file snapshot for one command in the offline shell guest.
 use super::*;
 const IMAGE_BASE: u64 = 0x1f0000000;
 const MAX_SIZE: u64 = 34 << 20;
@@ -38,8 +38,8 @@ pub(in super::super) fn batch_call(nr: u64, t: u64, a: u64, b: u64, c: u64) -> u
             error(14)
         };
     }
-    // Nur ein unveränderlicher Index. Ein Benutzerpfad taucht in diesem
-    // Kanal nicht auf. Erst nach Exit 0 darf der Starter den Text prüfen.
+    // Only a fixed index crosses this channel. User paths stay private. The
+    // launcher may inspect text only after exit status 0.
     if nr != 1001
         || a >= r(IMAGE_BASE + 8)
         || r(CHANGE) != 0

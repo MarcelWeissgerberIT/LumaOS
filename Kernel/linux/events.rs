@@ -1,6 +1,6 @@
-//! Lokale Linux-Ereignisse eines einzigen, auf CPU 0 serialisierten Prozesses.
-//! Der Aufrufer löscht 64 KiB vor und nach jedem Lauf. Keine Host-Deskriptoren
-//! und nur explizit freigeschaltete TCP-Verbindungen. Alle Nutzeradressen durchlaufen die ABI.
+//! Local Linux events for one process serialized on CPU 0. The caller clears 64
+//! KiB before and after each run. No host descriptors. TCP requires explicit
+//! permission. The ABI checks every user address.
 use super::{abi, error, get, internet, session, set};
 use crate::memory::{read, write};
 
@@ -36,8 +36,8 @@ fn w(p: u64, x: u64) {
     unsafe { write(p, x) }
 }
 
-// Pro FD ein Objektzeiger und FD_CLOEXEC. Duplikate teilen sich Objekt,
-// Dateistatus, Zähler bzw. Empfangspuffer und bleiben einzeln schließbar.
+// Each FD holds an object pointer and FD_CLOEXEC. Duplicates share the object,
+// file status and counter or receive buffer. Each closes independently.
 fn slot(fd: u64) -> u64 {
     BASE + fd * 16
 }
@@ -63,8 +63,8 @@ fn attach(fd: u64, obj: u64, clo: bool) {
     w(slot(fd) + 8, if clo { 1 } else { 0 });
     w(obj + 8, r(obj + 8) + 1);
 }
-// Objektfelder in 8-Byte-Schritten: Art, Referenzen, Status, Wert/Länge/
-// Poll-Cursor, Semaphor oder Gegenstelle, Ringanfang.
+// Object fields at eight-byte intervals contain the type, references, status,
+// value or length or poll cursor, semaphore or peer, and ring start.
 fn create(kind: u64, flags: u64) -> u64 {
     let fd = vacant(FIRST);
     if fd == 0 {
@@ -118,8 +118,8 @@ fn control(fd: u64, obj: u64, cmd: u64, arg: u64) -> u64 {
     }
 }
 
-// Registrierungsschlüssel aus epoll-Objekt, Ziel-FD und Zielobjekt. Der
-// Eintrag erlischt erst mit der letzten Referenz auf eines der Objekte.
+// The epoll object, target FD and target object identify a registration. It
+// expires with the last reference to either object.
 fn close(fd: u64, obj: u64) -> u64 {
     w(slot(fd), 0);
     let refs = r(obj + 8) - 1;
@@ -214,8 +214,8 @@ fn ready(obj: u64) -> u64 {
     bits
 }
 
-// Merken, wenn ein Zustand zwischen zwei epoll-Aufrufen erlischt.
-// Nach einem neuen Schreibvorgang darf die Lesekante erneut auslösen.
+// Track readiness lost between epoll calls so a new write can trigger another
+// read edge.
 fn changed(obj: u64, written: bool) {
     let keep = ready(obj) & if written { INT - INPUT } else { INT };
     let mut p = WATCHES;
@@ -302,8 +302,8 @@ fn stream(table: u64, obj: u64, ptr: u64, n: u64, send: bool) -> u64 {
     len
 }
 
-// Die Konsole hat eigene offene Dateibeschreibungen. Vor erneutem
-// Einreihen nach dem Leeren die gelieferte Lesekante zurücksetzen.
+// The console has its own open file descriptions. Reset the delivered read edge
+// before queuing more data after a drain.
 pub(super) fn terminal_change(o: u64, closed: bool) {
     let mut p = WATCHES;
     while p < WATCHES + 64 * 64 {
@@ -355,7 +355,7 @@ fn watch(table: u64, poll: u64, op: u64, fd: u64, ptr: u64) -> u64 {
         w(p, 0);
         return 0;
     }
-    // AArch64: u32 events, 4 Byte Padding, u64 data.
+    // AArch64 layout is u32 events, four bytes of padding and u64 data.
     if !abi::valid(table, ptr, 16, false) {
         return error(14);
     }

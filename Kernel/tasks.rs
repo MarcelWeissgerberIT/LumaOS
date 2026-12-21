@@ -1,5 +1,5 @@
-//! Prozessbindung an jeweils einen CPU-Kern. EL1 ist kurzzeitig nicht präemptiv. Ein IRQ kann nur einen
-//! Benutzerthread treffen. Jede Rückkehr läuft auf dem geschützten EL1-Stack.
+//! Each process is bound to one CPU core. EL1 briefly disables preemption.
+//! IRQs interrupt only user threads. Every return uses the protected EL1 stack.
 use crate::memory::{read, write, Frames, SYSTEM};
 use crate::mmu::{self, Space, CODE, THREADS};
 use crate::{ensure, fail, hex, newline};
@@ -11,8 +11,8 @@ extern "C" {
     fn run_user(ctx: u64, deadline: u64) -> u64;
 }
 
-// Alle vier Registerkontexte landen gemeinsam mit den Prozessdaten in einer
-// EL1-Seite. Der erste Eintrag ist der Process selbst. cpu.S nutzt 288 Byte.
+// All four register contexts share one EL1 page with process data.
+// The first entry is Process itself. cpu.S uses 288 bytes.
 #[repr(C)]
 struct Record {
     process: Process,
@@ -34,7 +34,7 @@ struct Process {
     endpoint: crate::ipc::Endpoint,
     base: u64,
     contexts: [u64; 4],
-    waiting_for: [u64; 4], // 0 = bereit, 1..4 = auf Ende dieses Threads warten
+    waiting_for: [u64; 4], // 0 = ready, 1..4 = waiting for this thread to finish
     waits: u64,
     wakes: u64,
     cycles: u64,
@@ -62,15 +62,15 @@ fn timer_ticks() -> u64 {
 }
 
 impl Process {
-    // Die Aufrufer begrenzen die Anzahl von Prozessen, Threads und Heap-Seiten.
-    // 1 Frame für Prozess und Kontexte, 4 für die VM, 1 für den ersten Stack.
+    // Callers bound the numbers of processes, threads and heap pages.
+    // One frame for process and contexts, four for the VM, one for the first stack.
     fn start(frames: &mut Frames, kernel: u64, pid: u64, arg: u64, arg1: u64, quota: u64) -> u64 {
         if frames.free < 6 || pid == 0 || pid > MAX_PROCESSES * 4 || quota == 0 {
             return 0;
         }
         let meta = frames.need(pid);
         let vm = Space::create(frames, kernel, pid);
-        // Frisch genullter Frame. Null ist für jede Zahl in Process gültig.
+        // Freshly zeroed frame. Every numeric field in Process accepts zero.
         let base = unsafe { (&raw mut (*(meta as *mut Record)).registers) as u64 };
         ensure(
             base + THREADS * CONTEXT_SIZE <= meta + crate::memory::PAGE,
@@ -106,9 +106,9 @@ impl Process {
             write((&raw mut self.waiting_for) as u64 + tid * 8, target);
         }
     }
-    // Nur ein noch lebender Thread im selben Prozess ist ein gültiges Ziel.
-    // EL1 ist auf diesem Port nicht unterbrechbar. Prüfen und Eintragen bilden
-    // deshalb einen atomaren Schritt gegenüber allen anderen Threads.
+    // Only a live thread in the same process can be a target.
+    // EL1 is non-interruptible on this port, so checking and registering
+    // the target form one atomic step relative to all other threads.
     fn wait_exit(&mut self, tid: u64, target: u64) -> u64 {
         if target == 0 || target > THREADS || target == tid + 1 || self.context(target - 1) == 0 {
             return 0;
@@ -144,7 +144,7 @@ impl Process {
                     write(ctx, arg);
                     write(ctx + USER_SP, sp);
                     write(ctx + USER_PC, entry);
-                    write(ctx + USER_PSTATE, 0x340); // EL0t, D/A/F maskiert, IRQ offen
+                    write(ctx + USER_PSTATE, 0x340); // EL0t, D/A/F masked, IRQ enabled
                 }
                 self.set_context(i, ctx);
                 self.live = self.live + 1;
@@ -160,7 +160,7 @@ impl Process {
         let ctx = self.context(tid);
         self.set_context(tid, 0);
         self.vm.drop_stack(frames, tid);
-        // Spätere Benutzer dieser Thread-ID dürfen keine Restregister erben.
+        // Future users of this thread ID must never inherit stale registers.
         let mut offset = 0u64;
         while offset < CONTEXT_SIZE {
             unsafe {
@@ -170,7 +170,7 @@ impl Process {
         }
         self.live = self.live - 1;
         self.exited = self.exited + 1;
-        // Vor einer Wiederverwendung des Slots alle früheren Wartenden wecken.
+        // Wake all previous waiters before reusing the slot.
         let mut i = 0u64;
         while i < THREADS {
             if self.dependency(i) == tid + 1 {
@@ -188,9 +188,9 @@ impl Process {
     }
 
     fn dispatch(&mut self, frames: &mut Frames, slice: u64) {
-        // Zwei Ebenen Round Robin. Mehr Threads erzeugen keine weiteren
-        // Zeitscheiben auf Prozessebene. Ein Systemaufruf darf nicht beliebig
-        // viele neue Quanten erzeugen: pro Runde höchstens 64 Eintritte.
+        // Two-level round robin. Additional threads do not increase the number
+        // of process time slices. Limit each round to 64 entries so system
+        // calls cannot create an unlimited number of quanta.
         if self.budget == 0 {
             self.event = QUOTA;
             return;
@@ -215,8 +215,8 @@ impl Process {
                 return;
             }
             if trap == 3 {
-                // Sonder-ID im GIC. Keine neue Zeitscheibe vergeben. Ein
-                // fälliger Timer meldet sich beim Wiedereintritt sofort.
+                // Special GIC ID. Do not assign a new time slice. A pending
+                // timer will fire immediately on reentry.
                 spurious = spurious + 1;
                 ensure(spurious <= 8, 0x307);
                 continue;
@@ -230,8 +230,8 @@ impl Process {
                 asm!("mrs {}, esr_el1","mrs {}, far_el1",out(reg)esr,out(reg)far,options(nostack));
             }
             if esr >> 26 != 0x15 || esr & 0xffff != 0 {
-                // Keine Fortsetzung der fehlerhaften Instruktion. Auch
-                // Geschwisterthreads dieses Prozesses werden danach abgeräumt.
+                // Never resume the faulting instruction. Clean up sibling
+                // threads in the same process as well.
                 self.event = FAULT;
                 self.syndrome = esr;
                 self.address = far;
@@ -376,7 +376,7 @@ fn release_process(frames: &mut Frames, ptr: u64) {
     if ptr == 0 {
         return;
     }
-    // Nach detach besitzt nur noch dieser Aufrufer den isolierten Prozess.
+    // After detach, this caller alone owns the isolated process.
     let proc = unsafe { &mut *(ptr as *mut Process) };
     let pid = proc.vm.owner;
     proc.vm.destroy(frames);

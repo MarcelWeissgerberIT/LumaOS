@@ -1,4 +1,4 @@
-//! Testvektoren RFC 8439 §2.8.2 und draft-irtf-cfrg-xchacha-03 §A.3.1.
+//! Test vectors from RFC 8439 §2.8.2 and draft-irtf-cfrg-xchacha-03 §A.3.1.
 use super::*;
 use crate::{
     ensure,
@@ -16,8 +16,8 @@ fn same(data: u64, expected: u64, len: u64) -> bool {
 }
 
 fn altered(key: u64, nonce: u64, aad: u64, data: u64, tag: u64, at: u64) {
-    // Der Test muss auch sicherstellen, dass im Fehlerfall nicht ein Byte
-    // Klartext im Eingabepuffer landet. Verglichen wird nach der Rückänderung.
+    // Also ensure no plaintext byte reaches the input buffer on failure.
+    // Compare after reverting the change.
     unsafe {
         put(at, byte(at) ^ 1);
     }
@@ -29,7 +29,7 @@ fn altered(key: u64, nonce: u64, aad: u64, data: u64, tag: u64, at: u64) {
 
 pub fn test(frames: &mut Frames) {
     let frame = frames.need(SYSTEM);
-    // Absichtlich versetzte Adressen innerhalb des privaten Testframes.
+    // Deliberately offset addresses within the private test frame.
     let key = frame + 1;
     let nonce = frame + 33;
     let aad = frame + 57;

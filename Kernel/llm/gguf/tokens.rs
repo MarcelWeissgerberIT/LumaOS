@@ -1,5 +1,5 @@
-//! SentencePiece für druckbares ASCII, mit Leerzeichenmarker und Byte-Fallback.
-//! Bei eingebetteter Merge-Liste bestimmt deren Reihenfolge die Priorität.
+//! SentencePiece for printable ASCII with a space marker and byte fallback. An
+//! embedded merge list determines priority by entry order.
 use super::*;
 const PAIRS: u64 = BUFFER + 8192;
 const MASK: u64 = 262143;
@@ -159,7 +159,7 @@ pub(super) fn encode(m: &Model, text: u64, len: u64) -> u64 {
         n = n + 1;
     }
     store(spans + n * 8, end);
-    // Ein Scan pro Verschmelzung. Höchstens 129 Startsymbole.
+    // One scan per merge with at most 129 initial symbols.
     while n > 1 {
         let mut best = NONE;
         let mut high = 0.0f32;

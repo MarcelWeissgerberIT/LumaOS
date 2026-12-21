@@ -1,6 +1,6 @@
-//! Programme/NAME.lx besteht aus einem 32-Byte-Kopf und der originalen
-//! ELF-Datei. LumaFS speichert beides in derselben Dateitransaktion.
-//! Das Format ist kein Herkunftsnachweis. Ausführung nur auf Nutzerbefehl.
+//! Programme/NAME.lx contains a 32-byte header and the original ELF file. LumaFS
+//! stores both in one file transaction. The format does not establish
+//! provenance. Execution requires an explicit user command.
 use super::*;
 use crate::text::storage as names;
 
@@ -137,8 +137,8 @@ pub(super) fn list() -> u64 {
     while i < count {
         let id = fs::item(dir, i);
         let len = fs::name(id, FILE, 15);
-        // Die Pfadsuche in LumaFS ignoriert Großschreibung. Die Liste
-        // soll denselben Namen wie der Startbefehl akzeptieren.
+        // LumaFS path matching ignores case. Listing must accept the same names
+        // as the start command.
         let mut j = 0u64;
         while j < len {
             let c = get(FILE + j);

@@ -1,6 +1,6 @@
-//! Große Dateien nutzen 64-KiB-Blöcke mit unabhängigen Tags. ID, logische
-//! Nummer und physische Nummer sind an jeden verschlüsselten Block gebunden.
-//! Die gesamte Zuordnung liegt innerhalb der authentisierten Metadaten.
+//! Large files use 64 KiB blocks with independent tags. Each encrypted
+//! block binds its ID, logical number and physical number.
+//! The authenticated metadata covers the complete mapping.
 use super::*;
 
 pub fn blocks_for(len: u64) -> u64 {
@@ -35,8 +35,8 @@ pub fn available(n: u64) -> bool {
     n <= free
 }
 
-// Erst die Grenzen und Eindeutigkeit aller Verweise prüfen. Die Anzahl
-// muss genau den Dateilängen entsprechen. Es gibt keine dünnen Dateien.
+// Check bounds and uniqueness of all references first. Their count
+// must match file lengths exactly. Sparse files are unsupported.
 pub(super) fn index() -> bool {
     clear(LOOKUP, 16 << 20);
     let mut count = 0u64;
@@ -72,8 +72,8 @@ pub(super) fn index() -> bool {
 }
 
 fn release(id: u64, mut logical: u64, end: u64) {
-    // Nur die Verweise der bisherigen Generation freigeben. Die neuen
-    // Einträge sind erst nach commit() über lookup() erreichbar.
+    // Release only the references of the previous generation. New
+    // entries become available through lookup() after commit().
     while logical < end {
         let r = get(lookup(id, logical));
         if r == 0 {
@@ -111,7 +111,7 @@ fn put_block(id: u64, logical: u64, next: &mut u64, src: u64, n: u64) -> bool {
         && equal(BUF, BUF + BLOCK, BLOCK)
 }
 
-// Neue Datei. Der Aufrufer prüft vorab, ob alle Blöcke frei sind.
+// New file. The caller checks that all blocks are free beforehand.
 pub fn store(id: u64, src: u64, len: u64) -> bool {
     if !mode() || id == 0 || id >= 256 || len <= 4096 || len > max_file() {
         return false;
@@ -128,8 +128,8 @@ pub fn store(id: u64, src: u64, len: u64) -> bool {
     true
 }
 
-// Ein Schreibzugriff ersetzt nur die berührten Blöcke. Der unveränderte
-// Rest eines Teilblocks kommt aus der authentisierten alten Generation.
+// Each write replaces only the affected blocks. Unchanged bytes in
+// a partial block come from the authenticated previous generation.
 pub fn patch(id: u64, src: u64, n: u64, offset: u64) -> bool {
     let old = lumafs::bulk_len(id);
     if !mode() || old == 0 || offset > old || n == 0 || n > max_file() - offset {

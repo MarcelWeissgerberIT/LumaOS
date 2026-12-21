@@ -1,11 +1,11 @@
-//! exFAT 1.00 für LumaFS im RAM und auf dem dedizierten VirtIO-Laufwerk.
+//! exFAT 1.00 for LumaFS in RAM and on the dedicated VirtIO drive.
 //! https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification
 //!
-//! Systemdateien und RAM-Profil liegen fortlaufend im Cluster-Heap.
-//! fs/tree.rs erzeugt die veränderlichen Unterverzeichnisse und Dateien
-//! auf dem persistenten Medium mit denselben Verzeichnissätzen.
-//! Der Kernel stellt 32 MiB RAM oder den begrenzten, belegten Präfix und
-//! einen lesbaren statischen ASCII-Namen bereit. Keine EL0-Zeiger.
+//! System files and the RAM profile occupy contiguous space in the cluster
+//! heap. fs/tree.rs creates mutable subdirectories and files on persistent
+//! storage using the same directory entry sets.
+//! The kernel provides 32 MiB of RAM or a bounded prefix of allocated data
+//! and a readable static ASCII name. EL0 pointers are never accepted.
 
 pub const SIZE: u64 = 33_554_432;
 const SECTOR: u64 = 512;
@@ -13,8 +13,8 @@ const CLUSTER: u64 = 4096;
 const FAT: u64 = 128 * SECTOR;
 const FAT_SECTORS: u64 = 64;
 const FIRST_DATA: u64 = 0x20_0000;
-// Die ersten drei Cluster ab Nummer 2 enthalten Bitmap, Großschreibung
-// und Wurzelverzeichnis. Cluster 5 beginnt genau bei 2 MiB.
+// The first three clusters starting at 2 hold the allocation bitmap,
+// upcase table and root directory. Cluster 5 starts exactly at 2 MiB.
 pub const BITMAP: u64 = FIRST_DATA - 3 * CLUSTER;
 const UPPER: u64 = BITMAP + CLUSTER;
 pub const ROOT: u64 = UPPER + CLUSTER;
@@ -48,7 +48,7 @@ fn set(addr: u64, width: u64, value: u64) {
     }
 }
 
-// Nur für ganze Cluster. Die Region kann auch über 4 GiB liegen.
+// Whole clusters only. The region may lie above 4 GiB.
 fn clear(addr: u64, length: u64) {
     let mut i = 0u64;
     while i < length {
@@ -59,7 +59,7 @@ fn clear(addr: u64, length: u64) {
     }
 }
 
-// Abschnitte 3.4 und 7.2.2. VolumeFlags und PercentInUse sind veränderlich.
+// Sections 3.4 and 7.2.2. VolumeFlags and PercentInUse may change.
 fn sum32(addr: u64, length: u64, boot: bool) -> u64 {
     let mut sum = 0u64;
     let mut i = 0u64;
@@ -73,8 +73,8 @@ fn sum32(addr: u64, length: u64, boot: bool) -> u64 {
     sum
 }
 
-// Abschnitte 6.3.3 und 7.6.4. Nur beim Verzeichnissatz wird das
-// Prüfsummenfeld selbst ausgelassen. Der Name liegt bereits in Großschrift vor.
+// Sections 6.3.3 and 7.6.4. Only directory entry sets skip their own
+// checksum field. The name is already uppercase.
 fn sum16(addr: u64, length: u64, entry_set: bool) -> u64 {
     let mut sum = 0u64;
     let mut i = 0u64;
@@ -90,7 +90,7 @@ fn sum16(addr: u64, length: u64, entry_set: bool) -> u64 {
 
 fn boot_region(addr: u64, serial: u64) {
     set(addr, 3, 0x9076eb);
-    set(addr + 3, 8, 0x2020_2054_4146_5845); // EXFAT und drei Leerzeichen
+    set(addr + 3, 8, 0x2020_2054_4146_5845); // EXFAT and three spaces
     set(addr + 72, 8, SIZE >> 9);
     set(addr + 80, 4, FAT >> 9);
     set(addr + 84, 4, FAT_SECTORS);
@@ -99,12 +99,12 @@ fn boot_region(addr: u64, serial: u64) {
     set(addr + 96, 4, 4);
     set(addr + 100, 4, serial);
     set(addr + 104, 2, 0x0100);
-    set(addr + 108, 4, 0x8001_0309); // 512 Byte, 8 Sektoren, eine FAT, Laufwerk 80h
+    set(addr + 108, 4, 0x8001_0309); // 512 bytes, 8 sectors, one FAT, drive 80h
     let mut i = 120u64;
     while i < 510 {
         unsafe {
             put(addr + i, 0xf4);
-        } // nicht bootfähig
+        } // non-bootable
         i = i + 1;
     }
     i = 1;
@@ -185,8 +185,8 @@ pub fn format(base: u64) {
         i = i + 1;
     }
     set(base + BITMAP, 1, 7);
-    // 7.2.5. Die ersten 128 Werte sind explizit. Für alle übrigen
-    // Unicode-Codeeinheiten gilt die komprimierte Identitätsabbildung.
+    // 7.2.5. Store the first 128 values explicitly. Use compressed identity
+    // mapping for all remaining Unicode code units.
     i = 0;
     while i < 128 {
         let c = if i >= 97 && i <= 122 { i - 32 } else { i };
@@ -233,8 +233,8 @@ fn volume_valid(base: u64) -> bool {
         && get(root + 68, 4) == sum32(base + UPPER, UPPER_SIZE, false)
 }
 
-// Ein bis acht Zeichen, optional ein Punkt und ein bis drei weitere Zeichen.
-// stride=1 für den ASCII-Aufrufer, stride=2 für die UTF-16LE-Verzeichniseinträge.
+// One to eight characters, optionally a dot and one to three more characters.
+// stride=1 for ASCII callers, stride=2 for UTF-16LE directory entries.
 fn valid_name(name: u64, len: u64, stride: u64) -> bool {
     if name == 0 || len == 0 || len > 12 || name > LIMIT - len * stride {
         return false;
@@ -305,8 +305,8 @@ impl Directory {
         }
     }
 
-    // Niemals einer Adresse aus dem Abbild folgen. Jede Datei muss genau
-    // beim nächsten freien Cluster beginnen und vollständig ins Volume passen.
+    // Never follow addresses supplied by the image. Each file must start
+    // at the next free cluster and fit entirely within the volume.
     fn scan(&mut self, base: u64, name: u64, len: u64, system: bool) -> bool {
         if !valid_name(name, len, 1) || !volume_valid(base) {
             return false;
@@ -314,8 +314,8 @@ impl Directory {
         let end = base + ROOT + CLUSTER;
         let mut at = base + ROOT + 96;
         while at + SET_SIZE <= end && unsafe { byte(at) } != 0 {
-            // Im bereits vollständig geprüften Persistenz-Cache brauchen
-            // Notiz und Systemübersicht nur die festen ersten fünf Einträge.
+            // The persistence cache has already been validated. The note and
+            // system overview need only the first five fixed entries.
             if system && at == base + ROOT + 6 * SET_SIZE {
                 return true;
             }
@@ -352,8 +352,8 @@ impl Directory {
             }
             at = at + 1;
         }
-        // Exakt die belegten Cluster setzen. Das umfasst auch die letzten
-        // reservierten Bits und verhindert Überschreiben bereits belegter Daten.
+        // Mark exactly the allocated clusters, including the final reserved
+        // bits. This protects existing data from being overwritten.
         let mut i = 0u64;
         while i < MAP_SIZE {
             let start = i * 8;
@@ -377,7 +377,7 @@ pub fn create(base: u64, name: u64, len: u64, size: u64) -> u64 {
     append(base, SIZE, name, len, size)
 }
 
-// Begrenzte Variante für den Cache. scan liest ausschließlich bis ROOT+CLUSTER.
+// Bounded cache variant. scan reads only up to ROOT+CLUSTER.
 pub fn append(base: u64, mapped: u64, name: u64, len: u64, size: u64) -> u64 {
     if mapped < FIRST_DATA || mapped > SIZE || size == 0 || size > SIZE - FIRST_DATA {
         return 0;
@@ -397,7 +397,7 @@ pub fn append(base: u64, mapped: u64, name: u64, len: u64, size: u64) -> u64 {
         return 0;
     }
     clear(data, count * CLUSTER);
-    // 8.1. Zunächst VolumeDirty, dann die Belegung und zuletzt der Dateisatz.
+    // 8.1. Set VolumeDirty first, then allocation, then the file entry set.
     set(base + 106, 2, 2);
     let mut i = dir.used;
     while i < dir.used + count {
@@ -427,16 +427,16 @@ pub fn lookup(base: u64, name: u64, len: u64, size: &mut u64, system: bool) -> u
     dir.found
 }
 
-// Das feste Persistenzprofil besitzt eine reproduzierbare Seriennummer.
-// Das bestehende RAM-Austauschformat behält seine eigene Seriennummer.
+// The fixed persistence profile has a reproducible serial number.
+// The existing RAM interchange format keeps its own serial number.
 pub fn storage_boot(base: u64) {
     boot_region(base, 0x4c554d34);
     boot_region(base + 12 * SECTOR, 0x4c554d34);
 }
 
-// Der vierte Dateisatz beginnt nach den drei Systemeinträgen und den drei
-// Modelldateien. Er liegt vollständig im ersten Sektor des Stammverzeichnisses.
-// Keine FAT- oder Bitmap-Änderung, da genau ein Cluster belegt bleibt.
+// The fourth file entry set follows the three system entries and the
+// three model files. It fits in the first sector of the root directory.
+// FAT and bitmap stay unchanged because exactly one cluster remains allocated.
 pub fn resize_note(base: u64, size: u64) -> bool {
     if size == 0 || size > CLUSTER {
         return false;
@@ -465,17 +465,17 @@ pub fn upper(c: u64) -> u64 {
     }
 }
 
-// Aufrufer garantiert ein freies, genulltes 96-Byte-Feld und 1..15 ASCII-Zeichen.
+// The caller supplies a free zeroed 96-byte field and 1 to 15 ASCII characters.
 pub fn entry(at: u64, name: u64, len: u64, cluster: u64, size: u64, directory: bool) {
     set(at, 2, 0x0285);
     set(at + 4, 2, if directory { 0x10 } else { 0x20 });
-    // Der Prototyp hat keine Echtzeituhr. Dokumentierter Platzhalter
-    // für alle drei gültigen DOS-Zeitstempel ist 1980-01-01 00:00 UTC.
+    // The prototype has no real-time clock. All three valid DOS timestamps
+    // use the documented placeholder 1980-01-01 00:00 UTC.
     set(at + 8, 4, 0x0021_0000);
     set(at + 12, 4, 0x0021_0000);
     set(at + 16, 4, 0x0021_0000);
     set(at + 22, 3, 0x808080);
-    // AllocationPossible, bei leerer Datei ohne NoFatChain und ohne Cluster.
+    // AllocationPossible. Empty files have neither NoFatChain nor a cluster.
     set(at + 32, 2, if size == 0 { 0x01c0 } else { 0x03c0 });
     set(at + 35, 1, len);
     set(at + 40, 8, size);
@@ -487,7 +487,7 @@ pub fn entry(at: u64, name: u64, len: u64, cluster: u64, size: u64, directory: b
     while i < len {
         let c = unsafe { byte(name + i) };
         set(at + 66 + i * 2, 2, c);
-        // NameHash über die Großschreibung beider UTF-16LE-Bytes.
+        // NameHash covers both UTF-16LE bytes of each uppercase character.
         hash = (((hash >> 1) | ((hash & 1) << 15)) + upper(c)) & 0xffff;
         hash = (hash >> 1) | ((hash & 1) << 15);
         i = i + 1;

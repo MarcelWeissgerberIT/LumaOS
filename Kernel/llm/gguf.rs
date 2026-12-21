@@ -1,13 +1,13 @@
-//! GGUF v3, Little Endian. Ein dichter Llama-Decoder. Keine externen Aufrufe.
-//! Alle Zeiger auf Metadaten und Gewichte bleiben im schreibgeschützten Bild.
+//! Little-endian GGUF v3. Dense Llama decoder with no external calls. All
+//! metadata and weight pointers stay inside the read-only image.
 use super::{byte, dot, exp_neg, get, put, set, sqrt, word};
 mod format;
 mod layers;
 pub(super) use self::layers::product;
 mod tokens;
 
-// Adressraum innerhalb des vom Aufrufer übergebenen Arbeitsspeichers.
-// Jede Tensorbeschreibung belegt 32 Bytes (Adresse, Typ, Zeilenbreite, Ende).
+// Address space within the caller's working memory. Each 32-byte tensor
+// descriptor holds the address, type, row width and end.
 const INDEX: u64 = 65536;
 const HASH: u64 = INDEX + 8 * 131072;
 const BUFFER: u64 = HASH + 8 * 262144;

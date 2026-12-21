@@ -1,5 +1,5 @@
-//! Standard-X25519 nach RFC 7748 für den ephemeren TLS-Schlüsselaustausch.
-//! 17 Glieder zu 15 Bit, feste Schleifengrenzen. Kein allgemeines BigInt-API.
+//! Standard X25519 from RFC 7748 for ephemeral TLS key exchange.
+//! 17 limbs of 15 bits with fixed loop bounds. No general BigInt API.
 use super::*;
 const BASE_F: u64 = WORK + 0x2000;
 const S: u64 = 144;

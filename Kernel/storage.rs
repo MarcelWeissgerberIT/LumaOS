@@ -1,6 +1,6 @@
-//! Ein einzelnes VirtIO-Blockgerät auf QEMU virt, MMIO v2, Queue 0.
-//! OASIS VirtIO 1.2, Abschnitt 5.2. CPU 0 sendet immer genau einen
-//! Auftrag. Die DMA-Ziele liegen ausschließlich in reserviertem EL1-RAM.
+//! One VirtIO block device on QEMU virt, MMIO v2, queue 0.
+//! OASIS VirtIO 1.2 section 5.2. CPU 0 issues one request at a time.
+//! DMA destinations lie entirely in reserved EL1 RAM.
 use crate::exfat::{put, SIZE};
 use crate::memory::{byte, read, write};
 use crate::vault;
@@ -20,8 +20,8 @@ const FLUSH: u64 = 4;
 const F_RO: u64 = 1 << 5;
 const F_FLUSH: u64 = 1 << 9;
 
-// Die vollständige belegte Region des 0.5-Profils passt in den Cache.
-// Die restlichen Sektoren müssen bei jedem Vergleich genau Null enthalten.
+// The cache holds the complete allocated region of the 0.5 profile.
+// All other sectors must contain only zeros on every comparison.
 pub const CACHE: u64 = 0xc340_0000;
 pub const INDEX: u64 = 0x804000;
 pub const PREFIX: u64 = 0x908000;
@@ -49,8 +49,8 @@ fn now() -> u64 {
     ticks
 }
 
-// Das klassische Profil darf nur aus seinem begrenzten Cache schreiben.
-// Das verschlüsselte Profil übergibt eigene Puffer für Ciphertext.
+// The classic profile can write only from its bounded cache.
+// The encrypted profile supplies its own buffers for ciphertext.
 fn request(dev: u64, op: u64, offset: u64, length: u64) -> bool {
     if op == OUT && (length > PREFIX || offset > PREFIX - length) {
         return false;
@@ -82,7 +82,7 @@ pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
     {
         return false;
     }
-    // Erstes Wort entspricht dem LE32-Auftragstyp und 32 reservierten Nullbits.
+    // The first word contains the LE32 request type and 32 reserved zero bits.
     unsafe {
         write(REQUEST, op);
         write(REQUEST + 8, offset >> 9);
@@ -119,8 +119,8 @@ pub fn flush(dev: u64) -> bool {
     request(dev, FLUSH, 0, 0)
 }
 
-// Erst nach der vollständigen Prüfung darf der Treiber überhaupt schreiben.
-// Ein fehlgeschlagener Leseauftrag kann nie eine Formatierung auslösen.
+// The driver may write only after successful validation of the entire medium.
+// A failed read can never trigger formatting.
 fn matches(dev: u64, blank: bool) -> bool {
     let mut offset = 0u64;
     while offset < SIZE {
@@ -183,9 +183,9 @@ fn mount(dev: u64, template: u64) -> bool {
     if !vault::classic() {
         return false;
     }
-    // Der Header der Notiz entscheidet nur, welche Prüfung versucht wird.
-    // Die Längen und alle Daten (auch Leerraum und der letzte Sektor)
-    // werden vor dem ersten Schreibzugriff separat geprüft.
+    // The note header selects only the validation procedure to try.
+    // Check lengths and all data independently, including unused space
+    // and the final sector, before the first write.
     if !request(dev, IN, crate::lumafs::NOTE, 8192) {
         return false;
     }
@@ -212,7 +212,7 @@ fn disable(dev: u64) {
     unsafe {
         write(DEVICE, 0);
     }
-    // Keine weiteren Requests oder Zugriffe auf den DMA-Puffer nach Fehlern.
+    // Stop requests and DMA buffer accesses after an error.
     set(dev, 0x70, 0);
     let mut limit = 100000u64;
     while reg(dev, 0x70) != 0 && limit > 0 {
@@ -274,8 +274,8 @@ pub fn begin() -> bool {
         disable(dev);
         return false;
     }
-    // Vor jedem Speichern das komplette Medium erneut mit dem zuletzt
-    // geprüften Zustand vergleichen. Ein fremdes Medium bleibt unangetastet.
+    // Before each save, compare the entire medium against its last
+    // validated state. Leave unrecognized media untouched.
     if !matches(dev, false) {
         disable(dev);
         return false;
@@ -295,7 +295,7 @@ pub fn commit(files: bool) -> bool {
         disable(dev);
         return false;
     }
-    // VolumeDirty und PercentInUse sind aus der Boot-Prüfsumme ausgenommen.
+    // The boot checksum excludes VolumeDirty and PercentInUse.
     unsafe {
         put(CACHE + 106, 2);
     }

@@ -1,6 +1,6 @@
-//! Apple Device Tree. Vor dem ersten Gerätezugriff den gesamten Baum prüfen.
-//! Alle Längen sind Little Endian. Nur Bytes lesen, denn 64-Bit-Werte in
-//! diesem Format können schon auf Vier-Byte-Grenzen beginnen.
+//! Validate the entire Apple Device Tree before accessing any device. Lengths
+//! are little-endian. Read one byte at a time because 64-bit fields can begin at
+//! four-byte boundaries.
 pub fn byte(a: u64) -> u64 {
     unsafe { crate::phys::byte(a) }
 }
@@ -100,8 +100,8 @@ pub fn covered(node: u64, key: u64, base: u64, bytes: u64, stop: u64) -> bool {
     base <= stop && span >= bytes && span <= stop - base
 }
 
-// Ein Bootkern. Die zwei Grenzen gelten nur von der abgeschlossenen
-// Strukturprüfung bis zum letzten Gerätevergleich. Kein Knoten entkommt.
+// Only the boot CPU uses these bounds, from the end of structural validation
+// through the last device match. No node escapes this interval.
 fn index() -> u64 {
     (&raw const crate::__report) as u64 + 128
 }
@@ -181,8 +181,8 @@ impl Tree {
             p = following;
             count = count + 1;
         }
-        // Alle vollständigen Schlüssel sind pro Knoten eindeutig.
-        // Bitfeld als Vorfilter, genauer Vergleich nur bei Kollisionen.
+        // Full keys must be unique within a node. Use a bitset to filter
+        // candidates before comparing collisions.
         let mut seen = 0u64;
         let mut key = n + 8;
         while key < p {

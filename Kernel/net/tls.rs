@@ -1,6 +1,6 @@
-//! TLS 1.3 für eine bestätigte HTTP-Anfrage. Je Ziel ein gewähltes
-//! Serverzertifikat, X25519, RSA-PSS und TLS_CHACHA20_POLY1305_SHA256.
-//! RFC 8446 §§4, 5 und 7. Keine Wiederaufnahme, 0-RTT oder Protokollwechsel.
+//! TLS 1.3 for one confirmed HTTP request. One selected server certificate
+//! per destination, X25519, RSA-PSS and TLS_CHACHA20_POLY1305_SHA256.
+//! RFC 8446 §§4, 5 and 7. No resumption, 0-RTT or protocol switching.
 use super::*;
 #[path = "tls/cert.rs"]
 mod cert;
@@ -36,8 +36,8 @@ const TRANSCRIPT: u64 = WORK + 0x6000;
 const RECORD: u64 = WORK + 0x16000;
 pub(super) const TX: u64 = WORK + 0x1b000;
 const TOTAL: u64 = 0x1c000;
-// Öffentliche Zielzuordnungen hinter dem bei jedem Abruf geleerten Arbeitsbereich.
-// [0xc9020000, 0xc9038010), 16 Byte Kopf und bis zu acht feste Einträge.
+// Public destination mappings follow the scratch area cleared on each fetch.
+// [0xc9020000, 0xc9038010), 16-byte header and up to eight fixed entries.
 const PINS: u64 = WORK + TOTAL;
 const SLOT: u64 = 0x3000;
 const MAX_PINS: u64 = 8;
@@ -112,7 +112,7 @@ fn valid_list() -> bool {
     true
 }
 pub(super) fn init() {
-    // Das bisherige Einzelformat einmalig in dieselbe Tabelle übernehmen.
+    // Import the previous single-entry format once into the same table.
     if at(TRUST) != 0 {
         if at(PINS) != 0 || !valid_pin(TRUST) {
             save(TRUST, 0);
@@ -136,7 +136,7 @@ pub(super) fn init() {
     wipe();
     set(BASE_POINT, 9);
     sha(b"abc" as *const _ as u64, 3, TH);
-    // FIPS 180-4 und RFC 7748, Abschnitt 6.1.
+    // FIPS 180-4 and RFC 7748 section 6.1.
     let ok=!same32(SEED,ZERO)
         &&same32(TH,b"\xba\x78\x16\xbf\x8f\x01\xcf\xea\x41\x41\x40\xde\x5d\xae\x22\x23\xb0\x03\x61\xa3\x96\x17\x7a\x9c\xb4\x10\xff\x61\xf2\x00\x15\xad" as *const _ as u64)
         &&x25519::compute(b"\x77\x07\x6d\x0a\x73\x18\xa5\x7d\x3c\x16\xc1\x72\x51\xb2\x66\x45\xdf\x4c\x2f\x87\xeb\xc0\x99\x2a\xb1\x77\xfb\xa5\x1d\xb9\x2c\x2a" as *const _ as u64,BASE_POINT,TH)
@@ -167,7 +167,7 @@ pub(super) fn authorize(t: &http::Target) -> u64 {
     if at(TRUST) != 1 {
         return 0;
     }
-    // Der Browser arbeitet seriell. Vor jedem Aufbau die letzte Auswahl verwerfen.
+    // The browser runs serially. Clear the last selection before each connection.
     clear(TRUST + 8, SLOT - 8);
     if !valid_list() {
         return 0;
@@ -216,8 +216,8 @@ fn wrap(p: u64, n: u64, kind: u64, seq: u64) -> u64 {
     }
     n + 22
 }
-// Das einzelne GET belegt Sequenz 0 unter dem Anwendungsschlüssel.
-// close_notify folgt mit 1. Keine Wiederverwendung einer Verbindung.
+// The single GET uses sequence number 0 under the application key.
+// close_notify follows with 1. Connections are never reused.
 pub(super) fn goodbye() -> u64 {
     set(TX + 5, 1);
     set(TX + 6, 0);
@@ -257,8 +257,8 @@ impl Session {
         put16(TX + 1, 0x0301);
         set(p, 1);
         put16(p + 4, 0x0303);
-        // HMAC mit getrennten Domänen. Der Startwert stammt aus der anonymen
-        // Pipe und wird vor dem Senden für die nächste Verbindung erneuert.
+        // Domain-separated HMAC. The seed comes from the anonymous pipe.
+        // Refresh it for the next connection before sending.
         mac(SEED, b"client" as *const _ as u64, 6, p + 6);
         mac(SEED, b"secret" as *const _ as u64, 6, SECRET);
         mac(SEED, b"update" as *const _ as u64, 6, SEED);
@@ -487,7 +487,7 @@ impl Session {
             return true;
         }
         if tag == 22 {
-            // Sitzungsangebote verwerfen. Keine Änderung der Schlüssel.
+            // Discard session offers and leave the keys unchanged.
             let mut off = 0u64;
             while off + 4 <= len {
                 if b(p + off) != 4 {
@@ -536,7 +536,7 @@ impl Session {
     }
 }
 
-// Derselbe SHA-256-Code für die Zulassungsprüfung eines lokalen ELF.
+// Reuse the SHA-256 implementation for local ELF admission checks.
 pub(super) fn digest(p: u64, n: u64, out: u64) {
     hash::sha(p, n, out);
     wipe();

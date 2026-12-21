@@ -1,5 +1,5 @@
-//! PL011 UART1 mit 115200 Baud, 8N1, ohne Hardware-Flusssteuerung.
-//! Polling auf CPU 0. Die Konsole bleibt auf UART0.
+//! PL011 UART1 at 115200 baud, 8N1, without hardware flow control.
+//! CPU 0 polls the device. The console stays on UART0.
 const BASE: u64 = 0x09040000;
 pub const TIMEOUT: u64 = 256;
 
@@ -30,15 +30,15 @@ pub fn until(seconds: u64) -> u64 {
     now() + hz * seconds
 }
 pub fn configure() {
-    set(0x30, 0); // CR aus
-    set(0x38, 0); // Interrupts maskieren
+    set(0x30, 0); // Disable CR
+    set(0x38, 0); // Mask interrupts
     set(0x44, 0x7ff);
     set(0x04, 0); // ECR
-                  // APB 24 MHz / (16 * 115200) = 13 + 1/48, auf 13+1/64 gerundet.
+                  // APB 24 MHz / (16 * 115200) = 13 + 1/48, rounded to 13+1/64.
     set(0x24, 13);
     set(0x28, 1);
-    set(0x2c, 0x70); // 8 Bit, FIFO
-    set(0x30, 0x301); // RXE, TXE und UARTEN
+    set(0x2c, 0x70); // 8 bits, FIFO
+    set(0x30, 0x301); // RXE, TXE and UARTEN
 }
 pub fn readable() -> bool {
     reg(0x18) & 16 == 0

@@ -1,5 +1,5 @@
-//! Gemeinsame EL1-Identitätsabbildung, private dreistufige TTBR0-Bäume je Prozess.
-//! 39 Bit VA, 4 KiB Granulat, EL1 führt niemals Code aus schreibbaren Seiten aus.
+//! Shared EL1 identity mapping and private three-level TTBR0 trees per process.
+//! 39-bit VAs, 4 KiB granule. EL1 never executes code from writable pages.
 use crate::ensure;
 use crate::memory::{read, write, Frames, BASE, END, PAGE, SYSTEM};
 pub const CODE: u64 = 0x80000000;
@@ -15,7 +15,7 @@ const K_RW: u64 = AF_SH | PXN | UXN;
 const K_RX: u64 = AF_SH | UXN | 0x80;
 const K_RO: u64 = K_RW | 0x80;
 const MMIO: u64 = NG | 0x604 | PXN | UXN | 1;
-// Alle EL0-Übersetzungen sind nicht global, auch beim gemeinsamen Code.
+// All EL0 translations are non-global, including shared code.
 const NG: u64 = 1u64 << 11;
 pub(super) const USER_RW: u64 = AF_SH | PXN | UXN | NG | 0x40 | 3;
 pub(super) const USER_RX: u64 = AF_SH | PXN | NG | 0xc0 | 3;
@@ -43,8 +43,8 @@ fn sync() {
     }
 }
 pub fn switch(ttbr: u64) {
-    // Kernel 0, Prozesse 1..64, Programme ab 128. Der ASID-Wechsel erhält die übrigen
-    // Übersetzungen. Alle globalen EL1-Abbildungen sind identisch.
+    // ASIDs use 0 for the kernel, 1..64 for processes and 128 onward for programs.
+    // Changing ASIDs preserves other translations. Global EL1 mappings are identical.
     unsafe {
         asm!("dsb ishst","msr ttbr0_el1, {}","isb",in(reg)ttbr,options(nostack));
     }
@@ -60,7 +60,7 @@ pub fn init(frames: &mut Frames) -> u64 {
     unsafe {
         write(root, devices | TABLE);
         write(root + 8, ram | TABLE);
-        // Nur EL1. Hier liegen RAM-Volume und Importmarke.
+        // EL1 only. Holds the RAM volume and import flag.
         write(root + 24, 0xc0000000 | K_RW | 1);
         write(devices + 64 * 8, 0x08000000 | MMIO);
         write(devices + 72 * 8, 0x09000000 | MMIO);
@@ -89,15 +89,15 @@ pub fn init(frames: &mut Frames) -> u64 {
             write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RW | 1);
             pa = pa + 0x200000;
         }
-        // Die eingebetteten EL0-Programme und Gewichte folgen direkt auf
-        // den Frame-Pool. Das direkte EL1-Mapping bleibt RO + PXN + UXN.
+        // The embedded EL0 programs and weights follow the frame pool.
+        // The direct EL1 mapping stays RO + PXN + UXN.
         while pa < (&raw const __programs_end) as u64 {
             write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RO | 1);
             pa = pa + 0x200000;
         }
-        // Die kleine Identitätsabbildung der Geräte ist pro ASID lokal.
-        // Bei Linux-ELFs enthält der niedrige Adressbereich nur Nutzerseiten.
-        // Der IRQ-Pfad benötigt den GIC dennoch unter jedem TTBR0.
+        // The small identity mapping for devices is local to each ASID.
+        // For Linux ELF binaries, only user pages occupy the low address range.
+        // The IRQ path still requires the GIC under every TTBR0.
         ensure(pa <= 0x4fc00000, 0x20f);
         write(ram + 126 * 8, 0x09000000 | MMIO);
         write(ram + 127 * 8, 0x08000000 | MMIO);
@@ -106,8 +106,8 @@ pub fn init(frames: &mut Frames) -> u64 {
             write(ram + ((pa - 0x40000000) >> 21) * 8, pa | K_RW | 1);
             pa = pa + 0x200000;
         }
-        // Separate 4 GiB für Gewichte als vier privilegierte 1-GiB-Blöcke.
-        // Der normale Pool hat weiterhin ausschließlich seine 126 MiB.
+        // A separate 4 GiB for weights in four privileged 1 GiB blocks.
+        // The regular pool remains limited to 126 MiB.
         let mut i = 4u64;
         while i < 8 {
             write(root + i * 8, (i << 30) | K_RW | 1);
@@ -121,7 +121,7 @@ pub fn init(frames: &mut Frames) -> u64 {
 pub fn enable(root: u64) {
     unsafe {
         // MAIR 0 = WB/WA, 1 = Device-nGnRE. T0SZ=25, TG0=4KiB,
-        // IPS=36, EPD1=1, A1=0 und AS=0 (8 Bit ASID aus TTBR0).
+        // IPS=36, EPD1=1, A1=0 and AS=0 (8-bit ASID from TTBR0).
         asm!("dsb sy","msr mair_el1, {mair}","msr tcr_el1, {tcr}",
              "msr ttbr1_el1, xzr","isb", mair=in(reg)0x04ffu64,
              tcr=in(reg)0x180993519u64,options(nostack));
@@ -137,8 +137,8 @@ pub fn enable(root: u64) {
     }
 }
 
-// Pro EL0-Prozess eine 2-MiB-Region für das Programm, Daten und Stacks. Die erste Seite enthält das
-// gemeinsame, unveränderliche Programm. Alle anderen gültigen Einträge sind privat.
+// Each EL0 process has a 2 MiB region for code, data and stacks. The first page
+// holds the shared immutable program. All other valid entries are private.
 pub struct Space {
     pub owner: u64,
     root: u64,
@@ -255,8 +255,8 @@ impl Space {
     pub fn drop_stack(&self, frames: &mut Frames, tid: u64) {
         ensure(self.unmap(frames, Self::stack_top(tid) - PAGE), 0x204);
     }
-    // Nur unter aktivem Kernel-Root. Die PID wird erst nach Rückkehr neu
-    // vergeben. Seite 0 enthält kein prozesseigenes RAM.
+    // Run only with the kernel root active. The PID can be reused once this
+    // function returns. Page 0 contains no process-owned RAM.
     pub fn destroy(&mut self, frames: &mut Frames) {
         let active: u64;
         unsafe {
@@ -270,7 +270,7 @@ impl Space {
             asm!("dsb ishst","tlbi aside1is, {}","dsb ish","isb",
                 in(reg)(self.owner << 48),options(nostack));
         }
-        // Vor dem Abbau alle Modellansichten mit ihren Referenzen lösen.
+        // Release all model views and their references before teardown.
         let mut i = 64u64;
         while i < 72 {
             ensure(unsafe { read(self.root + i * 8) } == 0, 0x208);

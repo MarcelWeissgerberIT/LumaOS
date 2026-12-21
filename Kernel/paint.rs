@@ -1,5 +1,5 @@
-//! CPU-Renderer. Die Higgsfield-Landschaft kommt aus der Starttextur.
-//! Fenster und eigene Bitmap-Schrift werden erst im Gast zusammengesetzt.
+//! CPU renderer. The boot texture supplies the Higgsfield landscape.
+//! The guest composites windows and the custom bitmap font.
 #[path = "mark.rs"]
 mod mark;
 use crate::display::{ATLAS, HEIGHT, SCREEN, WIDTH};
@@ -49,9 +49,9 @@ fn copy(dst: u64, src: u64) {
         i = i + 32;
     }
 }
-// Filterung auf einem 8-Pixel-Raster, dann bilinear auf die Bildschirmgröße.
-// Die Farbkanäle werden getrennt verrechnet. Kein fremder Fensterinhalt wird
-// als Textur gelesen. Fenster am gleichen Ort sehen dieselbe Landschaft.
+// Filter on an 8-pixel grid and bilinearly scale to the screen.
+// Process color channels separately. Only the landscape supplies texture
+// data, so windows in the same position show the same landscape.
 const FROST: u64 = 0xc7400000;
 const GRID: u64 = 0xc7800000;
 pub fn mix(a: u64, b: u64, t: u64) -> u64 {
@@ -148,8 +148,8 @@ pub fn wallpaper(evening: bool) {
         y = y + 1;
     }
 }
-// Deckung eines Randpixels am Viertelkreis. Die radialen Abstände
-// sind in halben Pixeln angegeben. Außerhalb des Saums entfällt die Division.
+// Edge pixel coverage for a quarter circle. Radial distances are
+// in half-pixels. Skip division outside the edge band.
 fn coverage(col: u64, row: u64, r: u64) -> u64 {
     if col >= r || row >= r {
         return 255;
@@ -181,7 +181,7 @@ fn cutout(row: u64, h: u64, r: u64) -> u64 {
     }
     n
 }
-// Der Rahmen folgt der Rundung. Ein heller Saum oben fängt das Licht.
+// The border follows the curve. A bright upper edge catches the light.
 pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
     if x + w > WIDTH || y + h > HEIGHT || w < 2 * r || h < 2 * r {
         return;
@@ -230,7 +230,7 @@ pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
     }
 }
 pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {
-    // Ein weicher, versetzter Rand. Nur die schmalen Außenstreifen mischen.
+    // Soft offset border. Blend only the narrow outer strips.
     let mut spread = 20u64;
     while spread > 0 {
         let mut j = 0u64;
@@ -283,8 +283,8 @@ pub fn shade(x: u64, y: u64, w: u64, h: u64, c: u64, alpha: u64) {
         row = row + 1;
     }
 }
-// Das Higgsfield-Motiv geht am Rand in den gefilterten Fenstergrund über.
-// Die Textur ist unabhängig von den App-Daten und bleibt in EL1.
+// The Higgsfield artwork fades into the filtered window background.
+// The texture stays in EL1, independent of application data.
 pub fn highlight(x: u64, y: u64, w: u64) {
     if unsafe { crate::memory::read(0xc300d038) } != 1 {
         return;
@@ -338,7 +338,7 @@ pub fn preview(x: u64, y: u64, w: u64, h: u64, blue: bool) {
     } else {
         ATLAS
     };
-    // Querformat beibehalten, auch wenn das Fenster breiter gezogen wird.
+    // Keep the landscape aspect ratio as the window widens.
     let wide = w * 9 >= h * 16;
     let span_x = if wide { 2720 } else { div(1530 * w, h) };
     let span_y = if wide { div(2720 * h, w) } else { 1530 };
@@ -380,7 +380,7 @@ pub fn pointer(x: u64, y: u64, show: bool) {
             if !show {
                 set(SCREEN + at, rgb(BACK + at));
             } else {
-                // Supersampling der Pfeilkontur, damit Diagonalen nicht ausfransen.
+                // Supersample the arrow outline to smooth diagonal edges.
                 let mut n = 0u64;
                 let mut outer = 0u64;
                 let mut inner = 0u64;
@@ -572,7 +572,7 @@ fn ink(x: u64, y: u64, p: u64, color: u64, span: u64) {
         row = row + 1;
     }
 }
-// Editor und Textbrowser behalten die Zellenbreite für den Cursor.
+// The editor and text browser retain the cell width for caret positioning.
 pub fn letter(x: u64, y: u64, c: u64, color: u64, _scale: u64) {
     let p = face(c, REGULAR);
     let w = advance(p, REGULAR);

@@ -1,6 +1,6 @@
-//! Genau ein aktiver TCP-Strom im Gast. Das Programm sieht nur die drei
-//! Testnetz-Adressen aus /etc/hosts. DNS und SNI werden dem Ziel zugeordnet.
-//! Keine Weitergabe von Dateideskriptoren an das Hostsystem.
+//! One active TCP stream in the guest. The program sees only the three test
+//! network addresses in /etc/hosts. DNS and SNI correspond to the destination.
+//! File descriptors stay in the guest.
 use super::{abi, error, session};
 use crate::{
     memory::{read, write},
@@ -43,8 +43,8 @@ pub(super) fn close(obj: u64) {
     }
 }
 pub(super) fn ready(obj: u64) -> u64 {
-    // Ein bestehender Socket muss auch nach Geräteausfall den Fehler
-    // melden können. Für neue Verbindungen bleibt ein aktives Gerät nötig.
+    // An existing socket must report errors even after device failure. New
+    // connections still require an active device.
     if !session::online() {
         return 0x18;
     }
@@ -139,7 +139,8 @@ fn option(t: u64, obj: u64, level: u64, key: u64, p: u64, size: u64, query: bool
         }
         let value = abi::load(t, p, 4);
         if level == 6 && key == 1 && value <= 1 {
-            // Der synchrone TCP-Sender puffert keine kleinen Segmente per Nagle.
+            // The synchronous TCP sender never coalesces small segments with
+            // Nagle's algorithm.
             save(obj + 48, value);
             return 0;
         }
@@ -211,7 +212,7 @@ fn stream(t: u64, obj: u64, p: u64, n: u64, send: bool, flags: u64) -> u64 {
             return error(11);
         }
         if got == 0 {
-            // Bereits empfangene Bytes zuerst ausliefern, danach den Fehler.
+            // Deliver bytes already received before reporting the error.
             return error(wire::take_error());
         }
         let ok = abi::transfer(t, p, DATA, got, true);

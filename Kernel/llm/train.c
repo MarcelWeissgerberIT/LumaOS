@@ -1,5 +1,5 @@
-// LumaOS. Trainingsprogramm fuer den Entwicklungsrechner, C11.
-// Decoder mit einem kausalen Attention-Kopf, zwei Residuen und RMSNorm.
+// C11 trainer for the development host. The decoder uses one causal
+// attention head, two residual paths and RMSNorm.
 #include <math.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -106,8 +106,8 @@ static void softmax(float *p, int n) {
     for (int i=0; i<n; ++i) p[i]/=sum;
 }
 
-// Teacher forcing. Die Verlustfunktion zaehlt nur die Antwort und END.
-// K und V sind im Training ueber alle nachfolgenden Positionen gekoppelt.
+// With teacher forcing, only the answer and END contribute to the loss.
+// During training, K and V are shared across subsequent positions.
 static float example(const Example *ex) {
     float x[C][D], k[C][D], v[C][D];
     float dx[C][D]={0}, dk[C][D]={0}, dv[C][D]={0};

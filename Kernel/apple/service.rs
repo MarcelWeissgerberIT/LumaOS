@@ -1,5 +1,5 @@
-//! Zwei feste, kooperativ laufende EL0-Dienste. Sie teilen keine Daten.
-//! Der Aufruf akzeptiert ausschließlich Registerwerte, keine EL0-Zeiger.
+//! Two fixed, cooperative EL0 services with private data. The call accepts
+//! register values only and never follows EL0 pointers.
 use crate::phys::{read, write};
 use crate::screen::Video;
 use crate::{ensure, ipc, mmu};
@@ -181,7 +181,7 @@ pub fn run(fb: &Video, report: u64) -> ! {
         let text = display.step(received, 0, (&raw const format_resume) as u64, count);
         ensure(valid(text), 0xa43);
         fb.clock(text);
-        // Erst nach dem vollständigen Bilddurchlauf die Sequenz aktualisieren.
+        // Update the sequence only after a complete frame.
         unsafe {
             write(report + 184, seconds);
             write(report + 192, text);

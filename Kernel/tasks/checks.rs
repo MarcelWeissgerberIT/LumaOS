@@ -1,8 +1,8 @@
-//! Prüfungen des Schedulers, der EL0-Ausnahmen und der Speichergrenzen.
+//! Tests for scheduling, EL0 exceptions and memory limits.
 use super::*;
 
-// Absichtlich außerhalb der Scheduling- und Trap-Logik. Die Fehler der
-// Testprogramme sind erwartete Ergebnisse, keine Sonderpfade im Scheduler.
+// Keep checks outside the scheduler and trap handlers. Faults in the
+// test programs are expected results and require no special scheduling.
 fn check_fault(proc: &Process, va: u64, expected: u64) {
     say!(b"FAULT pid=\0");
     hex(proc.vm.owner);
@@ -104,7 +104,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         ensure(ptr != 0, 0x350);
         let proc = unsafe { &mut *(ptr as *mut Process) };
         if mode == 0 {
-            // Der Angriffsversuch von PID 11 muss eine noch belegte Seite treffen.
+            // The access attempt by PID 11 must target a page still in use.
             proc.paused = 1;
             peer = proc.vm.data_frame();
             say!(b"EL0 private VA=0x80001000 frameA=\0");
@@ -146,8 +146,8 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     newline();
 }
 
-// Der Pooltest hat bis auf acht Frames alle freien Seiten belegt. So testen
-// wir die Vergabe an echte Prozesse und Threads unter Speicherdruck.
+// The pool test has allocated all but eight free frames. This exercises
+// allocation for real processes and threads under memory pressure.
 pub fn pressure(frames: &mut Frames, kernel: u64) {
     ensure(frames.free == 8, 0x370);
     let mut queue = Queue::create(frames, kernel);
@@ -173,7 +173,7 @@ pub fn pressure(frames: &mut Frames, kernel: u64) {
         0x375,
     );
     ensure(proc.spawn(frames, CODE, 0) == 2 && frames.free == 0, 0x376);
-    // TLS und ein Allzweckregister beim Recycling desselben Slots prüfen.
+    // Check TLS and a general-purpose register when recycling the same slot.
     unsafe {
         write(proc.context(1) + 272, 9);
         write(proc.context(1) + 56, 1);
@@ -193,10 +193,10 @@ pub fn pressure(frames: &mut Frames, kernel: u64) {
     ensure(frames.free == 8 && queue.active == 0, 0x377);
 }
 
-// Bei einer pausierten virtuellen CPU kann eine Zeitscheibe bereits vor
-// dem ersten EL0-Schreibzugriff enden. Eine Unterbrechung allein belegt
-// keinen Fortschritt. Wir prüfen deshalb zwei vollständige Stichproben
-// und verlängern nur das Messfenster, nie das Zeitbudget eines Threads.
+// When a virtual CPU pauses, a time slice may expire before the first
+// EL0 write. An interrupt alone cannot show progress. Compare two
+// complete samples and extend only the observation window. Keep
+// each thread's time budget unchanged.
 pub(super) fn measure(
     queue: &mut Queue,
     frames: &mut Frames,
@@ -214,8 +214,8 @@ pub(super) fn measure(
             while queue.visits < target {
                 ensure(queue.step(frames, slice) == 0, code);
             }
-            // Bis alle Zähler fortgeschritten sind, bleibt die letzte
-            // vollständige Stichprobe unverändert im privaten EL1-Speicher.
+            // Keep the last complete sample unchanged in private EL1 memory
+            // until every counter has advanced.
             let mut ready = true;
             let mut p = 0u64;
             while p < processes {
@@ -261,8 +261,8 @@ pub(super) fn measure(
     irqs
 }
 
-// Belege alle Slots. Die Test-Threads zählen ohne freiwillige Unterbrechung.
-// Zwei Messpunkte zeigen, ob auch nach dem Start jeder Thread weiterläuft.
+// Fill every slot. The test threads count without yielding voluntarily.
+// Two samples show whether each thread keeps running after startup.
 pub fn capacity(frames: &mut Frames, kernel: u64) {
     let before = frames.free;
     let mut queue = Queue::create(frames, kernel);

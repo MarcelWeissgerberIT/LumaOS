@@ -80,8 +80,8 @@ def rust():
         for start in range(0, SIZE, 8):
             words.append(int.from_bytes(row[start:start + 8], 'little'))
     lines = [f'        {i} => 0x{v:016x},' for i, v in enumerate(words) if v]
-    return '''//! LumaOS-Marke aus Desktop/LumaOS.svg. Mit python3 Desktop/mark.py erzeugt.
-//! Acht Abdeckungswerte je Wort, links das niederwertigste Byte.
+    return '''//! LumaOS mark generated from Desktop/LumaOS.svg by Desktop/mark.py.
+//! Eight coverage values per word, least significant byte on the left.
 pub fn alpha(x: u64, y: u64) -> u64 {
     if x >= 24 || y >= 24 {
         return 0;

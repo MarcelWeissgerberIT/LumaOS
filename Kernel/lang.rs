@@ -1,6 +1,6 @@
-//! Minimale Definitionen für den gewählten no_core-Compiler.
-//! Die Operationen auf u64 werden vom Compiler als CPU-Operationen erzeugt.
-//! Kein allgemeines Trait-System und kein eigener Ersatz für libcore.
+//! Minimal definitions for the selected no_core compiler.
+//! The compiler emits native CPU instructions for operations on u64.
+//! Only the required traits are defined here. This is not a libcore replacement.
 #[lang = "sized"]
 pub trait Sized {}
 #[lang = "copy"]
@@ -86,7 +86,7 @@ impl PartialOrd for u64 {
     }
 }
 
-// Muster mit benannten u64-Konstanten, etwa die Fenster-IDs.
+// Pattern matching for named u64 constants such as window IDs.
 #[lang = "structural_peq"]
 pub trait StructuralPartialEq {}
 impl StructuralPartialEq for u64 {}

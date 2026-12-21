@@ -1,5 +1,5 @@
-//! VirtIO 1.3 §5.1. Queue 0 empfängt, Queue 1 sendet. Ohne Offloads,
-//! mehrere Empfangspuffer pro Paket oder Interrupts. Ethernet ohne VLAN.
+//! VirtIO 1.3 §5.1. Queue 0 receives, queue 1 transmits. One receive buffer
+//! per packet, no offloads or interrupts. Ethernet without VLANs.
 use super::*;
 
 const RX: u64 = BASE;
@@ -60,7 +60,7 @@ fn transmit(n: u64) -> bool {
         }
         idle();
     }
-    // Ein ungeklärter DMA-Status verbietet die Wiederverwendung des Puffers.
+    // Never reuse the buffer while DMA status is unknown.
     save(DEVICE, 0);
     virtio::set(dev, 0x70, 0);
     false
@@ -166,7 +166,7 @@ pub(super) fn route(peer: u64) -> bool {
     false
 }
 
-// Internet-Prüfsumme, auch für ungerade Datenlängen.
+// Internet checksum for even and odd byte counts.
 fn checksum(addr: u64, n: u64, mut sum: u64) -> u64 {
     let mut i = 0u64;
     while i + 1 < n {
@@ -218,7 +218,7 @@ pub(super) fn send(peer: u64, proto: u64, n: u64) -> bool {
     transmit(ETH + 20 + n)
 }
 
-// Liefert ausschließlich geprüfte, nicht fragmentierte IP-Pakete des Peers.
+// Return only validated unfragmented IP packets from the peer.
 pub(super) fn packet(peer: u64, proto: u64, deadline: u64, data: &mut u64) -> u64 {
     while ticks() < deadline {
         let n = receive(deadline);

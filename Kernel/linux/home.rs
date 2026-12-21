@@ -1,8 +1,7 @@
-//! Privates RAM-Dateisystem eines Prozesses auf CPU 0. Nur die Sitzung darf
-//! ausgewählte Dateien und Startdaten einspielen oder auth.json übernehmen.
-//! Der Gast schreibt in sein Home-Verzeichnis und in /tmp. Unter /project
-//! darf er nur den Inhalt einzeln freigegebener RAM-Kopien bearbeiten.
-//! Symlinks werden gespeichert und ausgelesen, niemals verfolgt.
+//! Private RAM filesystem for one process on CPU 0. Only the session may import
+//! selected files and startup data or collect auth.json. The guest can write to
+//! its home and /tmp. Under /project it can edit only individually approved RAM
+//! copies. Symlinks can be stored and read but are never followed.
 use super::{abi, error, get, session, set, tty};
 use crate::memory::{read, write};
 use crate::vault;
@@ -10,7 +9,7 @@ use crate::vault;
 const EXE: u64 = 0xcf120000;
 const BASE: u64 = 0xcf121000;
 const FDS: u64 = 0xcf130000;
-// Wird erst beim Import gesetzt und mit dem RAM-Dateisystem verworfen.
+// Set at import time and discarded with the RAM filesystem.
 const TOOL_CONFIG: u64 = BASE;
 const PATH: u64 = BASE + 1024;
 const TARGET: u64 = PATH + 512;
@@ -38,8 +37,8 @@ const DB_END: u64 = LARGE + DB_LIMIT * DB_COUNT;
 const AUTH_LIMIT: u64 = 32752;
 const SHM: u64 = 0xcfe80000;
 const SHM_USED: u64 = END + 4096;
-// Nach den Datenbankplätzen. Anzahl und bis zu 32 Knoten in der Reihenfolge
-// der erfolgreichen EL1-Importe. reset() löscht auch diese Tabelle.
+// After the database slots, store a count and up to 32 nodes in successful EL1
+// import order. reset() clears this table too.
 const PROJECT_INDEX: u64 = SHM_USED + 128;
 const PROJECT_RW: u64 = 3;
 const CWD: u64 = 0xffffff9c;
@@ -95,8 +94,8 @@ fn path(t: u64, p: u64, dst: u64) -> u64 {
     }
     error(36)
 }
-// FD 16..55 gehören den Ereignissen und dem Terminal. Nur die geprüfte
-// Codex-Sitzung darf 40 weitere Dateien für Datenbanken und Journale öffnen.
+// FDs 16..55 belong to events and the terminal. Only the verified Codex session
+// may open 40 more files for databases and journals.
 pub(super) fn descriptor(fd: u64) -> bool {
     (fd >= 3 && fd <= 15) || (fd >= 56 && fd <= 95 && session::active())
 }
@@ -135,8 +134,8 @@ fn suffix(node: u64, pattern: u64, n: u64) -> bool {
     size > n && equal(node + 32 + size - n, pattern, n)
 }
 
-// Ausschließlich separat angelegte, private *-shm-Dateien. Ihre physischen
-// Seiten bleiben bis zum Sitzungsende reserviert, auch nach unlink/close.
+// Only separately created, private *-shm files are eligible. Their physical
+// pages stay reserved until session end, even after unlink or close.
 pub(super) fn shared(fd: u64, len: u64, prot: u64, off: u64) -> u64 {
     let f = handle(fd);
     if !session::active()
@@ -196,9 +195,9 @@ fn capacity(node: u64) -> u64 {
 fn identity(node: u64) -> bool {
     r(extra(node) + 8) == 2
 }
-// Acht getrennte Erweiterungen für SQLite, Journal und temporäre Dateien.
-// SQLite verwendet auch sofort entlinkte, namenlose Zwischendateien.
-// Authentifizierung, Projektdateien und SHM-Puffer behalten ihre Grenzen.
+// Eight separate extensions for SQLite, journals and temporary files. SQLite
+// also uses unnamed temporary files unlinked immediately. Identity files,
+// project files and SHM buffers retain their limits.
 fn maximum(node: u64) -> u64 {
     if r(node + 8) == PROJECT {
         return LIMIT;
@@ -257,8 +256,8 @@ fn writable(node: u64) -> bool {
         || node == TEMP
         || (node >= FIRST && node < END && node != r(TOOL_CONFIG) && r(node + 8) != PROJECT)
 }
-// Getrennt von writable(): Eine Datenfreigabe erlaubt weder chmod noch
-// Verzeichnisänderungen, Shared Memory oder größere Datenbankbereiche.
+// Independent of writable(). Data access grants no permission for chmod,
+// directory changes, shared memory or larger database regions.
 fn write_data(node: u64) -> bool {
     writable(node)
         || (session::active()
@@ -305,7 +304,7 @@ pub(super) fn init() {
         install(ETC, ROOT, DIR | 0o500, text!(b"etc"), 3);
         install(SSL, ETC, DIR | 0o500, text!(b"ssl"), 3);
         install(CERTS, SSL, DIR | 0o500, text!(b"certs"), 5);
-        // Auch beim ersten Login verweist CODEX_HOME auf ein Verzeichnis.
+        // CODEX_HOME points to a directory even at first login.
         install(FIRST, HOME, DIR | 0o700, text!(b".codex"), 6);
     }
 }
@@ -333,8 +332,8 @@ fn exact(name: u64) -> bool {
     equal(PATH, name, 256)
 }
 
-// EL1 übergibt immer einen absoluten Pfad ohne NUL in den ersten len Bytes.
-// Schreibgeschützte Inhalte werden nur hier angelegt, nie über Gastpfade.
+// EL1 always passes an absolute path without NUL in the first len bytes. Only
+// this function creates read-only content, never a guest path.
 pub(super) fn seed(path: u64, len: u64, src: u64, n: u64) -> bool {
     if !session::active()
         || r(ROOT) == 0
@@ -442,7 +441,7 @@ fn project_node(index: u64) -> u64 {
     node
 }
 
-/// Nur EL1 kann eine bestehende Projektkopie dieser Sitzung freigeben.
+/// Only EL1 can authorize access to an existing project copy in this session.
 pub(super) fn permit(index: u64) -> bool {
     let node = project_node(index);
     if node == 0 {
@@ -453,8 +452,8 @@ pub(super) fn permit(index: u64) -> bool {
     true
 }
 
-/// dst ist ein von EL1 reservierter 64-KiB-Ausgabepuffer. Zugriffsfehler
-/// liefern INVALID ohne Ausgabe. Eine leere Datei ist ein gültiges Ergebnis.
+/// EL1 reserves 64 KiB for dst. Access failures return INVALID without output.
+/// An empty file is a valid result.
 pub(super) fn project(index: u64, dst: u64) -> u64 {
     let node = project_node(index);
     if node == 0 || !write_data(node) || dst == 0 || dst > INVALID - LIMIT {
@@ -465,8 +464,8 @@ pub(super) fn project(index: u64, dst: u64) -> u64 {
     len
 }
 
-/// Festes Ziel von codex exec -o /tmp/answer. Keine Pfadauflösung über
-/// den Gast und kein Folgen von Links. dst umfasst wie bei project 64 KiB.
+/// Fixed destination of codex exec -o /tmp/answer. No guest path resolution or
+/// symlink traversal. As with project, dst spans 64 KiB.
 pub(super) fn answer(dst: u64) -> u64 {
     if !session::active() || kind(TEMP) != DIR || dst == 0 || dst > INVALID - LIMIT {
         return INVALID;
@@ -480,8 +479,8 @@ pub(super) fn answer(dst: u64) -> u64 {
     len
 }
 
-// 0 ist ausschließlich „nicht vorhanden“. Ungültige Typen und leere oder
-// zu große Daten dürfen nicht als Abmeldung verbucht werden.
+// Only a missing file returns 0. Invalid types, empty files and oversized data
+// must never count as a logout.
 pub(super) fn auth(dst: u64, cap: u64) -> u64 {
     if !session::active() || r(ROOT) == 0 {
         return INVALID;
@@ -505,8 +504,8 @@ pub(super) fn auth(dst: u64, cap: u64) -> u64 {
     n
 }
 
-// Der Pfad beginnt am Stamm, im aktuellen Arbeitsverzeichnis oder an
-// einem Verzeichnisdeskriptor. Nur die letzte Komponente darf fehlen.
+// Resolution starts at the root, working directory or a directory descriptor.
+// Only the final component may be missing.
 fn resolve(at: u64, create: u64, exclusive: bool) -> u64 {
     let mut p = PATH;
     if get(p) == 0 {
@@ -598,7 +597,7 @@ fn held(node: u64) -> bool {
 }
 fn drop_node(node: u64) {
     if held(node) || data(node) >= SHM {
-        // Ein entfernter Name bleibt über noch offene Deskriptoren erreichbar.
+        // Open descriptors retain access after a name is removed.
         w(node + 8, 0);
         w(node + 24, 0);
         clear(node + 32, 224);
@@ -720,8 +719,8 @@ fn rename(t: u64, src: u64, at: u64, p: u64, flags: u64) -> u64 {
         drop_node(dest);
     }
     w(src + 8, parent);
-    // Eine Identitätsdatei behält das engere Limit auch dann, wenn noch
-    // geöffnete Deskriptoren nach rename oder unlink darauf zugreifen.
+    // Identity files retain the stricter limit even when accessed through open
+    // descriptors after rename or unlink.
     if !identity(src) {
         w(
             extra(src) + 8,
@@ -744,7 +743,7 @@ fn open(at: u64, flags: u64, mode: u64) -> u64 {
     let access = flags & 3;
     let create = flags & 64 != 0;
     let directory = flags & 0x4000 != 0;
-    // O_PATH öffnet einen Bezugspunkt für openat, ohne Dateizugriff.
+    // O_PATH provides an openat anchor without file access.
     let path_only = flags & PATH_ONLY != 0;
     if (path_only && (!session::active() || flags & 0x2ac000 != flags))
         || (!path_only && flags & 0xacfc3 != flags)
@@ -837,8 +836,8 @@ fn statfs(t: u64, p: u64, node: u64) -> u64 {
         }
         i = i + 256;
     }
-    // Jede freie Erweiterung ersetzt den normalen 64-KiB-Bereich eines
-    // Knotens. Die reservierten SHM- und Zertifikatsseiten sind nicht frei.
+    // Each free extension replaces a node's normal 64 KiB region. Reserved SHM
+    // and certificate pages are unavailable.
     let mut blocks = COUNT * (LIMIT >> 12);
     let mut available = free * (LIMIT >> 12);
     if session::active() {
@@ -947,10 +946,9 @@ fn offset(base: u64, delta: u64) -> u64 {
     }
 }
 
-// POSIX-Recordsperren gehören dem Prozess, nicht den Threads oder FDs.
-// Dieser Baum ist exklusiv für genau einen Prozess reserviert. Es kann
-// daher keinen fremden Sperrinhaber geben. SQLite nutzt Sperrbereiche
-// absichtlich weit hinter dem Dateiende.
+// A process owns its POSIX record locks across all threads and FDs. This tree
+// belongs to exactly one process, so there is no competing lock owner. SQLite
+// intentionally locks ranges far beyond the end of a file.
 fn lock(t: u64, f: u64, cmd: u64, ptr: u64) -> u64 {
     if !abi::valid(t, ptr, 32, false) {
         return error(14);
@@ -1248,7 +1246,7 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64) -> u64 {
         }
         let mut len = 0u64;
         while get(TARGET + len) != 0 {
-            // Keine Projektverweise in einem privaten Alias ablegen.
+            // Keep references to project data out of private aliases.
             if session::active()
                 && (len == 0 || get(TARGET + len - 1) == 47)
                 && equal(TARGET + len, text!(b"project"), 7)

@@ -1,5 +1,5 @@
-//! Statische AArch64-Programme. Nur PT_LOAD erzeugt Abbildungen. ELF- und
-//! Programmköpfe werden geprüft, bevor der Lader Nutzerseiten anfordert.
+//! Static AArch64 programs. Only PT_LOAD creates mappings. Validate the ELF and
+//! program headers before requesting user pages.
 use crate::memory::byte;
 
 const LIMIT: u64 = 384 * 1024 * 1024;
@@ -23,8 +23,8 @@ const OVERLAP: u64 = 8;
 const ENTRY: u64 = 9;
 const UNSUPPORTED: u64 = 10;
 
-// Auch eine nicht ausgerichtete Quelldatei ist zulässig. Die Aufrufer
-// verwenden nur feste Felder innerhalb bereits geprüfter Köpfe.
+// The source file may be unaligned. Callers access only fixed fields within
+// previously validated headers.
 fn le(addr: u64, bytes: u64) -> u64 {
     let mut i = 0u64;
     let mut value = 0u64;
@@ -35,9 +35,9 @@ fn le(addr: u64, bytes: u64) -> u64 {
     value
 }
 
-// Der Kopf muss in genau einer Abbildung liegen. Dateidaten und Speicher
-// beginnen darin am gleichen Versatz. Auch TLS und RELRO erzeugen hier
-// keine eigenen Seiten. Alle LOAD-Grenzen sind bereits geprüft.
+// The header must lie in exactly one mapping with matching file and memory
+// offsets. Neither TLS nor RELRO creates separate pages here. All LOAD bounds
+// have already been checked.
 fn covered(table: u64, end: u64, header: u64) -> bool {
     let ty = le(header, 4);
     let off = le(header + 8, 8);
@@ -60,8 +60,8 @@ fn covered(table: u64, end: u64, header: u64) -> bool {
             {
                 let flags = le(p + 4, 4);
                 if ty == TLS || ty == RELRO {
-                    // Abrunden der ersten RELRO-Seite darf keine anderen
-                    // beschreibbaren Daten des Segments sperren.
+                    // Rounding down the first RELRO page must leave the
+                    // segment's other writable data accessible.
                     return flags == 6 && (ty != RELRO || va == base || va & 4095 == 0);
                 }
                 if ty == EH_FRAME {
@@ -75,8 +75,8 @@ fn covered(table: u64, end: u64, header: u64) -> bool {
     false
 }
 
-/// Der Aufrufer hält den zusammenhängenden EL1-Puffer von der Prüfung bis
-/// zum Ende des Ladens unverändert. Keine Adresse aus der Datei wird gelesen.
+/// The caller keeps the contiguous EL1 buffer unchanged from validation through
+/// loading. Never dereference an address supplied by the file.
 pub(super) fn check(src: u64, n: u64) -> u64 {
     if src == 0 || n > LIMIT || src > 0xffff_ffff_ffff_ffff - n {
         return SIZE;
@@ -118,8 +118,8 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
     if bytes > n - 64 {
         return SIZE;
     }
-    // Abschnittsköpfe sind optional und werden nie geladen. Keine erweiterten
-    // Indexformate und keine außerhalb der Datei liegende Tabelle.
+    // Section headers are optional and never loaded. Reject extended index
+    // formats and tables outside the file.
     let sh = le(src + 40, 8);
     let stride = le(src + 58, 2);
     let sections = le(src + 60, 2);
@@ -160,7 +160,7 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
         let files = le(p + 32, 8);
         let mem = le(p + 40, 8);
         let align = le(p + 48, 8);
-        // Dynamischer Linker und Interpreter sind nicht verfügbar.
+        // There is no dynamic linker or interpreter.
         if ty == 2 || ty == 3 {
             return DYNAMIC;
         }
@@ -199,7 +199,7 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
             if va < 0x10000 || va >= END || mem > END - va {
                 return SIZE;
             }
-            // ELF ordnet PT_LOAD aufsteigend. Das Seitenende ist exklusiv.
+            // ELF requires ascending PT_LOAD order. The page end is exclusive.
             let first = (va >> 12) << 12;
             if first < top {
                 return OVERLAP;
@@ -218,8 +218,8 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
             }
             phdr = true;
         } else if ty == TLS {
-            // Statische TLS-Vorlage für die Laufzeit im Prozess. Der
-            // Nullanteil gehört zur späteren Kopie des jeweiligen Threads.
+            // Static TLS template for the process runtime. Each thread gets its
+            // own zero-filled tail when making a copy.
             if tls || mem == 0 || align == 0 || align > 4096 || va & (align - 1) != 0 {
                 return FORMAT;
             }
@@ -236,8 +236,8 @@ pub(super) fn check(src: u64, n: u64) -> u64 {
             }
             relro = true;
         } else if ty == EH_FRAME {
-            // Nur die Lage des Unwind-Headers wird geprüft. Dessen Inhalt
-            // interpretiert allein das Nutzerprogramm.
+            // Validate only the location of the unwind header. The user program
+            // alone interprets its contents.
             if eh_frame || (align != 4 && align != 8) || off & 3 != 0 || files < 4 || files != mem {
                 return FORMAT;
             }

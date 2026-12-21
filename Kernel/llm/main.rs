@@ -1,4 +1,4 @@
-//! Autoregressiver Decoder. Eigener, freistehender EL0-Prozess.
+//! Autoregressive decoder in a freestanding EL0 process.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -79,8 +79,8 @@ const INPUT: u64 = 128;
 const OUTPUT: u64 = 256;
 const LIMIT: u64 = 64;
 
-// Alle Adressen liegen im privaten EL0-Adressraum. Die Startumgebung
-// garantiert drei disjunkte Bereiche mit den angegebenen Längen.
+// All addresses are private to the EL0 process. The startup environment
+// guarantees three disjoint regions of the specified lengths.
 fn byte(a: u64) -> u64 {
     unsafe { *(a as *const u8) as u64 }
 }
@@ -111,8 +111,8 @@ fn letter(c: u64) -> bool {
     (c >= 97 && c <= 122) || (c >= 48 && c <= 57)
 }
 
-// Softmax benötigt nach dem Abzug des Maximums nur exp(x) für x <= 0.
-// Entwicklung von exp(x/256) bis Grad 5, dann achtmal quadrieren.
+// After subtracting the maximum, softmax requires only exp(x) for x <= 0.
+// Approximate exp(x/256) to degree five, then square eight times.
 fn exp_neg(x: f32) -> f32 {
     if x < 0.0 - 64.0 {
         return 0.0;
@@ -164,8 +164,7 @@ struct Decoder {
     scale: f32,
 }
 impl Decoder {
-    // Die Eingabe wird in Kleinbuchstaben zerlegt. Nur vollständige
-    // Worttreffer gehen in den Prompt ein.
+    // Convert input to lowercase. Only whole-word matches enter the prompt.
     fn lookup(&self, text: u64, len: u64) -> u64 {
         if len > 31 {
             return 0;
@@ -185,8 +184,8 @@ impl Decoder {
         0
     }
 
-    // Ein Token pro Schritt. Für jede Schicht bleiben K und V aller bisher
-    // verarbeiteten Positionen im privaten Speicher dieses Prozesses.
+    // Process one token per step. Each layer retains K and V for all previously
+    // processed positions in this process's private memory.
     fn step(&self, id: u64, t: u64, predict: bool) -> u64 {
         let d = self.d;
         let h = self.hidden;
@@ -215,7 +214,7 @@ impl Decoder {
             let square = stride * d;
             linear(d, d, mat + square, x, keys + t * stride);
             linear(d, d, mat + 2 * square, x, values + t * stride);
-            // Beim Prompt reicht in der letzten Schicht das Füllen des Caches.
+            // For prompt tokens, the last layer only needs to fill the cache.
             if !predict && layer + 1 == self.layers {
                 return 0;
             }
@@ -265,8 +264,8 @@ impl Decoder {
             mat = mat + 2 * h * stride;
             layer = layer + 1;
         }
-        // Greedy-Decoding. Das Maximum der Logits ist auch das Maximum
-        // der Wahrscheinlichkeiten. Eine zweite Softmax ist dafür unnötig.
+        // Greedy decoding. The maximum logit also has the highest probability,
+        // so a second softmax is unnecessary.
         parallel::calculate(mat, 0, d, self.words, x, 0, stride)
     }
 
@@ -339,8 +338,8 @@ impl Decoder {
     }
 }
 
-// data enthält eine u64-Länge, 128 Eingabebytes und 256 Ausgabebytes.
-// Der Aufrufer verwendet die Ausgabe nur bei einer positiven Rückgabelänge.
+// The data buffer contains a u64 length, 128 input bytes and 256 output bytes.
+// The caller uses the output only for positive return lengths.
 #[no_mangle]
 pub extern "C" fn generate(model: u64, bytes: u64, data: u64, scratch: u64, capacity: u64) -> u64 {
     if model == 0 {
@@ -371,7 +370,7 @@ pub extern "C" fn generate(model: u64, bytes: u64, data: u64, scratch: u64, capa
     let hidden = word(model + 24);
     let layers = word(model + 32);
     let context = word(model + 40);
-    // Feste Obergrenzen vor jeder Multiplikation verhindern Überläufe.
+    // Fixed bounds before every multiplication prevent overflow.
     if words < 4
         || words > 131072
         || d == 0

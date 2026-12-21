@@ -1,6 +1,6 @@
-//! Physische Speicherverwaltung mit 4-KiB-Seiten. Die ersten 2 MiB sind reserviert.
-//! Metadaten liegen im ausschließlich privilegiert gemappten Kernelbereich.
-//! Jeder Record besteht aus Besitzer und nächster freier physischer Adresse.
+//! Manage physical memory in 4 KiB pages. Reserve the first 2 MiB.
+//! Metadata lives in kernel memory mapped only for privileged access.
+//! Each record stores the owner and the next free physical address.
 use crate::ensure;
 pub const BASE: u64 = 0x40200000;
 pub const END: u64 = 0x48000000;
@@ -64,8 +64,8 @@ impl Frames {
             self.head = read(at + 8);
             write(at, owner);
             write(at + 8, 0);
-            // Frisches RAM ist unbekannt. Alle späteren Freigaben löschen
-            // die Daten bereits vor dem Einreihen in die Freiliste.
+            // Initial RAM contents are unknown. All subsequent frees clear
+            // the data before linking a frame into the free list.
             if state == UNTOUCHED {
                 fill_frame(pa, 0);
             }
@@ -89,7 +89,7 @@ impl Frames {
             if read(at) != owner {
                 return false;
             }
-            // Die VM entfernt alle Nutzerabbildungen vor der Freigabe.
+            // The VM removes all user mappings before releasing the frame.
             fill_frame(pa, 0);
             write(at, 0);
             write(at + 8, self.head);
@@ -118,7 +118,7 @@ impl Frames {
         ensure(a == b && zero(b), 0x109);
         self.put(101, b);
 
-        // Freiliste ganz leeren. Die Testkette liegt in den allokierten Seiten.
+        // Drain the free list. The allocated pages hold the test chain.
         let mut head = 0u64;
         let mut n = 0u64;
         while n < start {
@@ -145,7 +145,7 @@ impl Frames {
         crate::newline();
     }
 }
-// Die Steuerseite übergibt jeder CPU eine disjunkte Freiliste.
+// The control page gives each CPU a disjoint free list.
 impl Frames {
     pub fn lend(&mut self, n: u64) -> u64 {
         ensure(n > 0 && self.free >= n, 0x10d);

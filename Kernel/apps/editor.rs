@@ -1,8 +1,8 @@
-//! Begrenzter Editor. Je ein exklusiver 4-KiB-Frame für Frage und Notiz.
-//! Zeilen umbrechen, ohne die gespeicherten Bytes zu verändern.
+//! Bounded editor. The prompt and the note each own one 4 KiB frame.
+//! Wrap lines without modifying the stored bytes.
 use super::*;
-// end schließt den sichtbaren Text ab, next beginnt die nächste Zeile.
-// Bei einem untrennbaren Wort liegt derselbe Byteindex auf beiden Seiten.
+// end marks the end of visible text, next starts the next line.
+// Both point to the same byte when splitting a long word.
 struct Line {
     end: u64,
     next: u64,
@@ -66,7 +66,7 @@ impl Editor {
         if key == 141 || key == 143 {
             let at = self.location();
             let row = at >> 16;
-            // Die Zielposition bleibt über leere und kurze Zeilen erhalten.
+            // Keep the target column across blank and short lines.
             if self.goal == 0 {
                 self.goal = (at & 65535) + 1;
             }
@@ -123,7 +123,7 @@ impl Editor {
         }
         pixels
     }
-    // Ein gemeinsamer Umbruch für Anzeige, Klick und Pfeiltasten.
+    // Drawing, clicks and arrow keys use the same line breaks.
     fn line(&self, from: u64) -> Line {
         let mut i = from;
         let mut pixels = 0u64;
@@ -153,8 +153,8 @@ impl Editor {
             next: i + 1,
         }
     }
-    // Zeile und Pixelposition, je 16 Bit. Ein Klick hinter das letzte
-    // Zeichen einer umbrochenen Zeile hält die Marke auf dieser Zeile.
+    // Row and pixel position each use 16 bits. Clicking past the last
+    // character on a wrapped line keeps the caret on that line.
     fn location(&self) -> u64 {
         let mut row = 0u64;
         let mut from = 0u64;
@@ -219,7 +219,7 @@ impl Editor {
             if row >= first {
                 let py = y + 23 * (row - first);
                 let mut px = x;
-                // Eine breite Zeile kann mehrere Zeichenaufträge erfordern.
+                // A long line may require multiple drawing commands.
                 while from < line.end {
                     let n = min(TEXT_BYTES, line.end - from);
                     ui.words(CAPTION, px, py, WHITE, self.data + from, n, 0);

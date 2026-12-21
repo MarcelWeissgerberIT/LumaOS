@@ -1,6 +1,6 @@
-//! Ein eigenes schreibgeschütztes VirtIO-Blockgerät für die GGUF-Datei.
-//! Die Warteschlange bleibt in EL1. Ausschließlich das Modellprogramm
-//! erhält nach dem letzten abgeschlossenen DMA eine lesbare Abbildung.
+//! Dedicated read-only VirtIO block device for the GGUF file.
+//! The queue stays in EL1. Only the model program gets a readable
+//! mapping after the final DMA transfer completes.
 use crate::{
     memory::{byte, put, read, write},
     program,
@@ -76,8 +76,8 @@ fn load(dev: u64, bytes: u64) -> bool {
     }
     reg(dev, 0x70) == 0
 }
-// Nur wenn ein Modell ausdrücklich konfiguriert wurde. Das bisherige
-// Profil mit genau einem Datenlaufwerk bleibt separat geprüft.
+// Only for explicitly configured models. Test the original profile
+// with exactly one data drive separately.
 pub fn select() -> u64 {
     let mut dev = find(2, 0);
     let mut model = 0u64;

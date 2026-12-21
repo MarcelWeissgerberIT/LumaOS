@@ -1,4 +1,4 @@
-//! Den bestehenden Startbildschirm verwenden. Keine Abfrage von DCP oder GPU.
+//! Use the existing boot framebuffer without probing the DCP or GPU.
 use crate::phys::{byte, read};
 use crate::text::boot;
 pub struct Video {

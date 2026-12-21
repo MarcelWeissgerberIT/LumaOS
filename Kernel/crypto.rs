@@ -1,7 +1,7 @@
-//! XChaCha20-Poly1305 für die LumaFS-Datenträger. Alle Adressen zeigen
-//! auf exklusiv vom Aufrufer gehaltenes, bereits geprüftes EL1-RAM.
-//! Ein Schlüssel hat 32 Bytes, eine Nonce 24 Bytes und ein Tag 16 Bytes.
-//! Jede Nonce darf nur einmal pro Schlüssel zur Verschlüsselung dienen.
+//! XChaCha20-Poly1305 for LumaFS volumes. All addresses point to
+//! validated EL1 RAM held exclusively by the caller.
+//! A key is 32 bytes, a nonce 24 bytes and a tag 16 bytes.
+//! Each encryption with a given key requires a unique nonce.
 //! https://www.rfc-editor.org/rfc/rfc8439.html#section-2.8
 //! https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-xchacha-03#section-2
 use crate::memory::{byte, put, read, write};
@@ -77,8 +77,8 @@ macro_rules! qr {
     }};
 }
 
-// AArch64 mit Little Endian. Die 32-Bit-Additionen der Runden laufen
-// wie alle Kernel-Additionen mit -C overflow-checks=off modular.
+// Little-endian AArch64. As elsewhere in the kernel, 32-bit additions
+// in each round wrap with -C overflow-checks=off.
 fn block(key: u64, lo: u64, hi: u64, out: u64, derive: bool) {
     unsafe {
         let k0 = read(key);
@@ -114,7 +114,7 @@ fn block(key: u64, lo: u64, hi: u64, out: u64, derive: bool) {
             rounds = rounds - 1;
         }
         if derive {
-            // HChaCha20 gibt die erste und die letzte Zeile unverändert aus.
+            // HChaCha20 returns the first and last rows unchanged.
             write(out, pair(a, b));
             write(out + 8, pair(c, d));
             write(out + 16, pair(m, n));
@@ -135,7 +135,7 @@ fn block(key: u64, lo: u64, hi: u64, out: u64, derive: bool) {
 fn wipe(addr: u64, bytes: u64) {
     let mut i = 0u64;
     while i < bytes {
-        // Expliziter Speicherzugriff, auch wenn danach nichts mehr gelesen wird.
+        // Explicit memory access even if the value is never read again.
         unsafe {
             write(addr + i, 0);
         }
@@ -169,8 +169,8 @@ fn stream(key: u64, fixed: u64, hi: u64, data: u64, len: u64) {
     wipe(tmp, 64);
 }
 
-// Poly1305 in fünf 26-Bit-Limbs. Beim AEAD-Format haben alle Blöcke
-// einschließlich der mit Nullbytes aufgefüllten Reste die Länge 16.
+// Poly1305 uses five 26-bit limbs. In AEAD format each block is
+// 16 bytes long, including any final block padded with zeros.
 #[repr(C)]
 struct Mac {
     r0: u64,
@@ -214,8 +214,8 @@ impl Mac {
         let t = self.r2;
         let u = self.r3;
         let v = self.r4;
-        // 2^130 entspricht 5 modulo p. Die fünf Produkte pro
-        // Koeffizient einschließlich Übertrag passen in ein u64.
+        // 2^130 is congruent to 5 modulo p. The five products for each
+        // coefficient fit in a u64 including the carry.
         let w = a * r + 5 * (b * v + c * u + d * t + e * s);
         let x = a * s + b * r + 5 * (c * v + d * u + e * t) + (w >> 26);
         let y = a * t + b * s + c * r + 5 * (d * v + e * u) + (x >> 26);
@@ -256,8 +256,8 @@ impl Mac {
     }
 
     fn finish(&mut self, secret: u64, out: u64) {
-        // Den verbliebenen Übertrag normalisieren und die kanonische
-        // Darstellung durch eine Maske auswählen. Keine datenabhängige Schleife.
+        // Normalize the remaining carry and use a mask to select the
+        // canonical representation. Avoid data-dependent loops.
         let c = self.h2 + (self.h1 >> 26);
         let d = self.h3 + (c >> 26);
         let e = self.h4 + (d >> 26);
@@ -320,7 +320,7 @@ fn aead(
         let a = read(secret + 32);
         let b = read(secret + 40);
         if decrypt {
-            // Immer beide Hälften lesen und das gesamte Tag vergleichen.
+            // Always read both halves and compare the entire tag.
             valid = (a.bitxor(read(tag)) | b.bitxor(read(tag + 8))) == 0;
         } else {
             write(tag, a);
@@ -352,8 +352,8 @@ fn xchacha(
     tag: u64,
     decrypt: bool,
 ) -> bool {
-    // Die Nonce darf Teil des authentifizierten Headers sein. Schreibziele
-    // bleiben von allen anderen Bereichen getrennt. Block 0 ist reserviert.
+    // The nonce can be part of the authenticated header. Write destinations
+    // must be disjoint from all other ranges. Block 0 is reserved.
     if len > WORD * 64
         || !valid(key, 32)
         || !valid(nonce, 24)
@@ -382,12 +382,12 @@ fn xchacha(
     ok
 }
 
-/// In-place verschlüsseln und ein separates 16-Byte-Tag schreiben.
+/// Encrypt in place and write a separate 16-byte tag.
 pub fn seal(key: u64, nonce: u64, aad: u64, aad_len: u64, data: u64, len: u64, tag: u64) -> bool {
     xchacha(key, nonce, aad, aad_len, data, len, tag, false)
 }
 
-/// In-place entschlüsseln. Bei fehlgeschlagener Prüfung bleibt der Puffer unverändert.
+/// Decrypt in place. The buffer remains unchanged if verification fails.
 pub fn open(key: u64, nonce: u64, aad: u64, aad_len: u64, data: u64, len: u64, tag: u64) -> bool {
     xchacha(key, nonce, aad, aad_len, data, len, tag, true)
 }
@@ -395,8 +395,8 @@ pub fn open(key: u64, nonce: u64, aad: u64, aad_len: u64, data: u64, len: u64, t
 mod tests;
 pub use tests::test;
 
-// RFC 8439 mit 96-Bit-IETF-Nonce. Der einzige Aufrufer ist der TLS-Record-Layer.
-// Schlüssel, Nonce, Kopf, Inhalt und Tag liegen in getrennten EL1-Bereichen.
+// RFC 8439 with a 96-bit IETF nonce. Only the TLS record layer calls this.
+// Key, nonce, header, payload and tag occupy disjoint EL1 ranges.
 pub(crate) fn tls_record(key: u64, nonce: u64, record: u64, n: u64, decrypt: bool) -> bool {
     if n > 16624 || !valid(record, n + 21) || !valid(key, 32) || !valid(nonce, 12) {
         return false;

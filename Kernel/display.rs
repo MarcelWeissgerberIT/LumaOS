@@ -1,6 +1,6 @@
-//! Die VM lädt die Higgsfield-Textur. EL1 zeichnet auf einen eigenen Bildschirm.
-//! Der Gast sucht das ramfb-Gerät im fw_cfg-Verzeichnis und richtet es ein.
-//! Alle Register und Deskriptoren dieser Schnittstelle sind big-endian.
+//! The VM loads the Higgsfield texture. EL1 draws to its own display.
+//! The guest locates ramfb in the fw_cfg directory and configures it.
+//! All registers and descriptors in this interface are big-endian.
 use crate::ensure;
 use crate::memory::byte;
 use crate::memory::{write, Frames, SYSTEM};
@@ -46,7 +46,7 @@ fn directory() -> u64 {
         next(2);
         let prefix = next(8);
         let suffix = next(2);
-        // "etc/ramfb" mit Nullterminator.
+        // NUL-terminated "etc/ramfb".
         if prefix == 0x6574632f72616d66 && suffix == 0x6200 && size == 28 {
             return key;
         }
@@ -76,12 +76,12 @@ pub fn init(frames: &mut Frames) -> bool {
     let dma = frames.need(SYSTEM);
     let info = dma + 64;
     unsafe {
-        // Adresse, XR24, Flags, Abmessungen und Zeilenlänge in Bytes.
+        // Address, XR24, flags, dimensions and stride in bytes.
         write(info, big(SCREEN));
         write(info + 8, big(0x34325258u64 << 32));
         write(info + 16, big((WIDTH << 32) | HEIGHT));
         write(info + 24, big((WIDTH * 4) << 32));
-        // fw_cfg SELECT + WRITE. Länge 28 Byte, Adresse physisch.
+        // fw_cfg SELECT + WRITE. Length 28 bytes, physical address.
         write(dma, big((key << 48) | (0x18u64 << 32) | 28));
         write(dma + 8, big(info));
         asm!("dsb sy", options(nostack));

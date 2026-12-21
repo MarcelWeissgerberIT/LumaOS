@@ -1,5 +1,5 @@
-//! SHA-256, HMAC und der einblockige Teil von HKDF-Expand-Label für TLS 1.3.
-//! Alle internen HMAC-Schlüssel sind genau 32 Bytes lang.
+//! SHA-256, HMAC and single-block HKDF-Expand-Label for TLS 1.3.
+//! All internal HMAC keys are exactly 32 bytes long.
 use super::*;
 const H: u64 = WORK + 0x1000;
 const W: u64 = H + 64;

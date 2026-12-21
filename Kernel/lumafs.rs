@@ -1,5 +1,5 @@
-//! LumaFS 0.6. Verschlüsseltes Laufwerk oder klassisches exFAT-Profil.
-//! Der Modelltest im RAM ist davon unabhängig. Zugriff nur auf CPU 0.
+//! LumaFS 0.6. Encrypted drive or classic exFAT profile.
+//! The in-memory model test runs independently. Access is limited to CPU 0.
 use crate::memory::{read, write};
 use crate::model::{Model, BASE, BLOCK, SIZE};
 use crate::storage::{CACHE, PREFIX};
@@ -23,8 +23,8 @@ fn index_name() -> u64 {
     b"MODEL.IDX" as *const _ as u64
 }
 
-// Zwei laufende Summen erkennen versehentliche Änderungen. Kein
-// Authentizitätsnachweis. Überlauf ist hier ausdrücklich modulo 2^64.
+// Two running sums detect accidental changes without authenticating
+// the data. Arithmetic deliberately wraps modulo 2^64.
 fn sums(addr: u64, len: u64, fields: u64, save: bool) -> bool {
     let mut a = 0u64;
     let mut b = 0u64;
@@ -100,7 +100,7 @@ impl Catalog {
         self.index = idx;
         true
     }
-    // Nur den angeforderten Block lesen. Die übrigen Daten bleiben auf dem Volume.
+    // Read only the requested block. All other data stays on the volume.
     fn lookup(&self, offset: u64) -> u64 {
         if offset >= SIZE || offset & (BLOCK - 1) != 0 {
             return 0;
@@ -172,8 +172,8 @@ pub fn init() {
             say!(b"LUMAFS IMPORT DENIED\r\n\0");
         }
     }
-    // Der externe Datenträger wird nie verändert. Für die reproduzierbaren
-    // EL0-Tests erzeugen wir nach dem Importcheck wieder die interne Testkopie.
+    // Leave the external drive unchanged. After the import check, regenerate
+    // the internal test copy for reproducible EL0 tests.
     exfat::format(DISK);
     let data = exfat::create(DISK, data_name(), 11, 3 * BLOCK);
     ensure(data == DISK + BLOCK, 0x704);
@@ -228,7 +228,7 @@ pub fn init() {
         catalog.open() && catalog.lookup(BLOCK) == 0 && catalog.lookup(3) == 0,
         0x70a,
     );
-    // Ein verändertes Fragment macht nur diesen Block unbrauchbar.
+    // An altered fragment invalidates only this block.
     unsafe {
         let at = data + BLOCK + 8;
         let saved = read(at);
@@ -251,8 +251,8 @@ pub fn test() {
     say!(b"LUMAFS PASS exFAT=32MiB files=3 blocks=3 indexed=8GiB payload=6MiB\r\n\0");
 }
 
-// Der Cache enthält genau den belegten Präfix des eigenen 32-MiB-Profils.
-// Drei unveränderte Modelldateien, NOTE.TXT und der Längen-/Prüfsummensatz.
+// The cache covers exactly the allocated prefix of our 32 MiB profile.
+// Three unchanged model files, NOTE.TXT and the length/checksum record.
 pub const NOTE: u64 = 0x802000;
 const NOTE_BYTES: u64 = 4096;
 const STATE: u64 = CACHE + NOTE + NOTE_BYTES;
@@ -295,8 +295,8 @@ pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
     {
         return false;
     }
-    // Nur die begrenzten Textdaten stammen vom Medium. Die Metadaten
-    // werden unabhängig erzeugt und danach mit dem ganzen Medium verglichen.
+    // Only bounded text comes from the medium. Generate metadata
+    // independently and then compare it against the entire medium.
     if !update_note(loaded, length) {
         return false;
     }
@@ -304,8 +304,8 @@ pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
 }
 
 pub fn update_note(src: u64, length: u64) -> bool {
-    // NoFatChain verlangt eine positive Dateilänge. Für ein leeres
-    // Textfeld steht ein einzelnes LF auf dem Volume, die Nutzlänge ist 0.
+    // NoFatChain requires a positive file length. Represent empty text
+    // by a single LF on the volume with a payload length of zero.
     let bytes = if length == 0 { 1 } else { length };
     if length > NOTE_BYTES || !exfat::resize_note(CACHE, bytes) {
         return false;
@@ -335,8 +335,8 @@ pub fn persistent() -> bool {
     storage::online()
 }
 
-// Beide Adressen kommen ausschließlich aus der privilegierten Oberfläche.
-// Der Aufrufer garantiert für len bzw. capacity zugängliche Speicherbereiche.
+// Both addresses come exclusively from the privileged interface.
+// The caller guarantees accessible regions of len and capacity bytes.
 pub fn save_note(src: u64, len: u64) -> bool {
     if len > NOTE_BYTES || (len != 0 && src == 0) || src > 0xffff_ffff_ffff_ffff - len {
         return false;
@@ -366,7 +366,7 @@ pub fn load_note(dst: u64, capacity: u64) -> u64 {
     len
 }
 
-// UART-Test. Bestehende fremde oder eigene Notizen bleiben erhalten.
+// UART test. Preserve existing notes regardless of their origin.
 pub fn probe_note() {
     if !persistent() {
         say!(b"STORAGE OFFLINE\r\n\0");
@@ -395,8 +395,8 @@ pub fn probe_note() {
     }
 }
 
-// Nur die Namen der fünf Einträge des eingehängten Profils werden im
-// Dateifenster abgefragt. Für die RAM-Variante fehlen die beiden letzten.
+// The file window requests only the five entry names in the mounted
+// profile. The RAM variant omits the last two.
 pub fn file_length(name: u64, len: u64) -> u64 {
     let mut size = 0u64;
     let base = if persistent() { CACHE } else { DISK };

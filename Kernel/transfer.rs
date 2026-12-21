@@ -1,5 +1,5 @@
-//! Optionaler Austausch nur beim Start. Der Gast bekommt einen festen
-//! Puffer und einen LumaFS-Pfad. Er erhält keinen Zugriff auf Hostpfade.
+//! Optional exchange at boot only. The guest receives a fixed buffer
+//! and a LumaFS path. Host paths stay inaccessible.
 use crate::{
     agent, lumafs as fs,
     memory::{put, read, write},
@@ -9,8 +9,8 @@ const REQUEST: u64 = 0xc300e000;
 const BUF: u64 = 0xe0000000;
 const MAX: u64 = 120 * 1024 * 1024;
 pub fn unlock() {
-    // Der Starter übergibt die 32 Schlüsselbytes und den Sitzungszufall
-    // über eine anonyme Pipe. Keine Ausgabe und keine Befehlszeilenargumente.
+    // The launcher passes the 32 key bytes and session randomness through
+    // an anonymous pipe, keeping them out of output and command arguments.
     if (unsafe { read(VAULT + 72) }) == 1 {
         crate::ensure((unsafe { read(VAULT) }) == 0x4c554d4156303601, 0xc10);
         say!(b"KEY READY\r\n\0");

@@ -1,5 +1,5 @@
-//! Testmodus nur für den separaten Teststart. Der normale Monitorbefehl
-//! prüft sämtliche großen Dateien lesend, ohne deren Namen auszugeben.
+//! Test mode runs only on a separate test boot. The normal monitor command
+//! checks all large files without writing data or displaying their names.
 use super::*;
 use crate::text::fixtures;
 const SIGNAL: u64 = 0xc300_c040;

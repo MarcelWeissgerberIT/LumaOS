@@ -1,11 +1,11 @@
-//! CPU 0 verwaltet genau einen exklusiven Modellpool. Die anderen Kerne
-//! verwenden weder seine Tabellen noch seine physischen Blöcke. Der Test
-//! ruft den Dienst nur im Kernel-Adressraum ohne Präemption auf.
+//! CPU 0 owns a single model pool. Other cores never access its tables
+//! or physical blocks. The test invokes the service only in the kernel
+//! address space with preemption disabled.
 //!
-//! Das Verzeichnis belegt einen Frame. Darin liegen acht Zeiger auf je
-//! 512 Slot-Einträge, eine Bitmap für 2048 physische Blöcke und
-//! die registrierten TTBR0-Basisadressen nach ASID. Die Reservierung kostet
-//! also 36 KiB, unabhängig vom Umfang der tatsächlich geladenen Gewichte.
+//! The directory occupies one frame. It contains eight pointers to
+//! 512 slot entries each, a bitmap for 2048 physical blocks and
+//! the registered TTBR0 base addresses indexed by ASID. This reserves
+//! 36 KiB regardless of the volume of weights actually loaded.
 use crate::ensure;
 use crate::memory::{read, write, Frames, PAGE, SYSTEM};
 use crate::mmu::Space;
@@ -21,10 +21,10 @@ const CLIENTS: u64 = 512;
 const SEALED: u64 = 1;
 const READER: u64 = 2;
 const PA_MASK: u64 = 0xf_ffe0_0000;
-// Das Gültigkeitsbit ist 0. Bei Zugriff bleibt der L1-Fehler erhalten.
-// Space::destroy erkennt so auch eine Bindung ohne residente Gewichte.
+// Keep the valid bit clear so accesses still cause an L1 fault.
+// Space::destroy can then detect bindings even without resident weights.
 const RESERVED: u64 = 1u64 << 55;
-// L2-Block, Normal WB, AF, inner-shareable, EL0/EL1 RO, nG, PXN, UXN.
+// L2 block, normal WB, AF, inner-shareable, EL0/EL1 RO, nG, PXN, UXN.
 const ATTR: u64 = 1 | 0x700 | 0xc0 | (1 << 11) | (1 << 53) | (1 << 54);
 extern "C" {
     static mut __model_claimed: u64;
@@ -55,8 +55,8 @@ fn flush(asid: u64) {
     }
 }
 
-// Ein gültiger Eintrag besteht aus der auf 2 MiB ausgerichteten PA, dem Siegel
-// in Bit 0 und einem Leserzähler ab Bit 1. Null heißt nicht resident.
+// A valid entry stores a 2 MiB-aligned PA, a seal in bit 0 and a reader
+// count starting at bit 1. Zero means the block is not resident.
 pub struct Model {
     directory: u64,
     limit: u64,
@@ -88,7 +88,7 @@ impl Model {
         {
             return false;
         }
-        // Auf diesem Port hat ausschließlich der Bootkern Zugriff.
+        // Only the boot core has access on this port.
         unsafe {
             if __model_claimed != 0 {
                 return false;
@@ -123,8 +123,8 @@ impl Model {
         self.directory + BITMAP + (n >> 6) * 8
     }
 
-    // Bevorzugt den gleich nummerierten Platz modulo Poolgröße. Bei einer
-    // Kollision wird mit Umlauf gesucht. Kein Zugriff auf ungenutztes Pool-RAM.
+    // Prefer the corresponding slot modulo the pool size. Search with wraparound
+    // on collision. Never access unused pool RAM.
     pub fn commit(&mut self, offset: u64) -> bool {
         let slot = self.slot(offset);
         if slot == 0 || self.resident >= self.limit || unsafe { read(slot) } != 0 {
@@ -152,8 +152,8 @@ impl Model {
         false
     }
 
-    // Nur der Kernel darf den Ladezustand verändern. Kein Aufrufer erhält
-    // für den Upload einen unbeschränkten Schreibzeiger in den Pool.
+    // Only the kernel may change the loading state. Uploading never gives
+    // callers an unrestricted write pointer into the pool.
     pub fn store(&mut self, offset: u64, value: u64) -> bool {
         if offset >= SIZE || offset & 7 != 0 {
             return false;
@@ -228,8 +228,8 @@ impl Model {
         vm.root_pa() + ((BASE + offset) >> 30) * 8
     }
 
-    // L1-Einträge 64..71 sind exklusiv für Modelle reserviert. Eine
-    // zugehörige L2-Tabelle wird erst für den ersten Leser benötigt.
+    // L1 entries 64..71 are reserved for models. The corresponding
+    // L2 table is only needed when the first reader arrives.
     pub fn attach(&mut self, vm: &Space) -> bool {
         let client = self.client(vm);
         if client == 0 || unsafe { read(client) } != 0 {
@@ -328,8 +328,8 @@ impl Model {
         true
     }
 
-    // Vor Space::destroy ausführen, auch nach einem EL0-Fehler. Erst den
-    // Unterbaum abtrennen und TLB leeren, dann Referenzen und Frames freigeben.
+    // Run before Space::destroy, including after EL0 faults. Detach the
+    // subtree and flush the TLB before releasing references and frames.
     pub fn detach(&mut self, frames: &mut Frames, vm: &Space) -> bool {
         if !self.attached(vm) {
             return false;

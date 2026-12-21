@@ -1,6 +1,6 @@
-//! Lexikalische Analyse, Ausdrucksparser mit Vorrang und Ausführung.
-//! Auch nicht genommene Zweige werden vollständig geparst. Keine Auswertung
-//! von Strings, Objekteigenschaften oder Funktionsaufrufen nach Namen.
+//! Lexer, precedence parser and evaluator.
+//! Parse skipped branches in full. Strings, object properties and calls
+//! by name cannot trigger evaluation.
 use super::values::truth;
 use super::*;
 

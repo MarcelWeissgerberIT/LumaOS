@@ -1,4 +1,4 @@
-//! Serielle Überwachung zweier laufender EL0-Prozesse.
+//! Serial monitoring of two running EL0 processes.
 use super::*;
 
 fn snapshot(queue: &Queue) {

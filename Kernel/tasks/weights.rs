@@ -1,5 +1,5 @@
-//! EL0-Selbsttest. Nur CPU 0 benutzt Modellpool und Scheduler.
-//! Alle Daten sind synthetisch. Es läuft keine Modellinferenz.
+//! EL0 self-test. Only CPU 0 uses the model pool and scheduler.
+//! All data is synthetic. No model inference runs.
 use super::*;
 use crate::model::{Model, BASE, BLOCK, SIZE};
 
@@ -26,8 +26,8 @@ fn pause(queue: &mut Queue, slot: u64, value: u64) {
     }
 }
 
-// Nur der ausgewählte Prozess ist hier lauffähig. Auch bei einer frühen
-// Timer-IRQ ist der nächste freiwillige Yield der Synchronisationspunkt.
+// Only the selected process is runnable here. Even after an early
+// timer IRQ the next voluntary yield is the synchronization point.
 fn until_yield(queue: &mut Queue, frames: &mut Frames, slot: u64, count: u64) {
     pause(queue, slot, 0);
     let ptr = queue.get(slot);
@@ -126,7 +126,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0x625,
     );
 
-    // Ein unvollständiger Upload wird nie für einen Leser sichtbar.
+    // A reader must never see a partial upload.
     ensure(
         model.commit(0)
             && !model.commit(0)
@@ -142,8 +142,8 @@ pub fn test(frames: &mut Frames, kernel: u64) {
     load(&mut model, MIDDLE);
     load(&mut model, LAST);
     ensure(model.resident() == 3 * BLOCK && !model.commit(BLOCK), 0x627);
-    // Nachweis des ersten und letzten physischen Blocks sowie des letzten
-    // Wortes in der Reservierung. Die spätere Nullprüfung nutzt dieselben PAs.
+    // Check the first and last physical blocks and the final word of
+    // the reservation. Reuse these PAs for the later zero check.
     ensure(
         unsafe {
             read(0x1_0000_0000) == BASE + PATTERN
@@ -187,12 +187,12 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         model.unmap(a, MIDDLE) && !model.unmap(a, MIDDLE) && !model.evict(MIDDLE),
         0x62b,
     );
-    // Ein vormals gültiger Zugriff scheitert jetzt in L2. B liest weiter.
+    // A previously valid access now fails at L2. B keeps reading.
     finish(&mut queue, frames, &mut model, 0, middle_va, 0x92000006);
     until_yield(&mut queue, frames, 1, 2);
 
-    // Alle drei Prozesse verwenden erneut die ASID von A. Der erste hat
-    // keinen freigegebenen Block und muss bereits auf L1 scheitern.
+    // All three processes reuse A's ASID. The first has no shared
+    // block and must fail at L1.
     ensure(
         queue.add(frames, 33, BASE, 64) != 0 && model.attach(vm(&queue, 0)),
         0x62c,
@@ -221,8 +221,8 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0x62f,
     );
     check_scrub(0x1_0020_0000);
-    // Eine andere logische Position erhält denselben physischen Platz.
-    // Platz 0 ist durch den ersten Block belegt, daher folgt Platz 1.
+    // A different logical position gets the same physical slot.
+    // The first block occupies slot 0, so slot 1 comes next.
     ensure(
         model.commit(MIDDLE - BLOCK)
             && model.store(MIDDLE - BLOCK, 456)
@@ -231,7 +231,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0x630,
     );
     ensure(!model.evict(0) && !model.evict(LAST), 0x631);
-    // Der verbleibende Leser prüft beide übrigen Blöcke noch einmal komplett.
+    // The remaining reader checks both other blocks in full once more.
     finish(&mut queue, frames, &mut model, 1, 0, 0);
     unsafe {
         timer_stop();

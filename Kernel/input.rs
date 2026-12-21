@@ -1,7 +1,7 @@
-//! Virtio-Input auf dem ARM64-Board. Alle Geräte werden nur von CPU 0 abgefragt.
-//! Je Gerät drei Seiten für eventq und eine Seite für 64 Empfangspuffer und
-//! den Treiberzustand. Die Deskriptoren zeigen ausschließlich auf die Puffer.
-//! Protokoll https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html
+//! Virtio input on ARM64. Only CPU 0 polls the devices.
+//! Each device uses three pages for eventq and one for 64 receive buffers
+//! and driver state. Descriptors point only to the buffers.
+//! Protocol https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html
 use crate::memory::{byte, read, write};
 use crate::virtio;
 
@@ -19,7 +19,7 @@ const X: u64 = 32;
 const Y: u64 = 40;
 const LEFT: u64 = 48;
 const DIRTY: u64 = 56;
-// Modi entsprechen den Ereignistypen EV_KEY, EV_REL und EV_ABS.
+// Modes correspond to EV_KEY, EV_REL and EV_ABS event types.
 const KEYBOARD: u64 = 1;
 const MOUSE: u64 = 2;
 const TABLET: u64 = 3;
@@ -28,7 +28,7 @@ fn queue(index: u64) -> u64 {
     COUNT + 0x1000 + index * 0x4000
 }
 
-// Nur select und subsel schreiben. Größe prüfen, bevor das Bitfeld gelesen wird.
+// Write only select and subsel. Check the size before reading the bit field.
 fn supports(base: u64, event: u64, code: u64) -> bool {
     unsafe {
         asm!("strh {0:w}, [{1}]", "dsb sy",
@@ -103,8 +103,8 @@ fn symbol(shift: bool, plain: u8, upper: u8) -> u64 {
     }
 }
 
-// Die beiden Umschalt- und Steuerungstasten bleiben unabhängig voneinander.
-// Bit 4 steht für die Feststelltaste, Bit 5 für AltGr.
+// Track left and right Shift and Ctrl independently.
+// Bit 4 indicates Caps Lock and bit 5 indicates AltGr.
 fn key(at: u64, code: u64, value: u64) -> u64 {
     if value > 2 {
         return 0;
@@ -159,7 +159,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         };
     }
 
-    // Deutsche Belegung. Umlaute in der ASCII-Konsole als ae, oe, ue und ss.
+    // German layout. The ASCII console represents special letters as ae, oe, ue and ss.
     let letter = unsafe {
         match code {
             16..=25 => byte((b"qwertzuiop" as *const _ as u64) + (code - 16)),
@@ -172,15 +172,15 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         }
     };
     if letter != 0 {
-        // Nur die vom Desktop benutzte Steuerkombination durchreichen.
-        // Strg+M soll z. B. kein unbeabsichtigtes Enter auslösen.
+        // Pass only the control combinations used by the desktop.
+        // For example, Ctrl+M must never trigger Enter by accident.
         if bits & 12 != 0 {
             return match letter {
-                115 => 19, // Speichern
-                108 => 12, // Adresszeile
-                116 => 20, // Neuer Tab
-                119 => 23, // Tab schließen
-                102 => 6,  // Suchen
+                115 => 19, // Save
+                108 => 12, // Address bar
+                116 => 20, // New tab
+                119 => 23, // Close tab
+                102 => 6,  // Find
                 _ => 0,
             };
         }
@@ -247,8 +247,8 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
     }
 }
 
-// QEMU liefert Absolutwerte von 0 bis 32767. Relative Bewegungen sind
-// vorzeichenbehaftete 32-Bit-Differenzen. Beide Achsen am Rand begrenzen.
+// QEMU reports absolute positions from 0 to 32767 and relative motion
+// as signed 32-bit deltas. Clamp both axes to the screen boundaries.
 fn relative(old: u64, delta: u64) -> u64 {
     if delta >= 0x80000000 {
         let step = (0x100000000u64 - delta) * 20;
@@ -290,7 +290,7 @@ fn decode(at: u64, raw: u64) -> u64 {
             write(at + LEFT, value);
             write(at + DIRTY, 1);
         } else if event == 0 && code == 0 && read(at + DIRTY) != 0 {
-            // SYN_REPORT fasst X, Y und den momentanen Tastenzustand zusammen.
+            // SYN_REPORT groups X, Y and the current button state.
             write(at + DIRTY, 0);
             return (1u64 << 63) | (read(at + LEFT) << 32) | (read(at + Y) << 16) | read(at + X);
         }
@@ -308,8 +308,8 @@ fn next(q: u64) -> u64 {
         }
         return extra;
     }
-    // Pro Aufruf maximal einen Ring verarbeiten. So bleiben die anderen
-    // Geräte und die Anzeige auch bei dauerndem Datenverkehr erreichbar.
+    // Process at most one ring per call so the display and other devices
+    // stay responsive even under continuous traffic.
     let mut count = 0u64;
     let mut result = 0u64;
     while count < N && result == 0 {
@@ -333,8 +333,8 @@ fn next(q: u64) -> u64 {
     result
 }
 
-/// 0 bei Leerlauf, ASCII, F1–F12 (128–139), links/oben/rechts/unten (140–143).
-/// Bit 63 markiert Zeigerdaten. Bit 32 ist die linke Taste, Y und X je 16 Bit.
+/// 0 when idle, ASCII, F1–F12 (128–139), left/up/right/down (140–143).
+/// Bit 63 indicates pointer data. Bit 32 holds the left button, Y and X use 16 bits each.
 pub fn poll() -> u64 {
     unsafe {
         let count = read(COUNT);

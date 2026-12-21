@@ -1,5 +1,5 @@
-//! Linux/AArch64. Alle Gastzeiger werden vor dem Zugriff seitenweise geprüft.
-//! Ein Prozess auf CPU 0 teilt seinen Speicher zwischen bis zu 64 Threads.
+//! Linux/AArch64. Check every guest pointer page by page before access. A single
+//! process on CPU 0 shares memory across up to 64 threads.
 use super::{error, events, get, runtime, session, set, tty, vault};
 use crate::memory::{read, write};
 
@@ -14,8 +14,8 @@ const THREADS: u64 = STATE + 8192;
 const HEAP: u64 = 0x20000000;
 const MMAP: u64 = 0x22000000;
 
-// Kontext [0,1040) enthält GPR, PC, SP, TLS und den privaten SIMD-Zustand.
-// Das Kernelregisterabbild ab Offset 1536 bleibt beim Umschalten unangetastet.
+// Context bytes [0,1040) hold GPRs, PC, SP, TLS and private SIMD state.
+// Switching leaves the kernel register image at offset 1536 intact.
 const STATUS: u64 = 1040;
 const WAIT_ADDR: u64 = STATUS + 8;
 const CLEAR_TID: u64 = STATUS + 16;
@@ -112,7 +112,7 @@ pub(super) fn begin(name: u64, n: u64) {
     put(NEXT, MMAP);
     put(THREADS + STATUS, READY);
     put(THREADS + ALT + 8, 2);
-    // Einmalige, vom Laufwerksschlüssel unabhängige Bytes pro VM.
+    // Per-VM random bytes independent of the volume key.
     let left = val(LEFT);
     if left >= 16 && left <= 65536 {
         vault::copy(SEED, RANDOM + left - 16, 16);
@@ -179,7 +179,7 @@ fn memory(nr: u64, t: u64, addr: u64, len: u64, prot: u64, flags: u64) -> u64 {
             error(12)
         };
     }
-    // Anonyme private Seiten. Keine Dateimappings oder ausführbaren Heaps.
+    // Private anonymous pages only. No file mappings or executable heaps.
     if flags & 0x22 != 0x22 || flags & 0x24032 != flags {
         return error(22);
     }
@@ -207,7 +207,7 @@ fn memory(nr: u64, t: u64, addr: u64, len: u64, prot: u64, flags: u64) -> u64 {
 }
 
 fn clone_thread(ctx: u64, t: u64, flags: u64, sp: u64, parent: u64, tls: u64, child: u64) -> u64 {
-    // Gleicher Prozess, Signale, Dateideskriptoren und Adressraum.
+    // Share the process, signals, file descriptors and address space.
     if flags & 0x10f00 != 0x10f00 || flags & 0x17d0f00 != flags || sp < 16 || sp & 15 != 0 {
         return error(22);
     }
@@ -293,7 +293,7 @@ fn after(t: u64, p: u64, absolute: bool, realtime: bool) -> u64 {
     base + s * hz + crate::paint::div(ns * hz, 1000000000)
 }
 
-// Dieselbe Frist gilt auch beim Warten auf UART, Netzwerk und Timer.
+// The same deadline covers UART, network and timer waits.
 pub(super) fn schedule(ctx: u64, t: u64, deadline: u64) -> u64 {
     let id = val(STATE);
     let cur = thread(id);
@@ -653,9 +653,9 @@ pub(super) fn call(nr: u64, ctx: u64, t: u64, deadline: u64) -> u64 {
     }
 }
 
-// Synchrone ISA-Proben dürfen über einen selbst registrierten SIGILL-Handler
-// mit siglongjmp zurückkehren. Es gibt keinen allgemeinen Signaltrampolin.
-// Nur ein einfacher Handler auf einer ausführbaren EL0-Seite ist zulässig.
+// Synchronous ISA probes may use siglongjmp from their registered SIGILL
+// handler. There is no general signal trampoline. Only a simple handler on an
+// executable EL0 page is allowed.
 pub(super) fn illegal(ctx: u64, table: u64) -> bool {
     let action = SIGACT + 4 * 32;
     let handler = val(action);

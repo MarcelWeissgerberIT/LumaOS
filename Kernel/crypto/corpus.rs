@@ -1,5 +1,5 @@
-//! Nur für die temporäre Testkopie aus check_vectors.py. Das über QEMU
-//! geladene Testformat ist auf die beiden geprüften Korpusstände begrenzt.
+//! For the temporary test copy created by check_vectors.py only. The test
+//! format loaded through QEMU supports only the two verified corpus revisions.
 use super::{aead, open, seal};
 use crate::ensure;
 use crate::memory::{byte, put, read, Frames, SYSTEM};

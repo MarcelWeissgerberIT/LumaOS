@@ -1,5 +1,5 @@
-//! Decoder-Schichten mit vorangestellter gewichteter RMS-Norm, RoPE,
-//! gruppierter kausaler Attention und SwiGLU. Zeilen direkt aus dem Abbild.
+//! Decoder layers with weighted RMS pre-normalization, RoPE, grouped causal
+//! attention and SwiGLU. Read rows directly from the image.
 use super::*;
 
 #[inline(always)]
@@ -59,7 +59,7 @@ fn coeff(a: u64, kind: u64, j: u64) -> f32 {
         }
         return (half(block) * (factor as f32)) * (quant as f32) - half(block + 2) * (base as f32);
     }
-    // Q6_K. Vier Gruppen je Halbblock nutzen dieselben 32 hohen Bytes.
+    // Q6_K. Four groups per half block share the same 32 high bytes.
     let block = a + (j >> 8) * 210;
     let group = (j >> 5) & 3;
     let low = byte(block + ((j >> 7) & 1) * 64 + (j & 63));
@@ -68,9 +68,9 @@ fn coeff(a: u64, kind: u64, j: u64) -> f32 {
     let scale = signed(byte(block + 192 + ((j >> 4) & 15)));
     half(block + 208) * scale * ((value as f32) - 32.0)
 }
-// Q4_0 und Q8_0. Ein Akkumulator je vier parallelen FP32-Produkten.
-// Die Register enthalten je 16 vorzeichenbehaftete ganzzahlige Gewichte.
-// Erst das Skalarprodukt des gesamten Blocks erhält dessen FP16-Faktor.
+// Q4_0 and Q8_0. One accumulator per four parallel FP32 products. Each register
+// holds 16 signed integer weights. Apply the FP16 scale only to the complete
+// block dot product.
 #[inline(always)]
 fn block_product(bytes: u64, x: u64, q4: bool) -> f32 {
     let v: f32;
@@ -125,9 +125,9 @@ fn block_product(bytes: u64, x: u64, q4: bool) -> f32 {
     v
 }
 
-// Q4_K, Q5_K und Q6_K. Je 16 benachbarte Werte bilden die kleinste
-// Gruppe mit demselben Faktor. Die beiden Bitfelder liegen getrennt.
-// USHL interpretiert negative Verschiebungen als Rechtsverschiebung.
+// Q4_K, Q5_K and Q6_K. The smallest group sharing a scale spans 16 adjacent
+// values. The two bit fields are stored separately. USHL treats negative shift
+// counts as right shifts.
 #[inline(always)]
 fn k16(
     low: u64,
@@ -301,8 +301,8 @@ fn log_base(mut x: f32) -> f32 {
                 + v2 * (1.0 / 3.0
                     + v2 * (1.0 / 5.0 + v2 * (1.0 / 7.0 + v2 * (1.0 / 9.0 + v2 / 11.0)))))
 }
-// Sinus und Kosinus einmal pro Position berechnen. Winkel begrenzen,
-// damit die Reihenentwicklung auch bei längeren Prompts stabil bleibt.
+// Compute sine and cosine once per position. Limit the angle to keep the series
+// stable for longer prompts.
 fn angles(m: &Model, t: u64, table: u64) {
     let step = log_base(m.theta) / (m.width as f32);
     let mut i = 0u64;

@@ -1,6 +1,6 @@
-//! Unidirektionaler lokaler Kanal. Nur der Kernel kennt die Seitennummer.
-//! Ein Prozess besitzt genau einen oder keinen Endpunkt. Die vom Benutzer
-//! genannte Nummer allein verleiht keine Rechte. Kein Zugriff auf Nutzerzeiger.
+//! One-way local channel. Only the kernel knows the page number.
+//! Each process owns at most one endpoint. A user-supplied number alone
+//! grants no access. The channel never dereferences user pointers.
 use crate::ensure;
 use crate::memory::{read, write};
 const CAP: u64 = 16;
@@ -15,8 +15,8 @@ pub struct Endpoint {
     handle: u64,
 }
 
-// Kritische Abschnitte enthalten nur EL1-Operationen mit fester oberer Grenze.
-// Der Kanal bleibt bis nach der letzten Rückgabe aller zugehörigen CPUs belegt.
+// Critical sections contain only bounded EL1 operations.
+// Keep the channel allocated until all associated CPUs have returned.
 fn lock(page: u64) {
     unsafe {
         asm!("2:","ldaxr {temp}, [{addr}]","cbnz {temp}, 2b",
@@ -87,7 +87,7 @@ fn reset(p: u64, epoch: u64, tx: u64, rx: u64) {
     unlock(p);
 }
 pub fn preflight(p: u64, epoch: u64) {
-    // Gleiches Postfach, selbe Prozessnummer, andere Generation.
+    // Same mailbox and process ID, different generation.
     let old = epoch + 0x8000000000000000;
     reset(p, old, 1, 17);
     let tx = Endpoint::grant(p, old);

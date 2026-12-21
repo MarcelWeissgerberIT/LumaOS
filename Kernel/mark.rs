@@ -1,5 +1,5 @@
-//! LumaOS-Marke aus Desktop/LumaOS.svg. Mit python3 Desktop/mark.py erzeugt.
-//! Acht Abdeckungswerte je Wort, links das niederwertigste Byte.
+//! LumaOS mark generated from Desktop/LumaOS.svg by Desktop/mark.py.
+//! Eight coverage values per word, least significant byte on the left.
 pub fn alpha(x: u64, y: u64) -> u64 {
     if x >= 24 || y >= 24 {
         return 0;

@@ -1,5 +1,5 @@
-//! Derselbe präemptive Scheduler arbeitet parallel auf jeder CPU.
-//! Jeder Prozess ist für seine gesamte Lebensdauer an eine Queue gebunden.
+//! The same preemptive scheduler runs in parallel on each CPU.
+//! Each process stays bound to one queue for its entire lifetime.
 use super::*;
 use crate::ipc::Endpoint;
 pub fn run(
@@ -51,8 +51,8 @@ pub fn run(
         release_process(frames, local.detach(i));
         i = i + 1;
     }
-    // Nur zwei Prozesse erhalten einen Endpunkt. Die beiden übrigen
-    // kennen die Nummer, besitzen aber kein Recht.
+    // Only two processes receive an endpoint. The others know its
+    // number but have no access rights.
     let role = if cpu == 1 { 1u64 } else { 0u64 };
     let mode = if cpu < 2 { 20 + cpu } else { 22u64 };
     let ptr = local.add(frames, mode, epoch + role, 0x100000);
@@ -63,7 +63,7 @@ pub fn run(
         }
     }
     run_to_exit(&mut local, frames, slice);
-    // Wiederverwendung derselben PID gibt dem Nachfolger keine Rechte.
+    // Reusing a PID grants no rights to the next process.
     ensure(local.add(frames, 22, epoch + role, 128) != 0, 0x426);
     run_to_exit(&mut local, frames, slice);
     unsafe {

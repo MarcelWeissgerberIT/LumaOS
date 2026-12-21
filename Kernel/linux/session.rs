@@ -1,5 +1,5 @@
-//! Ein einmaliger Auftrag aus dem Startprotokoll. Nur der geprüfte ARM64-
-//! Build darf die Identität lesen. Keine Freigaben an --run-app vererben.
+//! Single-use request from the boot protocol. Only the verified ARM64 build can
+//! read the identity. Never pass permissions to --run-app.
 use super::*;
 #[path = "tree.rs"]
 mod tree;
@@ -12,8 +12,8 @@ const AUTH: u64 = BASE + 4096;
 const KEY: u64 = BASE + 0x30000;
 const BUFFER: u64 = BASE + 0x80000;
 const WRITE_MASK: u64 = BASE + 144;
-// Bit pro fest zugeordnetem Dienst. Ein TCP-Empfang allein beweist
-// weder eine Anmeldung noch den Inhalt der TLS-geschützten Antwort.
+// One bit for each fixed service. Receiving TCP data alone proves neither
+// authentication nor the contents of the TLS response.
 const CONTACT: u64 = BASE + 152;
 pub(super) fn received(id: u64) {
     if online() && id >= 1 && id <= 3 {
@@ -155,7 +155,7 @@ fn seed() -> bool {
         say!(b"LUMA COMMAND\r\n\0");
         return input(1024);
     }
-    // Die Shell erhält nie Anmeldedaten, Netz oder das Home der CLI.
+    // The shell never receives credentials, network access or the CLI home.
     if shell() {
         return true;
     }
@@ -196,8 +196,8 @@ fn seed() -> bool {
         return false;
     }
     if tools() {
-        // Nur dieser unveränderliche Eintrag. Keine Konfiguration vom Host
-        // und keine frei wählbare Loopback-Verbindung im Gast.
+        // Use only this fixed entry. No host configuration or arbitrary loopback
+        // connections in the guest.
         let cfg=b"model = \"gpt-5.4\"\nfeatures.code_mode.enabled = false\n[mcp_servers.luma]\nurl = \"http://127.0.0.1:8765/mcp\"\nrequired = true\nstartup_timeout_sec = 45\ntool_timeout_sec = 180\nenabled_tools = [\"lsh\"]\ndefault_tools_approval_mode = \"approve\"\n\0" as *const _ as u64;
         if !home::seed(
             b"/home/luma/.codex/config.toml" as *const _ as u64,
@@ -295,9 +295,9 @@ pub(super) fn prepare(src: u64, n: u64, args: u64, len: u64) -> bool {
     }
     true
 }
-// Keine frei wählbaren Rückgabepfade. Nur Indizes der ursprünglichen
-// Freigabe und der reservierte Antwortkanal 32. Auch leere Dateien erhalten
-// einen Rahmen. Erst ein erfolgreicher Prozessstatus erlaubt die Übernahme.
+// Replies use only indices from the original grant and reserved answer channel
+// 32. No arbitrary return paths. Frame even empty files. Accept output only
+// after a successful exit.
 fn frames(index: u64, n: u64) {
     let mut at = 0u64;
     loop {
@@ -352,8 +352,8 @@ fn export() -> u64 {
 }
 pub(super) fn finish(mut status: u64) -> u64 {
     if active() {
-        // Kein Erfolgsstatus ohne Daten vom passenden Dienst. Erst der
-        // erfolgreiche CLI-Exit mit Identität bzw. Antwort schließt die Sitzung.
+        // Require data from the expected service. Only a successful CLI exit
+        // with an identity or answer completes the session.
         if status == 0
             && ((r(MODE) == 5 && r(CONTACT) & 4 == 0) || (asking() && r(CONTACT) & 10 == 0))
         {
@@ -363,7 +363,7 @@ pub(super) fn finish(mut status: u64) -> u64 {
             let n = home::auth(AUTH, CAP);
             if n > CAP
                 || (n == 0 && (login() || r(MODE) == 5))
-                // Nur eine explizite Abmeldung darf die bestehende Identität löschen.
+                // Only an explicit logout may delete the existing identity.
                 || (n == 0 && r(OLD_LEN) != 0 && r(MODE) != 4)
                 || (r(MODE) == 4 && n != 0)
                 || ((n != r(OLD_LEN) || !equal(SAVED, AUTH, n)) && !vault::store_identity(AUTH, n))
@@ -374,7 +374,7 @@ pub(super) fn finish(mut status: u64) -> u64 {
         if status == 0 {
             status = export();
         }
-        // Anmeldedaten und selbst die gekürzte Schlüsselausgabe nie protokollieren.
+        // Never log credentials or even truncated key output.
         if !interactive() {
             unsafe { write(USED, 0) }
         }

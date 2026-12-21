@@ -1,6 +1,6 @@
-//! Ein synchroner HTTP-Client für das optionale VirtIO-Netzgerät.
-//! Nur CPU 0 und je ein expliziter Abruf. Keine Hintergrundverbindungen.
-//! IPv4-Konfiguration für QEMUs User-Netz, ohne DHCP.
+//! Synchronous HTTP client for the optional VirtIO network device.
+//! CPU 0 handles one explicit fetch at a time. No background connections.
+//! IPv4 configuration for QEMU user networking without DHCP.
 use crate::memory::{byte, put, read, write};
 use crate::virtio;
 
@@ -15,7 +15,7 @@ mod tcp;
 #[path = "net/tls.rs"]
 mod tls;
 
-// Alle Adressen liegen im nicht ausführbaren EL1-Bereich.
+// All addresses lie in non-executable EL1 memory.
 const BASE: u64 = 0xc800_0000;
 const STATE: u64 = BASE + 0x8000;
 const DEVICE: u64 = STATE;
@@ -160,16 +160,16 @@ fn error(code: u64) -> u64 {
     0
 }
 
-// Der Browserdienst stellt getrennte, tatsächlich zugängliche EL1-Puffer.
-// Ausgabe erst nach vollständiger Prüfung des HTTP-Nachrichtenrahmens.
+// The browser service provides separate accessible EL1 buffers.
+// Return output only after fully validating HTTP message framing.
 pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     if crate::smp::id() != 0 {
         return 0;
     }
     let n = fetch(url, len, dst, cap);
     tls::wipe();
-    // Nur die privaten Arbeitskopien löschen. Der Empfangsring gehört
-    // weiterhin dem Gerät. Sendedaten erst nach abgeschlossener DMA.
+    // Clear only the private working copies. The device still owns the
+    // receive ring. Wait for DMA to complete before clearing transmit data.
     let mut p = if online() { OUT - 12 } else { IN };
     while p < BASE + 0x24000 {
         save(p, 0);
@@ -226,8 +226,8 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
 
 pub(crate) use tcp::wire;
 
-/// Nur auf CPU 0 außerhalb eines Browserabrufs. Für den ELF-Aufrufer
-/// gilt n < 512 MiB. Das Ziel umfasst 32 Byte privaten Kernelspeicher.
+/// Only on CPU 0 outside browser fetches. ELF callers must keep n below
+/// 512 MiB. The destination holds 32 bytes of private kernel memory.
 pub(crate) fn digest(p: u64, n: u64, out: u64) {
     tls::digest(p, n, out);
 }

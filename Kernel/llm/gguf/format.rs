@@ -1,5 +1,5 @@
-//! Begrenzter Leser für nicht ausgerichtete Metadaten und Tensorbeschreibungen.
-//! Vor Zugriff auf Nutzdaten werden Formen und Dateibereiche geprüft.
+//! Bounded reader for unaligned metadata and tensor descriptors. Validate shapes
+//! and file ranges before accessing payload data.
 use super::*;
 struct Reader {
     at: u64,
@@ -51,8 +51,8 @@ macro_rules! name {
         same($a, $n, $b as *const _ as u64)
     };
 }
-// Vor dem Aufbau des Vokabulars dient der gleiche Speicher als Menge
-// der bereits gelesenen Schlüssel. Kein Überschreiben früherer Angaben.
+// Before building the vocabulary, reuse this memory to track keys already read.
+// Reject attempts to overwrite previous entries.
 fn unique(table: u64, a: u64, n: u64) -> bool {
     let mut hash = 0u64;
     let mut i = 0u64;

@@ -1,5 +1,5 @@
-// Nur für Adressen aus dem privilegierten Direktmapping. Die Assemblerzugriffe
-// dienen zugleich als Compilerbarriere bei Änderungen an aktiven Tabellen.
+// Only for addresses from the privileged direct mapping. Assembly accesses
+// also serve as a compiler barrier when active page tables change.
 #[inline(always)]
 pub unsafe fn read(addr: u64) -> u64 {
     let value: u64;

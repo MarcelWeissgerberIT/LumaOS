@@ -1,5 +1,5 @@
-//! HTTP/1.1 mit explizitem Connection: close. Keine Cookies, Weiterleitungen,
-//! Authentifizierung oder Unterressourcen. Nachrichtengrenzen nach RFC 9112.
+//! HTTP/1.1 uses explicit Connection: close and RFC 9112 message framing.
+//! No cookies, redirects, authentication or subresources.
 use super::*;
 const BODY: u64 = BASE + 0x41000;
 const HEAD_MAX: u64 = 8192;

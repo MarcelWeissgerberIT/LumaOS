@@ -1,6 +1,6 @@
-//! Begrenzter exFAT-Dateibaum auf CPU 0. Aus dem geprüften Index entstehen
-//! die Verzeichnissätze und die Belegungstabelle bei jeder Änderung neu.
-//! Adressen hängen nur vom festen Layout und von geprüften IDs ab.
+//! Bounded exFAT tree on CPU 0. Each change rebuilds directory entry
+//! sets and the allocation table from the validated index.
+//! Addresses depend only on the fixed layout and validated IDs.
 use super::{copy, sums, STATE};
 use crate::exfat::{self, put, upper, BITMAP};
 use crate::memory::{byte, read, write};
@@ -21,10 +21,10 @@ const DATA: u64 = TABLE + LIMIT * 64;
 const END: u64 = CACHE + PREFIX;
 const HEAP: u64 = CACHE + BITMAP;
 const ROOT_SET: u64 = CACHE + exfat::ROOT + 6 * 96;
-const MAP: u64 = 0xc300_a000; // temporäre Zuordnung Quelle -> Ziel für Kopien
+const MAP: u64 = 0xc300_a000; // temporary source-to-destination mapping for copies
 const MAX: u64 = 0xffff_ffff_ffff_ffff;
 
-// Ein 64-Byte-Satz pro ID. ID 0 bleibt genullt und bezeichnet USER.
+// One 64-byte record per ID. ID 0 stays zeroed and denotes USER.
 fn row(id: u64) -> u64 {
     TABLE + id * 64
 }
@@ -112,7 +112,7 @@ fn equal(lhs: u64, src: u64, n: u64) -> bool {
 }
 
 fn reserved(p: u64, src: u64, n: u64) -> bool {
-    // Die Oberfläche zeigt die 0.4-Notiz direkt neben den Inhalten von USER.
+    // The UI shows the 0.4 note alongside the contents of USER.
     p == ROOT && n == 8 && equal(super::note_name(), src, n)
 }
 fn child_of(id: u64, p: u64) -> bool {
@@ -136,7 +136,7 @@ fn available(p: u64, src: u64, n: u64, except: u64) -> bool {
     used < CHILDREN
 }
 
-// Höchstens 255 Kanten. Auch ein indirekter Zyklus im Abbild terminiert.
+// At most 255 edges bound traversal even in an image with an indirect cycle.
 fn below(mut id: u64, ancestor: u64) -> bool {
     let mut steps = 0u64;
     while id != ancestor {
@@ -221,8 +221,8 @@ pub fn read_file(id: u64, dst: u64, cap: u64) -> u64 {
     n
 }
 
-// Der vollständige Rest des Systemclusters muss der erzeugten Vorlage
-// entsprechen. Das alte LUMAST04 bleibt für die Notiz unverändert gültig.
+// The full remainder of the system cluster must match the generated
+// template. Legacy LUMAST04 remains valid for the note.
 pub(super) fn prepare(header: u64, blank: bool) -> bool {
     if !blank {
         let marker = unsafe { read(header + 48) };
@@ -271,7 +271,7 @@ pub fn restore() -> bool {
         }
         id = id + 1;
     }
-    // Erst jetzt sind alle Namen, Typen und Eltern für Quervergleiche geprüft.
+    // All names, types and parents are now ready for cross-checks.
     id = 1;
     while id < LIMIT {
         if kind(id) != 0 {
@@ -295,8 +295,8 @@ pub fn restore() -> bool {
         }
         id = id + 1;
     }
-    // Der anschließende Vergleich in storage::mount prüft auch die neu
-    // erzeugten exFAT-Verzeichnisse gegen alle tatsächlich gelesenen Bytes.
+    // The subsequent comparison in storage::mount also checks the rebuilt
+    // exFAT directories against every byte read from the medium.
     render();
     true
 }
@@ -318,7 +318,7 @@ fn mark(p: u64, allocated: bool) {
     }
 }
 fn render() {
-    // Vier Indexcluster und USER ergänzen die feste Wurzel ab Satz sechs.
+    // Four index clusters and USER extend the fixed root from entry set six.
     exfat::entry(
         ROOT_SET,
         b"FILES.IDX" as *const _ as u64,
@@ -356,8 +356,8 @@ fn render() {
             while j < LIMIT {
                 if child_of(j, id) {
                     let dir = kind(j) == DIR;
-                    // Das exFAT-Profil bleibt ein reiner RAM-Hilfsindex.
-                    // Große Dateien haben ausschließlich Vault-Datenblöcke.
+                    // The exFAT profile remains an in-memory auxiliary index.
+                    // Large files use only vault data blocks.
                     let len = if dir {
                         CLUSTER
                     } else if kind(j) == LARGE {
@@ -386,8 +386,8 @@ fn render() {
     }
     sums(TABLE, END - TABLE, EXT + 8, true);
 }
-// Flüchtige Änderungszähler pro Knoten. Nur bestätigte Transaktionen zählen.
-// Nach Löschen und Wiederverwenden derselben ID gilt ein anderer Lebenszyklus.
+// Volatile per-node change counters track only committed transactions.
+// Deleting and reusing an ID starts a new lifetime.
 const CHANGE: u64 = 0xce00_1000;
 const LIFE: u64 = 0xce00_2000;
 pub fn revision(id: u64) -> u64 {
@@ -425,7 +425,7 @@ fn finish(id: u64) -> bool {
     mark_change(id);
     true
 }
-// Beschränke die automatische Kopie auf ein kleines Arbeitsverzeichnis.
+// Limit automatic copying to a small working directory.
 pub fn watchable(id: u64) -> bool {
     if !encrypted() || id == ROOT || kind(id) == 0 {
         return false;
@@ -553,8 +553,8 @@ pub fn copy_to(id: u64, p: u64, src: u64, n: u64) -> u64 {
     {
         return 0;
     }
-    // Vor der ersten Änderung Platz für den vollständigen Teilbaum prüfen.
-    // Die Zuordnung ist unabhängig von der Reihenfolge der Eltern und Kinder.
+    // Check space for the entire subtree before making any changes.
+    // The mapping is independent of the order of parents and children.
     reset(MAP, LIMIT * 8);
     let mut next = 1u64;
     let mut required = 0u64;

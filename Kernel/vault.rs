@@ -1,6 +1,6 @@
-//! LumaFS 0.6 und 0.7. Verschlüsseltes Gastlaufwerk mit zwei Metadatensätzen.
-//! Ein einziger Sektor wählt nach FLUSH die neue Generation aus. Der
-//! Authentifizierungstag schützt die Auswahl und die gesamten Metadaten.
+//! LumaFS 0.6 and 0.7. Encrypted guest drive with two metadata sets.
+//! One sector selects the new generation after FLUSH. The authentication
+//! tag protects the selection and all metadata.
 use crate::lumafs::NOTE;
 use crate::memory::{byte, put, read, write};
 use crate::storage::{CACHE, IN, INDEX, OUT, PREFIX};
@@ -21,8 +21,8 @@ const BUF: u64 = HEADER + 0x20000;
 const BUFFER_SIZE: u64 = 0x20000;
 const CIPHER: u64 = 0xd020_0000;
 const PLAIN: u64 = 0xd040_0000;
-// Beide Formate nutzen dieselben Sektoren für Nutzdaten. Der größere
-// Blockindex passt noch vollständig zwischen die beiden Metadatensätze.
+// Both formats store payloads in the same sectors. The larger block
+// index still fits between the two metadata sets.
 const LARGE_MAGIC: u64 = 0x3730544c5541564c; // LVAULT07
 pub fn size() -> u64 {
     if get(CONTROL + 80) == 1 {
@@ -75,8 +75,8 @@ pub fn importing() -> bool {
     get(CONTROL + 56) == 1
 }
 
-// Nur für die festen Kernelbereiche bzw. durch den Aufrufer geprüfte
-// Transfers. Für letzte Teilblöcke sind beliebige Längen zulässig.
+// Only fixed kernel regions and transfers validated by the caller
+// are permitted. Partial final blocks may have arbitrary lengths.
 pub fn copy(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
     if (dst | src) & 7 == 0 {
@@ -135,8 +135,8 @@ pub fn wipe() {
     }
 }
 
-// Je Gaststart kommen 128 frische Zufallsbits vom Host. Auch bei einem
-// abgebrochenen Schreibvorgang wird kein Zählerwert erneut ausgegeben.
+// Each guest boot receives 128 fresh random bits from the host.
+// A write interruption never causes a counter value to be reissued.
 fn nonce(dst: u64) -> bool {
     let seq = get(SEQ);
     if seq == MAX {
@@ -209,8 +209,8 @@ pub fn commit(dev: u64) -> bool {
     set(HEADER, if size() == SIZE { MAGIC } else { LARGE_MAGIC });
     copy(CIPHER, PLAIN, meta_len());
     set(HEADER + 8, next);
-    // Fester Selektor. Alle Bytes vor dem Tag gehören zu den Zusatzdaten.
-    // Bis zur Veröffentlichung bleibt die alte Generation vollständig lesbar.
+    // Fixed selector. All bytes before the tag form associated data.
+    // The old generation remains fully readable until publication.
     nonce(HEADER + 16)
         && crypto::seal(
             KEY,
@@ -230,7 +230,7 @@ pub fn commit(dev: u64) -> bool {
 }
 
 fn legacy(template: u64) -> bool {
-    // Der 0.5-Import liest nur aus der Kopie des Hostsystems im Gast-RAM.
+    // The 0.5 import reads only the host-provided copy in guest RAM.
     copy(CACHE + INDEX, LEGACY + INDEX, PREFIX - INDEX);
     lumafs::prepare_disk(template, LEGACY + NOTE, false)
         && lumafs::restore()
@@ -280,8 +280,8 @@ pub fn mount(dev: u64, template: u64) -> bool {
     if zeros(HEADER, SECTOR) {
         return initialize(dev, template);
     }
-    // Nur ein explizit vergrößertes Arbeitsabbild darf mit altem Kopf
-    // auf einem großen Gerät öffnen. Das Original bleibt bis zum Erfolg erhalten.
+    // Only an explicitly enlarged working image may use an older header
+    // on a large device. Keep the original until the operation succeeds.
     let growing = get(CONTROL + 88) == 1 && size() != SIZE;
     let expected = if size() == SIZE || growing {
         MAGIC
@@ -307,12 +307,12 @@ pub fn mount(dev: u64, template: u64) -> bool {
         let keep = PREFIX - NOTE + ((SIZE - DATA) >> 16) * 64;
         clear(PLAIN + keep, 0x190000 - keep);
     }
-    // Ein versehentlich wiederverwendeter Sitzungswert darf keine neue
-    // Verschlüsselung mit dem Zählerstand des letzten Starts auslösen.
+    // Accidental reuse of a session value must never trigger fresh
+    // encryption with the counter state from the previous boot.
     if equal(RANDOM, HEADER + 16, 16) {
         return false;
     }
-    // Keine Längen, Namen oder Referenzen auswerten, bevor AEAD erfolgreich ist.
+    // Validate AEAD before parsing any lengths, names or references.
     copy(CACHE + INDEX, PLAIN + INDEX - NOTE, PREFIX - INDEX);
     if !lumafs::prepare_disk(template, PLAIN, false)
         || !lumafs::restore()
@@ -333,8 +333,8 @@ pub fn mount(dev: u64, template: u64) -> bool {
 mod blocks;
 pub use self::blocks::{available, blocks_for, erase, load, patch, store};
 
-// LVAULT07 reserviert hinter dem Blockindex 32 KiB für die CLI-Identität.
-// Kein LumaFS-Pfad referenziert diesen Teil der authentisierten Metadaten.
+// LVAULT07 reserves 32 KiB after the block index for CLI identity.
+// No LumaFS path refers to this part of the authenticated metadata.
 const IDENTITY: u64 = PLAIN + 0x188000;
 const AUTH_MAGIC: u64 = 0x31485455414d554c;
 pub fn load_identity(dst: u64, cap: u64) -> u64 {

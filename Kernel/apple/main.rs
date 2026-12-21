@@ -1,4 +1,4 @@
-//! Früher ARM64-Kernel für eine Apple-Übergabe, nur auf einem Bootkern.
+//! Early ARM64 kernel for the Apple handoff, running on the boot CPU alone.
 #![feature(no_core, lang_items, auto_traits, rustc_attrs)]
 #![allow(internal_features)]
 #![no_core]
@@ -61,8 +61,8 @@ fn ipc_complete(text: u64) {
     }
 }
 
-// Nur die eine eigene, unbenutzte Seite wird beschrieben und gelöscht.
-// Niemals allgemeines RAM oder vermeintlich freie Firmwareseiten abtasten.
+// Write and clear only our own unused page. Never probe arbitrary RAM or
+// apparently free firmware pages.
 fn memory_test(p: u64) -> bool {
     let mut i = 0u64;
     while i < 16384 {
@@ -121,8 +121,8 @@ pub extern "C" fn apple_main(args: u64, el: u64, start: u64, end: u64, report: u
     unsafe {
         write(report + 16, el);
     }
-    // Das Firmware-ABI garantiert die Lesbarkeit des Boot-Headers. Schon
-    // vor dem ersten Zugriff offensichtliche Zeigerfehler ausschließen.
+    // The firmware ABI guarantees a readable boot header. Reject obvious pointer
+    // errors before the first access.
     if !aligned(start)
         || end >= LIMIT
         || args < end

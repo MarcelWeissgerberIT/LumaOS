@@ -1,6 +1,6 @@
-//! Ein EL1-Adressraum und je eine 16-KiB-Tabelle als Wurzel der beiden
-//! Dienste. Sie teilen die privilegierten Übersetzungen. Die EL0-Seite
-//! für Daten und Stack hat in beiden Adressräumen dieselbe VA.
+//! One EL1 address space with shared privileged mappings. Each service has a 16
+//! KiB root table and maps its private EL0 data and stack page at the same
+//! virtual address.
 use crate::phys::{read, write};
 extern "C" {
     static __tables: u8;
@@ -121,8 +121,8 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
         }
         p = p + PAGE;
     }
-    // Die ASIDs 1 und 2 sind fest vergeben. Die 32. und 31. Seite
-    // enthalten die eigenen Tabellenwurzeln und werden nie verliehen.
+    // ASIDs 1 and 2 are reserved. The 32nd and 31st pages hold their table roots
+    // and stay out of the free pool.
     let mut id = 1u64;
     while id <= 2 {
         let target = table(id) & MASK;
@@ -140,8 +140,8 @@ pub fn start(start: u64, end: u64, video: u64, bytes: u64) -> bool {
         }
         id = id + 1;
     }
-    // TTBR0, 47 Bit VA, 42 Bit PA. Tabellenzugriffe nicht cachebar.
-    // Index 0 = Normal NC, Index 1 = Device nGnRE.
+    // TTBR0 uses 47-bit VAs, 42-bit PAs and non-cacheable table walks. Index 0
+    // selects Normal NC and index 1 selects Device nGnRE.
     let tcr = 17u64 | (3u64 << 12) | (2u64 << 14) | (1u64 << 23) | (3u64 << 32);
     let attrs = 0x0444u64;
     unsafe {

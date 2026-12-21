@@ -1,6 +1,6 @@
-//! Lokale serielle Konsole für einen interaktiven EL0-Prozess auf CPU 0.
-//! Terminal, Warteschlange und Deskriptoren sind pro Sitzung privat.
-//! Nur dieser Treiber liest UART-Bytes, solange der Prozess interaktiv ist.
+//! Local serial console for an interactive EL0 process on CPU 0. Each session
+//! has a private terminal, queue and descriptors. In interactive mode only this
+//! driver reads UART bytes.
 use super::{abi, error, events, get, nibble, session, set, vault};
 use crate::memory::{read, write};
 extern "C" {
@@ -78,8 +78,8 @@ pub(super) fn reset() {
 }
 pub(super) fn init() {
     reset();
-    // Bei codex exec sind stdin und die beiden Ausgaben getrennte Pipes.
-    // Auch nach F_DUPFD_CLOEXEC kein Zugriff auf den interaktiven UART.
+    // codex exec uses separate pipes for stdin, stdout and stderr. The
+    // interactive UART stays inaccessible even after F_DUPFD_CLOEXEC.
     if session::asking() {
         let mut fd = 0u64;
         while fd < 3 {
@@ -93,7 +93,7 @@ pub(super) fn init() {
     if !session::interactive() {
         return;
     }
-    // Linux asm-generic termios, danach zwei Geschwindigkeiten für termios2.
+    // Linux asm-generic termios followed by two speeds for termios2.
     w(BASE, 0x0000000500000500);
     w(BASE + 8, 0x00008a3b000000bf);
     vault::copy(
@@ -125,7 +125,7 @@ fn emit(c: u64) {
 fn crlf() -> bool {
     get(BASE + 4) & 5 == 5
 }
-// Kein Gastbyte kann eine neue Protokollzeile beginnen.
+// Guest bytes can never start a new protocol line.
 pub(super) fn send(fd: u64, src: u64, n: u64) {
     if !writable(fd) {
         return;
@@ -163,12 +163,12 @@ fn flush() {
         i = i + 1;
     }
 }
-// In Zeilenmodus nur bis zum nächsten Zeilenabschluss lesen. LINE markiert
-// auch ein einzelnes VEOF, das ein leeres read zurückgeben soll.
+// In line mode, read only to the next terminator. LINE also marks a single VEOF
+// that should produce an empty read.
 pub(super) fn ready() -> bool {
     if session::asking() {
         return true;
-    } // Daten oder sofortiges EOF
+    } // Data or immediate EOF
     if !session::interactive() {
         return false;
     }

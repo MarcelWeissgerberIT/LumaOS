@@ -1,6 +1,6 @@
-//! Ein einmaliger EL0-Auftrag pro Eingabe. CPU 0 startet ihn nur aus
-//! dem Kernel-Adressraum, wenn alle früheren Monitoraufträge beendet sind.
-//! Die Klassifikation selbst steht in intent.inc.
+//! One EL0 job per input. CPU 0 starts it only from the kernel address
+//! space after every previous monitor job has finished.
+//! The classifier lives in intent.inc.
 use super::*;
 use crate::memory::{byte, PAGE};
 use crate::model::{Model, BASE, BLOCK};
@@ -16,8 +16,8 @@ const CLASSIFY: u64 = 40;
 const WRITE_PROBE: u64 = 41;
 const NO_RESULT: u64 = 0xff;
 
-// Die Monitor-API akzeptiert ausschließlich bereits belegte, lesbare Bytes
-// aus dem niedrigen EL1-Direktmapping. Der Aufrufer besitzt den Eingabepuffer.
+// The monitor API accepts only allocated readable bytes in the low EL1
+// direct mapping. The caller owns the input buffer.
 fn valid_text(text: u64, len: u64) -> bool {
     if len == 0 || len > 64 || text < 0x40080000 || text > crate::memory::END - len {
         return false;
@@ -42,8 +42,8 @@ fn valid_text(text: u64, len: u64) -> bool {
     true
 }
 
-// Einträge aus dem eingebetteten, schreibgeschützten Bild. Die obere Hälfte
-// enthält den Trigrammindex, die untere vier Gewichte. Alle Lücken bleiben 0.
+// Entries from the embedded read-only image. The upper half holds
+// the trigram index and the lower half holds four weights. Gaps stay zero.
 fn stage(model: &mut Model) {
     ensure(model.commit(0), 0x710);
     let mut at = (&raw const __intent_weights) as u64;
@@ -62,8 +62,8 @@ fn stage(model: &mut Model) {
 }
 
 fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 {
-    // Neun Frames für das Verzeichnis, einer für die Queue, sechs für
-    // den Prozess, einer für die L2-Tabelle. Der Block liegt im Modellpool.
+    // Nine frames for the directory, one for the queue, six for the process
+    // and one for the L2 table. The block lives in the model pool.
     let before = frames.free;
     let mut model = Model::new();
     if before < 17 || !model.reserve(frames, BLOCK) {
@@ -81,8 +81,8 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
     unsafe {
         write(page, NO_RESULT);
         write(page + 8, len);
-        // Höchstens 64 Bytes. Weder der Kernelzeiger noch andere Teile
-        // des Eingabepuffers gelangen in den Benutzerprozess.
+        // At most 64 bytes. Neither the kernel pointer nor any other part of
+        // the input buffer reaches the user process.
         let mut i = 0u64;
         while i < len {
             let c = byte(text + i);
@@ -111,8 +111,8 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
     } else if proc.event == EXITED && proc.exited == 1 && proc.calls == 1 {
         answer = unsafe { read(page) };
     }
-    // Erst L2-Zugriffe und TLB-Einträge entfernen, dann die privaten
-    // Frames zurückgeben und den Modellblock bereinigen. Auch bei Quotenende.
+    // Remove L2 access and TLB entries before returning private frames and
+    // clearing the model block. Do this even if the quota expires.
     ensure(model.detach(frames, &proc.vm), 0x717);
     release_process(frames, ptr);
     frames.put(SYSTEM, queue.table);
@@ -123,8 +123,8 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
     answer
 }
 
-/// Ergebnis ist ein Vorschlag. Die Klassifikation löst keine Aktion aus.
-/// 1 Notizen, 2 System, 3 Hilfe, 4 Dateien, 0 unbekannt oder nicht verfügbar.
+/// The classifier returns a suggestion. It never triggers an action.
+/// 1 Notes, 2 System, 3 Help, 4 Files, 0 unknown or unavailable.
 pub fn infer(frames: &mut Frames, kernel: u64, text: u64, len: u64) -> u64 {
     if !valid_text(text, len) {
         return 0;
@@ -158,7 +158,7 @@ pub fn infer_test(frames: &mut Frames, kernel: u64) {
         fixtures::INTENT_UNKNOWN_LEN,
         0
     );
-    // Ein weiterer Prozess versucht, die versiegelten Gewichte zu ändern.
+    // A separate process tries to modify the sealed weights.
     run(frames, kernel, 0, 0, WRITE_PROBE);
     ensure(
         super::infer(frames, kernel, 0, 0) == 0 && super::infer(frames, kernel, 0, 65) == 0,

@@ -7,7 +7,7 @@ import pixels
 
 def generate():
     data=pixels.ppm_rgb(ROOT/'Desktop/LumaOS-Desktop.png')
-    out=['//! Higgsfield-Symbole aus Desktop/symbole.py, eine Maske je App.',
+    out=['//! Higgsfield icons from Desktop/symbole.py, one mask per app.',
          'pub fn mask(id: u64) -> u64 {','    match id {']
     for index,y in enumerate((876,954,801,651,575,728),1):
         alpha=[]

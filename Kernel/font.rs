@@ -1,4 +1,4 @@
-// Eigene 5x7-Schrift. Pro Zeile ein Byte, die fünf niederwertigen Bits leuchten.
+// Custom 5x7 font. Each row uses one byte, with lit pixels in the five low bits.
 pub fn glyph(c: u64) -> u64 {
     match c {
         65 => 0x0e11111f111111u64,

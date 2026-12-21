@@ -1,5 +1,5 @@
-//! Ein einzelner DNS-Auftrag für IPv4 über UDP. Kompression nach RFC 1035
-//! §4.1.4, höchstens 32 Rückverweise und acht Alias-Schritte pro Antwort.
+//! One IPv4 DNS query over UDP. Compression follows RFC 1035
+//! §4.1.4 with at most 32 backreferences and eight alias hops per reply.
 use super::*;
 const QUERY: u64 = BASE + 0x23000;
 const NAME: u64 = QUERY + 1024;

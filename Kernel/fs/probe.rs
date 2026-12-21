@@ -1,5 +1,5 @@
-//! Der Test schreibt nur bei einem expliziten Startsignal von test_persistence.py.
-//! Im normalen Betrieb zeigt z lediglich die Zahl der obersten Einträge.
+//! The test writes only on an explicit boot signal from test_persistence.py.
+//! In normal operation z displays only the number of top-level entries.
 use super::*;
 use crate::text::fixtures;
 
@@ -30,8 +30,8 @@ fn exercise() -> bool {
         let a = create(ROOT, project, fixtures::FS_PROJECTS_LEN, true);
         let b = create(ROOT, b"TEMP" as *const _ as u64, 4, true);
         let f = create(ROOT, b"TEST" as *const _ as u64, 4, false);
-        // Voller Cluster, Rückkehr zur leeren Datei und Wiederverwendung
-        // desselben Slots. Der Vergleich prüft alle 4096 Bytes.
+        // Fill one cluster, return to an empty file and reuse the same slot.
+        // The comparison covers all 4096 bytes.
         let mut i = 0u64;
         while i < CLUSTER {
             unsafe {

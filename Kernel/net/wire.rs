@@ -1,6 +1,6 @@
-//! Ein serieller TLS-Datenstrom für das freigeschaltete Gastprogramm.
-//! Der Gastprozess führt TLS und die Zertifikatsprüfung selbst aus.
-//! RFC 9293, RFC 6066 §3, RFC 8446 §§4.1.2 und 5.1.
+//! One serial TLS stream for the authorized guest program.
+//! The guest process handles TLS and certificate validation itself.
+//! RFC 9293, RFC 6066 §3, RFC 8446 §§4.1.2 and 5.1.
 use super::*;
 
 const BASE_W: u64 = 0xce210000;
@@ -10,7 +10,7 @@ const LOCAL: u64 = BASE_W + 16;
 const SEQ: u64 = BASE_W + 24;
 const ACKED: u64 = BASE_W + 32;
 const MSS: u64 = BASE_W + 40;
-// 0 offen, 1 beendet, 2 beendet mit noch nicht abgeholtem ECONNRESET.
+// 0 open, 1 closed, 2 closed with ECONNRESET still pending.
 const ENDED: u64 = BASE_W + 48;
 const HEAD: u64 = BASE_W + 56;
 const TAIL: u64 = BASE_W + 64;
@@ -30,7 +30,7 @@ fn name(id: u64) -> u64 {
     }
 }
 
-// Keine lokalen, reservierten oder für Dokumentation bestimmten DNS-Antworten.
+// Reject DNS answers for local, reserved or documentation addresses.
 fn public(ip: u64) -> bool {
     let a = ip >> 24;
     let ab = ip >> 16;
@@ -109,8 +109,8 @@ pub(crate) fn close() {
     }
 }
 
-// Vollständiger ClientHello in genau einem TLS-Record. Nur ein Hostname,
-// keine Vorabdaten. Erst danach wird der Record für TCP freigegeben.
+// Require one complete ClientHello in a single TLS record, one host
+// name and no early data before releasing the record to TCP.
 fn hello(start: u64, end: u64) -> bool {
     if end - start < 45
         || b(start) != 1
@@ -301,7 +301,7 @@ pub(crate) fn send(src: u64, n: u64) -> bool {
     }
     if !stage(src, n) {
         if at(ENDED) == 0 {
-            // Lokal abgelehnter TLS-Rahmen. Der Aufrufer erhält EACCES.
+            // Locally rejected TLS frame. The caller receives EACCES.
             save(ENDED, 1);
         }
         state().send(RST | ACK, 0, 0);
@@ -309,8 +309,8 @@ pub(crate) fn send(src: u64, n: u64) -> bool {
     }
     true
 }
-// Alle Duplikate teilen einen ausstehenden Fehler. SO_ERROR oder der
-// nächste fehlgeschlagene E/A-Aufruf holt ihn genau einmal ab.
+// All duplicates share one pending error. SO_ERROR or the next
+// failed I/O call retrieves it exactly once.
 pub(crate) fn take_error() -> u64 {
     if at(ENDED) != 2 {
         return 0;

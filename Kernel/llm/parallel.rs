@@ -1,14 +1,14 @@
-//! Ein EL0-Prozess, bis zu vier Threads. Nur der Hauptthread liest das
-//! Modellformat. Er verteilt vollständige Matrixzeilen, nie Teilprodukte.
-//! Das Postfach liegt auf der privaten Datenseite dieser einen Anfrage.
+//! One EL0 process with up to four threads. Only the main thread parses the
+//! model format. It distributes complete matrix rows without splitting dot
+//! products. The mailbox occupies this request's private data page.
 use super::{get, set, word};
 use crate::gguf::product;
 const DATA: u64 = 0x80080000;
 const MAIL: u64 = DATA + 512;
 const STOP: u64 = 0xffffffffffffffff;
 
-// Auf dem Entwicklungsrechner läuft dieselbe Rechenroutine seriell.
-// Es gibt dort weder die festen Gastadressen noch eigene Arbeitsthreads.
+// The development host runs the same computation serially without fixed guest
+// addresses or worker threads.
 fn guest() -> bool {
     #[cfg(target_os = "none")]
     {
@@ -40,8 +40,8 @@ fn result(cpu: u64) -> u64 {
     MAIL + 128 * (cpu + 1)
 }
 
-// y=0 ist die letzte Projektion. Für sie genügen das jeweilige Maximum
-// und seine Zeilennummer. Bei Gleichstand gewinnt die frühere Zeile.
+// For the final projection (y = 0), each worker returns just its maximum and row
+// index. The earlier row wins ties.
 struct Job {
     base: u64,
     kind: u64,
@@ -81,8 +81,8 @@ impl Job {
 
     fn send(&self) -> u64 {
         let slot = if guest() { result(0) } else { 0u64 };
-        // Bei sehr kleinen Matrizen ist das Anstoßen der anderen Kerne
-        // teurer als die Rechnung. Die letzte Projektion wird immer geteilt.
+        // For small matrices, waking other cores costs more than the
+        // calculation. Always split the final projection.
         if !guest()
             || word(DATA + 400) != 4
             || self.rows < 4
@@ -98,7 +98,7 @@ impl Job {
         store(MAIL + 40, self.x);
         store(MAIL + 48, self.y);
         store(MAIL + 56, self.stride);
-        // Release veröffentlicht auch den fertig berechneten Eingabevektor.
+        // The release also publishes the completed input vector.
         publish(MAIL, epoch);
         let mut next = self.execute(0, self.rows >> 2, slot);
         let mut high = get(slot + 16);
@@ -111,8 +111,8 @@ impl Job {
                     break;
                 }
                 if ready == STOP {
-                    // EL1 hat den Fehler eines Arbeitsthreads gemeldet.
-                    // Die Ausnahme beendet nur den betroffenen Modellprozess.
+                    // EL1 reported a worker fault. The exception terminates only
+                    // the affected model process.
                     unsafe {
                         asm!("brk #0", options(nostack));
                     }
@@ -173,7 +173,7 @@ pub fn worker(cpu: u64, data: u64) -> u64 {
         let best = j.execute((j.rows * cpu) >> 2, (j.rows * (cpu + 1)) >> 2, slot);
         store(slot + 8, best);
         previous = epoch;
-        // Nach diesem Release darf der Hauptthread die Eingabe überschreiben.
+        // After this release the main thread may overwrite the input.
         publish(slot, epoch);
     }
 }

@@ -1,5 +1,5 @@
-//! Begrenzter HTTP/1.0-Client. Keine Cookies, Weiterleitungen, Skripte oder
-//! Hintergrundabrufe. Jede Abfrage verwendet eine eigene TCP-Verbindung.
+//! Limited HTTP/1.0 client. No cookies, redirects, scripts or background
+//! fetches. Each request uses a dedicated TCP connection.
 use super::*;
 
 fn lower(c: u64) -> u64 {
@@ -40,7 +40,7 @@ fn copy(dst: u64, src: u64, len: u64) {
     }
 }
 
-// Dezimalzahlen bis 65535. Die Schleifen bleiben für alle Ports begrenzt.
+// Decimal values up to 65535 keep loop counts bounded for every port.
 fn number(mut value: u64, end: u64) -> bool {
     let mut div = 10000u64;
     while div > 1 && div > value {
@@ -142,8 +142,8 @@ impl Request {
             }
             limit = limit + 1;
         }
-        // URL <=512, Host inkl. Port <=134 Bytes. Die Nachricht bleibt
-        // deutlich unter dem reservierten 4-KiB-Puffer und der ESP-Sendegrenze.
+        // URL up to 512 bytes, host including port up to 134 bytes. The message
+        // fits comfortably within the reserved 4 KiB buffer and the ESP send limit.
         let mut at = append(MESSAGE, literal!(b"GET \0"));
         if i == limit || get8(url + i) != 47 {
             set8(at, 47);
@@ -300,16 +300,16 @@ fn parse(size: u64, dst: u64, cap: u64) -> u64 {
     end - p
 }
 
-// Bei unvollständiger Rahmung können noch beliebige Nutzdaten im FIFO
-// liegen. Keine weiteren Steuerantworten aus diesem Strom auswerten.
+// Incomplete framing can leave arbitrary payload bytes in the FIFO.
+// Stop interpreting control replies from this stream.
 fn abort_stream(code: u64) -> u64 {
     active(false);
     text(literal!(b"AT+CWQAP\r\n\0"), until(1));
     set_status(code)
 }
 
-// +IPD-Daten sind längencodiert. Selbst bei eingebetteten Zeilen wie
-// „CLOSED“ bleiben die Nutzdaten vollständig vom AT-Kontrollstrom getrennt.
+// +IPD uses length-prefixed data. Even embedded lines such as "CLOSED"
+// stay separate from the AT control stream.
 fn receive(dst: u64, cap: u64) -> u64 {
     let mut total = 0u64;
     let mut sent = false;
@@ -385,8 +385,8 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     } else if !online() {
         set_status(1)
     } else if !req.send() {
-        // Ein verzögertes Sendefenster könnte weitere AT-Befehle als
-        // Nutzdaten aufnehmen. Keine weiteren Bytes in diese Sitzung geben.
+        // A delayed send window could consume further AT commands as payload.
+        // Stop writing to this session.
         active(false);
         0
     } else {
