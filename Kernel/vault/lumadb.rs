@@ -4,6 +4,8 @@
 use super::*;
 #[path = "lumadb/log.rs"]
 mod log;
+#[path = "lumadb/vector.rs"]
+pub(crate) mod vector;
 
 pub const OK: u64 = 0;
 pub const OFFLINE: u64 = 1;
@@ -53,6 +55,7 @@ const VALUE_AT: u64 = KEY_AT + 32;
 const PREVIOUS: u64 = 488;
 
 pub(super) fn wipe() {
+    vector::invalidate();
     clear(BASE, END - BASE + CAPACITY * SECTOR);
     set(STATUS, OFFLINE);
 }
@@ -296,6 +299,9 @@ fn retain(seq: u64) -> bool {
     }
     let at = bucket(key(seq), key_len(seq));
     !deleted(seq) && at != 0 && get(at) == seq
+}
+pub fn visible(seq: u64) -> bool {
+    public(seq) && retain(seq)
 }
 pub fn epoch() -> u64 {
     log::epoch()

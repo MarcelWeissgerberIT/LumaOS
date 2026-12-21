@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "Die Aufgabenliste ist unvollständig.",
   "REPORT_FILES": "Projektinhalt",
   "NOTE_NAME_LIMIT": "Vor .md sind bis zu 12 Zeichen möglich.",
-  "DB_HELP": "LumaDB 0.4 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact\ndb changes [EPOCH N] / cursor",
+  "DB_HELP": "LumaDB 0.5 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact\ndb changes [EPOCH N] / cursor\ndb search WORDS",
   "DB_SAVED": "Gespeichert",
   "DB_DELETED": "Gelöscht",
   "DB_KEYS": "Schlüssel",

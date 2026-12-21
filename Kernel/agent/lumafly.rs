@@ -508,6 +508,49 @@ fn recall(out: &mut Text, mut arg: Span, search: bool) {
         });
     }
 }
+// Rank current facts only. Values never pass through the command parser,
+// learner or the cache of public database records.
+fn related(out: &mut Text, query: Span) {
+    use crate::lumadb::vector;
+    if query.n == 0 {
+        out.msg(fly::MEMORY_HINT);
+        return;
+    }
+    vector::begin(query.p, query.n);
+    let mut slot = 1u64;
+    while slot <= 16 {
+        let p = FACTS + (slot - 1) * 128;
+        if val(p) != 0 {
+            let k = fact_key(p);
+            let v = fact_value(p);
+            vector::consider(slot, k.p, k.n, v.p, v.n);
+        }
+        slot = slot + 1;
+    }
+    let mut rank = 0u64;
+    while rank < 3 {
+        let id = vector::result(rank);
+        if id == 0 || id > 16 {
+            break;
+        }
+        let p = FACTS + (id - 1) * 128;
+        // Allow one newline, "100% " and " = ". Never cut a result.
+        if val(p) == 0 || out.n + 9 + val(p) + val(p + 8) > 256 {
+            break;
+        }
+        if out.n > 0 {
+            out.line();
+        }
+        out.number(vector::score(rank));
+        add!(out, b"% \0");
+        show(out, p);
+        rank = rank + 1;
+    }
+    vector::clear();
+    if out.n == 0 {
+        out.msg(fly::NO_MATCH);
+    }
+}
 fn fact_count() -> u64 {
     let mut i = 0u64;
     let mut count = 0u64;
@@ -571,6 +614,8 @@ fn prefixed(frames: &mut Frames, kernel: u64, out: &mut Text, input: Span) {
         recall(out, arg, false);
     } else if op.matches(fly::VERB_FIND) {
         recall(out, arg, true);
+    } else if op.matches(fly::VERB_RECALL) {
+        related(out, arg);
     } else if op.matches(fly::VERB_FORGET) {
         forget(out, arg);
     } else if op.matches(fly::VERB_PROJECT) {

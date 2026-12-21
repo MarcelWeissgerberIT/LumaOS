@@ -106,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 0.4\n\0");
+    add!(out, b"LumaDB 0.5\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -154,11 +154,7 @@ fn list(out: &mut Text, prefix: Word, page: u64) {
     while seq <= db::count() {
         let key = db::key(seq);
         let n = db::key_len(seq);
-        if db::public(seq)
-            && !db::deleted(seq)
-            && prefix.matches(key, n)
-            && db::latest(key, n) == seq
-        {
+        if db::visible(seq) && prefix.matches(key, n) {
             if skip > 0 {
                 skip = skip - 1;
             } else if shown == 6 {
@@ -292,6 +288,43 @@ fn changes(out: &mut Text, generation: Word, input: &mut Input) {
     }
 }
 
+fn search(out: &mut Text, p: u64, n: u64) {
+    use crate::lumadb::vector;
+    vector::begin(p, n);
+    let mut seq = 1u64;
+    while seq <= db::count() {
+        if db::visible(seq) {
+            vector::consider_record(
+                seq,
+                db::key(seq),
+                db::key_len(seq),
+                db::value(seq),
+                db::value_len(seq),
+            );
+        }
+        seq = seq + 1;
+    }
+    let mut rank = 0u64;
+    while rank < 3 {
+        let id = vector::result(rank);
+        if id == 0 || id > db::count() || out.n + 9 + db::key_len(id) + db::value_len(id) > 256 {
+            break;
+        }
+        if rank > 0 {
+            out.push(10);
+        }
+        out.number(vector::score(rank));
+        add!(out, b"% \0");
+        out.bytes(db::key(id), db::key_len(id));
+        value(out, id);
+        rank = rank + 1;
+    }
+    vector::clear();
+    if rank == 0 {
+        add!(out, messages::DB_EMPTY.ptr());
+    }
+}
+
 fn run(out: &mut Text, input: &mut Input) {
     let verb = input.word();
     if verb.n == 0 || is!(verb, b"help\0") {
@@ -336,6 +369,8 @@ fn run(out: &mut Text, input: &mut Input) {
         } else {
             error(out, code);
         }
+    } else if is!(verb, b"search\0") && key.n != 0 {
+        search(out, key.p, input.end - key.p);
     } else if is!(verb, b"changes\0") {
         changes(out, key, input);
     } else if is!(verb, b"cursor\0") && key.n == 0 {

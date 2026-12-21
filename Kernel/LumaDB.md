@@ -93,3 +93,11 @@ Save the output of `db cursor` before making changes and run that command to rea
 LumaFLY übernimmt Erinnerungen und Aufgaben beim ersten Speichern. Anschließend schreibt es nur die geänderten Teile. Mit `db cursor` erhältst du den Befehl für die nächste Abfrage. `db changes` zeigt bis zu vier öffentliche Änderungen pro Seite. Nach einer Verdichtung beginnst du erneut mit `db changes`.
 
 Run `python3 -B test_db_changes.py` and `python3 -B test_db_fly.py`. The latter accepts `--legacy-kernel /path/to/kernel.elf` to test importing a previous installation.
+
+## 0.5 · Local semantic search
+
+Try `db put grocery Buy bread and milk` followed by `db search Einkaufsliste`. Try `fly remember drink coffee` and `fly recall Getraenk` for personal memory. These are separate search scopes. Each query returns up to three complete results, ranked by cosine similarity. The percentages describe vector similarity. They do not predict accuracy.
+
+The [model, training corpus and limitations](LumaDB-Search.md) are public. The kernel uses a small, fixed German and English vocabulary with lexical matching. It searches locally without network access. The six interface languages do not imply six trained search languages.
+
+Mit `db search Einkaufsliste` findest du auch einen englischen Eintrag wie `Buy bread and milk`. Für eigene Erinnerungen heißt der Befehl in der deutschen Oberfläche `fly aehnlich Getraenk`. Die Suche verwendet ein kleines lokales Modell für 80 Themen auf Deutsch und Englisch. Die Prozentzahl gibt die Ähnlichkeit zum Suchbegriff an.
