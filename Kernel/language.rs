@@ -2,6 +2,7 @@
 //! receives no addresses or other state from the requesting app.
 use crate::memory::{byte, put, write, Frames, SYSTEM};
 use crate::program::Program;
+use crate::pulse_ai;
 use crate::text::fixtures;
 pub fn generate(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) -> u64 {
     generate_for(frames, kernel, input, n, out, crate::language_id())
@@ -91,13 +92,16 @@ fn request(
     } else {
         embedded
     };
+    pulse_ai::begin(lang, embedded != 0, count);
     let mut process = Program::model(frames, kernel, count, embedded != 0, lang);
     let at = process.page(0);
     if at == 0 {
+        pulse_ai::finish(0, 0, 0, true, false);
         return 0;
     }
     unsafe {
         write(at, n);
+        write(at + 408, 0);
         i = 0;
         while i < n {
             put(at + 8 + i, byte(input + i));
@@ -120,13 +124,16 @@ fn request(
             i = i + 1;
         }
     }
-    if bytes > 256 {
+    let dispatch_failed = process.fault() != 0;
+    let mut failed = dispatch_failed || bytes > 256;
+    if failed {
         bytes = 0;
     }
     i = 0;
     while i < bytes {
         let c = unsafe { byte(at + 136 + i) };
         if (c < 32 || c > 126) && c != 10 {
+            failed = true;
             bytes = 0;
             break;
         }
@@ -139,6 +146,18 @@ fn request(
         }
         i = i + 1;
     }
+    let generated = if bytes == 0 {
+        0
+    } else {
+        unsafe { crate::memory::read(at + 408) }
+    };
+    pulse_ai::finish(
+        elapsed,
+        hz(),
+        generated,
+        failed || (bytes > 0 && generated == 0),
+        dispatch_failed,
+    );
     process.destroy(frames);
     crate::ensure(frames.free == before, 0xa45);
     bytes
@@ -215,7 +234,7 @@ fn hz() -> u64 {
 fn last(offset: u64) -> u64 {
     unsafe { crate::memory::read(log() + offset) }
 }
-fn rows(cpu: u64) -> u64 {
+pub(crate) fn rows(cpu: u64) -> u64 {
     last(16 + 8 * cpu)
 }
 fn print_rows() {
@@ -261,6 +280,7 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0xa4b,
     );
     let n = request(frames, kernel, text, len, page, 1, lang);
+    let generated = pulse_ai::tokens();
     let time = last(8);
     let total = rows(0);
     crate::ensure(
@@ -268,6 +288,16 @@ pub fn test(frames: &mut Frames, kernel: u64) {
         0xa46,
     );
     let m = request(frames, kernel, text, len, page + 256, 4, lang);
+    crate::ensure(
+        generated > 0
+            && generated <= n
+            && pulse_ai::tokens() == generated
+            && pulse_ai::workers() == 4
+            && pulse_ai::active() == 0
+            && pulse_ai::rows(3) == rows(3)
+            && pulse_ai::elapsed_us() > 0,
+        0xa4c,
+    );
     crate::ensure(
         m == n && last(0) == 4 && rows(0) + rows(1) + rows(2) + rows(3) == total,
         0xa47,

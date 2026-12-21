@@ -370,10 +370,24 @@ impl Desktop {
             false
         }
     }
+    pub(super) fn pulse_visible(&self) -> bool {
+        self.system.order != 0
+            && self.system.desk == self.desk
+            && !self.system.failed
+            && val(self.system.proc.page(1)) == PULSE_TAB
+    }
+    pub(super) fn open_pulse(&mut self, free: u64) {
+        self.raise(SYSTEM_APP);
+        self.system.send(SHOW_INFO, PULSE_TAB, 0, true, free);
+        say!(b"WM PULSE\r\n\0");
+    }
     pub(super) fn prepare(&self, id: u64) {
         if id == SYSTEM_APP {
             use crate::lumadb as db;
             let d = self.system.proc.page(0);
+            if self.pulse_visible() {
+                crate::pulse::project(d);
+            }
             set(
                 d + APPEARANCE,
                 self.appearance | if has_evening() { 4 } else { 0 },
@@ -393,6 +407,10 @@ impl Desktop {
         }
         if id == LUMA {
             agent::fly_view(self.agent.proc.page(0));
+            set(
+                self.agent.proc.page(0) + FLY_PULSE,
+                crate::pulse_watch::pending(),
+            );
             set(self.agent.proc.page(0) + JOB, agent::job());
             set(self.agent.proc.page(0) + PROGRESS, agent::progress());
             set(self.agent.proc.page(0) + IS_GGUF, crate::program::gguf());
@@ -616,6 +634,26 @@ impl Desktop {
         }
         let src = self.window(id).proc.page(2);
         if id == SYSTEM_APP
+            && op == ACK_PULSE
+            && self.pulse_visible()
+            && (ev == CLICK || (ev == KEY && a == 13))
+            && arg == 0
+            && n == 0
+        {
+            crate::pulse_watch::ack();
+            return;
+        }
+        if id == LUMA
+            && op == OPEN_PULSE
+            && ev == CLICK
+            && arg == 0
+            && n == 0
+            && crate::pulse_watch::pending() != 0
+        {
+            self.open_pulse(frames.free);
+            return;
+        }
+        if id == SYSTEM_APP
             && op == CHANGE_LANGUAGE
             && n == 0
             && arg < crate::text::COUNT
@@ -716,7 +754,9 @@ impl Desktop {
                 say!(b" bytes=\0");
                 crate::hex(result.n);
                 crate::newline();
-                if result.kind == ls::RESULT {
+                if result.kind == OPEN_PULSE {
+                    self.open_pulse(frames.free);
+                } else if result.kind == ls::RESULT {
                     if result.target == ls::WINDOW {
                         let error = self.open_script(frames, kernel);
                         if error == 0 {

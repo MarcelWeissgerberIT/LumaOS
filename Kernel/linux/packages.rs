@@ -211,6 +211,7 @@ pub(super) fn start(frames: &mut Frames, kernel: u64, args: u64, len: u64) -> u6
     } else {
         abi::begin(args, n);
         let result = if session::prepare(src, size, args, len) {
+            crate::pulse_watch::profile(crate::pulse::EXTERNAL, id, fs::generation(id));
             runtime::run(frames, kernel, src, args, len)
         } else {
             INVALID

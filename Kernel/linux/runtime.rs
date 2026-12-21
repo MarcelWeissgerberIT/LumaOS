@@ -689,6 +689,7 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
     unsafe {
         __program_asids = __program_asids | BIT;
     }
+    let before = frames.free;
     let root = frames.need(ASID);
     let table = frames.need(ASID);
     let ctx = frames.need(ASID);
@@ -719,7 +720,14 @@ pub(super) fn run(frames: &mut Frames, kernel: u64, src: u64, argv: u64, n: u64)
             }
             ph = ph + 56;
         }
-        execute(kernel, root, table, ctx, entry, big)
+        // The separate ELF backing arena is not part of the frame pool.
+        use crate::pulse;
+        pulse::created(pulse::EXTERNAL, before - frames.free, 1);
+        let start = pulse::now();
+        let status = execute(kernel, root, table, ctx, entry, big);
+        pulse::completed(pulse::EXTERNAL, start, status != 0, status == TIMEOUT, status == TRAP);
+        pulse::released(pulse::EXTERNAL);
+        status
     } else {
         BAD
     };

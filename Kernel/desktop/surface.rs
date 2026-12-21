@@ -389,7 +389,7 @@ impl Desktop {
             }
             tile(tx, ty, size, if fly { FLY_ICON } else { id });
             if fly {
-                let due = crate::agent::fly_due();
+                let due = crate::agent::fly_due() + if crate::pulse_watch::pending() > 0 { 1 } else { 0 };
                 if due > 0 {
                     panel(tx + size - 15, ty - 3, 21, 21, 10, 0xb64031);
                     number(tx + size - 11, ty + 1, due, INK);

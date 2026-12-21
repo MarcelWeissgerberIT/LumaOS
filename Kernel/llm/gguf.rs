@@ -154,6 +154,7 @@ pub(super) fn generate(
     let mut i = 0u64;
     let mut id = 0u64;
     let mut size = 0u64;
+    let mut generated = 0u64;
     while i < m.context && i < n + limit - 1 {
         if i < n {
             id = word(ids + i * 8);
@@ -166,14 +167,14 @@ pub(super) fn generate(
                     return 0;
                 }
                 put(data + 136, id);
-                return 1;
+                return super::complete(data, 1, 1);
             }
             if m.vote {
                 if id != 89 && id != 78 {
                     return 0;
                 }
                 put(data + 136, id);
-                return 1;
+                return super::complete(data, 1, 1);
             }
             if id == m.eos {
                 break;
@@ -186,8 +187,9 @@ pub(super) fn generate(
                 break;
             }
             size = next;
+            generated = generated + 1;
         }
         i = i + 1;
     }
-    size
+    super::complete(data, size, generated)
 }

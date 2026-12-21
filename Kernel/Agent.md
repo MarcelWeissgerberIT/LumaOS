@@ -6,6 +6,8 @@ Ask LumaFLY to build a small app with `LumaFLY, build Work Make an app to switch
 
 Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in a terminal. In the Luma console, use `lang en`, `lang de`, `lang zh`, `lang fr`, `lang it` or `lang fi`. On the desktop, press **F3** and select **Language**. Switching languages preserves your active project and search results. Existing files keep their names and content. Drafts and goals use the language selected when you requested them.
 
+Enter `pulse` in Luma for [process and AI monitoring](LumaPulse.md). Use `pulse live` in the console and press **Q** to return.
+
 | Action | English | Deutsch |
 | --- | --- | --- |
 | Start a project | `create a project Aurora` | `erstelle ein Projekt Aurora` |
@@ -38,6 +40,8 @@ The LumaFLY tests cover [learning and automatic execution](test_fly_learning.py)
 ## Systemagent auf Deutsch
 
 Mit **Strg+T** in Luma oder `fly` im Terminal öffnest du [LumaFLY](LumaFLY.md#deutsch). Unter [Aufgaben](../Desktop/LumaFLY.png) planst du Erinnerungen, Sicherungen und [Abläufe über mehrere Apps](LumaFLY.md#app-übergreifende-abläufe). Im [Gedächtnis](../Desktop/LumaFLY-Gedaechtnis.png) verwaltest du gespeicherte Informationen.
+
+Mit `pulse` öffnest du in Luma die [Prozess- und KI-Überwachung](LumaPulse.md#deutsch). Im Terminal startest du die Live-Ansicht mit `pulse live` und kehrst mit **Q** zur Eingabe zurück.
 
 Im Terminal wählst du in Luma mit `lang de` Deutsch. Weitere [Sprachcodes](locales/README.de.md) sind `en`, `zh`, `fr`, `it` und `fi`. Auf dem Desktop öffnest du mit **F3** die Einstellungen und wählst **Sprache**. Das aktive Projekt, die Suchtreffer und vorhandene Dateien bleiben beim Wechsel erhalten. Entwürfe und Ziele behalten die Sprache, in der du sie eingereicht hast.
 

@@ -10,6 +10,7 @@ Die Bilder zeigen den Bildspeicher des laufenden ARM64-Gasts. Öffne [Vergleich.
 
 - Mit **Strg+Leertaste** oder einem Klick oben links auf **LumaOS** öffnest du die [App-Suche](LumaOS-0.9.5-Suche.png). Tippe den Anfang eines App-Namens. Mit **↑**, **↓** oder **Tab** wechselst du den Treffer. **Enter** öffnet die App, **Esc** schließt die Suche. Die App darunter bekommt die Suchanfrage nicht.
 - Zeige unten auf ein App-Symbol, um den Namen und das Tastenkürzel zu sehen. Der weiße Strich markiert die aktive App. Ein Punkt kennzeichnet weitere offene Fenster auf der aktuellen Arbeitsfläche. Oben wechselst du zwischen **Studio**, **Code** und **Modelle**.
+- **Strg+P** öffnet [Luma Pulse](../Kernel/LumaPulse.md#deutsch). Mit **↑ / ↓** blätterst du durch die Programme. **F11** zeigt in der [großen Ansicht](LumaPulse.png) auch Threads und die letzte Laufzeit.
 - **F3** öffnet **System**. Wähle **Darstellung** für den Hintergrund und den Glaseffekt der Fenster. Beides gilt bis zum Neustart. Ein Klick auf Netzwerk oder Uhr führt zu **Mein Gerät**. Beim regulären Start übernimmt die Uhr die Ortszeit des Hosts und zählt danach die Gastzeit weiter.
 
 ![Darstellung mit zwei Hintergrundbildern und Glaseffekt](LumaOS-0.9.5-System.png)

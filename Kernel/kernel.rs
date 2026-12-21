@@ -150,6 +150,9 @@ mod mmu;
 mod model;
 mod model_disk;
 mod phys;
+mod pulse;
+mod pulse_ai;
+mod pulse_watch;
 mod smp;
 mod tasks;
 
@@ -173,6 +176,7 @@ pub extern "C" fn kernel_main() -> ! {
     tasks::infer_test(&mut frames, kernel);
     program::test(&mut frames, kernel);
     language::test(&mut frames, kernel);
+    pulse::init();
     linux::batch(&mut frames, kernel);
     agent::start_fly(&mut frames, kernel);
     if gui {

@@ -369,6 +369,11 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     if n == 0 || n > 128 {
         return bad;
     }
+    // Monitoring never sends a query to the planner or to a model.
+    let pulse = lumafly::pulse::command(&mut out, input, n, frames.free, gui);
+    if pulse != 0 {
+        return Answer { n: out.n, kind: pulse, target: 0 };
+    }
     // Keep literal database keys and values out of the model, personal
     // memory, project dialogue and general-purpose command planner.
     if database::command(&mut out, input, n) {
@@ -577,6 +582,9 @@ pub fn console(frames: &mut Frames, kernel: u64) {
         if select_language(buf, n) {
             continue;
         }
+        if lumafly::pulse::terminal(frames, kernel, buf, n) {
+            continue;
+        }
         let reply = handle(frames, kernel, buf, n, buf + 256, false);
         if reply.kind == END_CHAT {
             break;
@@ -607,6 +615,13 @@ pub fn console(frames: &mut Frames, kernel: u64) {
 pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
     wait_input(frames, kernel, false)
 }
+fn ready() -> bool {
+    let flags: u64;
+    unsafe {
+        asm!("ldr {0:w}, [{1}]",out(reg)flags,in(reg)0x09000018u64,options(nostack));
+    }
+    flags & 16 == 0
+}
 fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
     // Give maintenance a turn even under pipelined console requests.
     if notify {
@@ -624,11 +639,7 @@ fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
             lumafly::notify();
         }
         while budget > 0 {
-            let flags: u64;
-            unsafe {
-                asm!("ldr {0:w}, [{1}]",out(reg)flags,in(reg)0x09000018u64,options(nostack));
-            }
-            if flags & 16 == 0 {
+            if ready() {
                 return unsafe { crate::uart_get() };
             }
             budget = budget - 1;

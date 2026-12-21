@@ -747,25 +747,31 @@ fn database_usage(ui: &App, top: u64) {
     }
 }
 
+mod pulse;
 fn info(ui: &App) {
     if ui.ev == SHOW_INFO {
-        set(ui.s, 1);
+        set(ui.s, if ui.a == PULSE_TAB { PULSE_TAB } else { 1 });
         return;
     }
     let view = get(ui.s);
     let state = get(ui.d + APPEARANCE);
     let style = state & 3;
     let col = div(ui.w - 64, 2);
-    if ui.hit(24, 70, 444, 38) {
-        set(ui.s, div(ui.a - 24, 148));
+    let tab = (ui.w - 48) >> 2;
+    if ui.hit(24, 70, tab * 4, 38) {
+        set(ui.s, div(ui.a - 24, tab));
         return;
     }
     if ui.key(140) || ui.key(142) {
         if ui.key(140) && view > 0 {
             set(ui.s, view - 1);
-        } else if ui.key(142) && view < 2 {
+        } else if ui.key(142) && view < PULSE_TAB {
             set(ui.s, view + 1);
         }
+        return;
+    }
+    if view == PULSE_TAB && ui.ev != DRAW {
+        pulse::show(ui);
         return;
     }
     if view == 2 && ui.ev != DRAW {
@@ -793,14 +799,14 @@ fn info(ui: &App) {
     if ui.ev != DRAW {
         return;
     }
-    ui.panel(24, 70, 444, 38, 12, 0xcfdee2);
+    ui.panel(24, 70, tab * 4, 38, 12, 0xcfdee2);
     let mut i = 0u64;
-    while i < 3 {
-        let x = 24 + i * 148;
+    while i < 4 {
+        let x = 24 + i * tab;
         ui.control(
             x + 3,
             73,
-            142,
+            tab - 6,
             32,
             10,
             if view == i { INK } else { 0xcfdee2 },
@@ -808,17 +814,20 @@ fn info(ui: &App) {
         ui.center(
             x + 3,
             83,
-            142,
+            tab - 6,
             if view == i { PEACH } else { SOFT },
             match i {
                 0 => desktop::APPEARANCE.addr(),
                 1 => desktop::MY_DEVICE.addr(),
-                _ => desktop::LANGUAGE_TAB.addr(),
+                2 => desktop::LANGUAGE_TAB.addr(),
+                _ => desktop::PULSE_TAB.addr(),
             },
         );
         i = i + 1;
     }
-    if view == 2 {
+    if view == PULSE_TAB {
+        pulse::show(ui);
+    } else if view == 2 {
         language_options(ui);
     } else if view == 0 {
         ui.strong(25, 122, WHITE, desktop::WALLPAPER.addr());

@@ -107,7 +107,7 @@ fn weight_base(lang: u64) -> u64 {
         (&raw const __weights_en_start) as u64
     }
 }
-fn weight_bytes(lang: u64) -> u64 {
+pub(crate) fn weight_bytes(lang: u64) -> u64 {
     let end = if lang == SCRIPT_MODEL {
         (&raw const __weights_script_end) as u64
     } else if lang == FLY_MODEL {
@@ -302,7 +302,7 @@ impl Program {
     fn tail(&self) -> u64 {
         unsafe { read(self.ctx + 328) }
     }
-    fn fault(&self) -> u64 {
+    pub(crate) fn fault(&self) -> u64 {
         unsafe { read(self.ctx + 336) }
     }
     fn address(&self) -> u64 {
@@ -501,6 +501,9 @@ impl Program {
             write(ctx + 376, threads);
             write(ctx + 384, weights);
         }
+        if runnable(mode) {
+            crate::pulse::created(mode, needed, threads);
+        }
         Self { ctx }
     }
 
@@ -532,7 +535,8 @@ impl Program {
         if self.ctx == 0 || self.fault() != 0 || !runnable(self.mode()) {
             return FAILED;
         }
-        if self.mode() == MODEL {
+        let started = crate::pulse::now();
+        let result = if self.mode() == MODEL {
             let ext = unsafe { read(self.ctx + 368) };
             unsafe {
                 let data = self.page(0);
@@ -562,7 +566,16 @@ impl Program {
             )
         } else {
             self.dispatch(self.mode(), DATA, 0, 0, 0)
-        }
+        };
+        let fault = self.fault();
+        crate::pulse::completed(
+            self.mode(),
+            started,
+            fault != 0,
+            fault == TIMEOUT,
+            fault != 0 && fault != TIMEOUT,
+        );
+        result
     }
 
     fn dispatch(&mut self, a: u64, b: u64, c: u64, d: u64, e: u64) -> u64 {
@@ -692,6 +705,9 @@ impl Program {
         frames.put(asid, self.l3());
         frames.put(asid, self.l2());
         frames.put(asid, self.root());
+        if runnable(self.mode()) {
+            crate::pulse::released(self.mode());
+        }
         frames.put(asid, self.ctx);
         self.ctx = 0;
         unsafe {

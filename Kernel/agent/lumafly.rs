@@ -10,6 +10,8 @@ mod learn;
 mod persistence;
 #[path = "fly_plan.rs"]
 mod plan;
+#[path = "pulse.rs"]
+pub(super) mod pulse;
 #[path = "fly_script.rs"]
 pub(super) mod script;
 
@@ -844,6 +846,12 @@ pub(super) fn greet(p: u64) {
     put64(NOTICE, 0);
 }
 pub(super) fn notify() {
+    if crate::pulse_watch::notice() {
+        crate::newline();
+        say!(messages::PULSE_NOTICE.ptr());
+        crate::newline();
+        say!(messages::CONSOLE_PROMPT.ptr());
+    }
     if available() && val(NOTICE) != 0 {
         put64(NOTICE, 0);
         crate::newline();

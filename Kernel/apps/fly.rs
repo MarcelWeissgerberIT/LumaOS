@@ -256,15 +256,20 @@ fn pill(ui: &App, x: u64, y: u64, w: u64, label: u64, selected: bool) {
 }
 fn header(ui: &App, tab: u64) {
     let room = ui.w >= 590;
-    if room {
-        ui.icon(24, 65, 40, FLY_ICON);
+    if get(ui.d + FLY_PULSE) != 0 {
+        ui.control(24, 67, 151, 36, 12, WARM);
+        ui.center(24, 78, 151, GOLD, desktop::PULSE_TAB.addr());
+    } else {
+        if room {
+            ui.icon(24, 65, 40, FLY_ICON);
+        }
+        ui.title(
+            if room { 76 } else { 26 },
+            74,
+            WHITE,
+            desktop::FLY_NAME.addr(),
+        );
     }
-    ui.title(
-        if room { 76 } else { 26 },
-        74,
-        WHITE,
-        desktop::FLY_NAME.addr(),
-    );
     ui.panel(ui.w - 377, 63, 246, 44, 16, 0xd3e4e6);
     pill(
         ui,
@@ -1491,7 +1496,7 @@ fn receipt(ui: &App) {
 
 pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bool {
     let view = get(ui.s + VIEW);
-    let due = get(ui.d + SUMMARY + 8);
+    let due = get(ui.d + SUMMARY + 8) + if get(ui.d + FLY_PULSE) > 0 { 1 } else { 0 };
     if studio::handle(ui, view) {
         return true;
     }
@@ -1526,6 +1531,10 @@ pub(super) fn update(ui: &App, empty: bool, answering: bool, active: bool) -> bo
         return false;
     }
     let current = get(ui.s + TAB);
+    if get(ui.d + FLY_PULSE) != 0 && ui.hit(24, 67, 151, 36) {
+        ui.request(OPEN_PULSE, 0, 0);
+        return true;
+    }
     if ui.ev == REPLY {
         if view != PREVIEW {
             set(ui.s + VIEW, RECEIPT);

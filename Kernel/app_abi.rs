@@ -137,3 +137,28 @@ pub const LUMAFLY: u64 = 42;
 pub const FLOW_TAB: u64 = 43;
 // Files sends the selected row in ARG when its rename/delete dialog opens.
 pub const FILE_GUARD: u64 = 44;
+// System can acknowledge a Pulse notification. No process address or
+// command, user text, model prompt or filesystem name crosses this ABI.
+// 45 and 46 are reserved for LumaScript EVALUATE and RESULT.
+pub const ACK_PULSE: u64 = 47;
+pub const OPEN_PULSE: u64 = 48;
+pub const PULSE_TAB: u64 = 3;
+// System page 0. Only aggregate counters and a bounded list of fixed
+// size rows, each smaller than the unused tail of this message page.
+pub const PULSE_COUNT: u64 = 384;
+pub const PULSE_ALERTS: u64 = 392;
+pub const PULSE_MODEL: u64 = 400; // Last model size in bytes
+pub const PULSE_TOKENS: u64 = 408;
+pub const PULSE_RATE: u64 = 416; // Tenths of a token per second
+pub const PULSE_WATCH: u64 = 424;
+pub const PULSE_ALERT_ID: u64 = 432;
+pub const PULSE_REASON: u64 = 440;
+pub const PULSE_RUNS: u64 = 448;
+pub const PULSE_MODEL_ID: u64 = 456;
+pub const PULSE_WORKERS: u64 = 464;
+// Each row holds process type, calls, elapsed microseconds, private
+// frames, state, threads, last duration in microseconds and errors.
+pub const PULSE_ROWS: u64 = 512;
+pub const PULSE_STRIDE: u64 = 64;
+pub const PULSE_LIMIT: u64 = 32;
+pub const FLY_PULSE: u64 = 3872;

@@ -99,6 +99,10 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
         timer_init();
     }
     let slice = timer_ticks();
+    let start = crate::pulse::now();
+    if mode == CLASSIFY {
+        crate::pulse::created(crate::pulse::INTENT, before - frames.free, 1);
+    }
     while queue.active != 0 {
         queue.step(frames, slice);
     }
@@ -117,6 +121,16 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
         );
     } else if proc.event == EXITED && proc.exited == 1 && proc.calls == 1 {
         answer = unsafe { read(page) };
+    }
+    if mode == CLASSIFY {
+        crate::pulse::completed(
+            crate::pulse::INTENT,
+            start,
+            answer == NO_RESULT,
+            false,
+            proc.event == FAULT,
+        );
+        crate::pulse::released(crate::pulse::INTENT);
     }
     // Remove L2 access and TLB entries before returning private frames and
     // clearing the model block. Do this even if the quota expires.

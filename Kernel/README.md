@@ -55,6 +55,10 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 - **Arbeitsfläche wechseln.** Wähle oben **Studio**, **Code** oder **Modelle**. **F6** wechselt zur nächsten Arbeitsfläche. In der App-Leiste markiert ein Strich das aktive Fenster. Punkte kennzeichnen weitere geöffnete Fenster der aktuellen Arbeitsfläche.
 - **Darstellung anpassen.** Öffne über die Uhr oder **F3** die App **System**. Unter **Darstellung** kannst du für die laufende Sitzung zwischen **Morgenlicht** und **Abendblau** wählen und den **Glaseffekt** ein- oder ausschalten. **Mein Gerät** zeigt unter anderem den freien Speicher und den Netzwerkstatus.
 
+## Luma Pulse
+
+**Strg+P** öffnet die [Live-Ansicht](../Desktop/LumaPulse.png) im Systemfenster. Im Luma-Terminal startest du sie mit `pulse live` und beendest sie mit **Q**. Die [Anleitung](LumaPulse.md#deutsch) erklärt die Messwerte für Programme und lokale Modelle, die Grenzen der Messung und den Prozesswächter von LumaFLY.
+
 ## LumaDB 1.2
 
 Mit `db stats` prüfst du in Luma die [Datenbank](LumaDB.md#deutsch). **System → Mein Gerät** zeigt die Belegung der aktuellen Kapazität. Auf erweiterten Laufwerken wächst diese von 2.032 auf 4.096 Einträge und verdoppelt sich anschließend bis zur Grenze von 2.097.152 Einträgen. Die automatische Verdichtung arbeitet im Hintergrund. Lese- und Schreibzugriffe laufen während der Kopie und Prüfung weiter. `db maintenance` zeigt den Fortschritt und `db maintenance timing` die gemessenen Zeiten. Ein aktiver Snapshot verhindert den Wechsel. Die synchrone Variante `db compact` bleibt für die ausdrückliche Wartung verfügbar.

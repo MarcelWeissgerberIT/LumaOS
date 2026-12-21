@@ -1,0 +1,337 @@
+//! Direct, local commands shared by the Luma prompt and LumaFLY.
+//! Do not route model output, file contents or stored facts into this parser.
+use super::*;
+use crate::{pulse as stats, pulse_ai as ai, pulse_watch as watch, text::desktop};
+
+macro_rules! word {
+    ($span:expr,$name:literal) => {{
+        let item = $span;
+        let literal = $name as *const _ as u64;
+        let mut i = 0u64;
+        while i < item.n && get(literal + i) != 0 && fold(get(item.p + i)) == get(literal + i) {
+            i = i + 1;
+        }
+        i == item.n && get(literal + i) == 0
+    }};
+}
+
+fn parse(p: u64, n: u64) -> Span {
+    let mut input = Span { p, n }.after(0);
+    if word!(input.word(), b"fly\0") || word!(input.word(), b"lumafly\0") {
+        input = input.rest();
+    }
+    if !word!(input.word(), b"pulse\0") {
+        return Span { p: 0, n: 0 };
+    }
+    input = input.rest();
+    while input.n > 0 && get(input.p + input.n - 1) == 32 {
+        input.n = input.n - 1;
+    }
+    input
+}
+fn name(out: &mut Text, id: u64) {
+    if id == stats::INTENT {
+        add!(out, b"Intent\0");
+        return;
+    }
+    out.msg(match id {
+        NOTES => desktop::APP_NOTES,
+        SYSTEM_APP => desktop::APP_SYSTEM,
+        HELP => desktop::APP_HELP,
+        FILES => desktop::APP_FILES,
+        LUMA => desktop::APP_LUMA,
+        LM => desktop::PULSE_LM,
+        PLANNER => desktop::PULSE_PLAN,
+        WEB_PROCESS => desktop::APP_WEB,
+        SCRIPT_A_PROCESS => desktop::PULSE_A,
+        SCRIPT_B_PROCESS => desktop::PULSE_B,
+        _ => desktop::PULSE_EXTERNAL,
+    });
+}
+fn reason(out: &mut Text, code: u64) {
+    out.msg(match code {
+        1 => desktop::PULSE_SLOW,
+        2 => desktop::PULSE_REPEATED,
+        3 => desktop::PULSE_TIMEOUT,
+        4 => desktop::PULSE_FAULT,
+        _ => desktop::PULSE_CLEAR,
+    });
+}
+fn watcher(out: &mut Text) {
+    add!(out, b"LumaFLY  \0");
+    if !watch::enabled() {
+        out.msg(desktop::PULSE_PAUSED);
+        return;
+    }
+    if watch::pending() == 0 {
+        out.msg(messages::PULSE_WATCHING);
+        return;
+    }
+    out.number(watch::pending());
+    add!(out, b"  #\0");
+    out.number(watch::last_id());
+    out.space();
+    name(out, watch::last_id());
+    add!(out, b" / \0");
+    reason(out, watch::reason());
+    add!(out, b"\nus=\0");
+    out.number(watch::elapsed_us());
+    add!(out, b" baseline_us=\0");
+    out.number(watch::baseline_us());
+    add!(out, b"\npulse watch ack\0");
+}
+fn model(out: &mut Text) {
+    match ai::model() {
+        2 => add!(out, b"GGUF\0"),
+        3 => out.msg(desktop::FLY_NAME),
+        4 => out.msg(desktop::SCRIPT_NAME),
+        _ => out.msg(desktop::PULSE_LM),
+    }
+}
+fn inference(out: &mut Text) {
+    model(out);
+    add!(out, b"  bytes=\0");
+    out.number(ai::bytes());
+    add!(out, b" CPU=\0");
+    out.number(ai::workers());
+    add!(out, b"\nruns=\0");
+    out.number(ai::runs());
+    add!(out, b" errors=\0");
+    out.number(ai::errors());
+    add!(out, b" empty=\0");
+    out.number(ai::empty());
+    add!(out, b"\ntokens=\0");
+    out.number(ai::tokens());
+    add!(out, b" total=\0");
+    out.number(ai::total());
+    add!(out, b"\nus=\0");
+    out.number(ai::elapsed_us());
+    add!(out, b" tok/s=\0");
+    let r = ai::rate();
+    out.number(div(r, 10));
+    out.push(46);
+    out.number(r - div(r, 10) * 10);
+    add!(out, b"\nrows=\0");
+    let mut i = 0u64;
+    while i < ai::workers() && i < 4 {
+        if i != 0 {
+            out.push(47);
+        }
+        out.number(ai::rows(i));
+        i = i + 1;
+    }
+}
+fn memory(out: &mut Text, free: u64) {
+    let mut live = 0u64;
+    let mut used = 0u64;
+    let mut i = 1u64;
+    while i <= stats::LAST {
+        if stats::known(i) {
+            let item = stats::sample(i, 0);
+            if item.frames > 0 {
+                live = live + 1;
+                used = used + item.frames;
+            }
+        }
+        i = i + 1;
+    }
+    add!(out, b"resident=\0");
+    out.number(live);
+    add!(out, b" private_KiB=\0");
+    out.number(used * 4);
+    add!(out, b"\npool_free_KiB=\0");
+    out.number(free * 4);
+    add!(out, b" pool_KiB=\0");
+    out.number((crate::memory::END - crate::memory::BASE) >> 10);
+}
+fn summary(out: &mut Text, free: u64) {
+    add!(out, b"Luma Pulse  /  CPU 4\n\0");
+    memory(out, free);
+    out.line();
+    model(out);
+    add!(out, b"  runs=\0");
+    out.number(ai::runs());
+    out.line();
+    watcher(out);
+    if watch::pending() == 0 {
+        add!(out, b"\npulse help\0");
+    }
+}
+fn process(out: &mut Text, id: u64, details: bool) {
+    if !stats::known(id) {
+        out.msg(messages::PULSE_NONE);
+        return;
+    }
+    let s = stats::sample(id, stats::now());
+    out.push(35);
+    out.number(id);
+    out.space();
+    name(out, id);
+    add!(out, b"  \0");
+    out.msg(match s.state {
+        1 => desktop::PULSE_ACTIVE,
+        2 => desktop::PULSE_FAILED,
+        3 => desktop::PULSE_DONE,
+        _ => desktop::PULSE_IDLE,
+    });
+    if details {
+        out.line();
+    } else {
+        out.space();
+    }
+    add!(out, b"calls=\0");
+    out.number(s.calls);
+    add!(out, b" us=\0");
+    out.number(s.total_us);
+    add!(out, b" KiB=\0");
+    out.number(s.frames * 4);
+    if details {
+        add!(out, b"\nserial=\0");
+        out.number(s.serial);
+        add!(out, b" starts=\0");
+        out.number(s.starts);
+        add!(out, b" threads=\0");
+        out.number(s.threads);
+        add!(out, b"\nlast_us=\0");
+        out.number(s.last_us);
+        add!(out, b" alloc_KiB=\0");
+        out.number(s.allocated * 4);
+        add!(out, b" errors=\0");
+        out.number(s.errors);
+    }
+    if watch::reason_for(id) != 0 {
+        if details {
+            out.line();
+        } else {
+            out.space();
+        }
+        reason(out, watch::reason_for(id));
+    }
+}
+
+// One command line in the GUI is at most 256 bytes. The serial monitor
+// emits each row separately through the same bounded formatter.
+pub(in crate::agent) fn command(out: &mut Text, p: u64, n: u64, free: u64, gui: bool) -> u64 {
+    let args = parse(p, n);
+    if args.p == 0 {
+        return 0;
+    }
+    let verb = args.word();
+    let arg = args.rest();
+    if args.n == 0 || word!(args, b"live\0") || word!(args, b"processes\0") {
+        summary(out, free);
+        if gui {
+            return OPEN_PULSE;
+        }
+    } else if word!(args, b"memory\0") {
+        memory(out, free);
+    } else if word!(args, b"ai\0") {
+        inference(out);
+    } else if word!(verb, b"process\0") && arg.number() > 0 {
+        process(out, arg.number(), true);
+    } else if word!(verb, b"watch\0") {
+        if word!(arg, b"on\0") {
+            watch::set_enabled(true);
+        } else if word!(arg, b"off\0") {
+            watch::set_enabled(false);
+        } else if word!(arg, b"ack\0") {
+            watch::ack();
+        } else if arg.n != 0 {
+            out.msg(messages::PULSE_HELP);
+            return GUIDE;
+        }
+        watcher(out);
+        if watch::pending() == 0 {
+            add!(out, b"\npulse watch on / off / ack\0");
+        }
+    } else {
+        out.msg(messages::PULSE_HELP);
+    }
+    GUIDE
+}
+fn print(out: &mut Text) {
+    let mut i = 0u64;
+    while i < out.n {
+        let c = get(out.p + i);
+        if c == 10 {
+            crate::newline();
+        } else {
+            unsafe {
+                crate::uart_byte(c);
+            }
+        }
+        i = i + 1;
+    }
+    crate::newline();
+    out.n = 0;
+}
+fn table(out: &mut Text) {
+    let mut i = 1u64;
+    let mut any = false;
+    while i <= stats::LAST {
+        if stats::known(i) {
+            process(out, i, false);
+            print(out);
+            any = true;
+        }
+        i = i + 1;
+    }
+    if !any {
+        out.msg(messages::PULSE_NONE);
+        print(out);
+    }
+}
+pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: u64) -> bool {
+    let args = parse(buf, n);
+    if args.p == 0 {
+        return false;
+    }
+    let mut out = Text { p: buf + 256, n: 0 };
+    if word!(args, b"processes\0") {
+        table(&mut out);
+        return true;
+    }
+    if !word!(args, b"live\0") {
+        return false;
+    }
+    let mut next = 0u64;
+    let mut sample = 0u64;
+    let period = stats::hz();
+    loop {
+        let now = stats::now();
+        if now >= next {
+            next = now + period;
+            sample = sample + 1;
+            say!(b"\x1b[2J\x1b[H\0");
+            summary(&mut out, frames.free);
+            print(&mut out);
+            table(&mut out);
+            inference(&mut out);
+            print(&mut out);
+            add!(out, b"LumaFLY due=\0");
+            out.number(super::due());
+            if crate::lumadb::mounted() {
+                add!(out, b"  LumaDB phase=\0");
+                out.number(crate::lumadb::phase());
+                add!(out, b" scanned=\0");
+                out.number(crate::lumadb::scanned());
+                out.push(47);
+                out.number(crate::lumadb::target());
+            }
+            print(&mut out);
+            add!(out, b"q / Esc  #\0");
+            out.number(sample);
+            print(&mut out);
+        }
+        if super::super::ready() {
+            let c = unsafe { crate::uart_get() };
+            if c == 113 || c == 81 || c == 27 || c == 3 {
+                return true;
+            }
+        }
+        super::super::tick(frames, kernel);
+        if !crate::lumadb::service() {
+            crate::desktop::idle();
+        }
+    }
+}

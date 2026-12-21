@@ -79,6 +79,17 @@ const INPUT: u64 = 128;
 const OUTPUT: u64 = 256;
 const LIMIT: u64 = 64;
 
+// In the guest, bytes 408..416 in the request's private data page are
+// reserved for the number of generated tokens. The model's host ABI
+// keeps its original, smaller buffers. Never write into their guards.
+fn complete(_data: u64, size: u64, _tokens: u64) -> u64 {
+    #[cfg(target_os = "none")]
+    unsafe {
+        *((_data + 408) as *mut u64) = _tokens;
+    }
+    size
+}
+
 // All addresses are private to the EL0 process. The startup environment
 // guarantees three disjoint regions of the specified lengths.
 fn byte(a: u64) -> u64 {
@@ -269,7 +280,9 @@ impl Decoder {
         parallel::calculate(mat, 0, d, self.words, x, 0, stride)
     }
 
-    fn respond(&self, input: u64, len: u64, output: u64) -> u64 {
+    fn respond(&self, data: u64, len: u64) -> u64 {
+        let input = data + 8;
+        let output = input + INPUT;
         let mut t = 0u64;
         let mut i = 0u64;
         while i < len {
@@ -303,7 +316,7 @@ impl Decoder {
         while t < self.context && n < LIMIT {
             id = self.step(id, t, true);
             if id == END {
-                return size;
+                return complete(data, size, n);
             }
             if id < 3 || id >= self.words {
                 return 0;
@@ -402,5 +415,5 @@ pub extern "C" fn generate(model: u64, bytes: u64, data: u64, scratch: u64, capa
         work: scratch,
         scale: 1.0 / sqrt(d as f32),
     };
-    decoder.respond(data + 8, len, data + 8 + INPUT)
+    decoder.respond(data, len)
 }

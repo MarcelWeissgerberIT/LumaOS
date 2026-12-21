@@ -245,6 +245,15 @@ fn clone_thread(ctx: u64, t: u64, flags: u64, sp: u64, parent: u64, tls: u64, ch
         put(slot + CLEAR_TID, child);
     }
     put(slot + STATUS, READY);
+    let mut live = 0u64;
+    let mut index = 0u64;
+    while index < MAX_THREADS {
+        if val(thread(index) + STATUS) != 0 {
+            live = live + 1;
+        }
+        index = index + 1;
+    }
+    crate::pulse::external_threads(live);
     tid
 }
 

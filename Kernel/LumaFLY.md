@@ -8,6 +8,10 @@
 
 LumaFLY uses a local language model to recognize preferences and routines. It can reopen projects, schedule reminders and create local backups. Its memory and schedule travel with your unlocked, encrypted [LumaFS volume](LumaFS.md).
 
+### Monitor programs
+
+Open [Luma Pulse](LumaPulse.md) with **Ctrl+P** or enter `fly pulse watch` to see the highest-priority warning. LumaFLY learns typical call times locally for this session. It flags repeated slow calls, failures and timeouts. Review the warnings before using `fly pulse watch ack` to acknowledge them all. The watcher never stops a program.
+
 ### Create an app or automation
 
 Open **Tasks → LumaScript** or enter `fly script` on the desktop. Choose **Create with AI** to describe a counter, countdown, status switch, reminder, report or handoff. The local model helps create editable Markdown. Apps resume at the last saved value. Use **My scripts** to open one again. Check the preview before scheduling an automation. [Build a reading tracker and a break reminder](LumaScript.md#english).
@@ -163,6 +167,10 @@ Each task creates up to four copies with available names starting at `Fly-001`. 
 ## Deutsch
 
 LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann Projekte wieder öffnen, Erinnerungen planen und lokale Sicherungen erstellen. Gedächtnis und Zeitplan liegen auf dem entsperrten, verschlüsselten [LumaFS-Laufwerk](LumaFS.md).
+
+### Programme überwachen
+
+Öffne [Luma Pulse](LumaPulse.md#deutsch) mit **Strg+P** oder zeige die wichtigste Warnung mit `fly pulse watch` an. LumaFLY lernt während der Sitzung typische Laufzeiten und meldet wiederholt langsame Aufrufe, Fehler und Zeitüberschreitungen. Mit `fly pulse watch ack` bestätigst du alle offenen Warnungen. Der Wächter beendet keine Programme.
 
 ### Eine App oder Automatisierung erstellen
 

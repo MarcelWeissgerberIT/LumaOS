@@ -287,6 +287,13 @@ impl Desktop {
         crate::newline();
     }
     fn key(&mut self, k: u64, frames: &mut Frames, kernel: u64) {
+        if k == 16 {
+            if self.search {
+                self.toggle_search();
+            }
+            self.open_pulse(frames.free);
+            return;
+        }
         if k == 150 {
             self.toggle_search();
             return;
@@ -693,9 +700,22 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     crate::hex(count);
     say!(b" apps=6 isolated=6\r\n\0");
     let mut minute = local_minute();
+    let mut refreshed = crate::pulse::now();
+    let period = crate::pulse::hz();
     loop {
         let mut n = 0u64;
         let mut dirty = crate::agent::tick(frames, kernel);
+        if crate::pulse_watch::notice() {
+            dirty = true;
+        }
+        // Avoid periodic redraws on other workspaces or hidden tabs.
+        if ui.pulse_visible() {
+            let now = crate::pulse::now();
+            if now - refreshed >= period {
+                refreshed = now;
+                dirty = true;
+            }
+        }
         let current = local_minute();
         if minute != current {
             minute = current;
