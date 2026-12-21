@@ -373,15 +373,32 @@ def progress(m, state, before):
     require(False, f'live thread stalled ({state}): {before} -> {previous}')
 
 
+def live_usage(m):
+    m.send('u')
+    loads = []
+    for pid in (1, 2):
+        line = m.line()
+        match = re.fullmatch(rf'PULSE PID={pid:#x} CPU0=(\d+\.\d)%', line)
+        require(match, 'unexpected CPU report: ' + line)
+        loads.append(float(match[1]))
+    require(m.line() == 'PULSE END' and sum(loads) <= 100.1, f'Invalid CPU shares {loads}')
+    return loads
+
+
 def test_live(m):
     zero = (0,) * 5
     m.send('l')
     require(m.line().startswith('LIVE s snapshot | '), 'live monitor missing')
     progress(m, 'running', (zero, zero))
+    require(min(live_usage(m)) > 0, 'Expected time on CPU 0 for both PIDs')
     m.expect('p', 'LIVE A paused')
+    live_usage(m)  # discard the interval containing the pause
     paused = progress(m, 'paused', snapshot(m, 'paused'))
+    a, b = live_usage(m)
+    require(a == 0 and b > 0, f'Paused PID charged for CPU time: {a}, {b}')
     m.expect('c', 'LIVE A continued')
     progress(m, 'running', paused)
+    require(min(live_usage(m)) > 0, 'CPU time did not resume')
     m.expect('f', 'LIVE A fault requested')
     fault = m.line()
     require(fault.startswith('LIVE stopped pid=') and number(fault, 'pid') == 1
@@ -491,7 +508,7 @@ def test_monitor(m, cpu, stress, trace):
     print(f'{cpu} | CAPACITY PASS | 16 processes | 64 counters | {turns} dispatches | 145 frames')
     test_live(m)
     m.trace = False
-    print(f'{cpu} | LIVE PASS | 8 counters | pause, resume, fault, restart, kill | {FREE} free frames')
+    print(f'{cpu} | LIVE PASS | 8 counters | per-PID CPU, pause, resume, fault, restart, kill | {FREE} free frames')
     for text, app in [('Schreib eine Notiz', 'Notizen'), ('Wie viel Speicher ist frei', 'System'),
                       ('Was kann ich tun', 'Hilfe'), ('Zeig mir meine Dateien', 'Dateien'),
                       ('wie wird das wetter morgen', 'Kein Vorschlag'),

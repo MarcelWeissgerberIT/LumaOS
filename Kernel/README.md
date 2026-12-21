@@ -57,7 +57,7 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 
 ## Luma Pulse
 
-**Strg+P** öffnet die [Live-Ansicht](../Desktop/LumaPulse.png) im Systemfenster. Im Luma-Terminal startest du sie mit `pulse live` und beendest sie mit **Q**. Die [Anleitung](LumaPulse.md#deutsch) erklärt die Messwerte für Programme und lokale Modelle, die Grenzen der Messung und den Prozesswächter von LumaFLY.
+**Strg+P** öffnet die [Live-Ansicht](../Desktop/LumaPulse.png) im Systemfenster. Im Luma-Terminal startest du sie mit `pulse live` und beendest sie mit **Q**. Mit `pulse cpu` siehst du die Auslastung aller vier Kerne und mit `pulse process 6` die CPU-Zeit des lokalen Modells. Die [Anleitung](LumaPulse.md#deutsch) erklärt die Messintervalle und wie LumaFLY nach einer Zeitüberschreitung Desktop-Apps in einem neuen Adressraum startet.
 
 ## LumaDB 1.2
 

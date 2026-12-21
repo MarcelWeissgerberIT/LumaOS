@@ -36,8 +36,42 @@ fn snapshot(queue: &Queue) {
     }
 }
 
+// Report individual running scheduler processes, independent of the
+// desktop roles. Each read closes the interval for both processes.
+fn usage(queue: &Queue, elapsed: u64) {
+    let mut slot = 0u64;
+    while slot < 2 {
+        let ptr = queue.get(slot);
+        if ptr != 0 {
+            let p = unsafe { &mut *(ptr as *mut Process) };
+            let tenths = crate::pulse_cpu::percent(p.user_ticks, elapsed);
+            p.user_ticks = 0;
+            say!(b"PULSE PID=\0");
+            hex(p.vm.owner);
+            say!(b" CPU0=\0");
+            let whole = crate::paint::div(tenths, 10);
+            decimal(whole);
+            unsafe {
+                crate::uart_byte(46);
+                crate::uart_byte(48 + tenths - whole * 10);
+            }
+            say!(b"%\r\n\0");
+        }
+        slot = slot + 1;
+    }
+    say!(b"PULSE END\r\n\0");
+}
+fn decimal(n: u64) {
+    let q = crate::paint::div(n, 10);
+    if q != 0 {
+        decimal(q);
+    }
+    unsafe {
+        crate::uart_byte(48 + n - q * 10);
+    }
+}
 fn live_help() {
-    say!(b"LIVE s snapshot | p pause A | c continue A | f fault A | k kill A | n new A | x leave\r\n\0");
+    say!(b"LIVE s snapshot | u CPU | p pause A | c continue A | f fault A | k kill A | n new A | x leave\r\n\0");
 }
 
 pub fn live(frames: &mut Frames, kernel: u64) {
@@ -50,6 +84,7 @@ pub fn live(frames: &mut Frames, kernel: u64) {
         timer_init();
     }
     live_help();
+    let mut since = now();
     loop {
         let ended = queue.step(frames, slice);
         if ended != 0 {
@@ -73,6 +108,11 @@ pub fn live(frames: &mut Frames, kernel: u64) {
         match c {
             256 | 10 | 13 => {}
             115 => snapshot(&queue),
+            117 => {
+                let end = now();
+                usage(&queue, end - since);
+                since = end;
+            }
             120 => break,
             104 => live_help(),
             110 => {

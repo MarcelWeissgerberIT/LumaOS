@@ -88,11 +88,13 @@ pub(super) fn now() -> u64 {
 // IRQs are masked in EL1. WFI still returns on a pending timer interrupt. Reset
 // the PPI before reentering EL0.
 pub(super) fn idle(ticks: u64) {
+    let start = now();
     unsafe {
         asm!("msr cntp_tval_el0, {}", "msr cntp_ctl_el0, {}", "isb", "wfi",
             in(reg)ticks,in(reg)1u64,options(nostack));
         timer_init();
     }
+    crate::pulse_cpu::idle(start);
 }
 
 pub(super) fn expired(deadline: u64) -> bool {
@@ -543,7 +545,9 @@ fn enter(ctx: u64, deadline: u64) -> u64 {
         asm!("mrs {},cpacr_el1",out(reg)old,options(nostack));
         exchange(ctx + 1536, ctx + 512);
         asm!("msr cpacr_el1, {}","isb",in(reg)(old | (3u64 << 20)),options(nostack));
+        let start = now();
         let trap = run_user(ctx, deadline);
+        crate::pulse_cpu::charge(0, crate::pulse::EXTERNAL, now() - start);
         asm!("msr cpacr_el1, {}","isb",in(reg)old,options(nostack));
         exchange(ctx + 512, ctx + 1536);
         trap

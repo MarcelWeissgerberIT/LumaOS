@@ -46,6 +46,13 @@ impl Line {
             n: 0,
         }
     }
+    // A second, independent scratch string for numeric fields.
+    fn field(ui: &App) -> Self {
+        Self {
+            p: ui.s + 256,
+            n: 0,
+        }
+    }
     fn text(&mut self, src: u64) {
         let n = utf8::prefix(src, string(src), TEXT_BYTES - 1 - self.n);
         let mut i = 0u64;
@@ -63,6 +70,21 @@ impl Line {
     fn sep(&mut self) {
         self.text(ptr!(b"  \xc2\xb7  \0"));
     }
+    // Pack adjacent readings into a single draw command. Use the same
+    // advances as CAPTION and round to the nearest space, not byte count.
+    fn align(&mut self, edge: u64, field: u64) {
+        let used = pixels(self.end()) + pixels(field);
+        if edge > used {
+            let space = widths::advance(32);
+            let pad = div(edge - used + (space >> 1), space);
+            let stop = min(self.n + pad, TEXT_BYTES - 1 - string(field));
+            while self.n < stop {
+                put(self.p + self.n, 32);
+                self.n = self.n + 1;
+            }
+        }
+        self.text(field);
+    }
     fn end(&self) -> u64 {
         put(self.p + self.n, 0);
         self.p
@@ -75,8 +97,8 @@ fn right(ui: &App, x: u64, y: u64, color: u64, text: u64) {
 
 // Eight digits fit even at the minimum width. Keep sub-millisecond
 // activity visible without rounding a small positive duration to zero.
-fn value(ui: &App, x: u64, y: u64, n: u64, elapsed: bool) {
-    let mut line = Line::new(ui);
+fn value(ui: &App, n: u64, elapsed: bool) -> u64 {
+    let mut line = Line::field(ui);
     if elapsed && n > 0 && n < 1000 {
         if n < 100 {
             line.text(ptr!(b"<0.1\0"));
@@ -92,7 +114,46 @@ fn value(ui: &App, x: u64, y: u64, n: u64, elapsed: bool) {
             line.add(units);
         }
     }
-    right(ui, x, y, WHITE, line.end());
+    line.end()
+}
+
+fn percent(ui: &App, tenths: u64) -> u64 {
+    if get(ui.d + PULSE_WINDOW_US) == 0 {
+        return ptr!(b"--\0");
+    }
+    let mut line = Line::field(ui);
+    let whole = div(tenths, 10);
+    let fraction = tenths - whole * 10;
+    line.add(whole);
+    if fraction != 0 {
+        line.text(ptr!(b".\0"));
+        line.add(fraction);
+    }
+    line.text(ptr!(b"%\0"));
+    line.end()
+}
+
+fn cores(ui: &App, y: u64) {
+    ui.panel(24, y, ui.w - 48, 46, 13, 0xf3f8fa);
+    let span = (ui.w - 48) >> 2;
+    let track = span - 24;
+    let mut i = 0u64;
+    while i < 4 {
+        let x = 36 + i * span;
+        let load = min(1000, get(ui.d + PULSE_CPU + i * 8));
+        let mut line = Line::new(ui);
+        line.text(ptr!(b"CPU \0"));
+        line.add(i);
+        line.align(track, percent(ui, load));
+        ui.label(x, y + 8, WHITE, line.end());
+        ui.panel(x, y + 31, track, 6, 3, 0xd5e4e9);
+        if load > 0 {
+            let fill = div(track * load + 999, 1000);
+            let color = if load >= 900 { 0xce681b } else { 0x008778 };
+            ui.panel(x, y + 31, fill, 6, min(3, fill >> 1), color);
+        }
+        i = i + 1;
+    }
 }
 
 fn ai(ui: &App, x: u64, width: u64, height: u64) {
@@ -205,33 +266,89 @@ fn process(ui: &App, row: u64, y: u64, extent: u64, columns: u64) {
         ui.panel(44, y + 3, 9, 9, 4, accent);
     }
     ui.label(66, y, if warning { ORANGE } else { WHITE }, name(id));
-    ui.label(
-        185 + (extent >> 3),
-        y,
-        accent,
-        match state {
-            1 => desktop::PULSE_ACTIVE.addr(),
-            2 => desktop::PULSE_FAILED.addr(),
-            3 => desktop::PULSE_DONE.addr(),
-            _ => desktop::PULSE_IDLE.addr(),
-        },
-    );
+    let mut status = Line::new(ui);
+    status.text(match state {
+        1 => desktop::PULSE_ACTIVE.addr(),
+        2 => desktop::PULSE_FAILED.addr(),
+        3 => desktop::PULSE_DONE.addr(),
+        _ => desktop::PULSE_IDLE.addr(),
+    });
+    let restarts = get(row + 72);
+    if restarts != 0 {
+        status.text(ptr!(b" +\0"));
+        status.add(min(99, restarts));
+        if restarts > 99 {
+            status.text(ptr!(b"+\0"));
+        }
+    }
+    ui.label(185 + (extent >> 3), y, accent, status.end());
     let edge = ui.w - 40;
     let step = div(edge - 266 - (extent >> 3), columns);
-    value(ui, edge, y, get(row + 24) * 4, false);
-    value(ui, edge - step, y, get(row + 16), true);
-    value(ui, edge - step * 2, y, get(row + 8), false);
-    if columns == 5 {
-        value(ui, edge - step * 3, y, get(row + 48), true);
-        value(ui, edge - step * 4, y, get(row + 40), false);
+    let load = min(4000, get(row + 64));
+    right(
+        ui,
+        edge - step * (columns - 1),
+        y,
+        if load > 0 { PEACH } else { SOFT },
+        percent(ui, load),
+    );
+    let mut fields = Line::new(ui);
+    if columns == 6 {
+        fields.align(80, value(ui, get(row + 40), false));
+        fields.align(80 + step, value(ui, get(row + 48), true));
+        fields.align(80 + 2 * step, value(ui, get(row + 8), false));
+        ui.label(edge - 4 * step - 80, y, WHITE, fields.end());
+    } else {
+        let calls = if columns == 4 {
+            edge - 2 * step
+        } else {
+            edge - step
+        };
+        right(ui, calls, y, WHITE, value(ui, get(row + 8), false));
     }
+    let ram = get(row + 24) * 4;
+    if columns >= 4 {
+        fields.n = 0;
+        fields.align(80, value(ui, get(row + 16), true));
+        fields.align(80 + step, value(ui, ram, false));
+        ui.label(edge - step - 80, y, WHITE, fields.end());
+    } else {
+        right(ui, edge, y, WHITE, value(ui, ram, false));
+    }
+}
+
+fn footer(ui: &App, y: u64) {
+    let restarts = get(ui.d + PULSE_RESTARTS);
+    let blocked = get(ui.d + PULSE_BLOCKED);
+    let mut line = Line::new(ui);
+    if restarts > 0 || blocked > 0 {
+        line.text(desktop::FLY_NAME.addr());
+        line.sep();
+        line.text(desktop::PULSE_RESTARTS.addr());
+        line.text(ptr!(b" +\0"));
+        line.add(restarts);
+        if blocked > 0 {
+            line.sep();
+            line.text(desktop::PULSE_BLOCKED.addr());
+            line.text(ptr!(b" \0"));
+            line.add(blocked);
+        }
+    } else {
+        line.text(desktop::PULSE_CORE.addr());
+        if ui.w >= 852 {
+            line.sep();
+            line.text(desktop::PULSE_FOOT.addr());
+        }
+    }
+    ui.small(28, y, if blocked != 0 { ORANGE } else { SOFT }, line.end());
 }
 
 pub(super) fn show(ui: &App) {
     let count = min(PULSE_LIMIT, get(ui.d + PULSE_COUNT));
     let reason = get(ui.d + PULSE_REASON);
     let height = 56 + min(22, (ui.h - 390) >> 3);
-    let top = 118 + height + 10;
+    let meters = 118 + height + 10;
+    let top = meters + 56;
     let card = (ui.w - 58) >> 1;
     let right_card = 34 + card;
     let foot = ui.h - 38;
@@ -256,12 +373,19 @@ pub(super) fn show(ui: &App) {
         return;
     }
 
-    // Maximum draw budget of 96 commands. 9 tabs/background, 9 cards,
-    // 8 table/header, 8 rows of 8 commands and 6 footer controls.
+    // At most 94 of the 96 available commands. 9 tabs, 9 cards,
+    // 13 meters, 9 table/header, 8 rows of 6 commands and 6 footer.
     ai(ui, 24, card, height);
     watcher(ui, right_card, card, height, reason);
+    cores(ui, meters);
     let extent = ui.w - 560;
-    let columns = if ui.w >= 852 { 5 } else { 3 };
+    let columns = if ui.w >= 852 {
+        6
+    } else if ui.w >= 656 {
+        4
+    } else {
+        3
+    };
     let edge = ui.w - 40;
     let step = div(edge - 266 - (extent >> 3), columns);
     let header = top + 2;
@@ -273,16 +397,29 @@ pub(super) fn show(ui: &App) {
         SOFT,
         desktop::PULSE_STATE.addr(),
     );
-    right(ui, edge, header, SOFT, desktop::PULSE_RAM.addr());
-    right(ui, edge - step, header, SOFT, desktop::PULSE_TIME.addr());
     right(
         ui,
-        edge - step * 2,
+        edge - step * (columns - 1),
+        header,
+        SOFT,
+        ptr!(b"CPU\0"),
+    );
+    right(ui, edge, header, SOFT, desktop::PULSE_RAM.addr());
+    if columns >= 4 {
+        right(ui, edge - step, header, SOFT, desktop::PULSE_TIME.addr());
+    }
+    right(
+        ui,
+        if columns == 3 {
+            edge - step
+        } else {
+            edge - step * 2
+        },
         header,
         SOFT,
         desktop::PULSE_CALLS.addr(),
     );
-    if columns == 5 {
+    if columns == 6 {
         right(
             ui,
             edge - step * 3,
@@ -308,7 +445,7 @@ pub(super) fn show(ui: &App) {
         i = i + 1;
     }
 
-    ui.small(28, foot + 7, SOFT, desktop::PULSE_FOOT.addr());
+    footer(ui, foot + 7);
     if pages > 1 {
         let mut counter = Line::new(ui);
         counter.add(page + 1);

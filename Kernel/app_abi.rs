@@ -156,9 +156,14 @@ pub const PULSE_REASON: u64 = 440;
 pub const PULSE_RUNS: u64 = 448;
 pub const PULSE_MODEL_ID: u64 = 456;
 pub const PULSE_WORKERS: u64 = 464;
+// Four CPU readings in tenths of a percent, followed by session totals.
+pub const PULSE_CPU: u64 = 472;
+pub const PULSE_RESTARTS: u64 = 504;
+pub const PULSE_BLOCKED: u64 = 512;
+pub const PULSE_WINDOW_US: u64 = 520;
 // Each row holds process type, calls, elapsed microseconds, private
-// frames, state, threads, last duration in microseconds and errors.
-pub const PULSE_ROWS: u64 = 512;
-pub const PULSE_STRIDE: u64 = 64;
+// frames, state, threads, last duration, errors, CPU load and restarts.
+pub const PULSE_ROWS: u64 = 528;
+pub const PULSE_STRIDE: u64 = 80;
 pub const PULSE_LIMIT: u64 = 32;
 pub const FLY_PULSE: u64 = 3872;

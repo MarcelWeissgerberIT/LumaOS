@@ -33,6 +33,67 @@ const FAULT: u64 = 4;
 const WARMUP: u64 = 8;
 const STREAK: u64 = 3;
 
+// Keep the rolling relaunch limit separate from warning state. Neither
+// acknowledging an alert nor a new script serial can refill this budget.
+const RECOVERY: u64 = BASE + 2048;
+const PREVIOUS: u64 = 0;
+const LATEST: u64 = 8;
+const RESTARTS: u64 = 16;
+const BLOCKED: u64 = 24;
+const TOTAL: u64 = RECOVERY;
+const STOPPED: u64 = RECOVERY + 8;
+fn history(id: u64) -> u64 {
+    RECOVERY + 32 * id
+}
+pub fn desktop_role(id: u64) -> bool {
+    use crate::app_abi::*;
+    (id >= NOTES && id <= LUMA)
+        || id == WEB_PROCESS
+        || id == SCRIPT_A_PROCESS
+        || id == SCRIPT_B_PROCESS
+}
+fn reserve(id: u64, now: u64, window: u64) -> bool {
+    if !enabled() || !desktop_role(id) {
+        return false;
+    }
+    let p = history(id);
+    let older = get(p + PREVIOUS);
+    if get(p + BLOCKED) != 0 || (older != 0 && now - older < window) {
+        restart_failed(id);
+        return false;
+    }
+    set(p + PREVIOUS, get(p + LATEST));
+    set(p + LATEST, now);
+    true
+}
+pub fn allow_restart(id: u64) -> bool {
+    reserve(id, crate::pulse::now(), 60 * crate::pulse::hz())
+}
+pub fn restarted(id: u64) {
+    let p = history(id) + RESTARTS;
+    set(p, get(p) + 1);
+    set(TOTAL, get(TOTAL) + 1);
+    set(SIGNAL, 1);
+}
+pub fn restart_failed(id: u64) {
+    let p = history(id) + BLOCKED;
+    if get(p) == 0 {
+        set(p, 1);
+        set(STOPPED, get(STOPPED) + 1);
+        set(SIGNAL, 1);
+    }
+}
+pub fn restarts(id: u64) -> u64 {
+    if id == 0 {
+        get(TOTAL)
+    } else {
+        get(history(id) + RESTARTS)
+    }
+}
+pub fn blocked() -> u64 {
+    get(STOPPED)
+}
+
 fn get(addr: u64) -> u64 {
     unsafe { read(addr) }
 }
@@ -53,6 +114,7 @@ fn reset() {
 }
 pub fn init() {
     reset();
+    crate::vault::clear(RECOVERY, 32 * (ROLES + 1));
     set(ON, 1);
 }
 pub fn enabled() -> bool {
@@ -80,7 +142,7 @@ pub fn set_enabled(on: bool) {
     if !on {
         reset();
     } else if !enabled() {
-        init();
+        set(ON, 1);
     }
 }
 
@@ -301,5 +363,33 @@ pub fn test() {
     observe(INTERACTIVE, 1, true, false, false);
     profile(INTERACTIVE, 2, 2);
     ensure(pending() == 1 && reason() == REPEATED, 0xd6d);
+    ensure(
+        !reserve(INTERACTIVE, 10, 60)
+            && !reserve(MODEL, 10, 60)
+            && !reserve(0, 10, 60)
+            && !reserve(9, 10, 60),
+        0xd6e,
+    );
+    ensure(
+        reserve(1, 10, 60) && reserve(1, 11, 60) && reserve(1, 70, 60),
+        0xd6f,
+    );
+    restarted(1);
+    ack();
+    set_enabled(false);
+    ensure(!reserve(1, 70, 60) && !reserve(2, 70, 60), 0xd70);
+    set_enabled(true);
+    ensure(
+        !reserve(1, 70, 60)
+            && !reserve(1, 180, 60)
+            && reserve(2, 70, 60)
+            && blocked() == 1
+            && restarts(1) == 1
+            && restarts(0) == 1,
+        0xd71,
+    );
+    restart_failed(2);
+    restart_failed(2);
+    ensure(blocked() == 2, 0xd72);
     set_enabled(false);
 }

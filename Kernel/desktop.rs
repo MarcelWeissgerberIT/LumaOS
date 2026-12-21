@@ -1,5 +1,6 @@
 //! The window manager controls geometry, focus and display in EL1.
 //! Each app handles events and generates drawing commands in EL0.
+mod recovery;
 mod script;
 mod service;
 mod surface;
@@ -519,7 +520,7 @@ impl Desktop {
         if self.appearance & 2 != 0 {
             panel(x, y, w, h, 22, if active { CARD } else { 0xe7eff1 });
         } else {
-            glass(x, y, w, h, 22, CARD, if active { 200 } else { 181 });
+            glass(x, y, w, h, 22, CARD, if active { 207 } else { 178 });
         }
         if id == LUMA
             && self.appearance & 2 == 0
@@ -527,6 +528,17 @@ impl Desktop {
             && unsafe { crate::memory::read(win.proc.page(0) + WELCOME) } == 1
         {
             highlight(x, y, w);
+        }
+        // The layout controls share a single target strip. Keep the
+        // dismissal button visually separate from reversible placement.
+        if active {
+            if self.appearance & 2 == 0 {
+                sheen(x, y, w, 22);
+            }
+            lens(x + w - 169, y + 10, 116, 34, 17, INK, 123);
+            shade(x + w - 131, y + 20, 1, 14, SOFT, 48);
+            shade(x + w - 91, y + 20, 1, 14, SOFT, 48);
+            lens(x + w - 48, y + 10, 34, 34, 17, INK, 123);
         }
         let ink = if active { WHITE } else { SOFT };
         if is_script(id) {
@@ -544,12 +556,14 @@ impl Desktop {
             let c = if i == 3 && over {
                 INK
             } else if over {
-                WHITE
+                PEACH
+            } else if active {
+                0x385267
             } else {
                 SOFT
             };
             if over {
-                panel(bx, by, 32, 32, 10, if i == 3 { 0xc4434c } else { 0xd5e2e8 });
+                panel(bx, by, 32, 32, 16, if i == 3 { 0xc4434c } else { INK });
             }
             if i < 2 {
                 panel(bx + 8, by + 10, 17, 13, 3, c);
@@ -559,7 +573,7 @@ impl Desktop {
                     15,
                     11,
                     2,
-                    if over { INK } else { 0xeaf0f3 },
+                    if active { INK } else { 0xeaf0f3 },
                 );
                 panel(bx + 10 + i * 7, by + 12, 6, 9, 1, c);
             } else if i == 2 {
@@ -571,7 +585,7 @@ impl Desktop {
                         10,
                         10,
                         1,
-                        if over { INK } else { 0xeaf0f3 },
+                        if active { INK } else { 0xeaf0f3 },
                     );
                 } else {
                     panel(bx + 12, by + 8, 12, 12, 2, c);
@@ -649,6 +663,7 @@ fn local_minute() -> u64 {
 // Return from WFI with IRQs masked. Disable the local timer interrupt
 // and clear pending state before each transition to EL0.
 pub fn idle() {
+    let before = crate::pulse::now();
     unsafe {
         asm!("mrs x9, cntfrq_el0","lsr x9,x9,#8","msr cntp_tval_el0,x9",
              "mov x9,#1","msr cntp_ctl_el0,x9","isb","wfi",
@@ -656,6 +671,7 @@ pub fn idle() {
              "mov w9,#0x40000000","str w9,[{0}]","dsb sy",
              in(reg)0x08000280u64,out("x9") _,options(nostack));
     }
+    crate::pulse_cpu::idle(before);
 }
 pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     let count = input::init();

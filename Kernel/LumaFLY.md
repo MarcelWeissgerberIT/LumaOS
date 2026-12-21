@@ -10,7 +10,7 @@ LumaFLY uses a local language model to recognize preferences and routines. It ca
 
 ### Monitor programs
 
-Open [Luma Pulse](LumaPulse.md) with **Ctrl+P** or enter `fly pulse watch` to see the highest-priority warning. LumaFLY learns typical call times locally for this session. It flags repeated slow calls, failures and timeouts. Review the warnings before using `fly pulse watch ack` to acknowledge them all. The watcher never stops a program.
+Open [Luma Pulse](LumaPulse.md) with **Ctrl+P** or enter `fly pulse watch` to see the highest-priority warning. LumaFLY learns typical call times locally for this session. It flags repeated slow calls, failures and timeouts. Review the warnings before using `fly pulse watch ack` to acknowledge them all. After a 500 ms user-mode timeout it can [restart a desktop window](LumaPulse.md#automatic-recovery) with its previous state. No more than two attempts per role are allowed in 60 seconds. Use `fly pulse watch off` to disable both warnings and restarts. Automatic recovery never repeats an external command.
 
 ### Create an app or automation
 
@@ -170,7 +170,7 @@ LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann P
 
 ### Programme überwachen
 
-Öffne [Luma Pulse](LumaPulse.md#deutsch) mit **Strg+P** oder zeige die wichtigste Warnung mit `fly pulse watch` an. LumaFLY lernt während der Sitzung typische Laufzeiten und meldet wiederholt langsame Aufrufe, Fehler und Zeitüberschreitungen. Mit `fly pulse watch ack` bestätigst du alle offenen Warnungen. Der Wächter beendet keine Programme.
+Öffne [Luma Pulse](LumaPulse.md#deutsch) mit **Strg+P** oder zeige die wichtigste Warnung mit `fly pulse watch` an. LumaFLY lernt während der Sitzung typische Laufzeiten und meldet wiederholt langsame Aufrufe, Fehler und Zeitüberschreitungen. Mit `fly pulse watch ack` bestätigst du alle offenen Warnungen. Überschreitet eine Desktop-App im Benutzermodus die Grenze von 500 ms, kann LumaFLY sie mit dem vorherigen Fensterzustand neu starten. In 60 Sekunden sind höchstens zwei Versuche pro Rolle erlaubt. Mit `fly pulse watch off` deaktivierst du Warnungen und automatische Neustarts. Externe Befehle werden nie automatisch wiederholt.
 
 ### Eine App oder Automatisierung erstellen
 

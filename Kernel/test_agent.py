@@ -48,8 +48,13 @@ def test(tmp, disk, password, model=None):
                 uart.send(b'o')
                 uart.until(b'Luma > ')
                 command(uart, 'aufgaben', b'Abgeschlossen')
-                command(uart, 'entwurf Schutz.md Hi', b'Entwurf geplant')
-                command(uart, 'notiz Schutz.md Belegt', b'Notiz gespeichert')
+                # Queue the competing write before waiting for host output.
+                # The guest starts its 500 ms job timer on the first command.
+                uart.send(b'entwurf Schutz.md Hi\rnotiz Schutz.md Belegt\r')
+                planned = uart.until(b'Luma > ')
+                saved = uart.until(b'Luma > ')
+                require(b'Entwurf geplant' in planned and b'Notiz gespeichert' in saved,
+                        f'Missing competing write: {planned!r} {saved!r}')
                 uart.until(b'JOB STOP', 10)
                 command(uart, 'lies Schutz.md', b'Belegt')
             elif model:

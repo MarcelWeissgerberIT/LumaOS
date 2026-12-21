@@ -20,6 +20,7 @@ def console(disk, password):
         ask(u, 'pulse processes', 'No matching process')
         ask(u, 'pulse memory', 'resident=0 private_KiB=0', 'pool_KiB=129024')
         ask(u, 'pulse ai', 'runs=0', 'total=0')
+        ask(u, 'pulse cpu', 'CPU0=', 'CPU3=', 'window_us=', 'restarts=0 blocked=0')
         ask(u, 'status', '4 CPUs')
         ask(u, 'pulse process 9', '#9 Planner', 'starts=1', 'KiB=0', 'alloc_KiB=112')
         ask(u, 'ask Kernel')
@@ -41,6 +42,10 @@ def console(disk, password):
         live = u.until(b'q / Esc  #7', 25)
         require(live.count(b'Luma Pulse') == 7 and live.count(b'#9 Planner') == 7, repr(live))
         require(b'LumaFLY due=1  LumaDB phase=' in live and b'PrivateReminder' not in live, repr(live))
+        loads = re.findall(rb'CPU0=(\d+\.\d)% CPU1=0.0% CPU2=0.0% CPU3=0.0%\r\nwindow_us=(\d+)', live)
+        require(len(loads) >= 5 and all(0 <= float(p) <= 100 and int(w) >= 1000000 for p, w in loads),
+                f'Invalid idle samples {loads!r}')
+        require(b'KiB=0 CPU=0.0%' in live, 'Completed process still consuming CPU')
         u.send(b'q')
         u.until(PROMPT)
         ask(u, 'pulse watch', 'Monitoring on.')
@@ -103,6 +108,12 @@ def watcher(tmp, disk, password):
             back()
             apps([(b'probe t', b'Time limit')])
             ask(u, 'pulse watch', 'Time limit')
+            report = ask(u, 'pulse process 11', 'restarts=0')
+            match = re.search(r'core_us=(\d+)/0/0/0', report)
+            load = re.search(r'CPU=(\d+\.\d)%', report)
+            require(match and int(match[1]) >= 950000 and load and 0 < float(load[1]) <= 100, report)
+            cpu = ask(u, 'pulse cpu', 'CPU1=0.0% CPU2=0.0% CPU3=0.0%', 'restarts=0 blocked=0')
+            require(float(re.search(r'CPU0=(\d+\.\d)%', cpu)[1]) >= float(load[1]), cpu)
             back()
             apps([(b'probe f', b'Program exception')])
             ask(u, 'pulse watch', 'Crashed')
@@ -138,38 +149,57 @@ def gui(tmp, disk, password):
             desktop.expect_event(vm, lambda: vm.key('ret'), 'WM TEXT bytes=')
             desktop.expect_event(vm, lambda: vm.key('p', 'ctrl'), 'WM PULSE')
 
-            def cards(rgb, x=575, y=133, w=584):
+            def cards(rgb, x=200, y=72, w=960):
                 area = desktop.crop(rgb, x+24, y+118, w-48, 54)
                 return (area.count(bytes.fromhex('e7f0ff')) > 9000
-                        and area.count(bytes.fromhex('e1f6ed')) > 9000)
+                        and area.count(bytes.fromhex('e1f6ed')) > 9000
+                        and desktop.crop(rgb, x+w-40, y+130, 5, 5) == bytes.fromhex('e1f6ed')*25)
 
             def calls(rgb):
-                return desktop.crop(rgb, 886, 371, 52, 23)
+                return desktop.crop(rgb, 869, 399, 52, 22)
 
             first = wait_frame(vm, cards)
             # No input between these frames. System's own invocation
             # counter changes on the automatic redraw.
             second = wait_frame(vm, lambda f: cards(f) and calls(f) != calls(first))
-            vm.key('down')
-            labels = desktop.crop(second, 605, 341, 144, 130)
-            wait_frame(vm, lambda f: cards(f) and desktop.crop(f, 605, 341, 144, 130) != labels)
-            vm.key('up')
+            for core in range(4):
+                stripe = desktop.crop(second, 236 + 228 * core, 309, 204, 6)
+                require(sum(stripe.count(bytes.fromhex(c)) for c in ('d5e4e9', '008778', 'ce681b')) > 1100,
+                        f'Missing core meter {core}')
             vm.key('f11')
             wait_frame(vm, lambda f: cards(f, 70, 68, 1220))
             vm.key('f11')
-            vm.key('left')
-            wait_frame(vm, lambda f: not cards(f))
-            vm.key('right')
             wait_frame(vm, cards)
+            desktop.expect_event(vm, lambda: vm.drag(1150, 660, 774, 463), 'WM RESIZE w=0x248 h=0x193')
+            def compact(f):
+                return cards(f, 200, 72, 584) and not cards(f)
+            small = wait_frame(vm, compact)
+            vm.key('down')
+            labels = desktop.crop(small, 230, 337, 141, 94)
+            wait_frame(vm, lambda f: compact(f) and desktop.crop(f, 230, 337, 141, 94) != labels)
+            vm.key('up')
+            vm.key('left')
+            wait_frame(vm, lambda f: not compact(f))
+            vm.key('right')
+            wait_frame(vm, compact)
             vm.key('esc')
             vm.key('f5')
             vm.click(210, 609)
             vm.type('pulse')
             desktop.expect_event(vm, lambda: vm.key('ret'), 'WM PULSE')
-            wait_frame(vm, cards)
+            wait_frame(vm, compact)
+            vm.key('f6')
+            vm.wait('WM SPACE id=0x2')
+            vm._move(560, 35)
+            def preview(frame):
+                screen = desktop.crop(frame, 434, 70, 272, 153)
+                return screen.count(bytes.fromhex('d8e8ed')) > 4200
+            wait_frame(vm, preview)
+            vm._move(1010, 360)
+            wait_frame(vm, lambda f: not preview(f))
             require(not any(t in vm.log() for t in ('APP STOP', 'WM DENIED', 'Was ist ein Kernel')),
                     'Desktop error or prompt in log')
-    print('PULSE DESKTOP PASS | Ctrl+P, timed refresh, paging, maximize, tabs and Luma command')
+    print('PULSE DESKTOP PASS | four meters, timed refresh, paging, resize, tabs, command, workspace preview')
 
 
 if __name__ == '__main__':

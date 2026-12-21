@@ -2,7 +2,7 @@
 
 [Deutsch](#deutsch) · [Commands](#commands) · [What the numbers mean](#what-the-numbers-mean) · [Tests](#tests)
 
-Press **Ctrl+P** anywhere on the desktop, or open **F3 → Luma Pulse**. The System window shows programs, local AI activity and LumaFLY alerts. Switch pages with **↑** and **↓** or the arrow buttons. Widen the window or press **F11** for thread counts and the most recent elapsed time. The visible tab refreshes about once a second. Hiding it stops the timed redraws.
+Press **Ctrl+P** on the desktop or open **F3 → Luma Pulse**. The first direct launch opens a wide, centered view. Resize it or press **F11** for more room. **↑ / ↓** and the arrow buttons change pages. A visible tab updates about once a second. Hiding it stops the timed redraws.
 
 ![Luma Pulse in the ARM64 guest after a local model request](../Desktop/LumaPulse.png)
 
@@ -16,15 +16,25 @@ Type these at the **Luma >** prompt. On the desktop, type `pulse` in Luma to bri
 | `pulse live` | Refresh the terminal once a second. Leave with **Q**, **Esc** or **Ctrl+C** if forwarded by the host. |
 | `pulse processes` | List observed program roles, including recently ended instances |
 | `pulse process 9` | Show the last planner instance and cumulative counters for role 9 |
+| `pulse cpu` | Busy percentage for each of the four guest cores, sample duration and recovery totals |
 | `pulse memory` | Check allocated private frames and available frame pool space |
 | `pulse ai` | Inspect the most recent decoder run and session totals |
 | `pulse watch` | Inspect the highest-priority outstanding LumaFLY warning |
 | `pulse watch ack` | Acknowledge all pending warnings |
-| `pulse watch off` | Disable warnings and clear baselines and pending incidents |
-| `pulse watch on` | Resume monitoring with fresh baselines after disabling |
+| `pulse watch off` | Disable alerts and automatic recovery, clear baselines and pending incidents |
+| `pulse watch on` | Resume monitoring and automatic recovery with fresh timing baselines |
 | `pulse help` | List commands |
 
 For a quick check, enter `status`, then `ask Kernel`, then `pulse live`. The console initially has no desktop programs. It lists the planner and decoder once they have run. The terminal also reports due reminders and the LumaDB maintenance phase and scan progress when the database is mounted. Jobs and compaction keep receiving turns in the live view. A command in a document, generated answer or remembered value cannot change the watcher.
+
+## CPU measurements
+
+[CPU accounting](pulse_cpu.rs) uses the ARM generic counter. It takes a snapshot about once a second when CPU 0 has joined the other workers. The terminal prints the actual interval as `window_us`. A dash means the first interval is incomplete. A slow synchronous call can lengthen the sample. Percentages are rounded to tenths.
+
+- **CPU 0** measures elapsed ticks minus the kernel's timed idle and worker-wait intervals. **CPU 1–3** measure the time between taking a job and publishing completion. This includes kernel work such as database replay. Active polling consumes CPU time.
+- **Process CPU** counts each entry into user mode up to the return to the kernel, including the cost of switching context. The kernel measures worker time separately for each decoder thread. Time in kernel services, waiting for terminal input or sleeping between slices is excluded from process CPU. Core totals also include kernel work, so they can be higher than the sum of the rows.
+- **100% is one core**. A four-thread decoder can reach 400%. An ended role can still have a nonzero reading in its final sample. Each row sums instances of the same role in the interval. Use `pulse process 6` for the latest serial, its own `instance_cpu` share, lifetime `instance_us` and the role's cumulative CPU microseconds on cores 0–3 in `core_us`.
+- **Scheduler diagnostics** are separate. At the kernel monitor enter `l` (lowercase L), then `u` for the two running PIDs' individual shares on CPU 0 since the last read. Press `p` to pause A. Press `u` twice to see A at 0% over a full paused interval. Press `c` to resume and `x` to exit.
 
 ## What the numbers mean
 
@@ -40,11 +50,11 @@ The [kernel recorder](pulse.rs) runs on CPU 0. [Built-in apps](program.rs), the 
 | 11 | External Linux-compatible ARM64 program |
 | 12–13 | LumaScript windows A and B |
 
-- **Calls, elapsed time, launches and errors** accumulate by role since startup. Elapsed time spans each dispatch, including worker synchronization or blocking operations. It is measured with the ARM counter. Pulse does not estimate CPU utilization percentages. A desktop redraw itself causes visible apps to run.
+- **Calls, elapsed time, launches and errors** accumulate by role since startup. Elapsed time spans each dispatch, including worker synchronization or blocking operations. It is measured with the ARM counter. Use the CPU column for execution time as a share of the sample. A desktop redraw itself causes visible apps to run.
 - **Activity** means a resident program ran within the last two seconds. A hidden app can stay loaded. Completed roles remain visible with zero current private frames. Failure describes the last dispatch or unsuccessful external exit. Thread count refers to the latest instance and includes the peak number of simultaneous threads for external programs.
 - **Memory** counts private 4 KiB frames including stacks, translation tables and decoder scratch. `alloc_KiB` preserves the most recent allocation after release. Shared images, model weights, the external ELF backing area and separate LumaDB arenas are outside these counters. The free pool is the kernel frame allocator, only part of guest RAM.
 - **AI** reports the latest embedded model, local GGUF, LumaFLY classifier or LumaScript decoder. Before the first request the display shows the configured model. The [decoder](llm/main.rs) supplies a bounded token count. [Pulse](pulse_ai.rs) measures elapsed inference time including prompt processing and reports generated tokens per second, effective worker count and matrix rows per worker. `runs`, `total`, `errors` and `empty` are session totals. An empty answer can be a normal abstention.
-- **Scope** covers the interactive ARM64 kernel. The independent Apple boot image, host processes and scheduler self-tests are outside this view. The current kernel runs requests synchronously. A long inference, an external CLI or blocked device can delay both refresh and notifications. Dispatch statistics appear when execution returns. There is no independent interrupt-time hang detector.
+- **Scope** covers the interactive ARM64 kernel. The independent Apple boot image, host processes and scheduler self-tests are outside this view. The current kernel runs requests synchronously. A long inference, an external CLI or blocked device can delay both refresh and notifications. Dispatch statistics appear when execution returns. These are guest scheduling measurements. They cannot reveal the host scheduler’s physical CPU load or recover a stalled kernel or device.
 
 ## LumaFLY watcher
 
@@ -52,19 +62,38 @@ The [watcher](pulse_watch.rs) evaluates local timing and error counters without 
 
 Three consecutive failures trigger an alert. A deadline or trapped dispatch is reported immediately on return. The highest severity takes precedence. Repeated reports for one incident are suppressed until recovery or escalation. Acknowledging an incident keeps that suppression in place.
 
-Look for the LumaFLY badge, open its highlighted Pulse button or enter `fly pulse watch`. In System, click the warning card or press **Enter** to acknowledge all pending warnings. Pulse never restarts or terminates a program. Existing kernel deadlines and isolation checks still apply with warnings turned off.
+Look for the LumaFLY badge, open its highlighted Pulse button or enter `fly pulse watch`. In System, click the warning card or press **Enter** to acknowledge all pending warnings. `pulse watch off` disables automatic recovery and warnings. Kernel deadlines and isolation checks remain active.
 
-Three dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
+### Automatic recovery
+
+A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mode. When a Notes, Files, System, Help, Web, Luma or LumaScript window exceeds this deadline, the [window manager](desktop/recovery.rs) asks the LumaFLY watcher whether it may restart the program. High CPU usage, a slow sample, a normal error and a trapped instruction do not authorize a restart.
+
+1. Before delivery, EL1 copies the window's private state to a single temporary area at `0xce100000` (up to 128 KiB). The app cannot access that area. The copy is scrubbed when the event finishes.
+2. On timeout, the kernel discards any pending action, invalidates the old translations, scrubs and reuses the process's own frames, and builds a fresh address space, stack and register set. The process receives a new serial. It recovers the previous window state, including edits made before the failed event.
+3. Only a passive load, reply or view notification can be redelivered. The interrupted keystroke or click is dropped. A redraw under the normal deadline must succeed. The kernel ignores any action requested by the recovery calls.
+4. Two attempts are allowed per role in a rolling 60-second window. A third timeout in that window or a failed recovery blocks further automatic restarts for the role until reboot. Acknowledgment and toggling the watcher do not reset this limit. Pulse shows successful restarts as **+N** by the row and reports session totals in the footer.
+
+The watcher never automatically repeats an external command, an inference, a planner job or a filesystem operation. A restart is local to the desktop process. It cannot undo completed writes or recover data after a power loss.
+
+Four dedicated EL1 pages starting at `0xce010000` contain session counters and monitoring state. System receives a bounded [projection](app_abi.rs). LumaFLY receives the pending count. No command lines, prompts, model output, file names or addresses are included. There is no telemetry upload or persistent Pulse log. Restarting clears readings and enables the watcher.
 
 ## Deutsch
 
-**Strg+P** öffnet Luma Pulse direkt. Alternativ wählst du **F3 → Luma Pulse** oder tippst `pulse` in Luma. Mit den Pfeiltasten **↑ / ↓** wechselst du die Seite. **F11** zeigt die zusätzlichen Spalten für Threads und die letzte Laufzeit. Das sichtbare Fenster aktualisiert sich etwa einmal pro Sekunde.
+**Strg+P** öffnet Luma Pulse als große Übersicht. Alternativ wählst du **F3 → Luma Pulse** oder tippst `pulse` in Luma. **↑ / ↓** wechselt die Seite, **F11** die Fenstergröße. Die sichtbare Ansicht aktualisiert sich etwa einmal pro Sekunde.
 
 Im Terminal kannst du zuerst `status` und `Was ist ein Kernel?` eingeben. Starte dann `pulse live`. Mit **Q** kehrst du zur Eingabe zurück. `pulse processes` zeigt alle bisher erfassten Programmrollen. `pulse process 9` zeigt die Details des Planers, `pulse memory` die Speicherbelegung und `pulse ai` den letzten Modellaufruf mit Tokenrate und Arbeit pro Kern.
 
-Die Nummern stehen für wiederverwendbare Programmrollen. Aufrufe, Fehler und Gesamtzeit zählen seit dem Start. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die Zeitwerte messen die verstrichene Dauer der Aufrufe. Die Speicheranzeige zählt private Seiten aus dem Kernel-Speicherpool. Modellgewichte und die separaten Datenbankbereiche werden dabei nicht mitgezählt. Während langer synchroner Aufrufe kann sich die Anzeige verzögern.
+**CPU-Werte.** `pulse cpu` zeigt die vier virtuellen Kerne und die Messdauer. Der Kernel zieht beim Hauptkern die Wartephasen im Leerlauf ab. Die weiteren Kerne messen ihre Aufträge selbst. In der Prozessspalte steht die Summe der Ausführungszeiten aller Threads im Benutzermodus, geteilt durch die Dauer des Messintervalls. 100 % entsprechen einem Kern, 400 % allen vier Kernen. Kernelarbeit kann die Kernanzeige über die Summe der Prozesswerte heben. Ein beendetes Programm bleibt für sein letztes Messintervall sichtbar.
 
-Der lokale LumaFLY-Wächter meldet Abstürze, Zeitüberschreitungen, drei aufeinanderfolgende Fehler oder wiederholt ungewöhnlich langsame Aufrufe. Er beendet keine Apps. `pulse watch` zeigt die wichtigste Warnung. Ein Klick auf die Warnung, **Enter** in Pulse oder `pulse watch ack` bestätigt alle offenen Meldungen. Mit `pulse watch off` und `pulse watch on` steuerst du den Wächter unabhängig von der Lernfunktion. Die Messdaten bleiben im Arbeitsspeicher. Nach einem Neustart beginnt die Messung von vorn.
+Die Nummern in Pulse bezeichnen Programmrollen. `pulse process 6` zeigt unter `instance_cpu` und `instance_us` den Anteil und die CPU-Zeit der jüngsten Instanz. `core_us` summiert die CPU-Zeit pro Kern seit dem Start für die gesamte Rolle. Im separaten Kernelmonitor zeigen **l** und anschließend **u** die Auslastung zweier gleichzeitig laufender Prozesse mit ihren Prozessnummern. **p** pausiert den ersten, **c** setzt ihn fort und **x** beendet den Test.
+
+Die Zeitspalten zeigen die verstrichene Aufrufdauer. **Aktiv** bedeutet, dass ein geladenes Programm in den letzten zwei Sekunden gelaufen ist. Die Speicheranzeige zählt private Seiten aus dem Kernel-Speicherpool. Modellgewichte und die separaten Datenbankbereiche sind ausgenommen. Lange synchrone Aufrufe verzögern die Aktualisierung. Die Werte beziehen sich auf den ARM64-Gast. Das eigenständige Apple-Startimage und die Auslastung des Macs liegen außerhalb dieser Messung.
+
+**Automatischer Neustart.** Überschreitet ein Aufruf einer Desktop-App die Grenze von 500 ms, unterbricht der ARM-Timer die App. LumaFLY startet die betroffene App in einem frischen Adressraum und stellt den Zustand vor dem Hänger wieder her. Das gilt auch für beide LumaScript-Fenster. Bereits eingegebene Entwürfe bleiben erhalten. Die unterbrochene Eingabe wird verworfen. Ein Neuzeichnen prüft die neue Instanz. Ein temporäres Abbild im geschützten Arbeitsspeicher wird nach jedem Aufruf gelöscht.
+
+LumaFLY erlaubt pro Rolle zwei Versuche innerhalb von 60 Sekunden. Ein weiterer Hänger in diesem Zeitraum oder eine fehlgeschlagene Wiederherstellung sperrt weitere automatische Versuche bis zum Systemneustart. **+N** zeigt erfolgreiche Neustarts. Hohe Auslastung allein löst keinen Neustart aus. Terminalbefehle, Modellanfragen und Schreibvorgänge werden nie automatisch wiederholt.
+
+`pulse watch` zeigt die wichtigste Warnung und die Anzahl der Neustarts und Sperren. Ein Klick auf die Warnung, **Enter** in Pulse oder `pulse watch ack` bestätigt alle offenen Meldungen. `pulse watch off` deaktiviert Warnungen und automatische Neustarts, `pulse watch on` aktiviert beides wieder. Die Zähler und Sperren bleiben dabei erhalten. Messdaten werden weder hochgeladen noch dauerhaft gespeichert.
 
 ## Tests
 
@@ -75,7 +104,8 @@ sh build.sh
 python3 -Bu verify.py --boot
 python3 -Bu test_pulse.py
 python3 -Bu test_pulse_ai.py
+python3 -Bu test_pulse_restart.py
 python3 -Bu test_locales.py -v
 ```
 
-[Integration checks](test_pulse.py) exercise the terminal, live refresh, reminders, real external exit statuses, deadlines, traps, acknowledgment, recovery, local model counters and the graphical view. [GGUF checks](test_pulse_ai.py) compare the console with the existing raw timer and per-worker row report using synthetic weights on one and four cores. The kernel also tests watcher thresholds and discards all test data before the user session.
+[Integration checks](test_pulse.py) exercise the terminal, live refresh, reminders, real external exit statuses, deadlines, traps, acknowledgment, recovery, local model counters and the graphical view. [GGUF checks](test_pulse_ai.py) compare the console with the existing raw timer and per-worker row report using synthetic weights on one and four cores. [Recovery tests](test_pulse_restart.py) compile a temporary image with blocked apps and verify serial changes, preserved edits, single writes, the restart limit and checkpoint erasure. The kernel also tests CPU arithmetic and watcher thresholds and discards all test data before the user session.

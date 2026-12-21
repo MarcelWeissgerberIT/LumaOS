@@ -1,7 +1,9 @@
 //! Direct, local commands shared by the Luma prompt and LumaFLY.
 //! Do not route model output, file contents or stored facts into this parser.
 use super::*;
-use crate::{pulse as stats, pulse_ai as ai, pulse_watch as watch, text::desktop};
+use crate::{
+    pulse as stats, pulse_ai as ai, pulse_cpu as cpu, pulse_watch as watch, text::desktop,
+};
 
 macro_rules! word {
     ($span:expr,$name:literal) => {{
@@ -121,6 +123,38 @@ fn inference(out: &mut Text) {
         i = i + 1;
     }
 }
+fn percent(out: &mut Text, n: u64) {
+    let whole = div(n, 10);
+    out.number(whole);
+    out.push(46);
+    out.number(n - whole * 10);
+    out.push(37);
+}
+fn cores(out: &mut Text) {
+    let mut i = 0u64;
+    while i < 4 {
+        if i != 0 {
+            out.space();
+        }
+        add!(out, b"CPU\0");
+        out.number(i);
+        out.push(61);
+        if cpu::window_us() == 0 {
+            add!(out, b"--\0");
+        } else {
+            percent(out, cpu::core_load(i));
+        }
+        i = i + 1;
+    }
+    add!(out, b"\nwindow_us=\0");
+    out.number(cpu::window_us());
+}
+fn recovery(out: &mut Text) {
+    add!(out, b"restarts=\0");
+    out.number(watch::restarts(0));
+    add!(out, b" blocked=\0");
+    out.number(watch::blocked());
+}
 fn memory(out: &mut Text, free: u64) {
     let mut live = 0u64;
     let mut used = 0u64;
@@ -185,6 +219,12 @@ fn process(out: &mut Text, id: u64, details: bool) {
     out.number(s.total_us);
     add!(out, b" KiB=\0");
     out.number(s.frames * 4);
+    add!(out, b" CPU=\0");
+    if cpu::window_us() == 0 {
+        add!(out, b"--\0");
+    } else {
+        percent(out, cpu::load(id));
+    }
     if details {
         add!(out, b"\nserial=\0");
         out.number(s.serial);
@@ -192,12 +232,31 @@ fn process(out: &mut Text, id: u64, details: bool) {
         out.number(s.starts);
         add!(out, b" threads=\0");
         out.number(s.threads);
+        add!(out, b"\ninstance_us=\0");
+        out.number(cpu::instance_us(id));
+        add!(out, b" instance_cpu=\0");
+        if cpu::window_us() == 0 {
+            add!(out, b"--\0");
+        } else {
+            percent(out, cpu::instance_load(id));
+        }
         add!(out, b"\nlast_us=\0");
         out.number(s.last_us);
         add!(out, b" alloc_KiB=\0");
         out.number(s.allocated * 4);
         add!(out, b" errors=\0");
         out.number(s.errors);
+        add!(out, b"\ncore_us=\0");
+        let mut i = 0u64;
+        while i < 4 {
+            if i != 0 {
+                out.push(47);
+            }
+            out.number(cpu::user_us(i, id));
+            i = i + 1;
+        }
+        add!(out, b" restarts=\0");
+        out.number(watch::restarts(id));
     }
     if watch::reason_for(id) != 0 {
         if details {
@@ -218,11 +277,16 @@ pub(in crate::agent) fn command(out: &mut Text, p: u64, n: u64, free: u64, gui: 
     }
     let verb = args.word();
     let arg = args.rest();
+    cpu::poll();
     if args.n == 0 || word!(args, b"live\0") || word!(args, b"processes\0") {
         summary(out, free);
         if gui {
             return OPEN_PULSE;
         }
+    } else if word!(args, b"cpu\0") {
+        cores(out);
+        out.line();
+        recovery(out);
     } else if word!(args, b"memory\0") {
         memory(out, free);
     } else if word!(args, b"ai\0") {
@@ -241,6 +305,8 @@ pub(in crate::agent) fn command(out: &mut Text, p: u64, n: u64, free: u64, gui: 
             return GUIDE;
         }
         watcher(out);
+        out.line();
+        recovery(out);
         if watch::pending() == 0 {
             add!(out, b"\npulse watch on / off / ack\0");
         }
@@ -288,6 +354,7 @@ pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: 
     }
     let mut out = Text { p: buf + 256, n: 0 };
     if word!(args, b"processes\0") {
+        cpu::poll();
         table(&mut out);
         return true;
     }
@@ -303,7 +370,12 @@ pub(in crate::agent) fn terminal(frames: &mut Frames, kernel: u64, buf: u64, n: 
             next = now + period;
             sample = sample + 1;
             say!(b"\x1b[2J\x1b[H\0");
+            cpu::poll();
             summary(&mut out, frames.free);
+            print(&mut out);
+            cores(&mut out);
+            out.space();
+            recovery(&mut out);
             print(&mut out);
             table(&mut out);
             inference(&mut out);

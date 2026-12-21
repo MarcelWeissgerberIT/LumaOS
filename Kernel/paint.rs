@@ -181,6 +181,39 @@ fn cutout(row: u64, h: u64, r: u64) -> u64 {
     }
     n
 }
+// Small chrome controls sit on the current surface. Tint that surface
+// directly so the landscape never shines through an opaque window.
+pub fn lens(x: u64, y: u64, w: u64, h: u64, r: u64, tint: u64, alpha: u64) {
+    if x + w > WIDTH || y + h > HEIGHT || r == 0 || w < 2 * r || h < 2 * r {
+        return;
+    }
+    let mut j = 0u64;
+    while j < h {
+        let row = if j < r { j } else { h - 1 - j };
+        let light = div(26 * (h - j) * (h - j), h * h);
+        let rim = if j < h >> 1 { 122 } else { 42 };
+        let mut p = BACK + pix(x, y + j);
+        let mut i = 0u64;
+        while i < w {
+            let col = if i < r { i } else { w - 1 - i };
+            let t = coverage(col, row, r);
+            if t != 0 {
+                let inner = if col == 0 || row == 0 {
+                    0
+                } else {
+                    coverage(col - 1, row - 1, r - 1)
+                };
+                let base = rgb(p);
+                let body = mix(base, tint, alpha);
+                let color = mix(body, INK, light + ((rim * (255 - inner)) >> 8));
+                set(p, if t == 255 { color } else { mix(base, color, t) });
+            }
+            p = p + 4;
+            i = i + 1;
+        }
+        j = j + 1;
+    }
+}
 // The border follows the curve. A bright upper edge catches the light.
 pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
     if x + w > WIDTH || y + h > HEIGHT || w < 2 * r || h < 2 * r {
@@ -195,26 +228,20 @@ pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
         }
         let mut i = cut;
         let opacity = alpha + div(14 * (h - j), h);
+        let rim = 30 + div((h - j) * (h - j) * 144, h * h);
         let mut pos = pix(x + cut, y + j);
         while i < w - cut {
-            let border = if j == 0 {
-                146
-            } else if i == cut || i + cut + 1 == w || j + 1 == h {
-                72
-            } else {
-                0
-            };
             let bg = mix(rgb(FROST + pos), c, opacity);
-            let color = if border != 0 {
-                mix(bg, 0xffffff, border)
+            let col = if i < r { i } else { w - 1 - i };
+            let color = if row == 0 || col == 0 {
+                mix(bg, INK, rim)
+            } else if row < r && col < r {
+                let inner = coverage(col - 1, row - 1, r - 1);
+                mix(bg, INK, (rim * (255 - inner)) >> 8)
             } else {
                 bg
             };
-            let t = if i < r || i >= w - r {
-                coverage(if i < r { i } else { w - 1 - i }, row, r)
-            } else {
-                255
-            };
+            let t = coverage(col, row, r);
             set(
                 BACK + pos,
                 if t == 255 {
@@ -227,6 +254,19 @@ pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
             i = i + 1;
         }
         j = j + 1;
+    }
+}
+// A narrow wash catches the upper edge of a focused window. It ends
+// above the first row of application content, including at minimum size.
+pub fn sheen(x: u64, y: u64, w: u64, r: u64) {
+    let mut row = 1u64;
+    while row < 54 {
+        let mut cut = 1u64;
+        while coverage(cut, row, r) != 255 {
+            cut = cut + 1;
+        }
+        shade(x + cut, y + row, w - 2 * cut, 1, INK, (54 - row) * 2);
+        row = row + 1;
     }
 }
 pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {

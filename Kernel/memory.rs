@@ -36,6 +36,12 @@ fn record(pa: u64) -> u64 {
     (&raw const __frame_records) as u64 + ((pa - BASE) >> 12) * 16
 }
 impl Frames {
+    // A restart reclaims only the old instance's scrubbed pages. Never
+    // splice this temporary pool into the general allocator.
+    pub fn empty() -> Self {
+        Self { head: 0, free: 0 }
+    }
+
     pub fn init() -> Self {
         let mut pa = BASE;
         while pa < END {

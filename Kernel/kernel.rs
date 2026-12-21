@@ -152,6 +152,7 @@ mod model_disk;
 mod phys;
 mod pulse;
 mod pulse_ai;
+mod pulse_cpu;
 mod pulse_watch;
 mod smp;
 mod tasks;

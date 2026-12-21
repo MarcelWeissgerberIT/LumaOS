@@ -166,6 +166,7 @@ pub fn start_fly(frames: &mut Frames, kernel: u64) {
     lumafly::tick(frames, kernel);
 }
 pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
+    crate::pulse_cpu::poll();
     let a = jobs::tick(frames, kernel);
     let b = lumafly::tick(frames, kernel);
     a || b

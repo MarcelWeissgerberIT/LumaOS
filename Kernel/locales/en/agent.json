@@ -127,7 +127,7 @@
   "PULSE_WATCHING": "Monitoring on. No alerts.",
   "PULSE_NONE": "No matching process yet.",
   "PULSE_NOTICE": "LumaFLY detected an issue. See pulse watch.",
-  "PULSE_HELP": "Luma Pulse / Process monitor\npulse live / processes / process ID\npulse ai / memory\npulse watch [on / off / ack]\nCtrl+P",
+  "PULSE_HELP": "Luma Pulse / Process monitor\npulse live / processes / process ID\npulse cpu / ai / memory\npulse watch [on / off / ack]\nCtrl+P",
   "DB_HELP": "LumaDB 1.2 / db stats / maintenance\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [async|delete KEY]\ndb changes [EPOCH N] / cursor\ndb search QUERY",
   "DB_SAVED": "Saved",
   "DB_DELETED": "Deleted",

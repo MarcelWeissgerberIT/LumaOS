@@ -1,5 +1,6 @@
 """Compare Pulse telemetry with the EL0 decoder's independent UART report."""
 from pathlib import Path
+import re
 import subprocess
 import tempfile
 
@@ -10,7 +11,7 @@ from test_gguf import sample
 from test_system import require
 
 
-def report(uart, expected):
+def report(uart, expected, cores=0):
     uart.send(b'o')
     uart.until(PROMPT)
     for _ in range(2):
@@ -18,8 +19,19 @@ def report(uart, expected):
         # Also checks that viewing telemetry does not trigger the planner,
         # leak prompt or response text, or increment the inference count.
         require(reply == expected, f'Unexpected Pulse report {reply!r}')
+    total = 0
+    if cores:
+        detail = ask(uart, 'pulse process 6', 'core_us=', 'restarts=0')
+        per_cpu = list(map(int, re.search(r'core_us=(\d+/\d+/\d+/\d+)', detail)[1].split('/')))
+        require(all(v > 0 for v in per_cpu[:cores]) and not any(per_cpu[cores:]), detail)
+        total = sum(per_cpu)
+        instance = int(re.search(r'instance_us=(\d+)', detail)[1])
+        require(0 < instance <= total + cores, detail)
+        if 'starts=2' in detail:
+            require(instance < total, 'A new instance inherited previous CPU time')
     uart.send(b'exit\ri')
     uart.until(b'AGENT END\r\nFREE FRAMES=0x7dfc\r\n')
+    return total
 
 
 def check(path, cores, limit, answer):
@@ -34,6 +46,7 @@ def check(path, cores, limit, answer):
         header = f'GGUF  bytes={path.stat().st_size} CPU={cores}'
         report(uart, [header, 'runs=0 errors=0 empty=0', 'tokens=0 total=0',
                       'us=0 tok/s=0.0', 'rows=' + '/'.join(['0'] * cores)])
+        used = 0
         for runs in (1, 2):
             trial = sample(uart, 'Hi', cores)
             require(trial.text == answer, f'Unexpected fixture response {trial.text!r}')
@@ -41,10 +54,12 @@ def check(path, cores, limit, answer):
             # rounded duration in the Pulse display to calculate the rate.
             us = 1_000_000 * trial.ticks // trial.hz
             rate = (limit * trial.hz * 10 + trial.ticks // 2) // trial.ticks
-            report(uart, [header, f'runs={runs} errors=0 empty=0',
+            total = report(uart, [header, f'runs={runs} errors=0 empty=0',
                           f'tokens={limit} total={runs * limit}',
                           f'us={us} tok/s={rate // 10}.{rate % 10}',
-                          'rows=' + '/'.join(str(n) for n in trial.rows[:cores])])
+                          'rows=' + '/'.join(str(n) for n in trial.rows[:cores])], cores)
+            require(0 < total - used <= (us + 1) * cores, f'Invalid per-core time {total - used} / {us}')
+            used = total
         uart.send(b'q')
         uart.until(b'PARKED')
     finally:

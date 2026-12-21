@@ -123,6 +123,7 @@ fn run(frames: &mut Frames, kernel: u64, text: u64, len: u64, mode: u64) -> u64 
         answer = unsafe { read(page) };
     }
     if mode == CLASSIFY {
+        crate::pulse_cpu::charge(0, crate::pulse::INTENT, proc.user_ticks);
         crate::pulse::completed(
             crate::pulse::INTENT,
             start,

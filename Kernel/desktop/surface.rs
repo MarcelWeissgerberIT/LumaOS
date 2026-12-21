@@ -193,16 +193,17 @@ impl Desktop {
         let x = FIND_X;
         let y = FIND_Y;
         let h = self.search_height();
-        shade(0, 0, WIDTH, HEIGHT, 0x081f2e, 96);
+        shade(0, 0, WIDTH, HEIGHT, 0x081f2e, 122);
         shadow(x, y, 564, h, 24);
-        glass(x, y, 564, h, 24, CARD, 232);
-        tile(x + 22, y + 20, 36, LUMA);
+        glass(x, y, 564, h, 24, CARD, 224);
+        lens(x + 12, y + 12, 540, 56, 16, INK, 200);
+        tile(x + 24, y + 22, 36, LUMA);
         if self.query == 0 {
-            label!(x + 80, y + 32, SOFT, desktop::SEARCH_PLACEHOLDER.ptr());
+            label!(x + 84, y + 34, SOFT, desktop::SEARCH_PLACEHOLDER.ptr());
         } else {
             styled(
                 x + 80,
-                y + 32,
+                y + 34,
                 &self.query as *const _ as u64,
                 8,
                 WHITE,
@@ -212,22 +213,21 @@ impl Desktop {
         let length = measure(&self.query as *const _ as u64, 8, BOLD);
         panel(
             x + 76 + length + if length == 0 { 0 } else { 8 },
-            y + 28,
+            y + 30,
             2,
             20,
             1,
             MINT,
         );
-        panel(x + 494, y + 24, 46, 27, 8, LIT);
+        panel(x + 494, y + 27, 46, 26, 8, LIT);
         centered_style(
             x + 494,
-            y + 32,
+            y + 34,
             46,
             desktop::ESCAPE_KEY.addr(),
             SOFT,
             DETAIL,
         );
-        rect(x + 20, y + 74, 524, 1, LINE);
         let mut i = 0u64;
         let count = match_count(self.query);
         if count == 0 {
@@ -236,23 +236,35 @@ impl Desktop {
         while i < count {
             let id = match_at(self.query, i);
             let top = FIRST + ROW * i;
-            if i == self.selected || i + 1 == self.search_index() {
-                panel(
-                    x + 12,
-                    top,
-                    540,
-                    54,
-                    13,
-                    if i == self.selected { 0xd4eae9 } else { LIT },
-                );
+            let selected = i == self.selected;
+            if selected {
+                panel(x + 12, top, 540, 54, 14, 0x0d625e);
+            } else if i + 1 == self.search_index() {
+                lens(x + 12, top, 540, 54, 14, INK, 142);
             }
             tile(x + 24, top + 9, 36, id);
-            styled(x + 80, top + 21, name(id), 24, WHITE, BOLD);
+            styled(
+                x + 80,
+                top + 21,
+                name(id),
+                24,
+                if selected { INK } else { WHITE },
+                BOLD,
+            );
             let win = self.window(id);
+            let color = if selected { 0xd9fcf6 } else { SOFT };
             if win.order != 0 {
-                styled(x + 392, top + 22, space(win.desk), 24, SOFT, DETAIL);
+                styled(x + 392, top + 22, space(win.desk), 24, color, DETAIL);
             }
-            centered_style(x + 488, top + 22, 54, shortcut(id), SOFT, DETAIL);
+            panel(
+                x + 494,
+                top + 14,
+                46,
+                26,
+                8,
+                if selected { 0x327a76 } else { INK },
+            );
+            centered_style(x + 494, top + 22, 46, shortcut(id), color, DETAIL);
             i = i + 1;
         }
     }
@@ -296,9 +308,15 @@ impl Desktop {
     }
     pub(super) fn draw_bar(&self) {
         let hot = self.hover();
-        if hot == 14 || self.search {
-            glass(16, 10, 148, 42, 18, 0x214052, 108);
-        }
+        glass(
+            16,
+            10,
+            148,
+            42,
+            21,
+            0x092536,
+            if hot == 14 || self.search { 194 } else { 102 },
+        );
         emblem(27, 19, 0, INK);
         styled(
             61,
@@ -309,33 +327,59 @@ impl Desktop {
             BOLD,
         );
         // The small app grid opens the same view as Ctrl+Space.
+        if hot == 14 || self.search {
+            lens(130, 16, 30, 30, 15, 0x84f0e2, 60);
+        }
         let mut i = 0u64;
         while i < 4 {
             panel(140 + (i & 1) * 6, 26 + (i >> 1) * 6, 4, 4, 1, INK);
             i = i + 1;
         }
-        glass(TABS_X - 3, 10, TAB_W * 3 + 6, 42, 21, 0x0b2534, 116);
+        glass(TABS_X - 3, 10, TAB_W * 3 + 6, 42, 21, 0x092536, 150);
         i = 0;
         while i < 3 {
             let left = TABS_X + TAB_W * i;
             let active = self.desk == i + 1;
-            if active || hot == 11 + i {
+            if active {
+                lens(left + 2, 15, TAB_W - 4, 32, 16, 0xe7fffa, 246);
+            } else if hot == 11 + i {
+                lens(left + 2, 15, TAB_W - 4, 32, 16, 0x98f5ef, 49);
+            }
+            // A dot marks workspaces that contain open windows, even
+            // when the user has switched to a different workspace.
+            let label = space(i + 1);
+            let style = if active { BOLD } else { REGULAR };
+            let mut j = 1u64;
+            while j <= SCRIPT_B {
+                let win = self.window(j);
+                if win.order != 0 && win.desk == i + 1 {
+                    break;
+                }
+                j = j + 1;
+            }
+            let width = measure(label, 32, style);
+            let inset = if j <= SCRIPT_B && width + 30 <= TAB_W {
+                14
+            } else {
+                0
+            };
+            if inset != 0 {
                 panel(
-                    left + 2,
-                    15,
-                    TAB_W - 4,
-                    32,
-                    16,
-                    if active { 0xf5fbfc } else { 0x4b6c76 },
+                    left + ((TAB_W - width - inset) >> 1),
+                    28,
+                    6,
+                    6,
+                    3,
+                    if active { MINT } else { 0x8af5df },
                 );
             }
             centered_style(
-                left,
+                left + inset,
                 25,
-                TAB_W,
-                space(i + 1),
+                TAB_W - inset,
+                label,
                 if active { 0x153543 } else { INK },
-                if active { BOLD } else { REGULAR },
+                style,
             );
             i = i + 1;
         }
@@ -343,9 +387,15 @@ impl Desktop {
         let net = crate::browser::network();
         let status = network_label(net);
         let left = status_left(status, minute);
-        if hot == 15 {
-            glass(left - 38, 10, 1344 + 38 - left, 42, 18, 0x214052, 108);
-        }
+        glass(
+            left - 38,
+            10,
+            1344 + 38 - left,
+            42,
+            21,
+            0x092536,
+            if hot == 15 { 200 } else { 125 },
+        );
         emblem(left - 30, 19, WEB, if net != 0 { 0x98ffe8 } else { INK });
         styled(left, 25, status, 16, INK, REGULAR);
         if minute < 1440 {
@@ -353,13 +403,60 @@ impl Desktop {
             clock(1272, 25, minute);
         }
     }
+    // Hover previews use EL1 geometry and app icons only. Never copy a
+    // window surface, ask hidden apps to redraw or reveal document titles.
+    fn preview_workspace(&self, desk: u64) {
+        let x = TABS_X + (desk - 1) * TAB_W + (TAB_W >> 1) - 136;
+        let y = 70u64;
+        shadow(x - 9, y - 9, 290, 171, 20);
+        glass(x - 9, y - 9, 290, 171, 20, 0x0b2436, 212);
+        preview(x, y, 272, 153, self.appearance & 1 != 0);
+        let mut order = 0u64;
+        loop {
+            let mut id = NONE;
+            let mut next = self.serial + 1;
+            let mut i = 1u64;
+            while i <= SCRIPT_B {
+                let win = self.window(i);
+                if win.desk == desk && win.order > order && win.order < next {
+                    id = i;
+                    next = win.order;
+                }
+                i = i + 1;
+            }
+            if id == NONE {
+                break;
+            }
+            let win = self.window(id);
+            let left = x + div(win.x, 5);
+            let top = y + div(win.y, 5);
+            let w = div(win.w, 5);
+            let h = div(win.h, 5);
+            panel(left, top + 2, w, h, 7, 0x254556);
+            panel(left, top, w, h, 7, 0xf6fbfd);
+            panel(left + 3, top + 12, w - 6, h - 15, 5, 0xd8e8ed);
+            let app = if is_script(id) || (id == LUMA && self.luma_index() == FLY_INDEX) {
+                FLY_ICON
+            } else {
+                id
+            };
+            tile(left + ((w - 26) >> 1), top + ((h - 16) >> 1), 26, app);
+            order = next;
+        }
+    }
     pub(super) fn draw_dock(&self) {
         let hot = self.hover();
+        if hot >= 11 && hot <= 13 && self.desk != hot - 10 && !self.down {
+            self.preview_workspace(hot - 10);
+        }
         let front = self.front();
         let y = APPS_Y;
         let w = PITCH * DOCK_COUNT;
         shadow(APPS_X - 10, y, w + 20, 72, 25);
-        glass(APPS_X - 10, y, w + 20, 72, 25, 0xe4f6fb, 100);
+        glass(APPS_X - 10, y, w + 20, 72, 25, 0x0b2536, 155);
+        // Distinguish the two assistants and system tools from the work apps.
+        shade(APPS_X + 2 * PITCH, y + 18, 1, 33, INK, 82);
+        shade(APPS_X + 5 * PITCH, y + 18, 1, 33, INK, 82);
         let mut i = 0u64;
         while i < DOCK_COUNT {
             let id = dock_target(i);
@@ -367,6 +464,11 @@ impl Desktop {
             let win = self.window(id);
             let left = APPS_X + i * PITCH;
             let over = hot == i + 1;
+            let open =
+                win.order != 0 && win.desk == self.desk && (id != LUMA || self.luma_index() == i);
+            if open && id == front {
+                lens(left + 5, y + 4, 60, 64, 18, 0xa2f9ef, 48);
+            }
             let size = if over { 56 } else { 48 };
             let tx = left + ((PITCH - size) >> 1);
             let ty = if over { y - 2 } else { y + 9 };
@@ -389,21 +491,26 @@ impl Desktop {
             }
             tile(tx, ty, size, if fly { FLY_ICON } else { id });
             if fly {
-                let due = crate::agent::fly_due() + if crate::pulse_watch::pending() > 0 { 1 } else { 0 };
+                let due = crate::agent::fly_due()
+                    + if crate::pulse_watch::pending() > 0 {
+                        1
+                    } else {
+                        0
+                    };
                 if due > 0 {
                     panel(tx + size - 15, ty - 3, 21, 21, 10, 0xb64031);
                     number(tx + size - 11, ty + 1, due, INK);
                 }
             }
-            if win.order != 0 && win.desk == self.desk && (id != LUMA || self.luma_index() == i) {
-                let w = if id == front { 18 } else { 5 };
+            if open {
+                let w = if id == front { 22 } else { 6 };
                 panel(
                     left + ((PITCH - w) >> 1),
-                    y + 62,
+                    y + 60,
                     w,
                     4,
                     2,
-                    if id == front { INK } else { 0x2a424c },
+                    if id == front { 0x9ffff0 } else { INK },
                 );
             }
             i = i + 1;

@@ -45,6 +45,7 @@ struct Process {
     created: u64,
     exited: u64,
     timer_irqs: u64,
+    user_ticks: u64,
     yields: u64,
     calls: u64,
     event: u64,
@@ -209,7 +210,9 @@ impl Process {
         let mut spurious = 0u64;
         let mut entries = 0u64;
         loop {
+            let entered = now();
             let trap = unsafe { run_user(ctx, deadline) };
+            self.user_ticks = self.user_ticks + (now() - entered);
             if trap == 1 {
                 self.timer_irqs = self.timer_irqs + 1;
                 return;

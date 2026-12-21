@@ -284,7 +284,7 @@ pub struct Program {
 }
 
 impl Program {
-    fn mode(&self) -> u64 {
+    pub(crate) fn mode(&self) -> u64 {
         unsafe { read(self.ctx + 288) }
     }
     fn kernel(&self) -> u64 {
@@ -624,6 +624,7 @@ impl Program {
                     self.page(0),
                 );
             }
+            let entered = crate::pulse::now();
             let trap = if model {
                 run_model(ctx, deadline)
             } else {
@@ -632,6 +633,7 @@ impl Program {
             let esr: u64;
             let far: u64;
             asm!("mrs {}, esr_el1","mrs {}, far_el1",out(reg)esr,out(reg)far,options(nostack));
+            crate::pulse_cpu::charge(0, self.mode(), crate::pulse::now() - entered);
             mmu::switch(self.kernel());
             timer_stop();
             let joined = !team || crate::smp::finish_model(self.page(0));
@@ -662,6 +664,30 @@ impl Program {
         FAILED
     }
 
+    pub fn timed_out(&self) -> bool {
+        self.ctx != 0 && self.fault() == TIMEOUT
+    }
+
+    // Persistent desktop roles have fixed layouts. Recreate all EL0
+    // mappings, stack and registers using this instance's frames alone.
+    // No spare pages or raw pointer to the global allocator are required.
+    pub fn restart(&mut self) -> bool {
+        if !self.timed_out() {
+            return false;
+        }
+        let mode = self.mode();
+        if !crate::pulse_watch::desktop_role(mode) {
+            return false;
+        }
+        let kernel = self.kernel();
+        let data = self.page(0);
+        let mut pool = Frames::empty();
+        self.destroy(&mut pool);
+        *self = Self::create(&mut pool, kernel, mode);
+        ensure(pool.free == 0 && self.page(0) == data, 0xb48);
+        true
+    }
+
     pub fn destroy(&mut self, frames: &mut Frames) {
         if self.ctx == 0 {
             return;
@@ -677,22 +703,24 @@ impl Program {
             );
             asm!("dsb ishst","tlbi aside1is, {}","dsb ish","isb",in(reg)(asid<<48),options(nostack));
         }
-        let mut i = 0u64;
-        while i < pages(self.mode()) {
-            frames.put(asid, self.page(i));
-            i = i + 1;
-        }
         let mut cpu = 0u64;
         while cpu < self.threads() {
-            i = 1;
-            while i <= STACK {
+            let mut i = STACK;
+            while i != 0 {
                 frames.put(
                     asid,
                     unsafe { read(self.l3() + PAGE - (cpu * (STACK + 1) + i) * 8) } & MASK,
                 );
-                i = i + 1;
+                i = i - 1;
             }
             cpu = cpu + 1;
+        }
+        // Release desktop frames in reverse allocation order so that
+        // synchronous EL1 callers keep valid data page addresses.
+        let mut i = pages(self.mode());
+        while i > 0 {
+            i = i - 1;
+            frames.put(asid, self.page(i));
         }
         release_scratch(frames, asid, self.l2(), self.scratch());
         let partial = unsafe { read(self.ctx + 360) };
@@ -702,13 +730,16 @@ impl Program {
         if self.tail() != 0 {
             frames.put(asid, self.tail());
         }
-        frames.put(asid, self.l3());
-        frames.put(asid, self.l2());
-        frames.put(asid, self.root());
+        let l3 = self.l3();
+        let l2 = self.l2();
+        let root = self.root();
         if runnable(self.mode()) {
             crate::pulse::released(self.mode());
         }
         frames.put(asid, self.ctx);
+        frames.put(asid, l3);
+        frames.put(asid, l2);
+        frames.put(asid, root);
         self.ctx = 0;
         unsafe {
             __program_asids = __program_asids - bit;
@@ -850,9 +881,11 @@ pub fn worker(cpu: u64, kernel: u64, ctx: u64, ttbr: u64, deadline: u64) -> bool
         write(ctx + 264, 0x340);
         timer_init();
         mmu::switch(ttbr);
+        let entered = crate::pulse::now();
         let trap = run_model(ctx, deadline);
         let esr: u64;
         asm!("mrs {},esr_el1",out(reg)esr,options(nostack));
+        crate::pulse_cpu::charge(cpu, MODEL, crate::pulse::now() - entered);
         mmu::switch(kernel);
         timer_stop();
         ensure(model_registers_clean() == 1, 0xb41);

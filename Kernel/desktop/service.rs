@@ -55,12 +55,7 @@ impl Window {
         set(d + IS_SEALED, enabled(lumafs::encrypted()));
         set(d + OP, 0);
         set(d + NPAINT, 0);
-        if self.proc.run() != 0 {
-            self.failed = true;
-            say!(b"APP STOP isolated\r\n\0");
-            return 0;
-        }
-        val(d + OP)
+        self.run_event(ev)
     }
     pub(super) fn control_at(&self, x: u64, y: u64) -> u64 {
         if self.failed {
@@ -232,6 +227,9 @@ impl Desktop {
         true
     }
     fn load_at(&mut self, id: u64, offset: u64, flow: bool) -> bool {
+        if self.notes.failed {
+            return false;
+        }
         let page = self.notes.proc.page(2);
         // Keep the existing document if the read result is invalid.
         let temp = self.notes.proc.page(4);
@@ -377,6 +375,19 @@ impl Desktop {
             && val(self.system.proc.page(1)) == PULSE_TAB
     }
     pub(super) fn open_pulse(&mut self, free: u64) {
+        // Open the monitor with all columns on its first direct launch.
+        // Keep any placement, snap or size the user has chosen.
+        if self.system.order == 0
+            && self.system.x == 575
+            && self.system.y == 133
+            && self.system.w == 584
+            && self.system.h == 403
+        {
+            self.system.x = 200;
+            self.system.y = 72;
+            self.system.w = 960;
+            self.system.h = 600;
+        }
         self.raise(SYSTEM_APP);
         self.system.send(SHOW_INFO, PULSE_TAB, 0, true, free);
         say!(b"WM PULSE\r\n\0");
@@ -592,7 +603,11 @@ impl Desktop {
         frames: &mut Frames,
         kernel: u64,
     ) {
-        if id == 0 || id > SCRIPT_B || (is_script(id) && self.script(id).file == 0) {
+        if id == 0
+            || id > SCRIPT_B
+            || (is_script(id) && self.script(id).file == 0)
+            || self.window(id).failed
+        {
             return;
         }
         self.prepare(id);
@@ -740,8 +755,12 @@ impl Desktop {
             if crate::program::gguf() != 0 {
                 set(d + BUSY, 1);
                 self.draw(frames.free);
-                set(d + BUSY, 0);
+                set(self.agent.proc.page(0) + BUSY, 0);
+                if self.agent.failed {
+                    return;
+                }
             }
+            let src = self.agent.proc.page(2);
             let result = agent::handle(frames, kernel, src, n, self.agent.proc.page(4), true);
             reply = if result.n == 0 { 257 } else { result.n };
             if result.kind == ASK {

@@ -1,9 +1,9 @@
 //! CPU 0 records the lifecycle of the real EL0 programs. IDs name reusable
 //! kernel roles, not PIDs. A serial plus a role identifies each incarnation.
-//! Three private pages between script scratch and the network arena contain
-//! counters, LumaFLY baselines and decoder metrics. Never store user bytes.
+//! Four private pages between script scratch and the network arena contain
+//! counters, LumaFLY baselines, decoder metrics and per-core accounting.
 use crate::app_abi::*;
-use crate::{memory, paint::div, pulse_ai as ai, pulse_watch as watch};
+use crate::{memory, paint::div, pulse_ai as ai, pulse_cpu as cpu, pulse_watch as watch};
 
 pub const BASE: u64 = 0xce01_0000;
 pub const LAST: u64 = 13;
@@ -49,7 +49,7 @@ pub fn hz() -> u64 {
     }
     n
 }
-fn micros(ticks: u64) -> u64 {
+pub(super) fn micros(ticks: u64) -> u64 {
     let rate = hz();
     let seconds = div(ticks, rate);
     seconds * 1000000 + div((ticks - seconds * rate) * 1000000, rate)
@@ -59,6 +59,7 @@ pub fn init() {
     ai::reset();
     watch::test();
     watch::init();
+    cpu::init();
     set(READY, 1);
 }
 fn enabled(id: u64) -> bool {
@@ -70,6 +71,7 @@ pub fn created(id: u64, frames: u64, threads: u64) {
     }
     let p = row(id);
     let serial = get(SERIAL) + 1;
+    cpu::created(id);
     if id == SCRIPT_A_PROCESS || id == SCRIPT_B_PROCESS {
         watch::profile(id, id, serial);
     }
@@ -169,7 +171,16 @@ pub fn known(id: u64) -> bool {
 // Only the System address space receives this projection. No kernel
 // pointer, program data, command line, model input or process handle.
 pub fn project(d: u64) {
+    cpu::poll();
     let t = now();
+    let mut core = 0u64;
+    while core < 4 {
+        set(d + PULSE_CPU + core * 8, cpu::core_load(core));
+        core = core + 1;
+    }
+    set(d + PULSE_RESTARTS, watch::restarts(0));
+    set(d + PULSE_BLOCKED, watch::blocked());
+    set(d + PULSE_WINDOW_US, cpu::window_us());
     set(d + PULSE_ALERTS, watch::pending());
     set(d + PULSE_WATCH, if watch::enabled() { 1 } else { 0 });
     set(d + PULSE_ALERT_ID, watch::last_id());
@@ -194,6 +205,8 @@ pub fn project(d: u64) {
             set(dst + 40, item.threads);
             set(dst + 48, item.last_us);
             set(dst + 56, item.errors);
+            set(dst + 64, cpu::load(i));
+            set(dst + 72, watch::restarts(i));
             n = n + 1;
         }
         i = i + 1;

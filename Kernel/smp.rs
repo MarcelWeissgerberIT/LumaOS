@@ -40,9 +40,11 @@ fn signal(addr: u64, v: u64) {
 }
 fn await_state(s: u64, state: u64) {
     while load(s) != state {
+        let start = crate::pulse::now();
         unsafe {
             asm!("wfe", options(nostack));
         }
+        crate::pulse_cpu::idle(start);
     }
 }
 pub fn init(root: u64) {
@@ -74,11 +76,13 @@ pub extern "C" fn secondary_main(cpu: u64, root: u64) -> ! {
                 asm!("wfe", options(nostack));
             }
         };
+        let start = crate::pulse::now();
         if job == REPLAY {
             crate::lumadb::worker(cpu);
         } else {
             execute(cpu, root);
         }
+        crate::pulse_cpu::job(cpu, start);
         signal(s, DONE);
     }
 }

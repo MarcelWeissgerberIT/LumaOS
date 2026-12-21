@@ -127,7 +127,7 @@
   "PULSE_WATCHING": "监控已开启。暂无警报。",
   "PULSE_NONE": "暂无匹配的进程。",
   "PULSE_NOTICE": "LumaFLY 检测到异常。请查看 pulse watch。",
-  "PULSE_HELP": "Luma Pulse / 进程监控\npulse live / processes / process ID\npulse ai / memory\npulse watch [on / off / ack]\nCtrl+P",
+  "PULSE_HELP": "Luma Pulse / 进程监控\npulse live / processes / process ID\npulse cpu / ai / memory\npulse watch [on / off / ack]\nCtrl+P",
   "DB_HELP": "LumaDB 1.2 / db stats / maintenance\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [async|delete KEY]\ndb changes [EPOCH N] / cursor\ndb search QUERY",
   "DB_SAVED": "已保存",
   "DB_DELETED": "已删除",
