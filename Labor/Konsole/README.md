@@ -1,30 +1,32 @@
-# LumaOS · Agentenkonsole auf dem Entwicklungsrechner
+# LumaOS agent console lab
 
-Diese eigenständige Simulation ist vom Kernel getrennt. Sie enthält eine gemeinsame, in Rust geschriebene Entscheidungslogik, einen nativen Terminalzugang und eine Offline-Oberfläche mit eingebettetem WebAssembly. Für den Host verwendet sie die Rust-Standardbibliothek. Die grafische Demo verwendet den Browser des Entwicklungsrechners. Keine dieser Komponenten wird in das Kernelabbild gelinkt.
+English · [Deutsch](README.de.md)
 
-## Ausprobieren
+Open [Agentenkonsole.html](../../Agentenkonsole.html) locally in a browser with JavaScript and WebAssembly enabled. This offline demo runs on the development machine. Its graphical views and embedded terminal share a Rust state machine. You can also build a separate terminal program with the same logic. Neither program is linked into the kernel.
 
-Die Datei [Agentenkonsole.html](../../Agentenkonsole.html) aus dem Projektverzeichnis lokal in einem Browser öffnen. Die grafischen Ansichten und das integrierte Terminal teilen sich den Sitzungszustand. Für die eigenständige Terminalanwendung den Quelltext wie unten beschrieben kompilieren. Jeder Start beginnt mit einer neuen Sitzung.
+English is the default. Choose **Deutsch** in the browser header or type `lang de` in either terminal. Use `lang en` to switch back. Switching languages keeps pending requests, app counters and the current diagnosis. Past terminal output and log entries stay in their original language. **Restart** clears the demo session and keeps the selected language. Reopening the file starts a fresh English session.
 
-| Ansicht | Befehle der Demo |
+## Try it
+
+| View | Commands and behavior |
 |---|---|
-| Systemagent | `diagnose`, `preview`, dann `send 23` oder `deny 23`. Mit `stop system` stoppen |
-| Projekt | `inspect 17`, `allow 17`, `inspect 18`, dann `allow 18` oder `deny 18`. Mit `stop atlas` abbrechen |
-| Browser | Lokale Beispieldatei, Handbuchseite als statisches Beispiel und App-Werkstatt. Die simulierte Dateiversion folgt der Projektentscheidung |
-| App-Werkstatt | `app new Tests`, `app preview`, `app add`, `app install`, `app open`, `app add`, `app close`, `app open`, `app remove` |
-| Protokoll | `status`, `audit`, `help`. Der native Prozess unterstützt zusätzlich `exit` |
+| System agent | `diagnose`, `preview`, then `send 23` or `deny 23`. Use `stop system` to stop the agent. |
+| Project | `inspect 17`, `allow 17`, `inspect 18`, then `allow 18` or `deny 18`. Cancel with `stop atlas`. |
+| Browser | View a sample file, a local guide and the app studio. The file version reflects your decision on the proposed change. |
+| App studio | `app new Builds`, `app preview`, `app add`, `app install`, `app open`, `app add`, `app close`, `app open`, `app remove`. |
+| Terminal | `status`, `audit`, `help`, `lang de`, `lang en`. The native terminal also accepts `exit`. |
 
-Es gibt keine echte Inferenz, keine Steuerung des Hosts, keine Webabrufe und keine automatische Erkennung personenbezogener Daten. Die Rollen, Platzhalter und Dialoge sind für fest vorgegebene erfundene Beispieldaten definiert. Das Protokoll hält höchstens 64 Ereignisse im Arbeitsspeicher. Es ist kein manipulationssicheres Auditprotokoll. Die Demo ist keine Sicherheitsgrenze.
+All roles, substitutions and scenarios use fictional sample data. The demo has no inference, host control, web requests or automatic personal data detection. Its log keeps up to 64 events in memory. It provides no tamper protection or security boundary.
 
-## Texte bearbeiten
+## Edit the catalogs
 
-Die deutschen Ausgaben der Rust-Konsole stehen in [locales/de.inc](locales/de.inc). Terminal und WebAssembly binden den Katalog beim Kompilieren ein. Mit `text!(system_ready)` greift der Code auf eine Meldung zu. In Vorlagen wie `studio_open` prüft Rust die benannten Platzhalter `{name}` und `{count}`. Bei Änderungen die Platzhalter und die Schreibweise der Befehle in der Hilfe beibehalten.
+The terminal and WebAssembly share [locales/en.inc](locales/en.inc) and [locales/de.inc](locales/de.inc). Rust validates the named placeholders in both languages at build time. Keep command spellings unchanged in help text.
 
-Die grafische Oberfläche hat eigene Beschriftungen in [konsole.html](konsole.html). Sie liest die Ausgaben von `system` und `app status` zeilenweise. Deshalb die einzelnen Überschriften und Meldungen des Systemagenten einzeilig lassen. Nach Textänderungen die betroffenen Fassungen neu bauen und für die Browserfassung den letzten Packschritt ausführen.
+Browser labels are in [locales/web.en.json](locales/web.en.json) and [locales/web.de.json](locales/web.de.json). Missing German labels fall back to English when the page is packaged. Preserve the order and dimensions of state arrays. Keep system headings and messages on one line each because the UI reads `system` and `app status` line by line.
 
-## Bauen
+## Build and test
 
-Im Quellverzeichnis mit einem aktuellen Rust-Compiler ausführen. Getestet mit rustc 1.100.1 auf ARM64 unter macOS. Für den Neubau der Browserfassung werden zusätzlich das Ziel `wasm32-unknown-unknown` des Host-Compilers und Python 3 benötigt. Der letzte Schritt ersetzt die HTML-Datei im Projektverzeichnis. Die Browserfassung lässt sich ohne Server nutzen.
+Run these commands here with a recent Rust compiler. Tested with rustc 1.100.1 on ARM64 macOS. The lab uses the standard library. The browser build additionally requires Rust's `wasm32-unknown-unknown` target and Python 3. The final step replaces the HTML file at the project root. Rerun just that step for changes to browser labels. Rebuild both binaries after changes to the Rust catalogs.
 
 ```sh
 rustc --edition 2021 --test main.rs -o tests
@@ -36,4 +38,4 @@ rustc --edition 2021 --target wasm32-unknown-unknown --crate-type cdylib \
 python3 pack.py console.wasm ../../Agentenkonsole.html
 ```
 
-Die Browserfassung verwendet das WebAssembly-Modul ohne importierte Hostfunktionen. Die Oberfläche besteht aus Text und Bedienelementen. Icons und andere spätere grafische Assets sind Higgsfield vorbehalten.
+The WebAssembly module imports no host functions. The interface uses text and standard controls. Future icons and other visual assets are reserved for Higgsfield.

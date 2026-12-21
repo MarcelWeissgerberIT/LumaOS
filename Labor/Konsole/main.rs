@@ -1,4 +1,5 @@
-include!("locales/de.inc");
+#[macro_use]
+mod language;
 
 mod console;
 mod policy;
@@ -11,9 +12,12 @@ fn main() -> io::Result<()> {
     let prompt = stdin.is_terminal();
     let mut lines = stdin.lock().lines();
     println!(
-        text!(terminal_welcome),
-        title = console::TITLE,
-        status = app.status()
+        "{}",
+        format_text!(
+            terminal_welcome,
+            title = text!(console_title),
+            status = app.status()
+        )
     );
     loop {
         if prompt {

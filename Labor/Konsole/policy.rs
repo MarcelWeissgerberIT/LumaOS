@@ -1,6 +1,5 @@
-//! Gemeinsame, von Betriebssystem und Oberfläche unabhängige Entscheidungslogik.
-//! Kleine Zustandsmaschine für genau einen vordefinierten Vorgang.
-//! Keine echte Isolation, keine Dateizugriffe. Der Aufrufer serialisiert Aktionen.
+//! Platform-independent state machine for one predefined scenario.
+//! The caller serializes the actions. There is no isolation or file access.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 #[repr(u8)]
 pub enum Phase {
@@ -68,8 +67,8 @@ impl Session {
                 if i == 0 || i == 2 {
                     self.stopped |= 1 << (i + 1);
                 }
-                // Dieser eine Demovorgang hängt von allen fünf Räumen ab.
-                // Das private Modell eines gestoppten Agenten stoppt mit.
+                // This task depends on all five sandboxes.
+                // Stopping an agent also stops its private model.
                 if self.pending().is_some() {
                     self.phase = Phase::Cancelled;
                 }

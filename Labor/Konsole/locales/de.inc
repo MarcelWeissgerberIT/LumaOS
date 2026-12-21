@@ -32,7 +32,9 @@ allow 18     Änderung einmal anwenden
 deny 17      Übergabe ablehnen (analog für 18)
 stop atlas   Raum stoppen und offenen Auftrag abbrechen
 audit        Letzte 64 Ereignisse
+lang en|de   Englisch oder Deutsch wählen
 help         Befehle anzeigen" };
+    (language_changed) => { "Sprache auf Deutsch gestellt." };
 
     // Projekträume und Freigaben
     (project_agents) => { "Projektagenten" };
@@ -111,7 +113,7 @@ help         Befehle anzeigen" };
 
 // Independent expected fragments for the native tests.
 #[cfg(test)]
-mod expected {
+pub(crate) mod expected {
     pub const WRITE_DENIED: &str = "18 · Abgelehnt";
     pub const STATUS_UNCHANGED: &str = "v12 unverändert";
     pub const TRANSFER_BLOCKED: &str = "Gesperrt";

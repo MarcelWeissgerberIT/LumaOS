@@ -1,5 +1,6 @@
-// Offline-Oberfläche. Ein Befehlsstrom, keine Systemaufrufe und keine Importe.
-include!("locales/de.inc");
+// Offline UI with one command stream, no system calls and no imports.
+#[macro_use]
+mod language;
 
 #[allow(dead_code)]
 mod console;
@@ -17,6 +18,11 @@ thread_local! {
         app:console::Console::new(),input:String::new(),output:String::new()
     });
 }
+#[unsafe(no_mangle)]
+pub extern "C" fn german() -> bool {
+    language::german()
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn key(c: u32) {
     DATA.with_borrow_mut(|w| {

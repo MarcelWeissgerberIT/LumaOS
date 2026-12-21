@@ -1,5 +1,5 @@
-//! Deklarative Zähler-App für die laufende Demo. Der Name ist das einzige
-//! frei wählbare Feld. Die Vorlage kann nur eine Zahl anzeigen und erhöhen.
+//! Counter app for this demo. The name is its only editable field.
+//! The template can only display and increment a number.
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u32)]
@@ -33,14 +33,12 @@ impl Studio {
     fn status(&self) -> String {
         match self.phase {
             Phase::Empty => text!(studio_empty).into(),
-            Phase::Draft => format!(text!(studio_draft), name = self.name),
-            Phase::Preview => format!(text!(studio_preview), name = self.name, count = self.count),
-            Phase::Installed => format!(
-                text!(studio_installed),
-                name = self.name,
-                count = self.count
-            ),
-            Phase::Open => format!(text!(studio_open), name = self.name, count = self.count),
+            Phase::Draft => format_text!(studio_draft, name = self.name),
+            Phase::Preview => format_text!(studio_preview, name = self.name, count = self.count),
+            Phase::Installed => {
+                format_text!(studio_installed, name = self.name, count = self.count)
+            }
+            Phase::Open => format_text!(studio_open, name = self.name, count = self.count),
         }
     }
 
@@ -80,7 +78,7 @@ impl Studio {
                 *self = Self::new();
                 return text!(studio_removed).into();
             }
-            _ => return format!(text!(studio_unavailable), status = self.status()),
+            _ => return format_text!(studio_unavailable, status = self.status()),
         }
         self.status()
     }

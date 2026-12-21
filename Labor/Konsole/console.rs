@@ -2,16 +2,6 @@ use crate::policy::{Action, Phase, ResultCode, Session, ROOMS};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
 
-pub const TITLE: &str = text!(console_title);
-pub const DIFF: &str = text!(project_diff);
-pub const HELP: &str = text!(command_help);
-const ROLENAMES: [&str; 5] = [
-    text!(role_agent),
-    text!(role_model),
-    text!(role_agent),
-    text!(role_model),
-    text!(role_tool),
-];
 const AUDIT_LIMIT: usize = 64;
 pub struct Console {
     pub state: Session,
@@ -54,7 +44,15 @@ impl Console {
             } else {
                 text!(room_ready)
             };
-            let _ = writeln!(s, "{name:12}  {:10}  {state}", ROLENAMES[i]);
+            let _ = writeln!(
+                s,
+                "{name:12}  {:10}  {state}",
+                match i {
+                    0 | 2 => text!(role_agent),
+                    1 | 3 => text!(role_model),
+                    _ => text!(role_tool),
+                }
+            );
         }
         let phase = match self.state.phase {
             Phase::Review => text!(review_pending),
@@ -69,7 +67,7 @@ impl Console {
     }
     fn decide(&mut self, action: Action) -> String {
         let prefix = match action {
-            Action::Stop(i) => format!(text!(stop_label), room = ROOMS[i]),
+            Action::Stop(i) => format_text!(stop_label, room = ROOMS[i]),
             Action::Decide { id, .. } => format!("{id}"),
         };
         let res = self.state.apply(action);
@@ -98,7 +96,11 @@ impl Console {
         }
         let words: Vec<&str> = input.split_ascii_whitespace().collect();
         match words.as_slice() {
-            ["help"] => HELP.into(),
+            ["help"] => text!(command_help).into(),
+            ["lang", choice @ ("en" | "de")] => {
+                crate::language::set_german(*choice == "de");
+                text!(language_changed).into()
+            }
             ["app", "status"] => self.studio.summary(),
             ["app", ..] => {
                 let old = self.studio.state();
@@ -124,8 +126,8 @@ impl Console {
             }
             ["status"] => self.status(),
             ["audit"] => self.audit(),
-            ["inspect", "17"] => format!(text!(inspect_review), diff = DIFF),
-            ["inspect", "18"] => format!(text!(inspect_write), diff = DIFF),
+            ["inspect", "17"] => format_text!(inspect_review, diff = text!(project_diff)),
+            ["inspect", "18"] => format_text!(inspect_write, diff = text!(project_diff)),
             [op @ ("allow" | "deny"), n] if n.bytes().all(|b| b.is_ascii_digit()) => {
                 match n.parse::<u32>() {
                     Ok(id) => self.decide(Action::Decide {
@@ -147,7 +149,7 @@ impl Console {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::expected;
+    use crate::language::{de, en::expected};
     #[test]
     fn private_fields_not_logged() {
         let mut c = Console::new();
@@ -183,6 +185,37 @@ mod tests {
         assert!(c.execute("status").contains(expected::STATUS_UNCHANGED));
     }
     #[test]
+    fn language_switch_keeps_the_current_session() {
+        let mut c = Console::new();
+        assert!(!crate::language::german());
+        c.execute("allow 17");
+        c.execute("app new Builds");
+        c.execute("app preview");
+        c.execute("app add");
+        c.execute("diagnose");
+        let events = c.audit();
+        c.execute("lang de");
+        assert!(crate::language::german());
+        assert_eq!(events, c.audit());
+        assert!(c.status().contains(de::text!(sample_issue)));
+        assert_eq!(c.state.pending(), Some(18));
+        assert!(c.execute("app status").starts_with("Builds\n1\n"));
+        assert!(c
+            .execute("send 23")
+            .starts_with(de::expected::TRANSFER_BLOCKED));
+        c.execute("preview");
+        assert!(c.execute("send 23").contains(de::expected::RESTORED_REPLY));
+        c.execute("deny 18");
+        assert!(c.audit().contains(de::expected::WRITE_DENIED));
+        assert!(c.status().contains(de::expected::STATUS_UNCHANGED));
+        c.execute("lang unknown");
+        assert!(crate::language::german());
+        c.execute("lang en");
+        assert!(c.status().contains(expected::STATUS_UNCHANGED));
+        assert!(c.status().contains(expected::RESTORED_REPLY));
+        assert!(!c.status().contains(de::text!(sample_issue)));
+    }
+    #[test]
     fn bounded_events() {
         let mut c = Console::new();
         for _ in 0..200 {
@@ -194,7 +227,7 @@ mod tests {
     fn inspect_is_read_only() {
         let mut c = Console::new();
         let before = c.status();
-        assert!(c.execute("inspect 17").contains(DIFF));
+        assert!(c.execute("inspect 17").contains(text!(project_diff)));
         c.execute("inspect 18");
         assert_eq!(c.status(), before);
     }

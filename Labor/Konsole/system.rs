@@ -1,5 +1,5 @@
-//! Rein lokales Beispiel. Strukturierte Felder aus erfundenen Testdaten.
-//! Kein Netzwerk, keine Erkennung von Geheimnissen in Freitext, kein LLM.
+//! Local demonstration with structured, fictional sample data.
+//! No networking, secret detection in free text or LLM.
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(u8)]
 pub enum Stage {
@@ -14,14 +14,12 @@ pub enum Stage {
 pub struct Case {
     user: &'static str,
     project: &'static str,
-    issue: &'static str,
 }
 impl Case {
     pub fn example() -> Self {
         Self {
             user: "Lea Winter",
             project: "Nord",
-            issue: text!(sample_issue),
         }
     }
 }
@@ -42,27 +40,26 @@ impl Packet {
     }
 }
 impl Binding {
-    // Lesbare, deterministische Platzhalter für die Demo. Kein Produktivformat.
-    fn packet(&self, c: &Case) -> Packet {
+    // Readable, deterministic placeholders for demonstration purposes only.
+    fn packet(&self) -> Packet {
         Packet {
             request: self.request,
             person: format!("[P{}]", self.request),
             project: format!("[R{}]", self.request),
-            issue: c.issue,
+            issue: text!(sample_issue),
         }
     }
-    fn restore(&self, reply: &Reply) -> Option<String> {
+    fn restore(&self, reply: &Reply) -> Option<Case> {
         if reply.request != self.request
             || reply.person != format!("[P{}]", self.request)
             || reply.project != format!("[R{}]", self.request)
         {
             return None;
         }
-        Some(format!(
-            text!(build_advice),
-            person = self.user,
-            project = self.project
-        ))
+        Some(Case {
+            user: self.user,
+            project: self.project,
+        })
     }
 }
 struct Reply {
@@ -82,7 +79,8 @@ pub struct Assistant {
     pub stage: Stage,
     case: Case,
     binding: Option<Binding>,
-    result: String,
+    // Keep the validated fields so the active report can change languages.
+    result: Option<(Reply, Case)>,
 }
 impl Assistant {
     pub fn new() -> Self {
@@ -90,13 +88,15 @@ impl Assistant {
             stage: Stage::Ready,
             case: Case::example(),
             binding: None,
-            result: String::new(),
+            result: None,
         }
     }
     pub fn report(&self) -> String {
         let local = format!(
             "{} · {} · {}",
-            self.case.user, self.case.project, self.case.issue
+            self.case.user,
+            self.case.project,
+            text!(sample_issue)
         );
         match self.stage {
             Stage::Ready => text!(system_ready).into(),
@@ -110,9 +110,26 @@ impl Assistant {
                 "{}\n{local}\n\n{}\n{}",
                 text!(local_only),
                 text!(service_preview),
-                self.binding.as_ref().unwrap().packet(&self.case).render()
+                self.binding.as_ref().unwrap().packet().render()
             ),
-            Stage::Returned => self.result.clone(),
+            Stage::Returned => {
+                let (reply, restored) = self.result.as_ref().unwrap();
+                format!(
+                    "{}\n{} · {} · {}\n\n{}\n{}\n\n{}\n{}",
+                    text!(simulated_outbound),
+                    reply.person,
+                    reply.project,
+                    text!(sample_issue),
+                    text!(simulated_response),
+                    format_text!(build_advice, person = reply.person, project = reply.project),
+                    text!(restored_response),
+                    format_text!(
+                        build_advice,
+                        person = restored.user,
+                        project = restored.project
+                    ),
+                )
+            }
             Stage::Denied => text!(system_denied).into(),
             Stage::Stopped => text!(system_stopped).into(),
         }
@@ -134,21 +151,9 @@ impl Assistant {
             }
             (Stage::Preview, "send 23") => {
                 let binding = self.binding.take().unwrap();
-                let packet = binding.packet(&self.case);
-                let preview = packet.render();
-                let reply = simulated_service(packet);
-                if let Some(text) = binding.restore(&reply) {
-                    self.result = format!(
-                        "{}\n{preview}\n\n{}\n{}\n\n{}\n{text}",
-                        text!(simulated_outbound),
-                        text!(simulated_response),
-                        format_args!(
-                            text!(build_advice),
-                            person = reply.person,
-                            project = reply.project
-                        ),
-                        text!(restored_response)
-                    );
+                let reply = simulated_service(binding.packet());
+                if let Some(restored) = binding.restore(&reply) {
+                    self.result = Some((reply, restored));
                     self.stage = Stage::Returned;
                     text!(simulation_complete)
                 } else {
@@ -164,6 +169,7 @@ impl Assistant {
             (Stage::Stopped, _) => text!(system_locked),
             (_, "stop system") => {
                 self.binding = None;
+                self.result = None;
                 self.stage = Stage::Stopped;
                 text!(system_stop_confirmed)
             }
@@ -174,7 +180,7 @@ impl Assistant {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::expected;
+    use crate::language::en::expected;
     #[test]
     fn no_export_without_preview() {
         let mut a = Assistant::new();
@@ -188,7 +194,7 @@ mod tests {
         let mut a = Assistant::new();
         a.operate("diagnose");
         a.operate("preview");
-        let p = a.binding.as_ref().unwrap().packet(&a.case).render();
+        let p = a.binding.as_ref().unwrap().packet().render();
         assert!(!p.contains(a.case.user) && !p.contains(a.case.project));
         a.operate("send 23");
         assert!(a.report().contains(expected::RESTORED_REPLY));
