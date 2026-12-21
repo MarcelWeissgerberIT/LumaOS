@@ -1,11 +1,16 @@
 //! LumaDB. CPU 0 serializes writes to a private, bounded log. The hash
-//! table only stores record numbers. Replay and live writes use the same
+//! table stores record numbers and fingerprints. Replay and writes use the same
 //! publication path, including tombstones and per-key history links.
 use super::*;
+#[cfg(db_bench)]
+#[path = "lumadb/fixture.rs"]
+mod fixture;
 #[path = "lumadb/log.rs"]
 mod log;
 #[path = "lumadb/vector.rs"]
 pub(crate) mod vector;
+#[cfg(db_bench)]
+pub use self::fixture::{fill, speed};
 
 pub const OK: u64 = 0;
 pub const OFFLINE: u64 = 1;
@@ -32,8 +37,18 @@ const FLY_ACTIVE: u64 = BASE + 88;
 const APP_INDEX: u64 = BASE + 0x4000;
 const APP_BYTES: u64 = 392;
 const PAYLOAD: u64 = KEY_AT + 16;
-// Leave a second aligned bank for copy-on-write compaction.
-pub const CAPACITY: u64 = 2032;
+// Preserve the two original extents. Additional sectors are allocated
+// in geometric steps in a sparse region beyond the filesystem.
+const SMALL: u64 = 2032;
+const LIMIT: u64 = 1 << 21;
+const ALLOCATED: u64 = BASE + 96;
+const LOADED: u64 = BASE + 104;
+const BIG: u64 = crate::mmu::DB_WINDOW;
+const BIG_TABLE: u64 = BIG + (1 << 30);
+const BIG_BITS: u64 = BIG_TABLE + (32 << 20);
+const ALT_TABLE: u64 = BIG_TABLE + (64 << 20);
+const SIDE: u64 = BASE + 112;
+const SEQ_MASK: u64 = (1 << 22) - 1;
 const BUCKETS: u64 = 8192;
 const BASE: u64 = 0xce80_0000;
 const CURRENT: u64 = BASE + 0x400;
@@ -43,7 +58,7 @@ const LIVE: u64 = BASE + 16;
 const RECOVERED: u64 = BASE + 24;
 const TABLE: u64 = BASE + 0x10000;
 const CACHE_DB: u64 = TABLE + BUCKETS * 8;
-const END: u64 = CACHE_DB + CAPACITY * SECTOR;
+const END: u64 = CACHE_DB + SMALL * SECTOR;
 const MAX_BATCH: u64 = 16;
 const ACTIVE: u64 = BASE + 64;
 const LENGTH: u64 = BASE + 72;
@@ -55,9 +70,66 @@ const KEY_AT: u64 = 80;
 const VALUE_AT: u64 = KEY_AT + 32;
 const PREVIOUS: u64 = 488;
 
-pub(super) fn wipe() {
+pub fn mounted() -> bool {
+    get(STATUS) == OK
+}
+pub fn maximum() -> u64 {
+    if expanded() {
+        LIMIT
+    } else {
+        SMALL
+    }
+}
+pub fn capacity() -> u64 {
+    let n = get(ALLOCATED);
+    if n == 0 {
+        SMALL
+    } else {
+        n
+    }
+}
+fn table() -> u64 {
+    if !expanded() {
+        TABLE
+    } else if get(SIDE) == 0 {
+        BIG_TABLE
+    } else {
+        ALT_TABLE
+    }
+}
+fn buckets() -> u64 {
+    if capacity() == SMALL {
+        BUCKETS
+    } else {
+        capacity() * 2
+    }
+}
+fn bits() -> u64 {
+    if expanded() {
+        BIG_BITS
+    } else {
+        CURRENT
+    }
+}
+// Replaying after a bank switch must not wipe a pending public batch,
+// another caller's staging page, or the private transaction counters.
+fn reset_index() {
     vector::invalidate();
-    clear(BASE, END - BASE + CAPACITY * SECTOR);
+    clear(table(), buckets() * 8);
+    clear(bits(), ((capacity() + 63) >> 6) * 8);
+    clear(APP_INDEX, 256 * 8);
+    clear(FLY_INDEX, (MAX_BATCH + 1) * 8);
+    clear(record(1), get(LOADED) * SECTOR);
+    set(LOADED, 0);
+    set(SIDE, 0);
+    set(ALLOCATED, SMALL);
+    set(COUNT, 0);
+    set(LIVE, 0);
+    set(RECOVERED, 0);
+}
+pub(super) fn wipe() {
+    reset_index();
+    clear(BASE, END - BASE + SMALL * SECTOR);
     set(STATUS, OFFLINE);
 }
 pub(super) fn empty() {
@@ -70,7 +142,7 @@ fn damage() {
 }
 pub(super) fn mount(dev: u64) -> bool {
     empty();
-    let result = log::replay(dev, true);
+    let result = log::replay(dev);
     if result == DAMAGED {
         damage();
     }
@@ -106,7 +178,8 @@ pub fn replay_us() -> u64 {
     crate::paint::div(get(log::TICKS) * 1000000, hz)
 }
 fn record(seq: u64) -> u64 {
-    CACHE_DB + (seq - 1) * SECTOR
+    let cache = if expanded() { BIG } else { CACHE_DB };
+    cache + (seq - 1) * SECTOR
 }
 pub fn previous(seq: u64) -> u64 {
     get(record(seq) + PREVIOUS)
@@ -201,12 +274,25 @@ fn valid_value(p: u64, n: u64) -> bool {
 }
 
 fn matches(seq: u64, k: u64, n: u64) -> bool {
-    if key_len(seq) != n {
+    let p = record(seq);
+    if (get(p + CONTROL_WORD) >> 8) & 255 != n {
         return false;
     }
     let mut i = 0u64;
+    // Both ranges are normal kernel RAM. AArch64 permits unaligned
+    // integer loads here. Never read beyond the actual key.
+    if n >= 8 {
+        while i + 8 < n {
+            if get(p + KEY_AT + i) != get(k + i) {
+                return false;
+            }
+            i = i + 8;
+        }
+        // The last word may overlap the previous one.
+        return get(p + KEY_AT + n - 8) == get(k + n - 8);
+    }
     while i < n {
-        if unsafe { byte(key(seq) + i) != byte(k + i) } {
+        if unsafe { byte(p + KEY_AT + i) != byte(k + i) } {
             return false;
         }
         i = i + 1;
@@ -214,20 +300,27 @@ fn matches(seq: u64, k: u64, n: u64) -> bool {
     true
 }
 
-// FNV-1a is used solely for bucket selection. Compare the complete key
-// even on a hash hit. Deleted keys keep their history and probe chains.
-fn bucket(k: u64, n: u64) -> u64 {
+// Store 42 low bits of FNV-1a alongside each 22-bit sequence number.
+// Most collisions need no record access. A hit still compares every byte.
+fn hash(k: u64, n: u64) -> u64 {
     let mut h = 0xcbf29ce484222325u64;
     let mut i = 0u64;
     while i < n {
         h = (h ^ unsafe { byte(k + i) }) * 0x100000001b3;
         i = i + 1;
     }
+    h << 22
+}
+fn bucket(k: u64, n: u64, fingerprint: u64) -> u64 {
+    let h = fingerprint >> 22;
     let mut probe = 0u64;
-    while probe <= CAPACITY {
-        let slot = TABLE + ((h + probe) & (BUCKETS - 1)) * 8;
-        let seq = get(slot);
-        if seq == 0 || matches(seq, k, n) {
+    let base = table();
+    let mask = buckets() - 1;
+    let limit = count();
+    while probe <= limit {
+        let slot = base + ((h + probe) & mask) * 8;
+        let entry = get(slot);
+        if entry == 0 || ((entry >> 22) == h && matches(entry & SEQ_MASK, k, n)) {
             return slot;
         }
         probe = probe + 1;
@@ -235,30 +328,26 @@ fn bucket(k: u64, n: u64) -> u64 {
     0
 }
 pub fn latest(k: u64, n: u64) -> u64 {
-    if status() != OK || !valid_key(k, n) {
+    if status() != OK || n == 0 || n > 32 {
         return 0;
     }
-    let at = bucket(k, n);
+    let at = bucket(k, n, hash(k, n));
     if at == 0 {
         0
     } else {
-        get(at)
+        get(at) & SEQ_MASK
     }
 }
 
 fn publish(seq: u64) -> bool {
-    let len = key_len(seq);
-    let bytes = value_len(seq);
-    let op = get(record(seq) + CONTROL_WORD) & 255;
-    let id = get(record(seq) + CONTROL_WORD) >> 32;
+    let p = record(seq);
+    let control = get(p + CONTROL_WORD);
+    let len = (control >> 8) & 255;
+    let bytes = (control >> 16) & 65535;
+    let op = control & 255;
+    let id = control >> 32;
     if op == FLY {
-        if id == 0
-            || id > MAX_BATCH
-            || len != 0
-            || bytes == 0
-            || bytes > 384
-            || get(record(seq) + 72) != 0
-        {
+        if id == 0 || id > MAX_BATCH || len != 0 || bytes == 0 || bytes > 384 || get(p + 72) != 0 {
             return false;
         }
         set(FLY_INDEX + id * 8, seq);
@@ -273,20 +362,21 @@ fn publish(seq: u64) -> bool {
         set(COUNT, seq);
         return true;
     }
-    if !valid_key(key(seq), len)
+    if !valid_key(p + KEY_AT, len)
         || id != 0
-        || get(record(seq) + 72) != 0
-        || (op == PUT && !valid_value(value(seq), bytes))
+        || get(p + 72) != 0
+        || (op == PUT && !valid_value(p + VALUE_AT, bytes))
         || (op == DELETE && bytes != 0)
         || (op != PUT && op != DELETE)
     {
         return false;
     }
-    let at = bucket(key(seq), len);
+    let fingerprint = hash(p + KEY_AT, len);
+    let at = bucket(p + KEY_AT, len, fingerprint);
     if at == 0 {
         return false;
     }
-    let prior = get(at);
+    let prior = get(at) & SEQ_MASK;
     let existed = prior != 0 && !deleted(prior);
     if op == DELETE {
         if !existed {
@@ -302,8 +392,8 @@ fn publish(seq: u64) -> bool {
     if op == PUT {
         mark(seq, true);
     }
-    set(record(seq) + PREVIOUS, prior);
-    set(at, seq);
+    set(p + PREVIOUS, prior);
+    set(at, fingerprint | seq);
     set(COUNT, seq);
     true
 }
@@ -319,10 +409,10 @@ fn retain(seq: u64) -> bool {
     }
     visible(seq)
 }
-// A 256-byte bitmap makes list, search and compaction linear in the
+// A one-bit-per-record bitmap makes list, search and compaction linear in the
 // log length even for colliding keys. Only public puts can set a bit.
 fn mark(seq: u64, live: bool) {
-    let p = CURRENT + ((seq - 1) >> 6) * 8;
+    let p = bits() + ((seq - 1) >> 6) * 8;
     let mask = 1u64 << ((seq - 1) & 63);
     set(
         p,
@@ -334,7 +424,7 @@ fn mark(seq: u64, live: bool) {
     );
 }
 pub fn visible(seq: u64) -> bool {
-    let p = CURRENT + ((seq - 1) >> 6) * 8;
+    let p = bits() + ((seq - 1) >> 6) * 8;
     get(p) & (1u64 << ((seq - 1) & 63)) != 0
 }
 pub fn epoch() -> u64 {
@@ -456,7 +546,7 @@ fn change(op: u64, k: u64, n: u64, v: u64, len: u64) -> u64 {
             return NOT_FOUND;
         }
     }
-    if count() + get(LENGTH) >= CAPACITY {
+    if count() + get(LENGTH) >= maximum() && (!expanded() || snapshot() != 0) {
         return FULL;
     }
     if active() && (get(LENGTH) >= MAX_BATCH || staged_key(k, n)) {

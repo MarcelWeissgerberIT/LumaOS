@@ -8,7 +8,7 @@ LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf
 
 ![LumaOS 0.9.5 im ARM64-Gast mit Luma und sechs Apps](Desktop/LumaOS-0.9.5.png)
 
-Probiere [LumaDB 1.0](Kernel/LumaDB.md#deutsch) mit `db put Atlas.status Entwurf` und `db get Atlas.status` in Luma aus. Das verschlüsselte Log enthält auch LumaFLYs Erinnerungen und [private App-Zustände](Kernel/LumaDB-Apps.md#deutsch). Unter **System → Mein Gerät** siehst du die Belegung.
+Probiere [LumaDB 1.1](Kernel/LumaDB.md#deutsch) mit `db put Atlas.status Entwurf`, `db get Atlas.status` und `db stats` in Luma aus. Das verschlüsselte Log wächst auf bis zu 2.097.152 Einträge und kann sich automatisch verdichten. Es enthält auch LumaFLYs Erinnerungen und [private App-Zustände](Kernel/LumaDB-Apps.md#deutsch). Mit der [lokalen Vektorsuche](Kernel/LumaDB-Search.md) findest du verwandte Einträge. **System → Mein Gerät** zeigt die aktuelle Belegung. Die [Leistungsmessungen](Kernel/LumaDB.md#measured-on-two-million-keys) zeigen die Zeiten bei zwei Millionen Schlüsseln.
 
 [Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
@@ -28,6 +28,8 @@ Die Tastaturbelegung bleibt QWERTZ. Die chinesische Oberfläche zeigt vereinfach
 
 ## Ausprobieren
 
+**Vor dem Umstieg die VM beenden und `Kernel/data/LumaFS-0.6.img` vollständig sichern.** Der erste reguläre Start von Desktop oder Terminal [erweitert ältere Laufwerke mit 256 oder 512 MiB automatisch](Kernel/LumaDB-Volumes.md#deutsch), auch wenn du anschließend nur Daten liest. Bewahre das Original für ältere Kernel auf. Das neue Abbild enthält 4 KiB Kopfdaten, 512 MiB LumaFS und zwei Erweiterungen von je 1 GiB für LumaDB. Auf Dateisystemen mit Unterstützung für Sparse-Dateien belegen ungenutzte Bereiche wenig Platz.
+
 Auf dem Entwicklungsrechner werden eine POSIX-Shell, Rust Nightly vom 1. März 2025 mit rust-lld, der Clang-Assembler, Python 3.9 oder neuer und QEMU mit AArch64-Systememulation benötigt. Für das Grafikfenster benötigt QEMU ein grafisches Ausgabeprogramm. Mit vorhandenem rustup und den übrigen Werkzeugen im Suchpfad genügen folgende Schritte aus dem Projektordner.
 
 ```sh
@@ -37,7 +39,7 @@ sh build.sh
 python3 desktop.py
 ```
 
-1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
+1. Im Terminal die bisherige **Passphrase** eingeben oder für ein neues LumaFS-Laufwerk eine festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
 2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.md` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren zeigt `zeige das Projekt` wieder Aurora. Bei deaktiviertem Projektverlauf zuerst `arbeite mit Aurora` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
@@ -148,7 +150,7 @@ python3 -B demo_apps.py
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)
 
-**Bestehende Daten** bleiben beim Umstieg erhalten. Der normale Start verwendet das verschlüsselte Laufwerk aus 0.6 weiter. Die Installation eines großen Programms kann es auf das [erweiterte Format](Kernel/LumaFS.md) umstellen. Der Starter übernimmt beim ersten regulären Start ein vorhandenes 0.5- oder 0.4-Abbild als Kopie in `Kernel/data/LumaFS-0.6.img`. Das alte Original bleibt im Klartext auf dem Host. Vor dem Umstieg die vorige VM beenden. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
+**Ältere Laufwerke** · Der Starter ersetzt ein verschlüsseltes Abbild erst, wenn der Gast Dateisystem und Datenbank der Arbeitskopie erfolgreich geprüft hat. Fehlt `Kernel/data/LumaFS-0.6.img`, kann der erste reguläre Start ein vorhandenes 0.5- oder 0.4-Abbild übernehmen. Das alte Original bleibt im Klartext auf dem Host. Die [Hinweise zu Sicherung und Verschlüsselung](Kernel/LumaFS.md) erklären die Grenzen und das Vorgehen bei Fehlern.
 
 ## Eigene Gewichte laden
 
@@ -241,7 +243,7 @@ python3 -B apple/wlan/check.py
 
 ## Entwicklungsstand
 
-Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und 8 bis 15 GiB Gast-RAM je nach Modellgröße. Der GGUF-Lader akzeptiert bis zu 8 GiB. Für den Kontext bleiben maximal 192 Positionen und für die Antwort bis zu 64 neue Tokens. Der Decoder setzt ASCII-Text fort. Chat-Vorlagen und ein Modellwechsel im laufenden Betrieb stehen aus. Die Oberfläche wartet während der Inferenz. Unter QEMU können schon kurze Fortsetzungen einige Zeit benötigen.
+Die Plattform ist ein virtuelles ARM64-Board mit vier CPUs und standardmäßig 10 GiB virtuellem Gast-RAM. Mit großen GGUF-Modellen steigt dieser Wert auf bis zu 17 GiB. Der GGUF-Lader akzeptiert bis zu 8 GiB. Für den Kontext bleiben maximal 192 Positionen und für die Antwort bis zu 64 neue Tokens. Der Decoder setzt ASCII-Text fort. Chat-Vorlagen und ein Modellwechsel im laufenden Betrieb stehen aus. Die Oberfläche wartet während der Inferenz. Unter QEMU können schon kurze Fortsetzungen einige Zeit benötigen.
 
 LumaFS unterstützt 255 eigene Einträge, 42 je Ordner und 15 ASCII-Zeichen je Name. Der Editor bearbeitet Texte bis 4.096 Bytes. Für größere Dateien bis 120 MiB stehen die schreibgeschützte Vorschau sowie Import und Export bereit. Über den App-Starter lassen sich seit 0.9.2 auch statische ARM64-Programme bis 384 MiB installieren. Das verschlüsselte Laufwerk hat ein eigenes Format. Die Lesetests mit macOS und Linux betreffen das frühere exFAT-Profil.
 

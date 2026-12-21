@@ -124,7 +124,7 @@
   "REPORT_LIMIT": "仅显示部分任务。",
   "REPORT_FILES": "项目内容",
   "NOTE_NAME_LIMIT": "文件名在 .md 前最多可包含 12 个字符。",
-  "DB_HELP": "LumaDB 1.0 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [delete KEY]\ndb changes [EPOCH N] / cursor\ndb search WORDS",
+  "DB_HELP": "LumaDB 1.1 / db stats\ndb put KEY VALUE / get KEY / delete KEY\ndb list [PREFIX|*] [PAGE] / history KEY [PAGE]\ndb begin / commit / rollback\ndb snapshot / at KEY / release / compact [delete KEY]\ndb changes [EPOCH N] / cursor\ndb search WORDS",
   "DB_SAVED": "已保存",
   "DB_DELETED": "已删除",
   "DB_KEYS": "键数",
@@ -151,5 +151,6 @@
   "DB_DONE": "完成。",
   "DB_CURSOR": "位置无效或已过期。请重新使用 db changes。",
   "DB_NO_CHANGES": "没有更改。",
-  "DB_REPLAY": "重建"
+  "DB_REPLAY": "重建",
+  "DB_MAXIMUM": "最大记录数"
 }

@@ -29,7 +29,7 @@ pub const PROBE: u64 = 0xc300_8000;
 
 fn capacity() -> u64 {
     if vault::mode() {
-        vault::size()
+        vault::device_size()
     } else {
         SIZE
     }
@@ -90,7 +90,18 @@ pub fn io(dev: u64, op: u64, offset: u64, length: u64, pa: u64) -> bool {
     }
     desc(QUEUE, 0, REQUEST, 16, 1, if op == FLUSH { 2 } else { 1 });
     if op != FLUSH {
-        desc(QUEUE, 1, pa, length, if op == IN { 3 } else { 1 }, 2);
+        // VirtIO takes physical addresses. The database cache is mapped
+        // above the GGUF virtual range, with a model-dependent RAM base.
+        let dma = if pa >= crate::mmu::DB_WINDOW {
+            let delta = pa - crate::mmu::DB_WINDOW;
+            if !vault::expanded() || delta > (2 << 30) - length {
+                return false;
+            }
+            crate::mmu::db_physical() + delta
+        } else {
+            pa
+        };
+        desc(QUEUE, 1, dma, length, if op == IN { 3 } else { 1 }, 2);
     }
     desc(QUEUE, 2, STATUS, 1, 2, 0);
     submit(QUEUE, 0, N);

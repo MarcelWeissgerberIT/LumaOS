@@ -379,15 +379,17 @@ impl Desktop {
                 self.appearance | if has_evening() { 4 } else { 0 },
             );
             let state = match db::status() {
+                // A completely used allocation may still grow on an expanded volume.
+                db::OK if db::count() == db::maximum() => DB_FULL,
                 db::OK if db::recovered() => DB_RECOVERED,
                 db::OK => DB_READY,
                 db::OFFLINE => DB_OFFLINE,
                 _ => DB_DAMAGED,
             };
-            let readable = state == DB_READY || state == DB_RECOVERED;
+            let readable = state == DB_READY || state == DB_RECOVERED || state == DB_FULL;
             set(d + DB_STATE, state);
             set(d + DB_COUNT, if readable { db::count() } else { 0 });
-            set(d + DB_CAPACITY, if readable { db::CAPACITY } else { 0 });
+            set(d + DB_CAPACITY, if readable { db::capacity() } else { 0 });
         }
         if id == LUMA {
             agent::fly_view(self.agent.proc.page(0));

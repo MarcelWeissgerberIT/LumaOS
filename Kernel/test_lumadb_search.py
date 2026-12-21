@@ -1,11 +1,15 @@
 """Offline semantic retrieval on the ARM64 kernel and a disposable LumaFS volume."""
 import argparse
+from functools import partial
 from pathlib import Path
 import re
 import secrets
 from statistics import median
 import tempfile
 from time import perf_counter_ns
+from unittest.mock import patch
+
+import boot
 
 from test_fly import PROMPT, ask, guest
 from test_system import require
@@ -33,7 +37,12 @@ PROBES = (
 
 def ranked(uart, terms, fly=False):
     verb, empty = ('fly recall ', 'No matching memory.') if fly else ('db search ', 'No matching keys.')
-    reply = ask(uart, verb + terms).removesuffix(PROMPT.decode()).splitlines()
+    # Scanning a multi-million row reference volume can take much longer
+    # than an ordinary console operation.
+    command = (verb + terms).encode('ascii')
+    uart.send(command + b'\r')
+    uart.until(command + b'\r\n', 15)
+    reply = uart.until(PROMPT, 240).decode('utf-8').removesuffix(PROMPT.decode()).splitlines()
     if reply == [empty]:
         return []
     require(1 <= len(reply) <= 3, f'Invalid result count {reply!r}')
@@ -46,6 +55,27 @@ def ranked(uart, terms, fly=False):
         rows.append((row[2], row[3], limit))
     require(len(rows) == len(set(k for k, _, _ in rows)), f'Duplicate key in {reply!r}')
     return rows
+
+
+def compare(uart, terms, expected=None, repeats=3, *, first_ms=None):
+    """Time one query and optional warm repeats, returning all ranked rows."""
+    samples = []
+    first = None
+    for _ in range(repeats + 1):
+        start = perf_counter_ns()
+        rows = ranked(uart, terms)
+        samples.append((perf_counter_ns() - start) / 1e6)
+        if first is None:
+            first = rows
+            if expected is not None:
+                require(rows and rows[0][0] == expected, f'{terms!r}: wrong first hit {rows!r}')
+        else:
+            require(rows == first, f'Unstable ranking for {terms!r}')
+    warm = f', median of {repeats} repeats {median(samples[1:]):.3f} ms' if repeats else ''
+    if first_ms is not None:
+        first_ms.append(samples[0])
+    print(f'LUMADB SEARCH BENCH | {terms!r} first {samples[0]:.3f} ms{warm}')
+    return first
 
 
 def top(uart, terms, key, value, fly=False):
@@ -86,6 +116,12 @@ def check_search(disk, password):
         # gives 20% cosine. It should fall below the 22% cutoff.
         ask(u, 'db put noisy ' + ' '.join(f'n{i}' for i in range(24)), 'Saved')
         require(not ranked(u, 'n6'), 'Below-threshold result returned')
+        # FNV-1a fingerprints share small bucket 7314, but differ in
+        # their upper bits. Each lookup must still match only one row.
+        ask(u, 'db put alpha9 token488', 'Saved')
+        ask(u, 'db put beta9 token794', 'Saved')
+        for q, key in [('token794', 'beta9'), ('token488', 'alpha9')]:
+            require(ranked(u, q) == [(key, q, 70)], 'A lexical collision changed ranking')
         ask(u, 'db put unique Delta239', 'Saved')
         top(u, 'DELTA239', 'unique', 'Delta239')
         ask(u, 'db begin')
@@ -95,11 +131,29 @@ def check_search(disk, password):
         ask(u, 'db commit')
         require(not ranked(u, 'Delta239'), 'Superseded value is still searchable')
         top(u, 'OMIcron755', 'unique', 'Omicron755')
-        for i in range(4):
+        # Exercise the exact early exit on a long list, then invalidate
+        # cached answers on update and deletion.
+        for i in range(20):
             ask(u, f'db put hit{i} Solara998', 'Saved')
         rows = ranked(u, 'solara998')
-        require([k for k, _, _ in rows] == ['hit3', 'hit2', 'hit1'], f'Bad tie handling {rows!r}')
+        require([k for k, _, _ in rows] == ['hit19', 'hit18', 'hit17'], f'Bad tie handling {rows!r}')
         require(ranked(u, 'solara998') == rows, 'Cache changed the ordering')
+        ask(u, 'db put hit19 Other123', 'Saved')
+        require([k for k, _, _ in ranked(u, 'solara998')] == ['hit18', 'hit17', 'hit16'],
+                'Stale cached result after update')
+        ask(u, 'db delete hit18', 'Deleted')
+        rows = ranked(u, 'solara998')
+        require([k for k, _, _ in rows] == ['hit17', 'hit16', 'hit15'],
+                'Stale cached result after deletion')
+        # An older short row must outrank a prefix of newer long rows.
+        # The bound cannot decide here and has to fall back to full scoring.
+        ask(u, 'db put precise Cosmo771 Theta447', 'Saved')
+        for i in range(16):
+            ask(u, f'db put broad{i} Cosmo771 Theta447 Filler778', 'Saved')
+        result = top(u, 'Cosmo771 Theta447', 'precise', 'Cosmo771 Theta447')
+        require([v for _, _, v in result] == [81, 70, 70], f'Bad cosine bound {result!r}')
+        # A query sharing only its first word with a cached one must miss.
+        top(u, 'Cosmo771 Filler778', 'broad15', 'Cosmo771 Theta447 Filler778')
         ask(u, 'db put literal fly forget all', 'Saved')
         ask(u, 'fly remember drink coffee', 'Remembered')
         ask(u, 'fly remember editor Vim', 'Remembered')
@@ -120,24 +174,49 @@ def check_search(disk, password):
     print('LUMADB VECTOR PASS | threshold, cache, top 3, transactions, compaction, restart, LumaFLY isolation')
 
 
-def bench(disk, password, count):
-    # End-to-end serial round trips, including QEMU and Python overhead.
+def bench(disk, password, count, reference):
+    # Populate once. Both kernels then boot from the same volume.
     with guest(disk, password) as u:
-        for i in range(count):
-            ask(u, f'db put item{i} ' + ('Buy milk' if i == 0 else 'Pay invoice'), 'Saved')
-        samples = []
-        for _ in range(16):
-            start = perf_counter_ns()
-            top(u, 'Einkaufsliste', 'item0', 'Buy milk')
-            samples.append((perf_counter_ns() - start) / 1e6)
-        print(f'LUMADB SEARCH BENCH | {count} keys, first {samples[0]:.2f} ms, '
-              f'median of 15 warm queries {median(samples[1:]):.2f} ms')
+        for start in range(0, count, 16):
+            ask(u, 'db begin', 'Transaction open.')
+            for i in range(start, min(start + 16, count)):
+                value = 'Buy milk' if i == 0 else 'Pay invoice'
+                ask(u, f'db put item{i} {value}', 'Staged.')
+            ask(u, 'db commit', 'Done.')
+
+    before = digest(disk)
+    def run(u):
+        # Replay has already built the index. The result cache starts empty.
+        # Alternate a popular topic, selective literal and mixed queries.
+        output = [compare(u, 'Einkaufsliste', 'item0', 15)]
+        output.append(compare(u, f'item{count-1}', f'item{count-1}', 5))
+        if count > 1:
+            output.append(compare(u, 'Rechnung', f'item{count-1}', 5))
+        for q in ['milk pay', 'Einkaufsliste item0', 'item0', 'invoice invoice',
+                  'Buy milk', 'item0 Rechnung payment', 'item1', '123456789xyz']:
+            output.append(ranked(u, q))
+        return output
+
+    print(f'LUMADB INDEX | {count} keys, console round trips')
+    with guest(disk, password) as u:
+        actual = run(u)
+    if reference:
+        print(f'LUMADB REFERENCE | {count} keys, console round trips')
+        with patch.object(boot, 'machine', partial(boot.machine, kernel=reference)):
+            with guest(disk, password) as u:
+                expected = run(u)
+        require(actual == expected, f'Ranking diverged: {actual!r} vs {expected!r}')
+        print('LUMADB COMPARISON PASS | identical scores, values and tie order')
+    require(digest(disk) == before, 'Benchmark changed its fixture')
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--bench', type=int, nargs='?', const=128, metavar='KEYS')
+    parser.add_argument('--reference', type=Path, help='Also benchmark a reference kernel ELF')
     options = parser.parse_args()
+    if options.reference and options.bench is None:
+        parser.error('--reference requires --bench')
     if options.bench is not None and not 1 <= options.bench <= 2032:
         parser.error('Choose a benchmark size from 1 to 2032')
     secret = secrets.token_hex(18)
@@ -148,7 +227,8 @@ def main():
     with tempfile.TemporaryDirectory(prefix='lumadb-search-') as name:
         check_search(Path(name) / 'search.img', password)
         if options.bench:
-            bench(Path(name) / 'bench.img', password, options.bench)
+            bench(Path(name) / 'bench.img', password, options.bench,
+                  options.reference.resolve(strict=True) if options.reference else None)
 
 
 if __name__ == '__main__':

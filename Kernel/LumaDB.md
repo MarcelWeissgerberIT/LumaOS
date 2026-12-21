@@ -1,10 +1,10 @@
-# LumaDB 1.0
+# LumaDB 1.1
 
 LumaDB is the embedded database in the experimental LumaOS ARM64 kernel. Its Rust [storage engine](vault/lumadb.rs) and [disk protocol](vault/lumadb/log.rs) use the encrypted LumaFS volume and VirtIO driver. The [command handler](agent/database.rs) serves both the desktop and the Luma prompt. Database commands bypass the planner and automatic learning. The exFAT demonstration disk has no database.
 
-Open **System → My device** for usage or type `db stats` in Luma. The bar counts **records**, including history, app state and LumaFLY memory. To try the database, put a value, change it and read its history. Before upgrading a volume, shut down the guest and back up the complete image. Older kernels cannot safely update a volume written by this release.
+Open **System → My device** for usage or type `db stats` in Luma. The bar counts **records**, including history, app state and LumaFLY memory. To try the database, put a value, change it and read its history. **Back up the complete stopped guest image before the first desktop or terminal launch.** The launcher automatically [upgrades older encrypted images](LumaDB-Volumes.md) even if you only read data. Keep the original for use with older kernels.
 
-![LumaDB status and System in the ARM64 guest](../Desktop/LumaDB-1.0.png)
+![LumaDB status and System in the ARM64 guest](../Desktop/LumaDB-1.1.png)
 
 | What to do | Where to start |
 |---|---|
@@ -12,7 +12,65 @@ Open **System → My device** for usage or type `db stats` in Luma. The bar coun
 | Save a form or list | [LumaScript windows](LumaDB-Apps.md) |
 | Find related entries | [Bilingual search](LumaDB-Search.md) |
 | Check personal memories | [LumaFLY](LumaFLY.md) |
+| Keep history | `db snapshot` prevents automatic compaction until `db release`. |
 | Reclaim space | Review history first. `db compact` permanently drops previous versions. |
+
+## 1.1 · Growth, compaction and lookup performance
+
+A [sparse image](LumaDB-Volumes.md) has two extendable log banks. `db stats` shows live public keys, records used, current capacity and the **2,097,152-record maximum**. Updates, deletions, LumaFLY and app state share the limit. The current bank starts with 2,032 slots, grows to 4,096 and doubles from there. At boot the kernel reads only the committed prefix and up to 16 more sectors on an expanded disk. Extra space is populated on demand. The full committed prefix must fit in guest RAM.
+
+When a batch would outgrow the current bank, LumaDB checks how much it could reclaim.
+
+* With a snapshot, grow if possible. Otherwise reject the write without changing the snapshot.
+* Without a snapshot, compact if at least one quarter of the log can be reclaimed. At the hard limit, reclaim any amount sufficient to fit the batch. Reject the write if even that would be insufficient.
+* Each switch preserves the latest live public values, current private app records and assistant state. **Compaction permanently drops earlier versions and tombstones.** It changes the epoch, so restart old change cursors with `db changes`. A later write can still fail after a successful switch.
+
+Compaction is synchronous. CPU 0 streams retained entries to the other bank in chunks of at most 128 KiB. After a flush, the kernel reads back and authenticates the new chain against its expected final tag, builds both indexes and checks the volume and selectors again before publishing the heads. Keep spare slots for updates. Near the hard limit, reclaiming a single slot can require rewriting almost 1 GiB. See [handling a full log](#handling-a-full-log).
+
+The in-memory hash table packs a 42-bit fingerprint and 22-bit record number into each slot. Growth moves occupied slots without fetching the keys again. A candidate hit still requires exact key comparison. The [vector index](LumaDB-Search.md) is built during replay and extended after each committed batch. This trades startup time for lower first-query latency. Very broad queries or data exceeding the posting arena can still require a scan.
+
+### Reproduce the large-volume tests
+
+Use disposable images with enough free space for both banks. The fixture build adds only test commands. It generates short `row.N` keys in the guest and submits up to 4,096 rows at a time through the encrypted log. Ordinary console transactions still accept up to 16 distinct keys. The linear build is an exhaustive reference using the same scorer. The last build restores the ordinary kernel.
+
+```sh
+LUMADB_BENCH=1 sh build.sh
+cp build/kernel.elf build/bench.elf
+LUMADB_LINEAR=1 sh build.sh
+cp build/kernel.elf build/linear.elf
+sh build.sh
+python3 -Bu test_db_scale.py --writer build/bench.elf --reference build/linear.elf
+python3 -Bu test_db_scale.py --writer build/bench.elf --ceiling
+python3 -B test_db_growth.py
+python3 -B test_db_volume.py
+```
+
+[Growth and recovery](test_db_growth.py) checks transactions crossing the old boundary, interrupted publication, damaged extensions, snapshot protection and automatic compaction triggered by private state. [Volume checks](test_db_volume.py) cover migration and refusal. Both tests accept `--v10 v10.elf` to seed old data using the previous release.
+
+### Measured on two million keys
+
+One offline run used four Cortex-A72 vCPUs on QEMU `virt` with multithreaded TCG. The workload consists of short generated keys and values. These numbers include emulation and are specific to this run. They do not predict native hardware performance.
+
+| Operation | Measured time |
+|---|---:|
+| 2,000,000 encrypted fixture inserts in batches, including generation and sample checks | 14.99 s |
+| In-memory key lookup, 100,000 checked hits per pass | 590 ns |
+| Selective vector search, 4,096 different numeric queries per pass | 3.439 µs |
+| Unlock to console prompt after reboot with 2,000,001 keys | 5.46 s |
+| Verification and both indexes within that boot, excluding disk reads | 3.826 s |
+| Stream and verify 2,000,000 live records during compaction | 11.66 s |
+
+The two in-memory numbers are medians of five per-operation averages from the guest counter in the fixture build. They include checking the expected record ID. They exclude key generation, serial I/O and disk access. The initial sparse image occupied about 3.6 MiB on the host. It occupied about 979 MiB after the two million inserts and before the first bank swap.
+
+The ordinary kernel then served console commands. Each duration below includes the host, serial round trip and reply. The console uses a bounded extra poll after each byte to avoid sleeping between characters. Idle polling returns to its usual budget. Across 40 reads the median was 0.973 ms and p95 was 11.326 ms. For 40 individually acknowledged writes the median was 3.413 ms and p95 was 8.629 ms.
+
+| Query | First indexed | First exhaustive | Indexed median of three repeats |
+|---|---:|---:|---:|
+| `Einkaufsliste` | 16.907 ms | 1130.181 ms | 11.007 ms |
+| `2000000` | 5.108 ms | 1359.854 ms | 0.890 ms |
+| `row.2000000` | 6.799 ms | 1561.201 ms | 1.273 ms |
+
+All three first queries used a prepared index with no matching cached answer. Both builds returned identical rows, order and scores. The measured gain is relative to the exhaustive 1.1 scorer on the same image. It excludes index construction. On small datasets the serial round trip can dominate. To check for regressions, add `--min-speedup 5` to the two-million-key reference test. It checks every first query individually and ignores repeats.
 
 ## 0.1 · Log and index
 
@@ -28,13 +86,13 @@ db delete Atlas.status
 db stats
 ```
 
-Keys are case sensitive. Use 1–32 ASCII letters, digits, dots, hyphens or underscores. Values contain 1–96 printable ASCII bytes, including internal spaces. The entire command must fit 128 bytes. One space separates the key from the value. `db list * 2` shows the next six live keys. `db history Atlas.status 2` pages through older values, two per page. Deleting a key appends a tombstone. Old values remain in history. Do not enter credentials in a visible console.
+Keys are case sensitive. Use 1–32 ASCII letters, digits, dots, hyphens or underscores. Values contain 1–96 printable ASCII bytes, including internal spaces. The entire command must fit 128 bytes. One space separates the key from the value. `db list * 2` shows the next six live keys. `db history Atlas.status 2` pages through older values, two per page. Deleting a key appends a tombstone. Old values remain in history until compaction. Do not enter credentials in a visible console.
 
-Each 512-byte encrypted record holds one mutation. The active bank has room for 2,032 records, including updates and deletions. The in-memory index uses 8,192 open-addressed slots, FNV-1a for bucket selection and exact byte comparison. Every record links to the previous version of its key in RAM. Boot reconstructs these links in log order. Reads perform no device writes.
+Each 512-byte encrypted record holds one mutation. A legacy bank has room for 2,032 records, including updates and deletions. The in-memory index starts with 8,192 open-addressed slots, FNV-1a for bucket selection and exact byte comparison. Every record links to the previous version of its key in RAM. Boot reconstructs these links in log order. Reads perform no device writes.
 
 ### Commit and recovery
 
-The two head sectors are at guest offsets `0x1000` and `0x2000`. The first data bank starts at `0x3000`. The region ends before the first LumaFS metadata slot at `0x200000` on both volume sizes. The launcher adds its own 4 KiB prefix. No regular file can name this area. Database writes use [LumaFS encryption](LumaFS.md) and its shared nonce allocator. Record type and position are authenticated. Every record contains the preceding record’s authentication tag. Each head binds the committed length to the last tag.
+The two head sectors are at guest offsets `0x1000` and `0x2000`. The first data bank starts at `0x3000`. The original portions of both banks end before the first LumaFS metadata slot at `0x200000`. Expanded banks continue at guest offsets 512 MiB and 1,536 MiB. The authenticated head stores current capacity at byte 88. Legacy heads leave this field zero. The launcher adds its own 4 KiB prefix. No regular file can name this area. Database writes use [LumaFS encryption](LumaFS.md) and its shared nonce allocator. Record type and position are authenticated. Every record contains the preceding record’s authentication tag. Each head binds the committed length to the last tag.
 
 1. Check the mounted volume, saved heads, tail and destination. Append the new data and request a flush. Verify by reading it back.
 2. Write, flush and verify the older head first. Then update the other copy. A complete first head can make an operation visible after a crash even if the caller never received its acknowledgement. Check the current value before retrying.
@@ -47,9 +105,13 @@ The protocol assumes reliable flushes, a single writer and failures confined to 
 
 ## Deutsch
 
-Unter **System → Mein Gerät** siehst du die Belegung der Datenbank. Die Anzeige zählt alle Einträge einschließlich des Verlaufs, der App-Zustände und der Erinnerungen von LumaFLY. `db stats` zeigt zusätzlich die Anzahl der aktuellen öffentlichen Schlüssel. Sichere vor dem Umstieg das vollständige Laufwerksabbild bei ausgeschalteter VM. Verwende für dieses Abbild nach dem ersten Speichern nur noch kompatible Kernel.
+Unter **System → Mein Gerät** siehst du die Belegung der Datenbank. Die Anzeige zählt alle Einträge einschließlich des Verlaufs, der App-Zustände und der Erinnerungen von LumaFLY. `db stats` zeigt zusätzlich die Anzahl der aktuellen öffentlichen Schlüssel. **Sichere vor dem ersten Start das vollständige Laufwerksabbild bei ausgeschalteter VM.** Desktop und Terminal [stellen ältere Abbilder automatisch um](LumaDB-Volumes.md#deutsch). Bewahre die Sicherung für ältere Kernel auf.
 
-Gib die Befehle oben direkt in Luma ein. `db put` speichert einen Wert, `db get` liest ihn und `db list` zeigt aktuelle Schlüssel. Groß- und Kleinschreibung zählen. `db delete` hängt eine Löschmarkierung an. Die alten Werte sind unter `db history` weiter lesbar. Ein Schlüssel hat maximal 32 Zeichen, ein Wert 96 druckbare ASCII-Zeichen und die ganze Eingabe 128 Zeichen. Die aktive Bank bietet 2.032 Einträgen Platz.
+Gib die Befehle oben direkt in Luma ein. `db put` speichert einen Wert, `db get` liest ihn und `db list` zeigt aktuelle Schlüssel. Groß- und Kleinschreibung zählen. `db delete` hängt eine Löschmarkierung an. Die alten Werte sind unter `db history` weiter lesbar. Ein Schlüssel hat maximal 32 Zeichen, ein Wert 96 druckbare ASCII-Zeichen und die ganze Eingabe 128 Zeichen. Die aktive Bank wächst von 2.032 auf 4.096 Einträge und verdoppelt sich anschließend bis zur Grenze von **2.097.152 Einträgen**.
+
+Würde eine Änderung die aktuelle Kapazität überschreiten, verdichtet LumaDB automatisch, sobald mindestens ein Viertel des Logs frei werden kann. An der Obergrenze reicht jede Einsparung, mit der die Änderung hineinpasst. **Dabei gehen Verlauf und alte Änderungscursor verloren.** Mit `db snapshot` blockierst du die Verdichtung bis zu `db release`. Halte Platz für Änderungen frei. Eine Verdichtung blockiert weitere Zugriffe und kann bei einer fast vollen Datenbank auch für einen einzelnen Schreibvorgang mehrere Sekunden dauern.
+
+Die Vektorsuche verwendet einen beim Start aufgebauten Index. Bestätigte Änderungen werden sofort eingetragen. Bei sehr allgemeinen Anfragen muss LumaDB unter Umständen alle Treffer prüfen. Im [ARM64-Test mit zwei Millionen Schlüsseln](#measured-on-two-million-keys) dauerte eine Abfrage per Schlüssel über die Konsole im Median 0,973 ms. Ein einzelner bestätigter Schreibbefehl dauerte im Median 3,413 ms. Die Werte hängen von Host, Emulator und Daten ab.
 
 LumaDB prüft beim Start das bestätigte Log und baut den Index im Arbeitsspeicher neu auf. Zwei getrennte Kopien des letzten bestätigten Stands schützen vor unterbrochenen Schreibvorgängen. Nach einem Abbruch ohne Rückmeldung zuerst den Wert prüfen. Eine beschädigte bestätigte Änderung sperrt die Datenbank. Das übrige Laufwerk bleibt bei intaktem Blockgerät nutzbar. Die Datenbank benötigt ein verschlüsseltes LumaFS-Laufwerk.
 
@@ -120,11 +182,11 @@ Mit `db search Einkaufsliste` findest du auch einen englischen Eintrag wie `Buy 
 
 After reading the active bank, the kernel checks and decrypts one range per worker. Fewer than 32 records use CPU 0. Larger logs use all four CPUs. Workers read the common volume key and immutable tags, and write disjoint record bodies and result slots. CPU 0 waits for all results, checks the final tag and publishes the index in order. Only CPU 0 writes the log. This is a single-writer database. App, assistant and public batches commit independently.
 
-A 256-byte bitmap identifies the latest live public records. Listing, searching and compaction can scan in log order without probing the key table for each entry. The database reserves private kernel RAM starting at `0xce800000` for the index, cache and compaction workspace. The [vector cache](LumaDB-Search.md) starts at `0xcec00000`. The System app receives just a state code and the used and maximum record counts. It cannot reach the database through the display interface.
+A bitmap starting at 256 bytes identifies the latest live public records. Listing, searching and compaction can scan in log order without probing the key table for each entry. The small log uses private kernel RAM at `0xce800000` and vector scratch space at `0xcec00000`. Expanded volumes also use a 2 GiB kernel-only window at virtual address `0x600000000` for records and indexes. The System app receives just a state code and the used and maximum record counts. It cannot reach the database through the display interface.
 
 ### Handling a full log
 
-All writers share 2,032 record slots. An assistant update may require up to eleven free slots, even if a single public put still fits. Failed capacity checks leave committed values readable. Review your history and save a backup before freeing space. Release a snapshot and close any public transaction first. Use `db compact` to discard history and obsolete versions. If every record is live, **`db compact delete KEY` removes the specified public key and all previous versions of every key** in one bank swap. It also invalidates old change cursors. There is no automatic deletion.
+All writers share the same record slots. Unexpanded volumes retain the 2,032-record limit. An assistant update may require up to eleven free slots, even if a single public put still fits. Failed capacity checks leave committed values readable. Review your history and save a backup before freeing space. Release a snapshot and close any public transaction first. Use `db compact` to discard history and obsolete versions. If every record is live, **`db compact delete KEY` removes the specified public key and all previous versions of every key** in one bank swap. It also invalidates old change cursors. Automatic compaction never evicts a live public key.
 
 Bei vollem Log bleiben die bestätigten Werte lesbar. Auch die nächste Änderung an LumaFLY braucht Platz, im Einzelfall bis zu elf Einträge. Lege vor der Verdichtung eine Sicherung an. Beende offene Transaktionen und gib den Snapshot frei. `db compact` verwirft den Verlauf. Belegen ausschließlich aktuelle Werte den Speicher, kannst du mit **`db compact delete SCHLUESSEL`** zusätzlich einen öffentlichen Schlüssel löschen. Die Änderung lässt sich nur aus einer Sicherung rückgängig machen.
 
@@ -163,7 +225,7 @@ The same suite checked the switch from one to four workers at 32 records. A dama
 
 ### Upgrade test
 
-The [upgrade test](test_db_upgrade.py) uses one disposable volume and exercises all five previous storage versions. Build each revision in its own checkout with the same toolchain, keep its `Kernel/build/kernel.elf` and pass those files in the order shown. Run the test from the 1.0 checkout after building its current kernel.
+The [upgrade test](test_db_upgrade.py) uses one disposable volume and exercises the earlier storage versions. Build each revision in its own checkout with the same toolchain, keep its `Kernel/build/kernel.elf` and pass those files in the order shown. Run the test from the 1.1 checkout after building its current kernel.
 
 | Input | Git revision | What is exercised |
 |---|---|---|
@@ -172,10 +234,11 @@ The [upgrade test](test_db_upgrade.py) uses one disposable volume and exercises 
 | 0.3 | `6df1cc4` | Private form submission |
 | 0.4 | `1410808` | Assistant import, new fact, public change cursor |
 | 0.5 | `be65b1c` | Bilingual public and personal searches |
-| 1.0 | Current | Snapshot history, bank switch, new indexes and read-only reboot |
+| 1.0 | `2d451e1` | Read the prior snapshot |
+| 1.1 | Current | Migration, snapshot history, bank switch, new indexes and read-only reboot |
 
 ```sh
-python3 -B test_db_upgrade.py v01.elf v02.elf v03.elf v04.elf v05.elf
+python3 -B test_db_upgrade.py --v10 v10.elf v01.elf v02.elf v03.elf v04.elf v05.elf
 ```
 
 A damaged database blocks assistant memory, scheduling and DB-backed window state. Existing Markdown source checks and windows that use only LumaFS remain available on a healthy file volume. See [the refusal tests](test_lumadb_apps.py).

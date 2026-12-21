@@ -30,6 +30,13 @@ DISK = ROOT / 'data' / 'LumaFS-0.6.img'
 HEADER = 4096
 VAULT = 256 << 20
 LARGE_VAULT = 512 << 20
+# Two 1 GiB banks follow the large LumaFS layout. Truncating a private
+# working file reserves address space. Sectors are allocated on write.
+EXPANDED_VAULT = LARGE_VAULT + (2 << 30)
+VOLUME_SIZES = (VAULT, LARGE_VAULT, EXPANDED_VAULT)
+DB_MARK = b'LUMADB11'
+DB_FLAG = 0xc300c060
+DB_UPGRADE = 0xc300c068
 MAX_FILE = 120 << 20
 MODE = 0x4c554d4156303601
 MAGIC = b'LUMAKEY6'
@@ -64,7 +71,7 @@ def host_file(path, size=None):
 
 
 @contextlib.contextmanager
-def volume(path, password=ask, large=False, language='en'):
+def volume(path, password=ask, large=False, language='en', *, expand=False):
     """Erst nach erfolgreichem Gaststart bekommt eine neue Datei ihren Namen."""
     words = selection.messages(language)
     path = path.absolute()
@@ -79,6 +86,7 @@ def volume(path, password=ask, large=False, language='en'):
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         new = not os.path.lexists(path)
         growing = False
+        target = EXPANDED_VAULT if expand else LARGE_VAULT if large else VAULT
         if new:
             if any(os.path.lexists(path.parent / f'LumaFS-{v}.img') for v in ('0.5', '0.4')):
                 print(words['OLD_DISK'], flush=True)
@@ -88,23 +96,28 @@ def volume(path, password=ask, large=False, language='en'):
             stack.callback(actual.unlink, missing_ok=True)
             salt = secrets.token_bytes(32)
             stream.write(MAGIC + salt + bytes(HEADER-40))
-            stream.truncate((LARGE_VAULT if large else VAULT) + HEADER)
+            stream.truncate(target + HEADER)
             stream.flush()
             os.fsync(stream.fileno())
         else:
             info = host_file(path)
-            if info.st_size - HEADER not in (VAULT, LARGE_VAULT):
+            size = info.st_size - HEADER
+            if size not in VOLUME_SIZES:
                 raise ValueError('LumaFS hat eine unerwartete Größe.')
             stream = stack.enter_context(os.fdopen(os.open(path, os.O_NOFOLLOW | os.O_RDWR), 'r+b'))
             if not os.path.samestat(info, os.fstat(stream.fileno())):
                 raise ValueError('Laufwerksdatei während des Öffnens geändert.')
             actual = path
             header = stream.read(HEADER)
-            volume_magic = b'LVAULT06' if info.st_size == VAULT + HEADER else b'LVAULT07'
-            if header[:8] != MAGIC or any(header[40:]) or stream.read(8) != volume_magic:
+            volume_magic = b'LVAULT06' if size == VAULT else b'LVAULT07'
+            # The host marker also rejects expanded images truncated to
+            # exactly 512 MiB instead of mistaking them for legacy disks.
+            marker = DB_MARK if size == EXPANDED_VAULT else bytes(8)
+            if (header[:8] != MAGIC or header[40:48] != marker or any(header[48:])
+                    or stream.read(8) != volume_magic):
                 raise ValueError('Unbekannter oder beschädigter LumaFS-Kopf.')
             salt = header[8:40]
-            if large and volume_magic == b'LVAULT06':
+            if size < target:
                 # Nur die Kopie vergrößern. Erst nach Freigabe durch den
                 # Gast die alte Datei durch die neue Generation ersetzen.
                 growing = True
@@ -114,41 +127,71 @@ def volume(path, password=ask, large=False, language='en'):
                     dir=path.parent, prefix='.luma07-', delete=False))
                 actual = Path(stream.name)
                 stack.callback(actual.unlink, missing_ok=True)
-                while True:
-                    data = original.read(1 << 20)
-                    if not data:
-                        break
-                    stream.write(data)
-                if stream.tell() != info.st_size:
-                    raise ValueError('Abbild während des Kopierens verändert.')
-                stream.truncate(LARGE_VAULT + HEADER)
+                while stream.tell() < info.st_size:
+                    n = min(1 << 20, info.st_size - stream.tell())
+                    data = original.read(n)
+                    if len(data) != n:
+                        raise ValueError('Abbild während des Kopierens verändert.')
+                    if data.count(0) == n:
+                        stream.seek(n, os.SEEK_CUR)
+                    else:
+                        stream.write(data)
+                stream.truncate(target + HEADER)
                 stream.flush()
                 os.fsync(stream.fileno())
         key = derive(ask(new, language) if password is ask else password(new), salt)
 
         def publish():
+            if not (new or growing):
+                return
+            fd = stream.fileno()
+            candidate = host_file(actual, target + HEADER)
+            if not os.path.samestat(candidate, os.fstat(fd)):
+                raise ValueError('Laufwerksdatei während des Öffnens geändert.')
+            if target == EXPANDED_VAULT:
+                # Only a successfully mounted LVAULT07 may replace an old
+                # volume. Avoid the stream's read buffer after guest writes.
+                if os.pread(fd, 8, HEADER) != b'LVAULT07':
+                    raise ValueError('Die Umstellung auf LumaFS 0.7 wurde nicht bestätigt.')
+                if os.pwrite(fd, DB_MARK, 40) != len(DB_MARK):
+                    raise OSError('Die LumaDB-Kennung konnte nicht gespeichert werden.')
+            os.fsync(fd)
             if new:
-                os.fsync(stream.fileno())
                 os.link(actual, path)
                 actual.unlink()
-            elif growing:
-                os.fsync(stream.fileno())
+            else:
                 current = host_file(path, info.st_size)
                 if not os.path.samestat(info, current) or current.st_mtime_ns != info.st_mtime_ns:
                     raise ValueError('Abbild während des Umstiegs verändert.')
                 os.replace(actual, path)
+            directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                os.fsync(directory)
+            finally:
+                os.close(directory)
         yield actual, key, new, publish
 
 
 def drive(path):
     size = path.stat().st_size - HEADER
-    if size not in (VAULT, LARGE_VAULT):
+    if size not in VOLUME_SIZES:
         raise ValueError('Ungültige LumaFS-Größe.')
+    flags = boot.flag(0xc300c050, int(size >= LARGE_VAULT))
+    if size == EXPANDED_VAULT:
+        flags += boot.flag(DB_FLAG, 1)
+        with path.open('rb') as src:
+            prefix = src.read(HEADER + 8)
+        # A private copy has the legacy prefix and an existing guest
+        # header. A new disk has an all-zero guest header until first boot.
+        if prefix[40:48] == bytes(8) and prefix[HEADER:] in (b'LVAULT06', b'LVAULT07'):
+            flags += boot.flag(DB_UPGRADE, 1)
+            if prefix[HEADER:] == b'LVAULT06':
+                flags += boot.flag(0xc300c058, 1)
     drive = dict(driver='raw', offset=HEADER, size=size, **{'node-name': 'luma'},
                  file=dict(driver='file', filename=str(path)))
     return (['-global', 'virtio-mmio.force-legacy=false', '-blockdev', json.dumps(drive),
              '-device', 'virtio-blk-device,drive=luma'] + boot.flag(0xc300c000, MODE)
-            + boot.flag(0xc300c050, int(size == LARGE_VAULT)))
+            + flags)
 
 
 def import_previous(folder):
@@ -376,7 +419,9 @@ def running(args, tmp, key, wifi=None, tls=False, stderr=None):
         uart = boot.Uart(proc)
         uart.until(b'KEY READY\r\n')
         uart.send(key + secrets.token_bytes(16))
-        uart.until(b'UNLOCK PASS\r\n', 120)
+        # A large encrypted log is verified before the unlock response.
+        expanded = boot.flag(DB_FLAG, 1)[1] in args
+        uart.until(b'UNLOCK PASS\r\n', 300 if expanded else 120)
         if tls:
             seed_tls(uart)
         if wifi is not None:
@@ -473,7 +518,7 @@ def start(opts, disk=DISK, password=ask):
         else:
             args += graphics(tmp)
         large = installing and (tmp / 'input.elf').stat().st_size + 32 > MAX_FILE
-        with volume(disk, password, large, language) as (actual, key, new, publish):
+        with volume(disk, password, large, language, expand=ordinary) as (actual, key, new, publish):
             if large and not new and actual != disk.absolute():
                 args += boot.flag(0xc300c058, 1)
             if new and cmd is not None:

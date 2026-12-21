@@ -126,6 +126,7 @@ pub const DB_OFFLINE: u64 = 0;
 pub const DB_READY: u64 = 1;
 pub const DB_RECOVERED: u64 = 2;
 pub const DB_DAMAGED: u64 = 3;
+pub const DB_FULL: u64 = 4;
 pub const APP_DATA: u64 = 0x80080000;
 pub const CHANGE_STYLE: u64 = 40;
 pub const CHANGE_LANGUAGE: u64 = 41;

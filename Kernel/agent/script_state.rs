@@ -34,7 +34,7 @@ pub(super) fn save_error(out: &mut Text, b: u64) {
         out.msg(fly::LS_SAVE_FAILED);
     } else if !online() {
         out.msg(messages::DB_IO);
-    } else if db::count() >= db::CAPACITY {
+    } else if db::count() >= db::capacity() {
         out.msg(messages::DB_FULL);
     } else {
         out.msg(fly::LS_SAVE_FAILED);

@@ -8,11 +8,13 @@ LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel
 
 ![LumaOS running in QEMU with Luma, three workspaces and the app dock](Desktop/LumaOS-0.9.5-EN.png)
 
-Try [LumaDB 1.0](Kernel/LumaDB.md) with `db put Atlas.status Draft` and `db get Atlas.status` in Luma. The encrypted log also stores LumaFLY memories and [private app state](Kernel/LumaDB-Apps.md). Open **System → My device** to check usage.
+Try [LumaDB 1.1](Kernel/LumaDB.md) with `db put Atlas.status Draft`, `db get Atlas.status` and `db stats` in Luma. The encrypted log grows to 2,097,152 records and can compact automatically. It also stores LumaFLY memories and [private app state](Kernel/LumaDB-Apps.md). Use [local vector search](Kernel/LumaDB-Search.md) to find related entries. **System → My device** shows current usage. See the [performance measurements](Kernel/LumaDB.md#measured-on-two-million-keys) for two million keys.
 
 ## Run it locally
 
-The desktop runs on QEMU's four-core ARM64 `virt` board. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.
+**Upgrading? Shut down the VM and back up the entire `Kernel/data/LumaFS-0.6.img` first.** The first regular desktop or terminal launch automatically [upgrades 256 and 512 MiB disks](Kernel/LumaDB-Volumes.md), even if you only read data. Keep the original for older kernels. The new image contains a 4 KiB header, 512 MiB of LumaFS and two 1 GiB extensions for LumaDB. On filesystems that support sparse files, unused regions take little space.
+
+The desktop runs on QEMU's four-core ARM64 `virt` board with 10 GiB of virtual RAM by default, up to 17 GiB with a large GGUF model. The guest uses no third-party libraries. The development host needs a POSIX shell, Clang, Python 3.9 or later, QEMU with `qemu-system-aarch64` and a graphical display backend, and Rust nightly with `rust-lld`. With those tools and rustup installed, run the following from the repository root.
 
 ```sh
 rustup toolchain install nightly-2025-03-01 --profile minimal
@@ -22,7 +24,7 @@ python3 -B desktop.py
 ```
 
 1. Choose one of the six languages in the terminal. Use **English** for these examples. The launcher suggests your primary system language if supported. English is the default for an unconfigured guest and the fallback for missing translations.
-2. Set a new passphrase for the encrypted LumaFS disk. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
+2. Set a passphrase for a new LumaFS disk or enter the existing one. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
 3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.md`.
 4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
 

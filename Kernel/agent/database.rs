@@ -56,7 +56,7 @@ impl Input {
         if token.n == 0 {
             return 1;
         }
-        if token.n > 4 || self.word().n != 0 {
+        if token.n > 7 || self.word().n != 0 {
             return 0;
         }
         let mut page = 0u64;
@@ -106,7 +106,7 @@ fn acknowledge(out: &mut Text, status: u64, removed: bool) {
 }
 
 fn stats(out: &mut Text) {
-    add!(out, b"LumaDB 1.0\n\0");
+    add!(out, b"LumaDB 1.1\n\0");
     add!(out, messages::DB_KEYS.ptr());
     out.push(32);
     out.number(db::live());
@@ -115,7 +115,13 @@ fn stats(out: &mut Text) {
     out.push(32);
     out.number(db::count());
     out.push(47);
-    out.number(db::CAPACITY);
+    out.number(db::capacity());
+    if crate::vault::expanded() {
+        out.push(10);
+        add!(out, messages::DB_MAXIMUM.ptr());
+        out.push(32);
+        out.number(db::maximum());
+    }
     out.push(10);
     add!(out, messages::DB_EPOCH.ptr());
     out.push(32);
@@ -298,20 +304,7 @@ fn changes(out: &mut Text, generation: Word, input: &mut Input) {
 
 fn search(out: &mut Text, p: u64, n: u64) {
     use crate::lumadb::vector;
-    vector::begin(p, n);
-    let mut seq = 1u64;
-    while seq <= db::count() {
-        if db::visible(seq) {
-            vector::consider_record(
-                seq,
-                db::key(seq),
-                db::key_len(seq),
-                db::value(seq),
-                db::value_len(seq),
-            );
-        }
-        seq = seq + 1;
-    }
+    vector::search(p, n);
     let mut rank = 0u64;
     while rank < 3 {
         let id = vector::result(rank);
@@ -345,6 +338,24 @@ fn run(out: &mut Text, input: &mut Input) {
         return;
     }
     let mut key = input.word();
+    #[cfg(db_bench)]
+    if is!(verb, b"speed\0") && key.n == 0 {
+        add!(out, b"get_ns=\0");
+        out.number(db::speed(false));
+        add!(out, b" search_ns=\0");
+        out.number(db::speed(true));
+        return;
+    }
+    #[cfg(db_bench)]
+    if is!(verb, b"fill\0") && input.word().n == 0 {
+        let code = db::fill(decimal(key));
+        if code == db::OK {
+            stats(out);
+        } else {
+            error(out, code);
+        }
+        return;
+    }
     if key.n == 0
         && (is!(verb, b"begin\0")
             || is!(verb, b"rollback\0")

@@ -680,7 +680,7 @@ fn database_usage(ui: &App, top: u64) {
     let state = get(ui.d + DB_STATE);
     let total = get(ui.d + DB_CAPACITY);
     let used = min(get(ui.d + DB_COUNT), total);
-    let full = total > 0 && used == total;
+    let full = state == DB_FULL;
     let damaged = state == DB_DAMAGED;
     let warning = state == DB_RECOVERED || full;
     let tint = if damaged {
@@ -732,7 +732,12 @@ fn database_usage(ui: &App, top: u64) {
     put(p + len, 0);
     let x = ui.w - 42 - pixels(p);
     let label = desktop::DB_RECORDS.addr();
-    ui.label(x - pixels(label) - 12, y, SOFT, label);
+    // Keep the status and both exact counts at the minimum window width.
+    // The translated counter caption is optional when space runs out.
+    let caption = pixels(label);
+    if x >= 150 + pixels(status.addr()) + 16 + caption + 12 {
+        ui.label(x - caption - 12, y, SOFT, label);
+    }
     ui.label(x, y, WHITE, p);
     let width = ui.w - 84;
     ui.panel(42, top + 39, width, 6, 3, INK);

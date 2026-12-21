@@ -55,7 +55,7 @@ fn commit(out: &mut Text) -> bool {
     }
     out.n = 0;
     out.msg(
-        if available() && crate::lumadb::count() + 11 > crate::lumadb::CAPACITY {
+        if available() && crate::lumadb::count() + 11 > crate::lumadb::capacity() {
             messages::DB_FULL
         } else {
             fly::ERROR

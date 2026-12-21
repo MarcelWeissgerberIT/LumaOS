@@ -21,6 +21,8 @@ done
 # Optional reference build for measuring the same replay on one CPU.
 set --
 if [ "${LUMADB_SERIAL:-0}" = 1 ]; then set -- --cfg db_serial; fi
+if [ "${LUMADB_LINEAR:-0}" = 1 ]; then set -- "$@" --cfg db_linear; fi
+if [ "${LUMADB_BENCH:-0}" = 1 ]; then set -- "$@" --cfg db_bench; fi
 "$rustc_bin" "$@" --edition=2021 --target aarch64-unknown-none-softfloat --crate-type=lib \
     --emit=obj --crate-name kernel -C opt-level=2 -C panic=abort -C relocation-model=static \
     -C overflow-checks=off -C codegen-units=1 -Dwarnings ../kernel.rs -o kernel.o

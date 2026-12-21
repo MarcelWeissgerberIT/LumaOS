@@ -12,7 +12,7 @@ fly recall Getraenk
 78% drink = coffee
 ```
 
-`db search` ranks the current committed entries visible to the database command. `fly recall` ranks only the assistant’s current facts. The caller filters candidates before passing their addresses to the search engine. The engine reads the key and value as data. It cannot run commands, write records, make a network request or train on personal information.
+`db search` ranks the current committed entries visible to the database command. `fly recall` ranks only the assistant’s current facts. The public index accepts only visible public records. LumaFLY uses a separate streaming scorer for its current facts. The engine reads the key and value as data. It cannot run commands, write records, make a network request or train on personal information.
 
 ## What the score means
 
@@ -36,15 +36,53 @@ build/search_train
 
 An optional output path such as `build/search_train build/new-model.bin` writes a new file without overwriting an existing one. The trainer has no third-party dependencies. The runtime uses the kernel’s own memory routines.
 
-## Runtime and tests
+## LumaDB 1.1 index
 
-The engine scans visible rows on CPU 0. Query, ranking and streaming scratch use one page. An additional page holds cache metadata. The current bank can cache 2,032 derived vectors at 1 KiB each, all within the 2 MiB reservation starting at `0xcec0_0000`. The cache is volatile and keyed by immutable sequence number. The database must invalidate it on a bank or volume change and before reusing sequence numbers. LumaFLY facts use a separate streaming slot that is cleared with the query after the response. A search creates no persistent index.
+The [inverted index](vault/lumadb/postings.rs) holds lists of record numbers for each nonzero topic and each lexical bucket. A topic entry contains its weight. A lexical entry keeps the complete 64-bit fingerprint so distinct fingerprints in the same bucket remain distinct. All coordinates are nonnegative. Every record with a positive dot product must share at least one of these coordinates with the query.
+
+CPU 0 builds the index during replay, including after compaction. Each committed batch adds its newly visible rows before returning to the caller. This moves the encoding cost to replay and writes. The first query can use the lists immediately. Updated and deleted entries can still have old postings. A visibility check excludes them from ranking. A volume change, failed mount or compaction wipes the index before sequence numbers can be reused. Searches leave the on-disk database unchanged.
+
+For selective queries the search engine accumulates dot products for rows on the matching lists. Only touched accumulators need to be scored and reset. For long lists the engine first scores a few recent records directly. It then tests whether any unseen row could enter the top three.
+
+* Only lists with unexamined entries can contribute to an unseen row. Sum each remaining coordinate’s maximum contribution to bound its dot product from above.
+* Use the smallest squared norm across those lists to bound cosine similarity from above. Obsolete postings and hash collisions can loosen this bound.
+* If every remaining sequence number is older than the third hit, a tie cannot change the result. Otherwise keep searching on a possible tie. Until there are three hits the 22% cutoff applies.
+
+When the bound is inconclusive, the engine discards the provisional ranking and scores the full set of matches. A broad query can still touch every indexed row. The same score, threshold and tie rules apply as in 1.0.
+
+A volatile cache retains up to eight recent public query encodings and their complete top-three results. Each hit requires matching the count and every ordered 64-bit fingerprint. This sequence determines all topic weights in the frozen model. The cache holds IDs, scores and fingerprints, never raw text. Fingerprints are not secret or anonymized. Any committed batch clears the cache, as does index invalidation. Private LumaFLY searches bypass it.
+
+### Space and fallback
+
+* The small arena shares the existing 2 MiB reservation starting at `0xcec00000`. It includes a 4 KiB scratch page and a metadata page. The 8,192 lexical buckets and 80 topic heads are initialized during replay.
+* On an expanded volume above 2,032 records, the kernel rebuilds in a larger EL1 arena starting at `DB_WINDOW + 0x48000000`. The 896 MiB address range bounds the index. The kernel initializes 1,048,576 lexical buckets and 80 topic heads and fills posting storage as needed.
+* A row uses one eight-byte accumulator, sixteen bytes per distinct lexical fingerprint and eight bytes per active topic. If a whole row cannot fit, the search ranks the unindexed suffix with the same exact streaming scorer. All matching rows still compete for the same three positions. LumaFLY always uses the streaming scorer and clears its temporary vectors after the reply.
+
+### Guest checks
+
+From `Kernel`, use one build for the exhaustive reference and one for the ordinary index.
 
 ```sh
+LUMADB_LINEAR=1 sh build.sh
+cp build/kernel.elf build/linear.elf
 sh build.sh
-python3 -B test_lumadb_search.py --bench 128
+python3 -B test_lumadb_search.py --bench 128 --reference build/linear.elf
+python3 -B test_fly_recall.py
 ```
 
-The [offline regression suite](test_lumadb_search.py) checks 24 German-to-English and English-to-German prompts against 12 target records, with no shared literal word between each prompt and its expected hit. These are curated checks of the trained topics. They cannot establish accuracy on unseen domains. The suite also checks the threshold, ties, updates, deletions, sequence reuse after compaction, reboot, isolation of assistant memory and an unchanged disk image across read-only queries.
+The [offline regression suite](test_lumadb_search.py) checks 24 German-to-English and English-to-German prompts against 12 target records, with no shared literal word between each prompt and its expected hit. These are curated checks of the trained topics. They cannot establish accuracy on unseen domains. The suite also checks the threshold, lexical bucket collisions, ties in long lists, an older row beating the recent prefix, cache invalidation on updates and deletions, sequence reuse after compaction, reboot, isolation of assistant memory and an unchanged disk image across read-only queries.
 
-The optional benchmark creates a second encrypted test volume, writes the requested number of keys and times a first query followed by 15 repeated queries. The timings include Python, QEMU, console processing and serial transport. Compare runs on the same host and emulator settings. Omit `--bench` to skip timing.
+The optional benchmark creates a second encrypted test volume with 1–2,032 keys. Both kernels search the same image. The test compares complete results, including percentages and tie order, for selective and broad queries. Timings are console round trips in milliseconds including Python, QEMU and serial transport. Each first sample begins with an uncached query after replay. Repeats can use the result cache. These times exclude mount and index construction. The reference build uses exhaustive, uncached scoring. It is also possible to supply a 1.0 kernel on these small volumes to compare with the original cached scan. Omit both optional arguments for the regression suite alone.
+
+For larger measurements, the [scale test](test_db_scale.py) creates an [expanded volume](LumaDB-Volumes.md) using the optional fixture kernel. The fixture guest measures 100,000 key lookups and 4,096 distinct selective vector queries per round. Each vector query uses a numeric term and checks its best result. The timed loop excludes key generation, serial I/O and formatting. The guest measurements describe this synthetic workload with the index already available.
+
+The ordinary kernel then searches the same volume as the exhaustive reference. The numeric query is selective. The query containing the common `row` term exercises a long posting list. This test also streams a full compaction into the second bank, so allow room for both banks.
+
+```sh
+LUMADB_BENCH=1 sh build.sh
+cp build/kernel.elf build/writer.elf
+LUMADB_LINEAR=1 sh build.sh
+cp build/kernel.elf build/linear.elf
+sh build.sh
+python3 -Bu test_db_scale.py --writer build/writer.elf --reference build/linear.elf
+```

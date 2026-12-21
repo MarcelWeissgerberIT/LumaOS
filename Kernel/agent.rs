@@ -608,13 +608,15 @@ pub fn wait_key(frames: &mut Frames, kernel: u64) -> u64 {
     wait_input(frames, kernel, false)
 }
 fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
+    // At a prompt or just after a byte, allow a short burst to arrive
+    // without sleeping for a timer tick between characters. Once idle,
+    // return to the smaller polling budget until the next input.
+    let mut budget = 512u64;
     loop {
         tick(frames, kernel);
         if notify {
             lumafly::notify();
         }
-        // Process short UART bursts without waiting a timer tick per byte.
-        let mut budget = 32u64;
         while budget > 0 {
             let flags: u64;
             unsafe {
@@ -625,6 +627,7 @@ fn wait_input(frames: &mut Frames, kernel: u64, notify: bool) -> u64 {
             }
             budget = budget - 1;
         }
+        budget = 32;
         crate::desktop::idle();
     }
 }

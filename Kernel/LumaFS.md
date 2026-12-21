@@ -4,9 +4,15 @@ LumaOS speichert Notizen, Ordner und Dateien auf dem verschlüsselten Laufwerk `
 
 **Die Passphrase lässt sich nicht zurücksetzen.** Sie wird beim ersten Start zweimal abgefragt. Für spätere Starts wird dieselbe Passphrase benötigt. Solange LumaOS läuft, sind Dateien im Gast zugänglich. Die Verschlüsselung ist für ruhende Daten gedacht. Die eigene Implementierung ist experimentell und hat kein unabhängiges Sicherheitsaudit durchlaufen.
 
+## Umstieg auf LumaDB 1.1
+
+**Vor dem ersten regulären Start die VM beenden und `data/LumaFS-0.6.img` vollständig sichern.** Desktop und Terminal erweitern bestehende 256- und 512-MiB-Abbilder automatisch, auch wenn du anschließend nur Daten liest. Der [Starter](launch.py) legt eine private Kopie an. Bei 256 MiB stellt der Gast außerdem die Dateisystem-Metadaten auf `LVAULT07` um. Erst nach erfolgreicher Prüfung von LumaFS und [LumaDB](LumaDB.md#deutsch) ersetzt die Kopie das alte Abbild. Bewahre die Sicherung für ältere Kernel auf.
+
+Das [erweiterte Abbild](LumaDB-Volumes.md#deutsch) enthält den 4-KiB-Kopf des Starters, 512 MiB LumaFS und zwei zusätzliche Bereiche zu je 1 GiB ausschließlich für LumaDB. Auf Dateisystemen mit Unterstützung für Sparse-Dateien belegen unbeschriebene Bereiche zunächst wenig Platz. Eine Sicherung kann die gesamte logische Größe benötigen. Die automatische Verdichtung macht Platz innerhalb von LumaDB wiederverwendbar. Der belegte Speicher auf dem Host kann dabei gleich bleiben.
+
 ## Große Programme ab LumaOS 0.9.2
 
-Passt ein Programmpaket einschließlich 32-Byte-Kopf nicht in die 120-MiB-Dateigrenze, richtet der Starter ein 512-MiB-Laufwerk ein. Der [Codex-Test](test_codex.py) prüft den Umstieg mit einem bestehenden Text, einem fehlerhaften Paket und der unveränderten Codex CLI. Der normale Systemstart lässt ein bestehendes 256-MiB-Laufwerk im bisherigen Format.
+Einzelne Dateiübertragungen und App-Installationen funktionieren auch ohne die LumaDB-Erweiterung. Passt ein Programmpaket einschließlich 32-Byte-Kopf nicht in die 120-MiB-Dateigrenze eines alten 256-MiB-Laufwerks, erweitert der Starter LumaFS auf 512 MiB. Der [Codex-Test](test_codex.py) prüft den Umstieg mit einem bestehenden Text, einem fehlerhaften Paket und der unveränderten Codex CLI.
 
 **Vor einer dauerhaften Installation die VM beenden und das vollständige Abbild sichern.** Der Starter vergrößert zunächst eine private Kopie. Der Gast prüft die alte Generation, erweitert die Blockzuordnung und schreibt die neue Generation mit der bisherigen Passphrase. Erst nach erfolgreicher Installation ersetzt der Starter das alte Abbild am selben Pfad. Für die Kopie und die Eingabedatei wird zusätzlicher freier Speicher auf dem Host benötigt. Fehlt im Gast Platz für die neuen Blöcke, wird der Import abgewiesen.
 
@@ -83,7 +89,7 @@ Der [Starter](launch.py) überträgt beim Import nur die gewählte Datei in eine
 | Eigene Dateien und Ordner zusammen | 255 |
 | Direkte Einträge je Ordner | 42 |
 | Text im Notizfenster | 0 bis 4096 Bytes |
-| Dateigrenze | 120 MiB bei 256 MiB Laufwerksgröße, 384 MiB plus 32 Bytes bei 512 MiB |
+| Dateigrenze | 120 MiB bei `LVAULT06`, 384 MiB plus 32 Bytes bei `LVAULT07` mit und ohne LumaDB-Erweiterung |
 | Datenbereich für Dateien über 4096 Bytes | 4.000 oder 8.096 Blöcke zu je 64 KiB, insgesamt 250 oder 506 MiB |
 | Datei- und Ordnernamen | 1 bis 15 druckbare ASCII-Zeichen |
 | Pfad für Import und Export | bis 128 ASCII-Zeichen einschließlich der Trennzeichen |
@@ -94,7 +100,7 @@ Der [Dateibaum](fs/tree.rs) behält beim Umbenennen und Verschieben die Datei-ID
 
 ## Bestehende Laufwerke und Sicherung
 
-Beim ersten regulären Start prüft der Starter im Verzeichnis `data` zuerst `LumaFS-0.5.img`, dann `LumaFS-0.4.img`. Eine vorhandene ältere Version wird als Kopie in den Gast geladen. Der Kernel prüft alle 32 MiB des alten Profils, übernimmt die feste Notiz und den Dateibaum und schreibt die neue verschlüsselte Version. Der Import ist nur auf einem vollständig leeren Ziel möglich. Bei einer vorhandenen älteren Version vor der ersten Dateiübertragung einmal regulär starten.
+Fehlt `data/LumaFS-0.6.img`, prüft der Starter beim ersten regulären Start im Verzeichnis `data` zuerst `LumaFS-0.5.img`, dann `LumaFS-0.4.img`. Eine vorhandene ältere Version wird als Kopie in den Gast geladen. Der Kernel prüft alle 32 MiB des alten Profils, übernimmt die feste Notiz und den Dateibaum und schreibt die neue verschlüsselte Version. Der Import ist nur auf einem vollständig leeren Ziel möglich. Bei einer vorhandenen älteren Version vor der ersten Dateiübertragung einmal regulär starten.
 
 **Das alte Abbild bleibt unverändert und unverschlüsselt.** Änderungen im neuen Laufwerk werden nicht zurückgeschrieben. Wenn der Gast die alte Version ablehnt, die alte Datei sichern und die Ursache prüfen. Für ein Backup der neuen Version QEMU beenden und `data/LumaFS-0.6.img` vollständig einschließlich des Kopfes kopieren. Die Passphrase getrennt aufbewahren. Das 0.6-Abbild hat ein eigenes Format. exFAT-Reparaturprogramme sind dafür ungeeignet.
 
@@ -108,14 +114,16 @@ Dateinamen, Verzeichnisse, Zuordnungen, Dateilängen, Notiz und Nutzdaten werden
 
 ### Schreiben und Wiederöffnen
 
-Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät mit MMIO-Version 2 und Queue 0. CPU 0 sendet einen Auftrag nach dem anderen mit höchstens 128 KiB und prüft Antwortlänge, Status und Zeitlimit. Bei 256 MiB gibt es 524.288 Sektoren zu je 512 Bytes, bei 512 MiB sind es 1.048.576. Die Offsets in der Tabelle gelten aus Sicht des Gastes, also ab dem Ende des 4096-Byte-Kopfes des Starters.
+Der [VirtIO-Treiber](storage.rs) verwendet für LumaFS ein eigenes Blockgerät mit MMIO-Version 2 und Queue 0. CPU 0 sendet einen Auftrag nach dem anderen mit höchstens 128 KiB und prüft Antwortlänge, Status und Zeitlimit. Die alten Laufwerke haben 524.288 oder 1.048.576 Sektoren zu je 512 Byte. Das erweiterte Laufwerk hat 5.242.880 Sektoren (2,5 GiB). Der Starter kennzeichnet es mit `LUMADB11` ab Byte 40 des 4096-Byte-Kopfes auf dem Host. Die Gast-Offsets beginnen direkt hinter diesem Kopf.
 
 | Gast-Offset | Inhalt |
 |---|---|
 | `0` | 512-Byte-Sektor mit `LVAULT06` oder `LVAULT07`, Auswahl A/B, Nonce und 16-Byte-Tag für die Metadaten |
 | `0x1000` bis vor `0x200000` | [LumaDB](LumaDB.md#deutsch) mit zwei Kopfsektoren und einem unabhängigen verschlüsselten Log |
 | `0x200000` und `0x400000` | Abwechselnd genutzte, verschlüsselte Metadatenbereiche zu je `0x150000` bzw. `0x190000` Bytes plus optional `0x18000` Bytes |
-| `0x600000` bis zum Ende | Verschlüsselte Blöcke für große Dateien |
+| `0x600000` bis vor `0x10000000` bei `LVAULT06` bzw. `0x20000000` bei `LVAULT07` | Verschlüsselte Blöcke für große Dateien |
+| `0x20000000` bis vor `0x60000000` | Erweiterung der ersten LumaDB-Bank ab Eintrag 2.033 |
+| `0x60000000` bis vor `0xa0000000` | Erweiterung der zweiten LumaDB-Bank ab Eintrag 2.033 |
 
 Beim Öffnen prüft der [Kernel](vault.rs) zuerst die Authentifizierung des aktiven Metadatenbereichs einschließlich des ersten Sektors. Erst danach wertet er die enthaltenen Längen und Verweise aus. Der Bereich enthält den Verzeichnisindex, die Notiz, kleine Dateien und die Zuordnung aller großen Dateien. Jeder [Datenblock](vault/blocks.rs) hat einen eigenen Authentifizierungstag. Die Datei-ID, die logische Position und die physische Blocknummer werden mitgeprüft. Ein Datenblock wird beim Lesen geprüft. Mit `python3 launch.py --monitor` und der Taste `k` lässt sich zusätzlich eine Leseprüfung sämtlicher großer Dateien auslösen.
 
@@ -162,6 +170,7 @@ Nach dem Build im Verzeichnis `Kernel` ausführen. QEMU und Python 3 werden auf 
 
 ```sh
 python3 test_vault.py --large
+python3 -B test_db_volume.py
 python3 -B test_script_state.py
 python3 test_persistence.py
 python3 desktop.py --check

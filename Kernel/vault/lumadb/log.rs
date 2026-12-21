@@ -39,7 +39,11 @@ const SERIAL: u64 = BASE + 40;
 const EPOCH: u64 = BASE + 48;
 const PIN: u64 = BASE + 56;
 const SHADOW: u64 = END;
-const WIDTH: u64 = CAPACITY * SECTOR;
+const WIDTH: u64 = SMALL * SECTOR;
+const GIB: u64 = 1 << 30;
+const BULK: u64 = 4096;
+const ANCHOR: u64 = BASE + 0x2000;
+const FENCE: u64 = BASE + 0x2200;
 const INVALID: u64 = MAX;
 
 pub(super) fn pinned() -> u64 {
@@ -55,8 +59,40 @@ fn bank(epoch: u64) -> u64 {
         OTHER
     }
 }
+// The first 2032 sectors of both banks never move. Extra sectors
+// are charged to the corresponding sparse extent, never to file blocks.
+fn address(generation: u64, seq: u64) -> u64 {
+    if seq <= SMALL {
+        bank(generation) + (seq - 1) * SECTOR
+    } else {
+        (512 << 20) + (generation & 1) * GIB + (seq - SMALL - 1) * SECTOR
+    }
+}
 fn offset(seq: u64) -> u64 {
-    bank(epoch()) + (seq - 1) * SECTOR
+    address(epoch(), seq)
+}
+fn allocation(n: u64) -> u64 {
+    if n <= SMALL {
+        return SMALL;
+    }
+    let mut cap = 4096u64;
+    while cap < n {
+        cap = cap << 1;
+    }
+    cap
+}
+// Do not let a single request straddle the filesystem metadata gap.
+fn chunk(seq: u64, remaining: u64) -> u64 {
+    let n = if remaining > (BUFFER_SIZE >> 9) {
+        BUFFER_SIZE >> 9
+    } else {
+        remaining
+    };
+    if seq <= SMALL && n > SMALL + 1 - seq {
+        SMALL + 1 - seq
+    } else {
+        n
+    }
 }
 
 fn decode_head(p: u64, raw: u64, offset: u64) -> u64 {
@@ -66,7 +102,13 @@ fn decode_head(p: u64, raw: u64, offset: u64) -> u64 {
     }
     let n = get(p + SEQ_NO);
     let serial = get(p + 64);
-    if n > CAPACITY || get(p + 80) > n + 1 || !zeros(p + 88, TAG - 88) {
+    let extent = get(p + 88);
+    if n > maximum() || get(p + 80) > n + 1 || !zeros(p + 96, TAG - 96) {
+        return INVALID;
+    }
+    if (extent == 0 && n > SMALL)
+        || (extent != 0 && (!expanded() || serial == 0 || extent != allocation(n)))
+    {
         return INVALID;
     }
     if serial == 0 {
@@ -75,7 +117,12 @@ fn decode_head(p: u64, raw: u64, offset: u64) -> u64 {
         }
         return n;
     }
-    if get(p + 72) > serial || serial < ((n + MAX_BATCH - 1) >> 4) {
+    let minimum = if extent == 0 {
+        (n + MAX_BATCH - 1) >> 4
+    } else {
+        (n + BULK - 1) >> 12
+    };
+    if get(p + 72) > serial || serial < minimum {
         return INVALID;
     }
     serial
@@ -96,7 +143,7 @@ pub(super) const HZ: u64 = BASE + 0x110;
 const JOBS: u64 = BASE + 0x200;
 const STRIDE: u64 = 128;
 
-fn counter() -> u64 {
+pub(super) fn counter() -> u64 {
     let ticks: u64;
     unsafe {
         asm!("dsb ish", "isb", "mrs {}, cntpct_el0", "isb",
@@ -128,7 +175,7 @@ pub(super) fn worker(cpu: u64) {
     let job = JOBS + cpu * STRIDE;
     let begin = get(job);
     let end = get(job + 8);
-    if begin > end || end > CAPACITY {
+    if begin > end || end > capacity() {
         return;
     }
     let mut seq = begin + 1;
@@ -177,6 +224,7 @@ fn rebuild(chosen: u64, n: u64) -> bool {
         }
         seq = seq + 1;
     }
+    vector::prepare();
     let elapsed = counter() - start;
     let hz: u64;
     unsafe {
@@ -188,16 +236,31 @@ fn rebuild(chosen: u64, n: u64) -> bool {
     true
 }
 
-fn read_bank(dev: u64) -> bool {
+// Keep only the committed prefix and a bounded read-ahead window in
+// memory. Before reusing any destination compare it to its raw copy.
+fn load_to(dev: u64, target: u64) -> bool {
+    let mut i = get(LOADED);
+    while i < target {
+        let n = chunk(i + 1, target - i);
+        set(LOADED, i + n);
+        if !storage::io(dev, IN, offset(i + 1), n * SECTOR, record(i + 1)) {
+            return false;
+        }
+        i = i + n;
+    }
+    true
+}
+fn transfer_rows(dev: u64, generation: u64, seq: u64, p: u64, len: u64, writing: bool) -> bool {
     let mut i = 0u64;
-    while i < WIDTH {
-        let left = WIDTH - i;
-        let n = if left > BUFFER_SIZE {
-            BUFFER_SIZE
-        } else {
-            left
-        };
-        if !storage::io(dev, IN, bank(epoch()) + i, n, CACHE_DB + i) {
+    while i < len {
+        let n = chunk(seq + i, len - i);
+        let at = address(generation, seq + i);
+        let src = p + i * SECTOR;
+        if writing {
+            if !storage::io(dev, OUT, at, n * SECTOR, src) {
+                return false;
+            }
+        } else if !check(dev, at, src, n * SECTOR) {
             return false;
         }
         i = i + n;
@@ -205,7 +268,7 @@ fn read_bank(dev: u64) -> bool {
     true
 }
 
-pub(super) fn replay(dev: u64, boot: bool) -> u64 {
+pub(super) fn replay(dev: u64) -> u64 {
     if START + WIDTH > OTHER
         || OTHER + WIDTH > FIRST
         || SHADOW + WIDTH > 0xceb0_0000
@@ -220,7 +283,7 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
         return DAMAGED;
     }
     if a != 0 && b != 0 {
-        if a == b && !equal(A + SEQ_NO, B + SEQ_NO, 48) {
+        if a == b && !equal(A + SEQ_NO, B + SEQ_NO, 56) {
             return DAMAGED;
         }
         if a > b + 1 || b > a + 1 {
@@ -240,7 +303,27 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
     if a != b {
         set(RECOVERED, 1);
     }
-    if !read_bank(dev) {
+    load_prefix(dev, n, chosen, true)
+}
+
+fn load_prefix(dev: u64, n: u64, chosen: u64, boot: bool) -> u64 {
+    // A staged upgrade still contains a legacy log. Check its entire
+    // unused tail before authorizing replacement of the original image.
+    let legacy = !expanded() || (boot && (get(CONTROL + 104) == 1 || get(CONTROL + 88) == 1));
+    if legacy && n > SMALL {
+        return DAMAGED;
+    }
+    set(ALLOCATED, allocation(n));
+    clear(table(), buckets() * 8);
+    clear(bits(), ((capacity() + 63) >> 6) * 8);
+    let read = if legacy {
+        SMALL
+    } else if n + MAX_BATCH > maximum() {
+        maximum()
+    } else {
+        n + MAX_BATCH
+    };
+    if !load_to(dev, read) {
         return IO;
     }
     if boot {
@@ -248,7 +331,7 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
             return IO;
         }
         let mut i = 1u64;
-        while i <= CAPACITY {
+        while i <= get(LOADED) {
             if equal(RANDOM, record(i) + 16, 16) {
                 return IO;
             }
@@ -257,7 +340,7 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
     }
     // The first publication may be a snapshot of an empty database.
     // A torn first head with its untouched zero peer is uncommitted.
-    if serial == 0 && !zeros(RAW_A, SECTOR) {
+    if get(SERIAL) == 0 && !zeros(RAW_A, SECTOR) {
         set(RECOVERED, 1);
     }
     if n > 0 {
@@ -266,19 +349,24 @@ pub(super) fn replay(dev: u64, boot: bool) -> u64 {
     if !rebuild(chosen, n) {
         return DAMAGED;
     }
-    let mut seq = n + 1;
-    // A previous transaction may have stopped after writing any subset
-    // of its sectors. Discard only a bounded, unpublished suffix.
-    let mut tail = 0u64;
-    while seq <= CAPACITY && tail < MAX_BATCH {
-        if !zeros(record(seq), SECTOR) {
+    // On extended media a zero sector fences the committed prefix
+    // from old inactive-bank contents. Only the first pending sector
+    // matters. Original 1.0 media retain the strict unused-bank check.
+    if !legacy {
+        if n < maximum() && !zeros(record(n + 1), SECTOR) {
             set(RECOVERED, 1);
         }
-        tail = tail + 1;
-        seq = seq + 1;
-    }
-    if seq <= CAPACITY && !zeros(record(seq), (CAPACITY + 1 - seq) * SECTOR) {
-        return DAMAGED;
+    } else {
+        let mut seq = n + 1;
+        while seq <= SMALL && seq <= n + MAX_BATCH {
+            if !zeros(record(seq), SECTOR) {
+                set(RECOVERED, 1);
+            }
+            seq = seq + 1;
+        }
+        if seq <= SMALL && !zeros(record(seq), (SMALL + 1 - seq) * SECTOR) {
+            return DAMAGED;
+        }
     }
     OK
 }
@@ -338,6 +426,9 @@ fn commit(dev: u64, n: u64, last: u64, epoch: u64, pin: u64) -> bool {
         set(NEW_HEAD + 64, get(SERIAL) + 1);
         set(NEW_HEAD + 72, epoch);
         set(NEW_HEAD + 80, pin);
+        if expanded() {
+            set(NEW_HEAD + 88, allocation(n));
+        }
         if !head(dev, if pass == 0 { first } else { second }) {
             return false;
         }
@@ -361,14 +452,128 @@ pub(super) fn pin(marker: u64) -> u64 {
     }
     OK
 }
-pub(super) fn append(entries: u64, len: u64) -> u64 {
-    if len == 0 || len > MAX_BATCH || count() + len > CAPACITY {
+// Rehash only when the power-of-two bucket count actually changes.
+// Tombstones remain indexed until compaction so history is traversable.
+fn grow(required: u64) {
+    let next = allocation(required);
+    if next <= capacity() {
+        return;
+    }
+    let old = buckets();
+    let old_table = table();
+    let used = ((capacity() + 63) >> 6) * 8;
+    set(ALLOCATED, next);
+    clear(bits() + used, ((next + 63) >> 6) * 8 - used);
+    if old != buckets() {
+        // Move only the latest entry per key, including tombstones.
+        // No key rereads or record scan on a resize.
+        set(SIDE, 1 - get(SIDE));
+        let base = table();
+        let mask = buckets() - 1;
+        clear(base, (mask + 1) * 8);
+        let mut i = 0u64;
+        while i < old {
+            let entry = get(old_table + i * 8);
+            if entry != 0 {
+                let mut at = (entry >> 22) & mask;
+                while get(base + at * 8) != 0 {
+                    at = (at + 1) & mask;
+                }
+                set(base + at * 8, entry);
+            }
+            i = i + 1;
+        }
+        clear(old_table, old * 8);
+    }
+}
+
+// Compute a reclaimable count without scanning the entire log.
+// Private records and reset markers count against capacity as well.
+fn retained() -> u64 {
+    let mut n = live();
+    let mut i = 1u64;
+    while i < 256 {
+        let seq = get(APP_INDEX + i * 8);
+        if seq != 0 && retain(seq) {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    i = 1;
+    while i <= MAX_BATCH {
+        if get(FLY_INDEX + i * 8) != 0 {
+            n = n + 1;
+        }
+        i = i + 1;
+    }
+    n
+}
+
+fn make_room(len: u64) -> u64 {
+    if count() + len <= capacity() {
+        return OK;
+    }
+    if !expanded() {
         return FULL;
+    }
+    let needed = count() + len;
+    if pinned() == 0 {
+        let kept = retained();
+        if kept + len > maximum() {
+            return FULL;
+        }
+        // Amortize bank switches. At the hard limit recover any space
+        // that is sufficient to admit this batch.
+        if (kept < count() && (count() - kept) * 4 >= count()) || needed > maximum() {
+            let code = compact(0);
+            if code != OK {
+                return code;
+            }
+        }
+    }
+    if count() + len > maximum() {
+        return FULL;
+    }
+    grow(count() + len);
+    OK
+}
+
+// Never infer liveness from old bytes beyond the published prefix.
+// An explicit zero terminator avoids reporting a stale sector as a
+// crash on the next boot. On fresh sparse extents no write is needed.
+fn fence(dev: u64, generation: u64, n: u64, force: bool) -> bool {
+    if n == maximum() || (!force && zeros(record(n + 1), SECTOR)) {
+        return true;
+    }
+    clear(FENCE, SECTOR);
+    persist(dev, address(generation, n + 1), FENCE, SECTOR)
+}
+pub(super) fn append(entries: u64, len: u64) -> u64 {
+    if len == 0 || len > BULK || (!expanded() && len > MAX_BATCH) {
+        return FULL;
+    }
+    let code = make_room(len);
+    if code != OK {
+        return code;
     }
     let dev = storage::device();
     let start = count() + 1;
-    let at = offset(start);
-    if !current(dev) || !check(dev, at, record(start), len * SECTOR) {
+    let n = count() + len;
+    let need = if n == maximum() { n } else { n + 1 };
+    if !current(dev) {
+        return failed();
+    }
+    if need > get(LOADED) {
+        let ahead = if need + 255 > maximum() {
+            maximum()
+        } else {
+            need + 255
+        };
+        if !load_to(dev, ahead) {
+            return failed();
+        }
+    }
+    if !transfer_rows(dev, epoch(), start, record(start), len, false) {
         return failed();
     }
     let mut i = 0u64;
@@ -379,33 +584,44 @@ pub(super) fn append(entries: u64, len: u64) -> u64 {
         if start + i > 1 {
             copy(p + LINK, last + TAG, 16);
         }
-        if !seal(p, ENTRY_MAGIC, at + i * SECTOR) {
+        if !seal(p, ENTRY_MAGIC, offset(start + i)) {
             return failed();
         }
         last = p;
         i = i + 1;
     }
-    if !persist(dev, at, entries, len * SECTOR)
-        || !commit(dev, start + len - 1, last, epoch(), pinned())
+    // One barrier per batch, including writes across the extent boundary.
+    if !transfer_rows(dev, epoch(), start, entries, len, true)
+        || !storage::flush(dev)
+        || !transfer_rows(dev, epoch(), start, entries, len, false)
     {
+        return failed();
+    }
+    if expanded() && n < maximum() && !zeros(record(n + 1), SECTOR) {
+        if !fence(dev, epoch(), n, false) {
+            return failed();
+        }
+        clear(record(n + 1), SECTOR);
+    }
+    if !commit(dev, n, last, epoch(), pinned()) {
         return failed();
     }
     copy(LAST, last, SECTOR);
     copy(record(start), entries, len * SECTOR);
     i = 0;
     while i < len {
-        if !open(record(start + i), ENTRY_MAGIC, at + i * SECTOR) || !publish(start + i) {
+        if !open(record(start + i), ENTRY_MAGIC, offset(start + i)) || !publish(start + i) {
             damage();
             return DAMAGED;
         }
         i = i + 1;
     }
+    vector::prepare();
     OK
 }
 
-// Prepare an entirely new chain in the inactive bank. Do not touch the
-// source bank until publication has finished. The next compaction can
-// reuse it. Rebuild from disk through the normal verifier before serving.
+// Stream into the other bank. One 128 KiB buffer suffices for any
+// capacity. Flush and authenticate the whole bank before either head moves.
 pub(super) fn compact(drop: u64) -> u64 {
     let dev = storage::device();
     if !current(dev) {
@@ -414,11 +630,11 @@ pub(super) fn compact(drop: u64) -> u64 {
     let next = epoch() + 1;
     let mut seq = 1u64;
     let mut n = 0u64;
-    let mut last = 0u64;
-    clear(SHADOW, WIDTH);
+    let mut buffered = 0u64;
     while seq <= count() {
         if seq != drop && retain(seq) {
-            let p = SHADOW + n * SECTOR;
+            let p = SHADOW + buffered * SECTOR;
+            clear(p, SECTOR);
             copy(
                 p + CONTROL_WORD,
                 record(seq) + CONTROL_WORD,
@@ -426,26 +642,58 @@ pub(super) fn compact(drop: u64) -> u64 {
             );
             set(p + SEQ_NO, n + 1);
             if n > 0 {
-                copy(p + LINK, last + TAG, 16);
+                copy(p + LINK, ANCHOR + TAG, 16);
             }
-            if !seal(p, ENTRY_MAGIC, bank(next) + n * SECTOR) {
+            if !seal(p, ENTRY_MAGIC, address(next, n + 1)) {
                 return failed();
             }
-            last = p;
+            copy(ANCHOR + TAG, p + TAG, 16);
             n = n + 1;
+            buffered = buffered + 1;
+            if buffered == (BUFFER_SIZE >> 9) {
+                if !transfer_rows(dev, next, n + 1 - buffered, SHADOW, buffered, true) {
+                    return failed();
+                }
+                buffered = 0;
+            }
         }
         seq = seq + 1;
     }
-    if !persist(dev, bank(next), SHADOW, WIDTH) || !commit(dev, n, last, next, 0) {
+    if buffered != 0 && !transfer_rows(dev, next, n + 1 - buffered, SHADOW, buffered, true) {
         return failed();
     }
-    empty();
-    let result = replay(dev, false);
-    if result == IO {
+    if n == maximum() {
+        if !storage::flush(dev) {
+            return failed();
+        }
+    } else if expanded() {
+        if !fence(dev, next, n, true) {
+            return failed();
+        }
+    } else if n < SMALL {
+        let bytes = (SMALL - n) * SECTOR;
+        clear(SHADOW, bytes);
+        if !persist(dev, address(next, n + 1), SHADOW, bytes) {
+            return failed();
+        }
+    }
+    // Rebuild once from the durable copy. This verifies the entire chain
+    // against the final tag held in RAM while the old heads remain valid.
+    // CPU 0 excludes readers and preserves pending transactions here.
+    clear(ANCHOR + LINK, 16);
+    if n > 0 {
+        copy(ANCHOR + LINK, ANCHOR + TAG, 16);
+    }
+    reset_index();
+    set(EPOCH, next);
+    if load_prefix(dev, n, ANCHOR, false) != OK
+        || get(RECOVERED) != 0
+        // A large copy may take seconds. Recheck the volume, unchanged
+        // old heads and the new encrypted tail before switching banks.
+        || !current(dev)
+        || !commit(dev, n, ANCHOR, next, 0)
+    {
         return failed();
     }
-    if result != OK {
-        damage();
-    }
-    result
+    OK
 }

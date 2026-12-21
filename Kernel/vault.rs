@@ -110,6 +110,16 @@ fn set(p: u64, v: u64) {
 pub fn mode() -> bool {
     get(CONTROL) == MODE
 }
+pub fn expanded() -> bool {
+    mode() && size() != SIZE && get(CONTROL + 96) == 1
+}
+pub fn device_size() -> u64 {
+    if expanded() {
+        size() + (2 << 30)
+    } else {
+        size()
+    }
+}
 pub fn classic() -> bool {
     get(CONTROL) == 0
 }
@@ -288,7 +298,7 @@ fn legacy(template: u64) -> bool {
         && zeros(LEGACY + PREFIX, crate::exfat::SIZE - PREFIX)
 }
 fn initialize(dev: u64, template: u64) -> bool {
-    if !check(dev, 0, 0, size()) {
+    if !check(dev, 0, 0, device_size()) {
         return false;
     }
     clear(PLAIN, META07 + EXTRA);
@@ -401,6 +411,13 @@ pub fn mount(dev: u64, template: u64) -> bool {
     // only the database. A transport failure still stops the whole device.
     if !lumadb::mount(dev) {
         return false;
+    }
+    // The launcher stages an upgrade in a private copy. Authorize its
+    // publication only after both the filesystem and the log verified.
+    if expanded() && (growing || get(CONTROL + 104) == 1) {
+        if !lumadb::mounted() || (growing && !commit(dev)) {
+            return false;
+        }
     }
     if size() == SIZE {
         say!(b"STORAGE OPEN LumaFS06 encrypted=on disk=256MiB\r\n\0");
