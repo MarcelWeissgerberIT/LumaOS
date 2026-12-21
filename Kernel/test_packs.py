@@ -52,9 +52,9 @@ def terminal(disk, password):
             if last:
                 ask(show, message('ACTIVE_PROJECT'), last)
             last = create.split()[-1]
-            ask(create, message('PROJECT_CREATED'), last + '/Plan.txt')
+            ask(create, message('PROJECT_CREATED'), last + '/Plan.md')
             ask(show, message('ACTIVE_PROJECT'), last)
-            ask(search, 'Plan.txt', heading)
+            ask(search, 'Plan.md', heading)
             ask(read, heading)
             print('PACK PASS |', code, last, heading, file=report, flush=True)
 
@@ -62,7 +62,7 @@ def terminal(disk, password):
         require(tty and b'| ohje |' in uart.until(b'Luma > '), 'Restart did not restore Finnish')
         uart.send(b'avaa projekti Han\r')
         uart.until(b'Luma > ')
-        uart.send(b'lue tiedosto Plan.txt\r')
+        uart.send(b'lue tiedosto Plan.md\r')
         require('待解决的问题' in uart.until(b'Luma > ').decode('utf-8'), 'Lost original UTF-8 plan')
 
     report = sys.stdout
@@ -74,7 +74,7 @@ def terminal(disk, password):
 
 
 def graphical(tmp, disk, password):
-    fixture = tmp / 'Utf8.txt'
+    fixture = tmp / 'Utf8.md'
     prefix = 'Français · città · Suomi · ' + '项目' * 40
     fixture.write_text(prefix + 'é文', encoding='utf-8')
     launch.start(launch.options().parse_args(['--import-file', str(fixture)]), disk, password)
@@ -113,7 +113,7 @@ def graphical(tmp, disk, password):
             wanted = (prefix + 'OK').encode('utf-8')
             desktop.expect_event(vm, lambda: vm.key('s', 'ctrl'), f'WM SAVED bytes={len(wanted):#x}')
             require('APP STOP' not in vm.log(), 'Guest app stopped')
-    result = tmp / 'Result.txt'
+    result = tmp / 'Result.md'
     launch.start(launch.options().parse_args(['--export-file', fixture.name, '--to', str(result)]),
                  disk, password)
     require(result.read_bytes() == wanted, 'Editing corrupted Unicode text')

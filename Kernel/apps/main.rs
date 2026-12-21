@@ -198,6 +198,10 @@ impl App {
 mod editor;
 mod files;
 mod fly;
+mod markdown;
+#[path = "../markdown_name.rs"]
+mod markdown_name;
+use self::markdown_name::proposed_name;
 mod planner;
 mod widths;
 use editor::Editor;
@@ -208,14 +212,25 @@ fn notes(ui: &App) {
     let total = get(ui.d + DOCUMENT_SIZE);
     let offset = get(ui.d + DOCUMENT_OFFSET);
     let large = total > 4096;
+    let md = !large && markdown::matches(ui.d + NAME);
+    let preview = md && get(s + 40) != 0;
     let rows = div(ui.h - 187, 23);
     let foot = ui.h - 64;
     if ui.ev == LOAD {
         e.len = ui.a;
-        // Open generated project notes at their heading, even when long.
-        e.pos = if large || ui.b == LUMAFLY { 0 } else { e.len };
+        // Reports open at their heading. Empty plans are ready for a task.
+        let fallback = if ui.b == LUMAFLY { 0 } else { e.len };
+        e.pos = if large {
+            0
+        } else if md {
+            markdown::initial_cursor(&e, fallback)
+        } else {
+            fallback
+        };
         e.dirty = false;
         set(s + 32, 0);
+        set(s + 40, 0);
+        set(s + 48, 0);
     } else if ui.ev == REPLY {
         if ui.a != 0 {
             e.dirty = false;
@@ -229,6 +244,11 @@ fn notes(ui: &App) {
         ui.request(BROWSE, 1, 0);
     } else if !large && (ui.key(19) || ui.hit(ui.w - 184, foot, 160, 40)) {
         ui.request(SAVE, 0, e.len);
+    } else if md && ui.hit(ui.w - 160, 60, 136, 32) {
+        set(s + 40, if preview { 0 } else { 1 });
+        set(s + 48, 0);
+    } else if preview && ui.ev != DRAW {
+        markdown::scroll(ui);
     } else if ui.ev == KEY {
         if !large || (ui.a >= 140 && ui.a <= 143) {
             e.edit(ui.a);
@@ -241,15 +261,34 @@ fn notes(ui: &App) {
             ui.num(ui.w - 240, 73, MINT, total);
             label!(ui, ui.w - 119, 73, SOFT, desktop::NOTES_BYTES.ptr());
         } else {
-            ui.num(ui.w - 172, 73, SOFT, e.len);
-            label!(ui, ui.w - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
+            let right = if md { ui.w - 136 } else { ui.w };
+            ui.num(right - 172, 73, SOFT, e.len);
+            label!(ui, right - 116, 73, SOFT, desktop::NOTES_CAPACITY.ptr());
+            if md {
+                ui.control(ui.w - 160, 60, 136, 32, 10, LIT);
+                ui.center(
+                    ui.w - 160,
+                    69,
+                    136,
+                    PEACH,
+                    if preview {
+                        desktop::NOTES_EDIT.addr()
+                    } else {
+                        desktop::NOTES_PREVIEW.addr()
+                    },
+                );
+            }
         }
         ui.panel(23, 97, ui.w - 46, ui.h - 178, 15, LINE);
         ui.panel(24, 98, ui.w - 48, ui.h - 180, 14, INK);
-        if e.len == 0 {
-            label!(ui, 42, 111, SOFT, desktop::NOTES_PLACEHOLDER.ptr());
+        if preview {
+            markdown::paint(ui, &e);
+        } else {
+            if e.len == 0 {
+                label!(ui, 42, 111, SOFT, desktop::NOTES_PLACEHOLDER.ptr());
+            }
+            e.paint(ui, 36, 111, rows);
         }
-        e.paint(ui, 36, 111, rows);
         if large {
             if get(s + 32) != 0 {
                 label!(ui, 26, foot + 13, PEACH, desktop::NOTES_READ_ERROR.ptr());

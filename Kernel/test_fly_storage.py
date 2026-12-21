@@ -70,7 +70,7 @@ def replace_project(disk, password, new_text):
             select_project()
             desktop.file_action(vm, 'ret', 5)
             vm.key('n')
-            vm.type('Plan.txt')
+            vm.type('Plan.md')
             desktop.file_action(vm, 'ret', 6)
             desktop.file_action(vm, 'ret', 5)
             vm.type(new_text)
@@ -98,7 +98,7 @@ def test_storage(tmp):
         return secret
 
     with console(disk, password) as uart:
-        ask(uart, 'create a project Orbit', 'Project created', 'Orbit/Plan.txt')
+        ask(uart, 'create a project Orbit', 'Project created', 'Orbit/Plan.md')
         ask(uart, 'fly remember drink ' + fact, 'Remembered locally')
         ask(uart, 'fly backup 1d Orbit', 'Orbit')
         ask(uart, 'fly every 1w ' + reminder, reminder)
@@ -119,7 +119,7 @@ def test_storage(tmp):
         ask(uart, 'fly project 1', 'No matching memory')
         ask(uart, 'fly run 1', 'Check the backup target or disk')
         ask(uart, 'list', '1 entry', 'Orbit/')
-        ask(uart, 'read Orbit/Plan.txt', 'Second')
+        ask(uart, 'read Orbit/Plan.md', 'Second')
         ask(uart, 'fly cancel 1', 'Task removed')
         ask(uart, 'fly auto off', 'Recent project memory is off')
         ask(uart, 'use project Orbit', 'Active project')
@@ -134,7 +134,7 @@ def test_storage(tmp):
         ask(uart, 'fly agenda 2', reminder)
         # A nonzero lifetime must migrate with the scheduled target.
         ask(uart, 'fly run 1', 'Fly-001')
-        ask(uart, 'read Fly-001/Plan.txt', 'Second')
+        ask(uart, 'read Fly-001/Plan.md', 'Second')
         ask(uart, 'use project Orbit', 'Active project')
     check_disk(disk, True, fact, reminder, 'Fly-001')
     with console(disk, password) as uart:
@@ -152,8 +152,8 @@ def test_storage(tmp):
         ask(uart, 'fly project', 'Nothing saved yet')
         ask(uart, 'fly agenda 1', 'Check the backup target or disk', 'Runs 1', 'Fly-001')
         ask(uart, 'list', '2 entries', 'Orbit/', 'Fly-001/')
-        ask(uart, 'read Orbit/Plan.txt', 'Third')
-        ask(uart, 'read Fly-001/Plan.txt', 'Second')
+        ask(uart, 'read Orbit/Plan.md', 'Third')
+        ask(uart, 'read Fly-001/Plan.md', 'Second')
         ask(uart, 'fly forget all', 'Tasks are unchanged')
         ask(uart, 'fly memory drink', 'No matching memory')
         ask(uart, 'fly agenda 2', reminder)

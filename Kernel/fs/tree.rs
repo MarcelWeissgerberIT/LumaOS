@@ -112,8 +112,9 @@ fn equal(lhs: u64, src: u64, n: u64) -> bool {
 }
 
 fn reserved(p: u64, src: u64, n: u64) -> bool {
-    // The UI shows the 0.4 note alongside the contents of USER.
-    p == ROOT && n == 8 && equal(super::note_name(), src, n)
+    // Restore runs before storage goes online. Use the validated cache header.
+    let note = super::note_name(unsafe { read(STATE) });
+    p == ROOT && n == note.len && equal(note.name, src, n)
 }
 fn child_of(id: u64, p: u64) -> bool {
     kind(id) != 0 && up(id) == p

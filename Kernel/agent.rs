@@ -154,6 +154,8 @@ fn token_byte(p: u64) -> u64 {
 mod dialog;
 mod jobs;
 mod lumafly;
+#[path = "markdown_name.rs"]
+mod markdown_name;
 pub use self::lumafly::{due as fly_due, view as fly_view};
 mod phrases;
 pub use self::jobs::{job, progress, stop};
@@ -296,9 +298,44 @@ fn project(out: &mut Text, p: u64, n: u64, tmp: u64) -> u64 {
     add!(out, messages::PROJECT_READY.ptr());
     id
 }
-// EL1 checks the verb and argument offset against the original input
-// before authorizing a goal returned by EL0.
-fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
+// Rewrite only the last path component. The body (including whitespace)
+// remains verbatim, and all name and collision checks use the final path.
+fn markdown_input(out: &mut Text, p: u64, n: u64, dst: u64, draft: bool) -> u64 {
+    let mut start = 0u64;
+    let mut end = 0u64;
+    while end < n && get(p + end) != 32 {
+        if get(p + end) == 47 {
+            start = end + 1;
+        }
+        end = end + 1;
+    }
+    if start == end {
+        add!(out, messages::MISSING_NAME_OR_FOLDER.ptr());
+        return 0;
+    }
+    let name = dst + start;
+    let len = markdown_name::proposed_name(p + start, end - start, name);
+    let used = start + len + (n - end);
+    if len > 15 || used > 128 {
+        add!(out, messages::NOTE_NAME_LIMIT.ptr());
+        return 0;
+    }
+    if len <= 3 || !same(name + len - 3, b".md" as *const _ as u64, 3) {
+        if draft && jobs::markup(name, len) {
+            add!(out, messages::DRAFT_HTML_BLOCKED.ptr());
+        } else {
+            add!(out, messages::PROJECT_NOTE_EXTENSION.ptr());
+        }
+        return 0;
+    }
+    crate::vault::copy(dst, p, start);
+    crate::vault::copy(name + len, p + end, n - end);
+    used
+}
+
+// Check the verb and argument offset against the original input before
+// authorizing a goal or a literal file name returned by the EL0 planner.
+fn explicit_verb(input: u64, n: u64, at: u64, entry: crate::text::entry::Entry) -> bool {
     let mut i = 0u64;
     while i < n && get(input + i) == 32 {
         i = i + 1;
@@ -306,8 +343,8 @@ fn explicit_goal(input: u64, n: u64, at: u64) -> bool {
     if i < n && get(input + i) == 47 {
         i = i + 1;
     }
-    let verb = lexicon::GOAL_COMMAND.len();
-    if i + verb > n || !same(input + i, lexicon::GOAL_COMMAND.addr(), verb) {
+    let verb = entry.len();
+    if i + verb > n || !same(input + i, entry.addr(), verb) {
         return false;
     }
     i = i + verb;
@@ -362,7 +399,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
     let target = unsafe { read(data + ARG) };
     proc.destroy(frames);
     crate::ensure(before == frames.free, 0xc01);
-    if at > n || (action == GOAL && !explicit_goal(input, n, at)) {
+    if at > n || (action == GOAL && !explicit_verb(input, n, at, lexicon::GOAL_COMMAND)) {
         return bad;
     }
     let arg = input + at;
@@ -406,7 +443,7 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
                 _ => add!(out, messages::NETWORK_OFF.ptr()),
             }
         }
-        WATCH | JOBS | STOP | DRAFT | GOAL => {
+        WATCH | JOBS | STOP | GOAL => {
             jobs::command(&mut out, action, arg, len);
         }
         PROJECT => {
@@ -418,9 +455,23 @@ pub fn handle(frames: &mut Frames, kernel: u64, input: u64, n: u64, dst: u64, gu
             }
             frames.put(SYSTEM, tmp);
         }
-        LIST | INSPECT | NEW_DIR | NEW_TEXT => {
+        LIST | INSPECT | NEW_DIR | NEW_TEXT | DRAFT => {
             let tmp = frames.need(SYSTEM);
-            storage(&mut out, action, arg, len, tmp);
+            if action == DRAFT
+                || (action == NEW_TEXT && !explicit_verb(input, n, at, lexicon::WRITE))
+            {
+                let src = tmp + 2048;
+                let used = markdown_input(&mut out, arg, len, src, action == DRAFT);
+                if used != 0 {
+                    if action == DRAFT {
+                        jobs::command(&mut out, action, src, used);
+                    } else {
+                        storage(&mut out, action, src, used, tmp);
+                    }
+                }
+            } else {
+                storage(&mut out, action, arg, len, tmp);
+            }
             frames.put(SYSTEM, tmp);
         }
         DESK | OPEN_APP => {

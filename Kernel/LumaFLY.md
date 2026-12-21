@@ -10,8 +10,8 @@ LumaFLY uses a local language model to recognize preferences and routines. It ca
 
 ### Try a reminder
 
-- **Desktop** · Click the [hummingbird](../Desktop/LumaFLY-Icon.png) beside Luma in the dock, or press **Ctrl+T** inside Luma. In **Tasks**, select **+ Reminder**. Enter `Review Plan.txt`, set the delay to `1m` and choose **Save**. When it comes due, open the row and choose **Done**.
-- **Terminal** · From `Kernel`, run `sh Start.command`. At the `Luma >` prompt, type `fly in 1m Review Plan.txt`. Use `fly agenda` to see the task number. If it is 1, acknowledge the reminder with `fly done 1`.
+- **Desktop** · Click the [hummingbird](../Desktop/LumaFLY-Icon.png) beside Luma in the dock, or press **Ctrl+T** inside Luma. In **Tasks**, select **+ Reminder**. Enter `Review Plan.md`, set the delay to `1m` and choose **Save**. When it comes due, open the row and choose **Done**.
+- **Terminal** · From `Kernel`, run `sh Start.command`. At the `Luma >` prompt, type `fly in 1m Review Plan.md`. Use `fly agenda` to see the task number. If it is 1, acknowledge the reminder with `fly done 1`.
 
 You can also type commands into Luma on the desktop. Enter `LumaFLY` or `fly` for the overview. Use `fly help` for examples. The assistant recognizes its name regardless of capitalization. The English `fly` commands work in [all six languages](locales/README.md). Requests accept up to 128 printable ASCII characters.
 
@@ -21,11 +21,11 @@ You can type a sentence, too. In English, try `LumaFLY, remind me in 20 minutes 
 
 ### Work across apps
 
-Open **LumaFLY → Tasks → + Workflow**. Pick a project and a goal. To start from scratch, choose **Set up project**, enter `Aurora` and leave **Now** selected. LumaFLY opens Files and Notes together. Add a line such as `TODO: Review the draft` to `Plan.txt` and save it. Back under **+ Workflow**, choose **Handoff**. Use **Preview** to check the output names before running.
+Open **LumaFLY → Tasks → + Workflow**. Pick a project and a goal. To start from scratch, choose **Set up project**, enter `Aurora` and leave **Now** selected. LumaFLY opens Files and Notes together. In an empty plan the cursor is already under **Next steps**. Add a line such as `- [ ] Review the draft` to `Plan.md` and save it. Back under **+ Workflow**, choose **Handoff**. Use **Preview** to check the output names before running.
 
 | Goal | What LumaFLY does |
 |---|---|
-| Set up project | Creates the project folder, `Material` and `Plan.txt` if missing. Keeps an existing plan. |
+| Set up project | Creates the project folder, `Material` and `Plan.md` if missing. Keeps an existing plan, including a legacy `Plan.txt` if there is no `Plan.md`. |
 | Status report | Lists the current project contents, extracts open tasks with source names and line numbers and writes a new editable note. Web, a backup and a follow-up are optional. |
 | Handoff | Creates the status note, turns it into a local page for Web and then copies the project with both documents. Nothing is published or sent. |
 
@@ -45,12 +45,12 @@ The third command schedules a handoff for 09:00 Monday through Friday. After eac
 
 - You can also say `LumaFLY, prepare a handoff for Aurora`. To select the outputs yourself, try `fly flow Aurora review web backup`. Use a root folder name of 1–15 ASCII letters, digits, hyphens or underscores. The application folder and names starting with `Fly-` or `Stand-` are reserved.
 - For a report or handoff, append `in 5m`, `every 2h`, `daily 09:00` or `weekdays 09:00`. Without a time, `daily` and `weekdays` use the saved workday start at scheduling time if learning is enabled. Without a schedule, the workflow runs immediately. The preview is for immediate runs.
-- Scheduled runs use the files saved at execution time. They leave the current windows and project alone. Choose **Open result** or `fly open N` to open the last result without repeating the work. On the desktop, Web uses a free tab. Busy windows with drafts stay intact. In the terminal you get the output names and the active project. Use `read Aurora/Fly-001.txt` to inspect a note.
+- Scheduled runs use the files saved at execution time. They leave the current windows and project alone. Choose **Open result** or `fly open N` to open the last result without repeating the work. On the desktop, Web uses a free tab. Busy windows with drafts stay intact. In the terminal you get the output names and the active project. Use `read Aurora/Fly-001.md` to inspect a note.
 - Each schedule stops after **four successful runs**, including manual runs. `fly run N`, `fly pause N`, `fly resume N` and `fly cancel N` use the number from `fly agenda`. Removing a schedule leaves its outputs and separately listed reminders in place.
 
 The [planner](apps/planner.rs) searches for a short path to the requested results in an isolated process. It only receives state bits and dependencies. The [kernel](agent/fly_flow.rs) checks every action and its result. File text and model replies cannot add actions. No shell, external service or network connection is involved.
 
-The [report](agent/fly_report.rs) scans up to twelve direct `.txt` children, at most 4 KiB each, and cites up to six lines starting with `TODO:` or an unchecked `[ ]` marker. It skips nested contents and previous `Fly-NNN.txt` and `Fly-NNN.html` reports. Both output files are limited to 4 KiB. HTML treats input as text. A shortened page ends with an ellipsis. A handoff applies the [copy limits](#local-copies) to the entire project including the new documents.
+The [report](agent/fly_report.rs) is a Markdown document with a checklist and source references. LumaFLY scans up to twelve files directly inside the project, with a 4 KiB limit per file. It checks `.md` first and uses remaining slots for older `.txt` files. It extracts up to six open tasks marked with `- [ ]`, `[ ]` or `TODO:`. Completed items, fenced Markdown code, subfolders and earlier generated reports are excluded. Existing scheduled results can still open their original text and HTML files. The next run creates a new Markdown report. Both output files are limited to 4 KiB. HTML treats input as text. A shortened page ends with an ellipsis. A handoff applies the [copy limits](#local-copies) to the entire project including the new documents.
 
 LumaFLY checks for free space and uses new names. Each file has its own transaction. If a scheduled run stops with `!`, check for partial outputs before resuming it. A recreated folder with the same name needs a new schedule. If the note and web page no longer match, inspect them separately in Files.
 
@@ -130,7 +130,7 @@ Open **Tasks** and choose **+ Repeat** or **+ Backup**. In the console, use the 
 | Command | Schedule |
 |---|---|
 | `fly every 2h Take a break` | Remind me at two-hour intervals. |
-| `fly daily 09:00 Read Plan.txt` | Remind me every day at 09:00. |
+| `fly daily 09:00 Read Plan.md` | Remind me every day at 09:00. |
 | `fly weekdays 16:30 Review changes` | Remind me Monday through Friday at 16:30. |
 | `fly backup 1d Aurora` | Copy the local project folder `Aurora` every 24 hours. Omit the path to use the current project. |
 
@@ -150,7 +150,7 @@ The [scheduler](agent/fly_plan.rs) runs while the guest desktop or console waits
 
 ### Local copies
 
-For an existing file or folder such as `Aurora/Plan.txt` or `Aurora`, schedule one backup at a time. The source can include at most 32 entries and 8 MiB in total. The applications folder `Programme` is excluded. Selecting a project several times can prompt a suggestion. The suggestion alone creates no backup.
+For an existing file or folder such as `Aurora/Plan.md` or `Aurora`, schedule one backup at a time. The source can include at most 32 entries and 8 MiB in total. The applications folder `Programme` is excluded. Selecting a project several times can prompt a suggestion. The suggestion alone creates no backup.
 
 Each task creates up to four copies with available names starting at `Fly-001`. They share the original disk and passphrase. Keep an independent backup elsewhere. If the task stops with `!`, check the original path, free space and existing copies before resuming. A file recreated under the same name needs a new schedule.
 
@@ -160,8 +160,8 @@ LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann P
 
 ### Eine Erinnerung ausprobieren
 
-- **Desktop** · Klicke in der App-Leiste auf den [Kolibri](../Desktop/LumaFLY-Icon.png) neben Luma oder drücke in Luma **Strg+T**. Klicke unter **Aufgaben** auf **+ Erinnerung**. Gib `Plan.txt lesen` ein, stelle `1m` ein und wähle **Speichern**. Sobald die Erinnerung fällig ist, öffne den Eintrag und klicke auf **Erledigt**.
-- **Terminal** · Starte im Verzeichnis `Kernel` den Befehl `sh Start.command`. Gib bei `Luma >` zuerst `lang de` und dann `fly in 1m Plan.txt lesen` ein. Mit `fly plan` siehst du die Nummer der Aufgabe. Für Nummer 1 bestätigst du die Erinnerung mit `fly erledigt 1`.
+- **Desktop** · Klicke in der App-Leiste auf den [Kolibri](../Desktop/LumaFLY-Icon.png) neben Luma oder drücke in Luma **Strg+T**. Klicke unter **Aufgaben** auf **+ Erinnerung**. Gib `Plan.md lesen` ein, stelle `1m` ein und wähle **Speichern**. Sobald die Erinnerung fällig ist, öffne den Eintrag und klicke auf **Erledigt**.
+- **Terminal** · Starte im Verzeichnis `Kernel` den Befehl `sh Start.command`. Gib bei `Luma >` zuerst `lang de` und dann `fly in 1m Plan.md lesen` ein. Mit `fly plan` siehst du die Nummer der Aufgabe. Für Nummer 1 bestätigst du die Erinnerung mit `fly erledigt 1`.
 
 Du kannst die Befehle auch in der Luma-App eingeben. `LumaFLY` oder `fly` zeigt die Übersicht, `fly hilfe` einige Beispiele. Die Groß- und Kleinschreibung des Namens spielt keine Rolle. Die englischen `fly`-Befehle funktionieren in [allen sechs Sprachen](locales/README.de.md). Jede Eingabe darf bis zu 128 druckbare ASCII-Zeichen enthalten.
 
@@ -178,13 +178,13 @@ Die Tagesübersicht erreichst du auch mit `fly heute`. Sie zeigt zuerst fällige
 
 ### App-übergreifende Abläufe
 
-Öffne **LumaFLY → Aufgaben → + Ablauf**. Wähle **Projektstart**, gib `Aurora` ein und lass **Jetzt** ausgewählt. LumaFLY öffnet Dateien und Notizen nebeneinander. Ergänze in `Plan.txt` zum Beispiel die Zeile `TODO: Entwurf lesen` und speichere sie. Öffne erneut **+ Ablauf** und wähle **Übergabe**. Mit **Vorschau** siehst du vor der Ausführung die geplanten Dateinamen.
+Öffne **LumaFLY → Aufgaben → + Ablauf**. Wähle **Projektstart**, gib `Aurora` ein und lass **Jetzt** ausgewählt. LumaFLY öffnet Dateien und Notizen nebeneinander. Im leeren Plan steht die Einfügemarke unter **Nächste Schritte**. Ergänze in `Plan.md` zum Beispiel die Zeile `- [ ] Entwurf lesen` und speichere sie. Öffne erneut **+ Ablauf** und wähle **Übergabe**. Mit **Vorschau** siehst du vor der Ausführung die geplanten Dateinamen.
 
 ![Projektstand mit Webansicht, Sicherung und Erinnerung im ARM64-Gast](../Desktop/LumaFLY-Ablauf.png)
 
 | Ziel | Was LumaFLY erledigt |
 |---|---|
-| Projektstart | Legt den Projektordner, `Material` und `Plan.txt` an, soweit sie fehlen. Ein vorhandener Plan bleibt erhalten. |
+| Projektstart | Legt den Projektordner, `Material` und `Plan.md` an, soweit sie fehlen. Ein vorhandener Plan bleibt erhalten. Fehlt `Plan.md`, nutzt LumaFLY auch einen früheren `Plan.txt`. |
 | Projektstand | Listet den aktuellen Inhalt auf und schreibt offene Aufgaben mit Quelldatei und Zeilennummer in eine neue Notiz. Webansicht, Sicherung und Erinnerung sind optional. |
 | Übergabe | Erstellt den Projektstand und daraus eine lokale Webseite. Danach kopiert LumaFLY das Projekt mit beiden Dokumenten auf dasselbe Laufwerk. Alles bleibt lokal. |
 
@@ -204,12 +204,12 @@ Der dritte Befehl plant die Übergabe montags bis freitags um 09:00 Uhr. **Nur w
 
 - Du kannst auch `LumaFLY, erstelle eine uebergabe fuer Aurora` eingeben. Mit `fly ablauf Aurora bericht web sichere` wählst du die Ergebnisse einzeln aus. Der Projektordner liegt im Stammverzeichnis. Erlaubt sind 1 bis 15 ASCII-Buchstaben, Ziffern, Bindestriche und Unterstriche. Der Programmordner und die Präfixe `Fly-` und `Stand-` sind reserviert.
 - Für Bericht und Übergabe kannst du `in 5m`, `alle 2h`, `taeglich 09:00` oder `werktags 09:00` anhängen. Ohne Uhrzeit übernehmen `taeglich` und `werktags` beim Planen den gemerkten Arbeitsbeginn, wenn KI-Lernen eingeschaltet ist. Ohne Zeitplan läuft der Auftrag sofort. Die Vorschau gibt es für die sofortige Ausführung.
-- Geplante Abläufe verwenden die zum Ausführungszeitpunkt gespeicherten Dateien. Fenster und aktives Projekt bleiben unverändert. **Ergebnis öffnen** oder `fly oeffne N` zeigt das letzte Ergebnis ohne erneuten Durchlauf. Auf dem Desktop nutzt Web einen freien Tab. Offene Entwürfe bleiben erhalten. Im Terminal siehst du die Dateinamen und wechselst ins Projekt. Mit `lies Aurora/Fly-001.txt` kannst du die Notiz prüfen.
+- Geplante Abläufe verwenden die zum Ausführungszeitpunkt gespeicherten Dateien. Fenster und aktives Projekt bleiben unverändert. **Ergebnis öffnen** oder `fly oeffne N` zeigt das letzte Ergebnis ohne erneuten Durchlauf. Auf dem Desktop nutzt Web einen freien Tab. Offene Entwürfe bleiben erhalten. Im Terminal siehst du die Dateinamen und wechselst ins Projekt. Mit `lies Aurora/Fly-001.md` kannst du die Notiz prüfen.
 - Jeder Zeitplan endet nach **vier erfolgreichen Durchläufen**, einschließlich vorgezogener Ausführungen. Verwende die Nummer aus `fly plan` für `fly jetzt N`, `fly pause N`, `fly weiter N` oder `fly entferne N`. Beim Entfernen bleiben die Ergebnisse und bereits angelegte Erinnerungen erhalten.
 
 Der [Planer](apps/planner.rs) sucht im eigenen Schutzraum einen kurzen Weg zum gewünschten Ergebnis. Er erhält nur Zustände und Abhängigkeiten. Der [Kernel](agent/fly_flow.rs) prüft jeden Schritt und sein Ergebnis. Dateitexte und Modellantworten können keine weiteren Aktionen auslösen. Der Ablauf benötigt weder Shell noch Internetzugang.
 
-Der [Bericht](agent/fly_report.rs) prüft bis zu zwölf direkt im Projekt liegende `.txt`-Dateien mit jeweils höchstens 4 KiB. Er nennt bis zu sechs Zeilen mit `TODO:` oder einem offenen Kästchen `[ ]`. Inhalte von Unterordnern und frühere Berichte mit Namen wie `Fly-001.txt` und `Fly-001.html` bleiben außen vor. Notiz und Webseite fassen je 4 KiB. Web zeigt die übernommenen Inhalte als Text. Bei Platzmangel endet die Seite mit Auslassungspunkten. Für die Sicherung gelten die [Grenzen für lokale Kopien](#lokale-kopien) einschließlich beider neuer Dokumente.
+Der [Bericht](agent/fly_report.rs) ist ein Markdown-Dokument mit Checkliste und Quellenangaben. LumaFLY prüft bis zu zwölf Dateien direkt im Projekt mit jeweils höchstens 4 KiB. Zuerst kommen `.md`-Dateien zum Zug, danach ältere `.txt`-Dateien, soweit noch Platz ist. Bis zu sechs offene Aufgaben mit `- [ ]`, `[ ]` oder `TODO:` werden übernommen. Abgehakte Aufgaben, durch Backticks oder Tilden abgegrenzte Codeblöcke in Markdown, Unterordner und frühere Berichte bleiben außen vor. Gespeicherte Ergebnisse älterer Abläufe lassen sich weiterhin öffnen. Der nächste Lauf legt einen neuen Markdown-Bericht an. Notiz und Webseite fassen je 4 KiB. Web zeigt die übernommenen Inhalte als Text. Bei Platzmangel endet die Seite mit Auslassungspunkten. Für die Sicherung gelten die [Grenzen für lokale Kopien](#lokale-kopien) einschließlich beider neuer Dokumente.
 
 LumaFLY prüft den Platzbedarf und wählt freie Namen. Das Dateisystem speichert jedes Ergebnis einzeln. Hält ein geplanter Ablauf mit `!` an, prüfe vor dem Fortsetzen, welche Ergebnisse bereits vorliegen. Für einen neu angelegten Ordner gleichen Namens brauchst du einen neuen Zeitplan. Wenn Notiz und Webseite nicht mehr zusammenpassen, kannst du sie in Dateien einzeln öffnen.
 
@@ -291,7 +291,7 @@ Beim Lernen aktualisiert LumaFLY Einträge auf dem verschlüsselten Laufwerk. Es
 | Eingabe | Zeitplan |
 |---|---|
 | `fly alle 2h Pause machen` | Alle zwei Stunden an eine Pause erinnern. |
-| `fly taeglich 09:00 Plan.txt lesen` | Jeden Tag um 09:00 Uhr ans Lesen erinnern. |
+| `fly taeglich 09:00 Plan.md lesen` | Jeden Tag um 09:00 Uhr ans Lesen erinnern. |
 | `fly werktags 16:30 Bericht lesen` | Montag bis Freitag um 16:30 Uhr an den Bericht erinnern. |
 | `fly sichere 1d Aurora` | Den lokalen Projektordner `Aurora` alle 24 Stunden kopieren. Ohne Pfad gilt das aktive Projekt. |
 
@@ -311,6 +311,6 @@ Die [Zeitplanung](agent/fly_plan.rs) läuft, während der Desktop oder die Konso
 
 ### Lokale Kopien
 
-Für eine vorhandene Datei oder einen Ordner wie `Aurora/Plan.txt` oder `Aurora` kannst du jeweils eine Sicherung planen. Die Quelle darf bis zu 32 Einträge und insgesamt 8 MiB umfassen. Der Ordner `Programme` ist ausgenommen. Wenn du dasselbe Projekt mehrfach auswählst, kann LumaFLY eine tägliche Sicherung vorschlagen. Der Vorschlag allein löst keine Kopie aus.
+Für eine vorhandene Datei oder einen Ordner wie `Aurora/Plan.md` oder `Aurora` kannst du jeweils eine Sicherung planen. Die Quelle darf bis zu 32 Einträge und insgesamt 8 MiB umfassen. Der Ordner `Programme` ist ausgenommen. Wenn du dasselbe Projekt mehrfach auswählst, kann LumaFLY eine tägliche Sicherung vorschlagen. Der Vorschlag allein löst keine Kopie aus.
 
 Jede Aufgabe erstellt bis zu vier Kopien unter freien Namen ab `Fly-001`. Sie liegen auf demselben Laufwerk und verwenden dieselbe Passphrase wie die Originale. Sichere wichtige Dateien zusätzlich auf einem anderen Datenträger. Hält die Aufgabe mit `!` an, prüfe vor dem Fortsetzen den ursprünglichen Pfad, den freien Speicher und die vorhandenen Kopien. Für eine unter gleichem Namen neu angelegte Datei brauchst du einen neuen Zeitplan.

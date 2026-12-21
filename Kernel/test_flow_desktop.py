@@ -31,7 +31,8 @@ def exercise(vm):
         return log
 
     request('start')
-    vm.type('TODO: Publish draft\n')
+    # A shorter fence within the example must not activate its TODO.
+    vm.type('````\n```\nTODO: Example\n````\n- [ ] Publish draft\n')
     key('s', 'WM SAVED bytes=', 'ctrl')
     key('f9', 'WM OPEN id=0x6')
     vm.type('luma://models')  # The unsubmitted address must survive the new tab.
@@ -78,29 +79,29 @@ def exercise(vm):
         vm.key('ret')
 
     # LumaFS orders rows by node ID. Free a lower ID so publishing a
-    # review shifts Keep.txt one row while its confirmation is pending.
+    # review shifts Keep.md one row while its confirmation is pending.
     key('f4', 'WM OPEN id=0x4')
-    for filename in ('Hole.txt', 'Keep.txt'):
+    for filename in ('Hole.md', 'Keep.md'):
         vm.key('n')
         vm.type(filename)
         desktop.file_action(vm, 'ret', 6)
-    for remove, hole in ((True, 'Hole.txt'), (False, 'Fly-004.txt')):
+    for remove, hole in ((True, 'Hole.md'), (False, 'Fly-004.md')):
         select(hole)
         vm.key('delete')
         desktop.file_action(vm, 'ret', 12)
-        select('Keep.txt')
+        select('Keep.md')
         vm.key('delete' if remove else 'r')
         if not remove:
-            vm.type('Changed.txt')
+            vm.type('Changed.md')
         require('WM FLOW KEEP FILES' in request('review', partial=True),
                 'Project publication interrupted Files')
         key('f4', 'WM OPEN id=0x4')
         before = len(vm.log())
         desktop.file_action(vm, 'ret', 12 if remove else 8, 2)
         require('WM FS STALE' in vm.log()[before:], 'Retargeted file operation')
-    select('Keep.txt')
+    select('Keep.md')
     vm.key('r')
-    vm.type('Ready.txt')
+    vm.type('Ready.md')
     desktop.file_action(vm, 'ret', 8)
 
     for private in ('Aurora', 'Unpublished', 'Drafts', 'APP STOP', 'WM DENIED'):
@@ -121,11 +122,15 @@ def run(tmp, disk, password):
             exercise(vm)
     with guest(disk, password) as uart:
         files = ask(uart, 'list Aurora', 'Drafts/', 'Fly-001.html', 'Fly-002.html',
-                    'Fly-003.txt', 'Fly-004.txt', 'Ready.txt')
-        require('Changed.txt' not in files and 'Keep.txt' not in files, 'Wrong file renamed')
-        ask(uart, 'read Aurora/Plan.txt', 'TODO: Publish draft')
-        ask(uart, 'read Aurora/Fly-001.txt', 'Unpublished')
-        ask(uart, 'read Fly-001/Plan.txt', 'TODO: Publish draft')
+                    'Fly-003.md', 'Fly-004.md', 'Ready.md')
+        require('Changed.md' not in files and 'Keep.md' not in files, 'Wrong file renamed')
+        plan = ask(uart, 'read Aurora/Plan.md', '# Project Aurora', '## Next steps', '- [ ] Publish draft')
+        require(plan.index('## Next steps') < plan.index('- [ ] Publish draft') < plan.index('## Open questions'),
+                'The editor should place new tasks in the empty next steps section')
+        review = ask(uart, 'read Fly-001/Fly-001.md', '- [ ] Publish draft  (Plan.md L10)')
+        require('Example' not in review, 'Fenced source became a task')
+        ask(uart, 'read Aurora/Fly-001.md', 'Unpublished')
+        ask(uart, 'read Fly-001/Plan.md', '- [ ] Publish draft')
     print('FLOW DESKTOP PASS | Files, Notes, local Web, draft protection, full tabs, stale rows, restart')
 
 

@@ -434,20 +434,35 @@ pub fn storage_boot(base: u64) {
     boot_region(base + 12 * SECTOR, 0x4c554d34);
 }
 
+// Only used on our regenerated template, before comparing it with an older
+// disk. The third model file always occupies the same single cluster.
+pub fn legacy_readme(base: u64, offset: u64, size: u64) {
+    let at = base + ROOT + 96 + 2 * SET_SIZE;
+    clear(at, SET_SIZE);
+    clear(base + offset, CLUSTER);
+    entry(
+        at,
+        b"README.TXT" as *const _ as u64,
+        10,
+        2 + ((offset - BITMAP) >> 12),
+        size,
+        false,
+    );
+}
+
 // The fourth file entry set follows the three system entries and the
 // three model files. It fits in the first sector of the root directory.
 // FAT and bitmap stay unchanged because exactly one cluster remains allocated.
-pub fn resize_note(base: u64, size: u64) -> bool {
+pub fn resize_note(base: u64, name: u64, len: u64, size: u64) -> bool {
     if size == 0 || size > CLUSTER {
         return false;
     }
     let mut dir = Directory::new();
-    let name = b"NOTE.TXT" as *const _ as u64;
     let at = base + ROOT + 96 + 3 * SET_SIZE;
-    if !dir.scan(base, name, 8, true)
+    if !dir.scan(base, name, len, true)
         || dir.found == 0
         || dir.size > CLUSTER
-        || !same_name(at, name, 8)
+        || !same_name(at, name, len)
     {
         return false;
     }

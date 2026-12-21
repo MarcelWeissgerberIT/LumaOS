@@ -27,6 +27,7 @@ fn exercise() -> bool {
     let file = fixtures::FS_DOCUMENT_RAW as *const _ as u64;
     let empty = fixtures::FS_EMPTY_RAW as *const _ as u64;
     if count(ROOT) == 0 {
+        let note = super::super::built_in_note();
         let a = create(ROOT, project, fixtures::FS_PROJECTS_LEN, true);
         let b = create(ROOT, b"TEMP" as *const _ as u64, 4, true);
         let f = create(ROOT, b"TEST" as *const _ as u64, 4, false);
@@ -53,6 +54,11 @@ fn exercise() -> bool {
             }
             i = i + 1;
         }
+        // The fixed note stays reserved even with different capitalization.
+        copy(BUF, note.name, note.len);
+        unsafe {
+            put(BUF, 110);
+        }
         if a == 0
             || b == 0
             || f == 0
@@ -72,7 +78,7 @@ fn exercise() -> bool {
                 fixtures::FS_UPPERCASE_LEN,
                 false,
             ) != 0
-            || create(ROOT, b"NoTe.TxT" as *const _ as u64, 8, false) != 0
+            || create(ROOT, BUF, note.len, false) != 0
             || rename(a, b"../oops" as *const _ as u64, 7)
             || create(ROOT, MAX, 2, true) != 0
             || create(ROOT, file, 16, false) != 0
@@ -80,7 +86,7 @@ fn exercise() -> bool {
             || write_file(f, text, 4097)
             || write_file(f, MAX, 1)
             || name(MAX, BUF, 15) != 0
-            || name(f, BUF, 10) != 0
+            || name(f, BUF, fixtures::FS_DOCUMENT_LEN - 1) != 0
             || size(f) != fixtures::FS_CONTENT_LEN
             || read_file(f, BUF, 13) != 4097
             || read_file(b, BUF, 4096) != 4097

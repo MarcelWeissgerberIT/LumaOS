@@ -14,7 +14,7 @@ Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in 
 | Follow up | `And about memory?` | `Und zu Speicher?` |
 | Read a match | `read result 1` | `lies Treffer 1` |
 | Ask the local model | `What is a kernel?` | `Was ist ein Kernel?` |
-| Queue a draft | `draft Reply.txt What is a kernel?` | `entwurf Reply.txt Was ist ein Kernel?` |
+| Queue a draft | `draft Reply.md What is a kernel?` | `entwurf Reply.md Was ist ein Kernel?` |
 | Check a task | `tasks` | `aufgaben` |
 | Stop a task | `stop` | `stopp` |
 | Show commands | `help` | `hilfe` |
@@ -27,7 +27,7 @@ Open Luma with **F5** on the desktop or run `sh Start.command` from `Kernel` in 
 | Italiano | `crea un progetto Alba` | `cerca domande` | `leggi risultato 1` |
 | Suomi | `luo projekti Aamu` | `etsi kysymykset` | `lue tulos 1` |
 
-The [planner](apps/planner.rs) recognizes commands in the selected language. Chinese has English commands and Chinese replies. Omit accents when typing commands. Free-form questions use the German model for `de` and the English model otherwise, unless a GGUF model was selected. Use up to 128 printable ASCII characters per request. Search scans local text files. Commands embedded in files or [model answers](llm/README.md) cannot trigger actions. Project notes accept `.txt` and `.md` files. The `take note` command writes inside the active project, while `note` takes a path from the root of your volume.
+The [planner](apps/planner.rs) recognizes commands in the selected language. Chinese has English commands and Chinese replies. Omit accents when typing commands. Free-form questions use the German model for `de` and the English model otherwise, unless a GGUF model was selected. Use up to 128 printable ASCII characters per request. Search scans local text files. Commands embedded in files or [model answers](llm/README.md) cannot trigger actions. Notes and drafts default to Markdown. A bare name like `Ideas` or the old spelling `Ideas.txt` creates `Ideas.md`. An existing file is never overwritten. Use `write` for a literal file name. The `take note` command writes inside the active project, while `note` takes a path from the root of your volume.
 
 After a build, run `python3 -B test_agent_languages.py` and `python3 -B test_packs.py` from `Kernel` to exercise the six languages, project boundaries and queued work on a temporary encrypted disk.
 
@@ -51,13 +51,13 @@ Auf dem Desktop gegebenenfalls mit **F5** zur Luma-App zurückkehren. Die Befehl
 
 ```text
 Erstelle ein Projekt Aurora
-notiere Betrieb.txt Der Kernel verwaltet Speicher und Prozesse.
+notiere Betrieb.md Der Kernel verwaltet Speicher und Prozesse.
 Was steht zu Kernel?
 Und zu Speicher?
 lies Treffer 1
 ```
 
-Die Suche zeigt `Betrieb.txt Z1` und einen Auszug. `Z1` bezeichnet die erste Zeile. Mit einer neuen Frage wird die vorherige Trefferliste ersetzt. Die Kurzbefehle `lies PFAD`, `notiz PFAD TEXT` und `liste` arbeiten weiterhin vom Nutzerordner aus.
+Die Suche zeigt `Betrieb.md Z1` und einen Auszug. `Z1` bezeichnet die erste Zeile. Mit einer neuen Frage wird die vorherige Trefferliste ersetzt. Die Kurzbefehle `lies PFAD`, `notiz PFAD TEXT` und `liste` arbeiten weiterhin vom Nutzerordner aus.
 
 | Eingabe | Wirkung |
 | --- | --- |
@@ -69,7 +69,7 @@ Die Suche zeigt `Betrieb.txt Z1` und einen Auszug. `Z1` bezeichnet die erste Zei
 | `lies Treffer 2` | Liest ab der Fundstelle. In langen Zeilen beginnt der Auszug nahe am Suchwort. |
 | `lies Datei Doku/Lesen.md` und `lies weiter` | Zeigt bis zu 160 Byte und blättert danach durch die Datei. |
 | `erneut suchen` | Wiederholt die letzte lokale Suche, beispielsweise nach einer Änderung. |
-| `erstelle eine Notiz Idee.txt Prototyp testen` | Legt eine neue Projektdatei an. Erlaubt sind `.txt` und `.md`. Der Pfad darf keine Leerzeichen enthalten. |
+| `erstelle eine Notiz Idee.md Prototyp testen` | Legt eine neue Projektdatei an. Ohne Endung ergänzt Luma `.md`. Der Pfad darf keine Leerzeichen enthalten. |
 | `sichere dieses Projekt` | Startet eine lokale Einzelkopie nach den unten beschriebenen Regeln für `+kopie`. |
 | `vergiss Projekt` | Löscht die Projektauswahl, die Suchbegriffe, die Leseposition und den in LumaFLY gespeicherten Projektverlauf. Dateien und Aufgaben bleiben erhalten. |
 | `ende` | Beendet die Sitzung und löscht die flüchtige Projektauswahl, Suchbegriffe und Leseposition. LumaFLY behält den gespeicherten Verlauf für den nächsten Start. |
@@ -78,7 +78,7 @@ Der [Dialogdienst](agent/dialog.rs) prüft den ausgewählten Ordner bei jeder An
 
 Die [Zeilensuche](agent/evidence.rs) vergleicht bis zu sechs verschiedene Begriffe ohne Beachtung der Großschreibung. Häufige Füllwörter der ausgewählten Sprache werden ausgelassen. Ganze Wörter zählen stärker als Wortanfänge, die ab vier Zeichen berücksichtigt werden. Zeilen mit mehreren passenden Begriffen erhalten mehr Gewicht. Schon ein passender Begriff kann eine Fundstelle liefern. Bei Gleichstand entscheidet die Reihenfolge im Dateibaum.
 
-Durchsucht werden die ersten 4096 Byte je TXT-, MD-, LOG-, CSV- oder RS-Datei, bis zu zwei Unterordnerebenen und 48 Einträge einschließlich der Unterordner. Die Anzeige `(Teil)` kennzeichnet eine begrenzte Suche, etwa bei langen Dateien oder zusätzlichen Suchwörtern. Die Zahl der Treffer bezeichnet passende Zeilen. Sichtbar sind die sechs am höchsten bewerteten. Die Suche verarbeitet ASCII-Wörter. Andere Zeichen können in der Vorschau als Punkt erscheinen.
+Durchsucht werden die ersten 4096 Byte je MD-, LOG-, CSV-, RS- oder älterer TXT-Datei, bis zu zwei Unterordnerebenen und 48 Einträge einschließlich der Unterordner. Die Anzeige `(Teil)` kennzeichnet eine begrenzte Suche, etwa bei langen Dateien oder zusätzlichen Suchwörtern. Die Zahl der Treffer bezeichnet passende Zeilen. Sichtbar sind die sechs am höchsten bewerteten. Die Suche verarbeitet ASCII-Wörter. Andere Zeichen können in der Vorschau als Punkt erscheinen.
 
 Der [Dialogtest](test_agent_dialog.py) prüft den Kontextwechsel, Fundstellen mit Zeilen, das Lesen weiterer Seiten, unveränderte fremde Dateien, die Behandlung von Befehlen in Texten, den Neustart und optional die grafische Luma-App. Aus dem Verzeichnis `Kernel` starten.
 
@@ -91,18 +91,20 @@ python3 -B test_agent_dialog.py --desktop
 
 | Eingabe | Wirkung |
 |---|---|
-| `projekt Aurora` | Legt einen neuen Ordner samt `Plan.txt` mit Abschnitten für Ziel, nächste Schritte und offene Fragen an. Auf dem Desktop öffnet sich die Dateien-App im neuen Ordner. |
+| `projekt Aurora` | Legt einen neuen Ordner samt `Plan.md` mit Abschnitten für Ziel, nächste Schritte und offene Fragen an. Auf dem Desktop öffnet sich die Dateien-App im neuen Ordner. |
 | `ordner Aurora/Ideen` | Legt einen Unterordner an. |
-| `notiz Aurora/Ideen/Test.txt Lokales Modell pruefen` | Speichert den Text in einer neuen Datei. Ein bestehender Name wird abgewiesen. |
+| `notiz Aurora/Ideen/Test.md Lokales Modell pruefen` | Speichert den Text in einer neuen Datei. Ein bestehender Name wird abgewiesen. |
 | `liste Aurora` | Zeigt die Anzahl der Einträge und ihre Namen, soweit sie in die Antwort passen. `liste` zeigt die eigenen Einträge im Stammordner. |
-| `lies Aurora/Ideen/Test.txt` | Zeigt Dateigröße und höchstens die ersten 160 Bytes mit druckbaren Zeichen. |
+| `lies Aurora/Ideen/Test.md` | Zeigt Dateigröße und höchstens die ersten 160 Bytes mit druckbaren Zeichen. |
 | `status` | Meldet CPUs, aktuell freie Speicherseiten, Laufwerkszustand, ausgewähltes Modell und Netzwerkstatus. |
 | `oeffne Dateien` | Holt eine Desktop-App nach vorn. Auch Notizen, System, Hilfe, Web und Luma sind möglich. |
 | `desktop Code` | Wechselt im Desktop die Arbeitsfläche. Weitere Ziele sind Studio und Modelle. |
 | `frage Was ist ein Kernel?` | Gibt den Text hinter dem ersten Leerzeichen direkt an das Modell weiter. |
 | `hilfe` und `ende` | Zeigen die wichtigsten Aufträge oder beenden die Eingabe. Im Desktop wird das Fenster ausgeblendet. |
 
-Pfade beginnen beim Nutzerordner, ohne führenden Schrägstrich. Pro Komponente gelten die [Regeln von LumaFS](LumaFS.md). Bei `notiz` trennt das erste Leerzeichen nach dem Pfad den Text ab. Deshalb in diesem Auftrag Pfade ohne Leerzeichen verwenden. Der Nutzerordner umfasst die selbst angelegten Einträge. Die feste ältere Notiz `NOTE.TXT` bleibt über die Dateien-App erreichbar.
+Pfade beginnen beim Nutzerordner, ohne führenden Schrägstrich. Pro Komponente gelten die [Regeln von LumaFS](LumaFS.md). Bei `notiz` trennt das erste Leerzeichen nach dem Pfad den Text ab. Deshalb in diesem Auftrag Pfade ohne Leerzeichen verwenden. Der Nutzerordner umfasst die selbst angelegten Einträge. Die feste Notiz `NOTE.MD` (auf älteren Laufwerken `NOTE.TXT`) bleibt über die Dateien-App erreichbar.
+
+`notiz`, `notiere` und `entwurf` legen Markdown an. Luma ergänzt bei einem Namen ohne Endung `.md` und ersetzt eine angegebene Endung `.txt` durch `.md`. Der Name vor der Endung darf bis zu zwölf ASCII-Zeichen lang sein. Erst nach dieser Umwandlung prüft Luma, ob der Name frei ist. Zum Lesen und Sichern bestehender Dateien gibst du den tatsächlichen Namen an. Mit `schreibe` lässt sich eine Datei unter einem wörtlichen Namen erstellen.
 
 Der Projektauftrag besteht aus zwei Speichervorgängen. Falls das Anlegen der Arbeitsnotiz scheitert, kann ein leerer Projektordner zurückbleiben. Die Meldung weist darauf hin.
 
@@ -125,7 +127,7 @@ Der [Systemdienst](agent/goal.rs) erhebt sechs Fakten. Er prüft, ob Projekt und
 
 Der [Planer](apps/planner.rs) durchsucht in einem eigenen EL0-Adressraum per Breitensuche bis zu 64 Kombinationen dieser Fakten. Er liefert den ersten Schritt eines kürzesten erreichbaren Plans. Die Suche erhält ausschließlich Fakten, Zielmaske und Aktionsregeln. Der Systemdienst prüft die Aktion und das Ziel erneut, führt höchstens eine Aktion je Intervall aus und liest den erreichten Zustand wieder ein. Vor dem nächsten Schritt wird erneut gesucht. Für eine Kopie prüft er den Zielordner, die Anzahl der direkten Einträge und die für das Ziel benötigten Dateien. Fremde Bestandsdateien werden dabei nicht einzeln byteweise verglichen.
 
-Bei Eingriffen des Nutzers sucht Luma einen neuen Weg. Ist `Material` durch eine Datei belegt, kann `Sammlung` als Ordner dienen. Für `Modell.txt` und `Schritte.txt` gibt es die Ausweichnamen `Antwort.txt` und `Aufgaben.txt`. Luma überschreibt keine fremden Inhalte. Gibt es keinen erreichbaren Plan, wurde das Projekt ausgetauscht oder sind vier externe Neuplanungen beziehungsweise zwölf ausgeführte Aktionen ausgeschöpft, hält der Auftrag an. Eine Kopie enthält den **gesamten aktuellen Projektordner**, einschließlich eigener Dateien. Die Größen- und Platzgrenzen der Wache gelten auch dafür.
+Bei Eingriffen des Nutzers sucht Luma einen neuen Weg. Ist `Material` durch eine Datei belegt, kann `Sammlung` als Ordner dienen. Für `Modell.md` und `Schritte.md` gibt es die Ausweichnamen `Antwort.md` und `Aufgaben.md`. Die Schrittdatei enthält das Ziel und eine Markdown-Checkliste. Luma überschreibt keine fremden Inhalte. Gibt es keinen erreichbaren Plan, wurde das Projekt ausgetauscht oder sind vier externe Neuplanungen beziehungsweise zwölf ausgeführte Aktionen ausgeschöpft, hält der Auftrag an. Eine Kopie enthält den **gesamten aktuellen Projektordner**, einschließlich eigener Dateien. Die Größen- und Platzgrenzen der Wache gelten auch dafür.
 
 Das lokale Sprachmodell erhält die eingegebene Frage und liefert ausschließlich Antworttext. Die Checkliste stammt aus einer Vorlage und nennt die tatsächlich gewählten Ordner- und Dateinamen. Das Modell entscheidet weder über Pfade noch über das Ausführen von Aktionen. Insbesondere gibt es keinen Auftrag zum Versand von Dateien oder zum Abruf einer URL. Das unterstützte Zielvokabular bleibt auf die oben beschriebenen Projektaufgaben begrenzt.
 
@@ -138,8 +140,8 @@ Die [Auftragssteuerung](agent/jobs.rs) arbeitet auf CPU 0, auch bei ausgeblendet
 | Auftrag | Ergebnis |
 |---|---|
 | `wache Aurora` | Legt nach dem Start eine Kopie des Projekts im Nutzerordner an. Nach weiteren gespeicherten Änderungen folgen bis zu drei zusätzliche Kopien. |
-| `wache Aurora/Plan.txt` | Beobachtet nur diese Datei. Änderungen in anderen Teilen des Dateibaums lösen keine Kopie aus. |
-| `entwurf Aurora/Idee.txt Was ist ein Kernel?` | Stellt die Frage dem lokalen Modell und speichert dessen Antwort unter einem freien Namen. Im Zielpfad sind hier keine Leerzeichen erlaubt. Die Dateiendungen `.html` und `.htm` sind unabhängig von der Großschreibung gesperrt. |
+| `wache Aurora/Plan.md` | Beobachtet nur diese Datei. Änderungen in anderen Teilen des Dateibaums lösen keine Kopie aus. |
+| `entwurf Aurora/Idee.md Was ist ein Kernel?` | Stellt die Frage dem lokalen Modell und speichert dessen Antwort unter einem freien Namen. Im Zielpfad sind hier keine Leerzeichen erlaubt. Die Dateiendungen `.html` und `.htm` sind unabhängig von der Großschreibung gesperrt. |
 | `aufgaben` | Zeigt Status, Quell- oder Zielpfad, Anzahl der Sicherungen und den Namen der jüngsten Version an. |
 | `stopp` oder F10 im Desktop | Beendet die weitere Ausführung. Bereits geschriebene Dateien bleiben erhalten. Die Tastatur wird zwischen den einzelnen Arbeitsschritten ausgewertet. |
 

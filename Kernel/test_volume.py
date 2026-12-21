@@ -41,14 +41,17 @@ def inspect(index, data):
         require(a % 2**64 == s1 and b % 2**64 == s2, 'block sums')
 
 
-def check_folder(folder):
-    for name, size in [('MODEL.IDX', 144), ('WEIGHTS.BIN', 3*BLOCK), ('README.TXT', 140)]:
+def check_folder(folder, allow_legacy=False):
+    legacy = allow_legacy and not (folder / 'README.MD').exists()
+    readme = ('README.TXT', 140) if legacy else ('README.MD', 148)
+    for name, size in [('MODEL.IDX', 144), ('WEIGHTS.BIN', 3*BLOCK), readme]:
         path = folder / name
         require(not path.is_symlink() and path.is_file() and path.stat().st_size == size,
                 'unexpected file: ' + name)
     index = (folder / 'MODEL.IDX').read_bytes()
     data = (folder / 'WEIGHTS.BIN').read_bytes()
-    require('LumaFS' in (folder / 'README.TXT').read_text(), 'missing text')
+    heading = 'LumaFS' if legacy else '# LumaFS'
+    require((folder / readme[0]).read_text().startswith(heading), 'missing README heading')
     inspect(index, data)
 
 
@@ -80,7 +83,7 @@ def main():
     if args.mounted is not None:
         if args.mac:
             parser.error('Bitte nur einen Prüfmodus auswählen')
-        check_folder(args.mounted)
+        check_folder(args.mounted, allow_legacy=True)
         print('Mounted LumaFS sample | PASS | 3 files | 786432 words OK')
         return
     with tempfile.TemporaryDirectory() as tmp:
@@ -88,6 +91,9 @@ def main():
         run('export', path)
         image = path.read_bytes()
         require(len(image) == 32 * MIB, 'image size')
+        loc = 0x1ff000 + 3 * 96
+        name = image[loc+66:loc+66 + 2 * image[loc+35]].decode('utf-16le')
+        require(name == 'README.MD' and image[0x801000:0x801008] == b'# LumaFS', 'Markdown README')
         inspect(image[4*BLOCK:4*BLOCK + 144], image[BLOCK:4*BLOCK])
         run('check', path)
         require(image == path.read_bytes(), 'import modified input')

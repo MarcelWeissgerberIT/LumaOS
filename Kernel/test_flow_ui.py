@@ -103,10 +103,10 @@ def run(tmp, disk, password):
     with guest(disk, password, stamp=FRIDAY + 30) as uart:
         ask(uart, 'fly agenda 1', 'Scheduled', 'Aurora handoff', 'Weekdays 09:15',
             'Runs 1', 'Fly-001.html', 'Backup Fly-001', '30m')
-        ask(uart, 'fly agenda 2', 'Aurora/Fly-001.txt')
+        ask(uart, 'fly agenda 2', 'Aurora/Fly-001.md')
         later = ask(uart, 'fly agenda 3', 'Scheduled', 'Aurora handoff', 'Runs 0', 'If open tasks remain')
         require('In 5m' in later or 'In 6m' in later, 'Unexpected one-shot delay')
-        entries = ask(uart, 'list Aurora', 'Plan.txt', 'Fly-001.txt', 'Fly-001.html')
+        entries = ask(uart, 'list Aurora', 'Plan.md', 'Fly-001.md', 'Fly-001.html')
         require('Fly-002' not in entries, 'Opening a result reran the workflow')
     print('FLOW UI PASS | validation, preview, setup, active project, options, time, controls, reopen, restart')
 

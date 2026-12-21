@@ -64,7 +64,7 @@ Mit `Was steht zu Fragen?` sucht Luma im aktiven Projekt. `lies Treffer 1` öffn
 
 Der Kolibri ist mit Recraft V4.1 in Higgsfield entstanden. Ein Klick auf das zweite Symbol der App-Leiste öffnet LumaFLY direkt. Ein weiterer Klick lässt den gewählten Reiter und laufende Eingaben unverändert. Mit dem Stern links daneben kehrst du in den Luma-Chat zurück. Beide Ansichten laufen im selben Schutzraum. Die rote Zahl am Kolibri zeigt an, wie viele Aufgaben Aufmerksamkeit brauchen.
 
-Alternativ öffnest du Luma mit **F5** und drückst **Strg+T**. Unter **Aufgaben** kannst du mit **+ Erinnerung** eine einmalige Erinnerung anlegen. Für eine tägliche Erinnerung von Montag bis Freitag wähle **+ Routine**, gib `Plan.txt lesen` ein und stelle **Mo-Fr** und `09:00` ein. Klicke auf **Speichern**. Sobald die Erinnerung fällig ist, öffne sie und wähle **Erledigt**.
+Alternativ öffnest du Luma mit **F5** und drückst **Strg+T**. Unter **Aufgaben** kannst du mit **+ Erinnerung** eine einmalige Erinnerung anlegen. Für eine tägliche Erinnerung von Montag bis Freitag wähle **+ Routine**, gib `Plan.md lesen` ein und stelle **Mo-Fr** und `09:00` ein. Klicke auf **Speichern**. Sobald die Erinnerung fällig ist, öffne sie und wähle **Erledigt**.
 
 ![Zeitplan von LumaFLY im LumaOS-Desktop](LumaFLY.png)
 
@@ -84,7 +84,7 @@ Mit **Strg+T** kehrst du zu Luma zurück. Der [LumaFLY-Leitfaden](../Kernel/Luma
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.
 
-Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.txt Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
+Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.md Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
 **F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Vor, Start, Adresse und Los liegen in einer Zeile. **Strg+T** öffnet einen weiteren Tab und **Strg+F** die Seitensuche. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit bis zu acht vorgegebenen Zielen](../Kernel/HTTPS.md). Für den Mac gibt es die Option [`--mac-wifi`](../Kernel/Mac-WLAN.md).
 
@@ -127,7 +127,28 @@ Jede App hat ein Fenster. Das Öffnen auf einer anderen Arbeitsfläche holt es d
 
 Dateien über 4.096 Bytes öffnen eine schreibgeschützte Vorschau. **N** und **P** wechseln zwischen Abschnitten von 4 KiB. Für das Übertragen ganzer Dateien sind [Import und Export](../Kernel/LumaFS.md) vorgesehen.
 
-Nach Auswahl einer eigenen Datei oder eines Ordners erscheinen die zugehörigen Bearbeitungsaktionen. **Einfügen** erscheint nach dem Kopieren oder Ausschneiden. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.TXT` lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger warnt die Anzeige **Temporäre Dateien** vor Datenverlust beim Ausschalten.
+Nach Auswahl einer eigenen Datei oder eines Ordners erscheinen die zugehörigen Bearbeitungsaktionen. **Einfügen** erscheint nach dem Kopieren oder Ausschneiden. Ordner werden samt Inhalt kopiert. Ein belegter Name verhindert das Einfügen. Beim Wechsel der Datei schützt der Editor ungespeicherte Änderungen. Die feste Notiz `NOTE.MD` (auf älteren Laufwerken `NOTE.TXT`) lässt sich bearbeiten und behält ihren Platz. Bei abgewiesenem Datenträger warnt die Anzeige **Temporäre Dateien** vor Datenverlust beim Ausschalten.
+
+## Markdown in Notizen
+
+Bei **+ Datei** genügt ein Name wie `Ideen`. Die App zeigt den endgültigen Dateinamen `Ideen.md` an. Auch die alte Eingabe `Ideen.txt` ergibt bei der Neuanlage `Ideen.md`. Andere ausdrücklich gewählte Endungen, vorhandene Dateien, Importe, Kopien und Umbenennungen behalten ihren Namen.
+
+![Markdown-Vorschau im ARM64-Gast](Markdown.png)
+
+**Vorschau** liest den aktuellen Entwurf einschließlich ungespeicherter Änderungen. **Bearbeiten** führt zum Quelltext zurück. **Strg+S** speichert den Quelltext. Für eine erledigte Aufgabe ersetzt du im Editor `[ ]` durch `[x]`. Im deutschen Tastaturlayout liegen die eckigen Klammern auf **AltGr+8** und **AltGr+9**.
+
+```markdown
+# Projekt Aurora
+
+## Aufgaben
+
+- [x] Entwurf besprechen
+- [ ] Vorschau testen
+
+> Am Freitag zeigen wir den neuen Stand.
+```
+
+Die [Darstellung](../Kernel/apps/markdown.rs) unterstützt Überschriften, Aufzählungen, Aufgaben, Zitate und abgegrenzte Codeblöcke in Markdown-Dateien bis 4.096 Byte. Die Pfeiltasten nach oben und unten scrollen, links und rechts blättern. Links, HTML und Code bleiben passiver Text. Die Vorschau bildet eine Teilmenge von Markdown ab.
 
 ## Wie die Eingabe zum Bild kommt
 

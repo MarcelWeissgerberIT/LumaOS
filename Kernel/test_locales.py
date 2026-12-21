@@ -20,6 +20,26 @@ ROOT = texts.ROOT.parent
 
 
 class CatalogTests(unittest.TestCase):
+    def test_markdown_budget(self):
+        names = json.loads((texts.ROOT / 'storage.json').read_text('utf-8'))
+        for code in selection.LANGUAGES:
+            data = json.loads((texts.ROOT / code / 'agent.json').read_text('utf-8'))
+            with self.subTest(language=code):
+                # Project and goal files use a 256-byte Text buffer. Even
+                # a full-size prompt must leave the final checklist intact.
+                plan = data['PLAN_HEADING'] + 'X' * 15 + data['PLAN_TEMPLATE']
+                self.assertLessEqual(len(plan.encode()), 256)
+                self.assertIn('# ', plan)
+                self.assertEqual(plan.count('\n## '), 3)
+                for review in (data['STEPS_REVIEW_RESULTS'],
+                               data['STEPS_REVIEW_ANSWER'] + max(
+                                   names['MODEL'], names['REPLY'], key=len)):
+                    steps = (data['STEPS_GOAL'] + 'X' * 128 + data['STEPS_COLLECT']
+                             + max(names['MATERIAL'], names['COLLECTION'], key=len)
+                             + review + data['STEPS_OPEN_QUESTIONS'])
+                    self.assertLessEqual(len(steps.encode()), 256)
+                    self.assertEqual(steps.count('\n- [ ] '), 3)
+
     def test_targets_and_references(self):
         def fields(value):
             return sorted(re.findall(rb'\{[^{}]*\}', value))

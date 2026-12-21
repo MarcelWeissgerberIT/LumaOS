@@ -28,10 +28,9 @@ const PLANNING: u64 = 5;
 mod goal;
 
 // Do not let model output create a file the local browser will render.
-fn markup(path: &Path) -> bool {
-    let n = path.len;
-    (n >= 5 && same(path.name + n - 5, b".html" as *const _ as u64, 5))
-        || (n >= 4 && same(path.name + n - 4, b".htm" as *const _ as u64, 4))
+pub(super) fn markup(name: u64, n: u64) -> bool {
+    (n >= 5 && same(name + n - 5, b".html" as *const _ as u64, 5))
+        || (n >= 4 && same(name + n - 4, b".htm" as *const _ as u64, 4))
 }
 
 fn val(p: u64) -> u64 {
@@ -139,10 +138,6 @@ pub(super) fn command(out: &mut Text, action: u64, src: u64, n: u64) {
         add!(out, messages::WATCH_USAGE.ptr());
         return;
     }
-    if !watch && markup(&path) {
-        add!(out, messages::DRAFT_HTML_BLOCKED.ptr());
-        return;
-    }
     if !watch && (path.len == 0 || path.id != 0 || prompt >= n) {
         add!(out, messages::DRAFT_USAGE.ptr());
         return;
@@ -221,7 +216,7 @@ fn snapshot(id: u64) -> bool {
     true
 }
 fn draft(frames: &mut Frames, kernel: u64, path: &Path) -> bool {
-    if path.len == 0 || path.id != 0 || path.folder != val(ID) || markup(path) {
+    if path.len == 0 || path.id != 0 || path.folder != val(ID) || markup(path.name, path.len) {
         return false;
     }
     let n = language::generate_for(

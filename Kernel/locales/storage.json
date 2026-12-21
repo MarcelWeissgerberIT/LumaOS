@@ -1,13 +1,14 @@
 {
   "APPS_DIR": "Programme",
   "APPS_PREFIX": "Programme/",
-  "PROJECT_PLAN": "Plan.txt",
+  "PROJECT_PLAN": "Plan.md",
   "MATERIAL": "Material",
   "COLLECTION": "Sammlung",
-  "MODEL": "Modell.txt",
-  "REPLY": "Antwort.txt",
-  "STEPS": "Schritte.txt",
-  "TASKS": "Aufgaben.txt",
+  "MODEL": "Modell.md",
+  "REPLY": "Antwort.md",
+  "STEPS": "Schritte.md",
+  "TASKS": "Aufgaben.md",
   "FLY_TEMPLATE": "Fly-000",
-  "SNAPSHOT_TEMPLATE": "Stand-000"
+  "SNAPSHOT_TEMPLATE": "Stand-000",
+  "LEGACY_PLAN": "Plan.txt"
 }

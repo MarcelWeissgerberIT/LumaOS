@@ -180,12 +180,6 @@ fn scoped(out: &mut Text, p: u64, n: u64, tmp: u64, write_note: bool) {
         add!(out, messages::NAME_TAKEN.ptr());
         return;
     }
-    if !((path.len > 4 && same(path.name + path.len - 4, b".txt" as *const _ as u64, 4))
-        || (path.len > 3 && same(path.name + path.len - 3, b".md" as *const _ as u64, 3)))
-    {
-        add!(out, messages::PROJECT_NOTE_EXTENSION.ptr());
-        return;
-    }
     if fs::import_file(path.folder, path.name, path.len, p + size + 1, n - size - 1) == 0 {
         add!(out, messages::NOTE_SAVE_FAILED.ptr());
         return;
@@ -306,7 +300,11 @@ pub(super) fn handle(out: &mut Text, input: u64, n: u64, action: u64, tmp: u64) 
             }
         }
         words::NOTE => {
-            scoped(out, p, size, tmp, true);
+            let src = tmp + 2048;
+            let used = markdown_input(out, p, size, src, false);
+            if used != 0 {
+                scoped(out, src, used, tmp, true);
+            }
             let mut i = 0u64;
             while i < 160 {
                 save(PATHBUF + i, 0);

@@ -179,24 +179,17 @@ pub fn init() {
     ensure(data == DISK + BLOCK, 0x704);
     let idx = exfat::create(DISK, index_name(), 9, HEADER + 3 * ENTRY);
     ensure(idx != 0, 0x705);
-    let text=b"LumaFS 0.3\r\nSynthetic weights for LumaOS kernel tests.\r\nWEIGHTS.BIN contains three 2 MiB blocks. MODEL.IDX maps them into an 8 GiB window.\r\n\0" as *const _ as u64;
-    let mut len = 0u64;
-    while unsafe { crate::memory::byte(text + len) } != 0 {
-        len = len + 1;
-    }
-    let note = exfat::create(DISK, b"README.TXT" as *const _ as u64, 10, len);
-    ensure(note != 0, 0x706);
+    let text = b"# LumaFS 0.3\r\n\r\nSynthetic weights for LumaOS kernel tests.\r\n`WEIGHTS.BIN` contains three 2 MiB blocks. `MODEL.IDX` maps them into an 8 GiB window.\r\n\0" as *const _ as u64;
+    let len = text_length(text);
+    let readme = exfat::create(DISK, b"README.MD" as *const _ as u64, 9, len);
+    ensure(readme == DISK + README, 0x706);
+    copy(readme, text, len);
     unsafe {
-        let mut i = 0u64;
-        while i < len {
-            exfat::put(note + i, crate::memory::byte(text + i));
-            i = i + 1;
-        }
         write(idx, MAGIC);
         write(idx + 8, SIZE);
         write(idx + 16, BLOCK);
         write(idx + 24, 3);
-        i = 0;
+        let mut i = 0u64;
         while i < 3 {
             let offset = if i == 0 {
                 0u64
@@ -252,13 +245,48 @@ pub fn test() {
 }
 
 // The cache covers exactly the allocated prefix of our 32 MiB profile.
-// Three unchanged model files, NOTE.TXT and the length/checksum record.
+// The header selects both the visible note and the exact exFAT template.
+// Older disks may contain an unrelated NOTE.MD in USER. Keep their profile
+// on every save, including after import into the encrypted volume.
 pub const NOTE: u64 = 0x802000;
 const NOTE_BYTES: u64 = 4096;
+const README: u64 = NOTE - NOTE_BYTES;
 const STATE: u64 = CACHE + NOTE + NOTE_BYTES;
-const MARK: u64 = 0x34305453414d554c; // LUMAST04
-fn note_name() -> u64 {
-    b"NOTE.TXT" as *const _ as u64
+const LEGACY_MARK: u64 = 0x34305453414d554c; // LUMAST04
+const MARK: u64 = 0x3130444d414d554c; // LUMAMD01
+
+pub struct NoteName {
+    pub name: u64,
+    pub len: u64,
+}
+fn note_name(mark: u64) -> NoteName {
+    if mark == LEGACY_MARK {
+        NoteName {
+            name: b"NOTE.TXT\0" as *const _ as u64,
+            len: 8,
+        }
+    } else {
+        NoteName {
+            name: b"NOTE.MD\0" as *const _ as u64,
+            len: 7,
+        }
+    }
+}
+
+pub fn built_in_note() -> NoteName {
+    note_name(if persistent() {
+        unsafe { read(STATE) }
+    } else {
+        MARK
+    })
+}
+
+fn text_length(text: u64) -> u64 {
+    let mut len = 0u64;
+    while unsafe { crate::memory::byte(text + len) } != 0 {
+        len = len + 1;
+    }
+    len
 }
 
 fn copy(dst: u64, src: u64, length: u64) {
@@ -272,9 +300,14 @@ fn copy(dst: u64, src: u64, length: u64) {
 }
 
 pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
+    let mark = if blank {
+        MARK
+    } else {
+        unsafe { read(loaded + NOTE_BYTES) }
+    };
     let mut length = 0u64;
     if !blank {
-        if unsafe { read(loaded + NOTE_BYTES) } != MARK {
+        if mark != MARK && mark != LEGACY_MARK {
             return false;
         }
         length = unsafe { read(loaded + NOTE_BYTES + 8) };
@@ -290,13 +323,24 @@ pub fn prepare_disk(template: u64, loaded: u64, blank: bool) -> bool {
         i = i + 8;
     }
     exfat::storage_boot(CACHE);
-    if exfat::append(CACHE, PREFIX, note_name(), 8, 1) != CACHE + NOTE
+    if mark == LEGACY_MARK {
+        // Recreate the historical template in RAM before byte-for-byte validation.
+        let text = b"LumaFS 0.3\r\nSynthetic weights for LumaOS kernel tests.\r\nWEIGHTS.BIN contains three 2 MiB blocks. MODEL.IDX maps them into an 8 GiB window.\r\n\0" as *const _ as u64;
+        let len = text_length(text);
+        exfat::legacy_readme(CACHE, README, len);
+        copy(CACHE + README, text, len);
+    }
+    let note = note_name(mark);
+    if exfat::append(CACHE, PREFIX, note.name, note.len, 1) != CACHE + NOTE
         || exfat::append(CACHE, PREFIX, b"LUMA.SYS" as *const _ as u64, 8, 512) != STATE
     {
         return false;
     }
     // Only bounded text comes from the medium. Generate metadata
     // independently and then compare it against the entire medium.
+    unsafe {
+        write(STATE, mark);
+    }
     if !update_note(loaded, length) {
         return false;
     }
@@ -307,7 +351,12 @@ pub fn update_note(src: u64, length: u64) -> bool {
     // NoFatChain requires a positive file length. Represent empty text
     // by a single LF on the volume with a payload length of zero.
     let bytes = if length == 0 { 1 } else { length };
-    if length > NOTE_BYTES || !exfat::resize_note(CACHE, bytes) {
+    let mark = unsafe { read(STATE) };
+    let note = note_name(mark);
+    if (mark != MARK && mark != LEGACY_MARK)
+        || length > NOTE_BYTES
+        || !exfat::resize_note(CACHE, note.name, note.len, bytes)
+    {
         return false;
     }
     let mut i = 0u64;
@@ -325,7 +374,6 @@ pub fn update_note(src: u64, length: u64) -> bool {
         copy(CACHE + NOTE, src, length);
     }
     unsafe {
-        write(STATE, MARK);
         write(STATE + 8, length);
     }
     sums(CACHE + NOTE, NOTE_BYTES, STATE + 16, true) && sums(STATE, 32, STATE + 32, true)
@@ -353,10 +401,12 @@ pub fn load_note(dst: u64, capacity: u64) -> u64 {
         return 0;
     }
     let mut size = 0u64;
-    let data = exfat::lookup(CACHE, note_name(), 8, &mut size, true);
+    let mark = unsafe { read(STATE) };
+    let note = note_name(mark);
+    let data = exfat::lookup(CACHE, note.name, note.len, &mut size, true);
     if data != CACHE + NOTE
         || size != (if len == 0 { 1 } else { len })
-        || unsafe { read(STATE) } != MARK
+        || (mark != MARK && mark != LEGACY_MARK)
         || !sums(STATE, 32, STATE + 32, false)
         || !sums(data, NOTE_BYTES, STATE + 16, false)
     {

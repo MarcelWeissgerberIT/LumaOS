@@ -21,8 +21,14 @@ python3 -B desktop.py
 
 1. Choose one of the six languages in the terminal. Use **English** for these examples. The launcher suggests your primary system language if supported. English is the default for an unconfigured guest and the fallback for missing translations.
 2. Set a new passphrase for the encrypted LumaFS disk. **Keep the passphrase.** There is no reset procedure. Use disposable data while testing this experimental system.
-3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.txt`.
+3. Choose **New project**, type `Aurora` after the prompt and press Enter. Luma opens the folder with its new `Plan.md`.
 4. Press **F5**, ask `What about questions?` and then type `read result 1`. Press **F4** to see your files or **Ctrl+Space** to search for an app.
+
+### Write a Markdown note
+
+In Files, create a file called `Ideas`. Open `Ideas.md`, type `# Launch` on one line and `- [ ] Test the preview` on the next. Choose **Preview** to see the heading and checkbox. Select **Edit** to change the source and **Ctrl+S** to save. The [Markdown preview](Desktop/Markdown.png) also shows lists, quotes and fenced code in editable notes up to 4,096 bytes. Larger files open in a paged reader.
+
+Luma uses Markdown for notes, plans, checklists and drafts. For example, `take note Team - [ ] Review the draft` creates `Team.md` in the active project. Older text files keep their names and contents.
 
 ### Try LumaFLY
 
@@ -30,7 +36,7 @@ python3 -B desktop.py
 
 Click the hummingbird beside Luma in the dock to open LumaFLY. Click the star to return to your chat.
 
-Choose **Tasks → + Workflow**. Try **Set up project** with `Aurora`, add a line starting with `TODO:` in Notes and save. Choose **Handoff** to create a note, a local web page and a project copy. [Schedule a workflow and check its results](Kernel/LumaFLY.md#work-across-apps).
+Choose **Tasks → + Workflow**. Try **Set up project** with `Aurora`, add a line such as `- [ ] Test the preview` in Notes and save. Choose **Handoff** to create a note, a local web page and a project copy. [Schedule a workflow and check its results](Kernel/LumaFLY.md#work-across-apps).
 
 In Luma, type `I start work at 08:30` and then `I check mail on weekdays`. LumaFLY can use your saved start time to schedule a Monday-to-Friday reminder. Type `fly why` to check how it chose the time. This example creates a reminder without accessing your inbox.
 
@@ -79,6 +85,9 @@ python3 -B test_fly.py
 python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
+python3 -B test_markdown.py
+python3 -B test_markdown_desktop.py
+python3 -B test_markdown_storage.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

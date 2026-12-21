@@ -48,8 +48,8 @@ def preferences(disk, password):
         ask(u, 'I never back up Aurora every day at 08:30', 'Nothing saved')
         ask(u, 'I back up Aurora every day at 07:25 or on weekdays at 07:10')
         ask(u, 'I back up ../Aurora every day at 07:20', 'Nothing saved')
-        ask(u, 'note Hint.txt I back up Aurora every day at 07:15', 'Note saved')
-        ask(u, 'read Hint.txt', 'I back up Aurora')
+        ask(u, 'note Hint.md I back up Aurora every day at 07:15', 'Note saved')
+        ask(u, 'read Hint.md', 'I back up Aurora')
         ask(u, 'fly remember memo I review my inbox every day at 10:00', 'Remembered')
         ask(u, 'fly memory memo', 'I review my inbox')
         ask(u, 'fly agenda', 'No tasks')
@@ -84,8 +84,8 @@ def preferences(disk, password):
     with guest(disk, password, FRIDAY + 2 * DAY + 7200) as u:
         # Sunday 11:00 local. The inferred backup ran without a manual run command.
         ask(u, 'fly agenda 1', 'Backup Aurora', 'Runs 1', 'Fly-001', 'Daily 10:15')
-        ask(u, 'read Fly-001/Plan.txt', 'Aurora')
-        ask(u, 'read Fly-002/Plan.txt', 'Item not found')
+        ask(u, 'read Fly-001/Plan.md', 'Aurora')
+        ask(u, 'read Fly-002/Plan.md', 'Item not found')
         ask(u, 'fly agenda 2', 'Scheduled', 'Weekdays 09:00')
         ask(u, 'fly agenda 3', 'Due', 'Mails')
         ask(u, 'fly learn off', 'learning is off')
@@ -96,7 +96,7 @@ def preferences(disk, password):
         ask(u, 'fly memory start', '10:15')
     with guest(disk, password, FRIDAY + 5 * DAY) as u:
         ask(u, 'fly learn', 'learning is off')
-        ask(u, 'read Fly-002/Plan.txt', 'Item not found')
+        ask(u, 'read Fly-002/Plan.md', 'Item not found')
         ask(u, 'fly learn on', 'learning is on')
         ask(u, 'fly agenda 1', 'Paused')
         ask(u, 'fly resume 1', 'Scheduled')

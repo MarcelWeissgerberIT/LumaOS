@@ -36,14 +36,14 @@ def terminal(disk, password):
         answer(uart, 'lang de', 'Deutsch ist jetzt aktiv.')
         answer(uart, 'zeige das Projekt', 'Aurora')
         answer(uart, 'Was ist ein Kernel?', 'Der Kernel verwaltet Speicher')
-        answer(uart, 'lies Aurora/Plan.txt', 'Open questions')
+        answer(uart, 'lies Aurora/Plan.md', 'Open questions')
 
     def second(uart, tty):
         require(tty and b'| hilfe |' in uart.until(b'Luma > '), 'German after restart')
         answer(uart, 'arbeite mit Aurora', 'Aktives Projekt')
         answer(uart, 'lang en', 'Language set to English.')
         answer(uart, 'show the project', 'Aurora')
-        answer(uart, 'read file Plan.txt', 'Open questions')
+        answer(uart, 'read file Plan.md', 'Open questions')
         answer(uart, 'What is a kernel?', 'The kernel manages memory')
 
     for dialog, lang in ((first, 'de'), (second, 'en')):

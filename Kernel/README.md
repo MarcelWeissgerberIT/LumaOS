@@ -113,7 +113,7 @@ Für Bedienelemente mit dem Zeichenauftrag `CONTROL` prüft der Dienst, ob der M
 
 | Absender | Vom Dienst vermittelte Aktionen |
 |---|---|
-| Notizen | Texte bis 4.096 Bytes speichern und in großen Dateien schreibgeschützt blättern |
+| Notizen | Markdown bis 4.096 Byte bearbeiten, [als Vorschau anzeigen](../Desktop/README.md#markdown-in-notizen) und speichern. In größeren Dateien schreibgeschützt blättern. |
 | System | Gerätestatus anzeigen und per Klick Hintergrund und Glaseffekt ändern |
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |

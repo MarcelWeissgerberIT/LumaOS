@@ -65,7 +65,7 @@ CASES = {
 }
 for path, code in {
     '/net': WRITE + "42; fetch('/never');",
-    '/file': "document.location='file:///NOTE.TXT';",
+    '/file': "document.location='file:///NOTE.MD';",
     '/eval': "eval('7');",
     '/html': "document.getElementById('out').innerHTML='net';",
     '/leak': WRITE + "name + n;",

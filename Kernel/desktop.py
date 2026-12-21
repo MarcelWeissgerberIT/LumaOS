@@ -163,7 +163,7 @@ def test(args, tmp, disk):
         vm.type('Projekte')
         file_action(vm, 'ret', 7)
         vm.key('n')
-        vm.type('Plan.txt')
+        vm.type('Plan.md')
         file_action(vm, 'ret', 6)
         # In der Rasteransicht liegen Notiz, Ordner und Text nebeneinander.
         vm.click(1156, 259)
@@ -183,7 +183,7 @@ def test(args, tmp, disk):
         vm.key('down')
         vm.key('down')
         vm.key('r')
-        vm.type('Arbeit.txt')
+        vm.type('Arbeit.md')
         file_action(vm, 'ret', 8)
         file_action(vm, 'c', 9, 4)
         vm.key('up')
@@ -198,7 +198,7 @@ def test(args, tmp, disk):
         file_action(vm, 'ret', 5)
         vm.key('down')
         vm.key('r')
-        vm.type('Kopie.txt')
+        vm.type('Kopie.md')
         file_action(vm, 'ret', 8)
         file_action(vm, 'backspace', 13)
         file_action(vm, 'v', 11)
@@ -212,7 +212,7 @@ def test(args, tmp, disk):
         print('FILES UI PASS | list, grid, create, edit, save, rename, copy, cut, paste, conflict, cancel, delete')
     with disk.open('rb') as src:
         src.seek(0x802000)
-        check(src.read(11) == b'LumaOS 0.5!', 'Unerwartete Daten in NOTE.TXT')
+        check(src.read(11) == b'LumaOS 0.5!', 'Unerwartete Daten in NOTE.MD')
     with Guest(args, tmp) as vm:
         vm.wait(ready)
         check('STORAGE OPEN' in vm.log(), 'Datenträger wurde nicht wieder eingelesen')
@@ -221,20 +221,20 @@ def test(args, tmp, disk):
         vm.key('backspace')
         expect_event(vm, lambda: vm.click(1170, 585), 'WM SAVED bytes=0xa')
         vm.key('f4')
-        vm.click(1070, 203)  # Suche ab NOTE.TXT, erster Treffer ist Arbeit.txt.
-        vm.type('TXT')
+        vm.click(1070, 203)  # Suche ab NOTE.MD, erster Treffer ist Arbeit.md.
+        vm.type('MD')
         vm.key('ret')
         vm.key('f')
-        vm.key('ret')  # Nächster Treffer nach dem Listenende ist NOTE.TXT.
+        vm.key('ret')  # Nächster Treffer nach dem Listenende ist NOTE.MD.
         vm.key('f')
         vm.type('BeIt.')
         vm.key('ret')
         vm.key('f')
         vm.type('Fehlt')
-        vm.key('ret')  # Erfolglos. Auswahl muss auf Arbeit.txt bleiben.
+        vm.key('ret')  # Erfolglos. Auswahl muss auf Arbeit.md bleiben.
         file_action(vm, 'ret', 5)
         check(wait_crop(vm, 661, 270, text), 'Benutzerdatei nach Neustart verändert')
-        print('PERSISTENCE PASS | restart, NOTE.TXT, Arbeit.txt, folder search, pixel comparisons, save via mouse')
+        print('PERSISTENCE PASS | restart, NOTE.MD, Arbeit.md, folder search, pixel comparisons, save via mouse')
 
     sample = bytearray(disk.read_bytes())
     check(sample[0x802000:0x80200a] == b'LumaOS 0.5', 'Zweiter Speicherstand fehlt')

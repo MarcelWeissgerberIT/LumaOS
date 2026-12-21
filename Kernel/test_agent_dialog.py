@@ -13,7 +13,7 @@ from test_system import require
 def ask(uart, text, *expected):
     uart.send(text.encode('ascii') + b'\r')
     response = uart.until(b'Luma > ').split(b'\r\n', 1)[1]
-    require(all(word.encode('ascii') in response for word in expected),
+    require(all(word.encode('utf-8') in response for word in expected),
             f'Unerwartete Antwort auf {text!r} {response!r}')
     return response
 
@@ -21,52 +21,54 @@ def ask(uart, text, *expected):
 def first(uart):
     ask(uart, 'Was steht zu Kernel?', 'Projekt waehlen')
     ask(uart, 'Erstelle ein Projekt Aurora', 'Projekt ist aktiv')
-    ask(uart, 'Welches Projekt ist aktiv?', 'Aurora', 'Plan.txt')
-    ask(uart, 'erstelle eine Notiz Idee.txt Kernel verwaltet Prozesse', 'Aurora/Idee.txt')
-    ask(uart, 'notiere Idee.txt Versuch', 'Name bereits belegt')
-    ask(uart, 'notiere Web.hTMl Text', '.txt oder .md')
-    ask(uart, 'notiere ../Raus.txt Test', 'notiere NAME')
+    ask(uart, 'Welches Projekt ist aktiv?', 'Aurora', 'Plan.md')
+    ask(uart, 'erstelle eine Notiz Idee.md Kernel verwaltet Prozesse', 'Aurora/Idee.md')
+    ask(uart, 'notiere Idee.md Versuch', 'Name bereits belegt')
+    ask(uart, 'notiere Web.hTMl Text', 'mit oder ohne .md')
+    ask(uart, 'notiere ../Raus.md Test', 'notiere NAME')
     ask(uart, 'erstelle einen Ordner Aurora/Doku', 'Ordner angelegt')
     ask(uart, 'notiere Doku/Lesen.md Kernel und Speicher treffen sich hier', 'Notiz gespeichert')
-    ask(uart, 'notiere Daten.txt Kernel und Threads', 'Notiz gespeichert')
-    ask(uart, 'notiere Steuer.txt ordner Unerwuenscht', 'Notiz gespeichert')
-    ask(uart, 'notiz Fremd.txt Kernel GEHEIM', 'Notiz gespeichert')
+    ask(uart, 'notiere Daten.md Kernel und Threads', 'Notiz gespeichert')
+    ask(uart, 'notiere Steuer.md ordner Unerwuenscht', 'Notiz gespeichert')
+    ask(uart, 'notiz Fremd.md Kernel GEHEIM', 'Notiz gespeichert')
     ask(uart, 'ordner Beta', 'Ordner angelegt')
-    ask(uart, 'notiz Beta/Privat.txt Kernel VERTRAULICH', 'Notiz gespeichert')
+    ask(uart, 'notiz Beta/Privat.md Kernel VERTRAULICH', 'Notiz gespeichert')
     ask(uart, 'Oeffne Projekt Beta', 'Aktives Projekt', 'Beta')
     ask(uart, 'Projekt Aurora oeffnen', 'Aktives Projekt', 'Aurora')
     ask(uart, 'Bitte arbeite mit Aurora', 'Aktives Projekt', 'Aurora')
-    reply = ask(uart, 'Was steht zu Kernel?', '3 Treffer', 'Idee.txt Z1',
+    reply = ask(uart, 'Was steht zu Kernel?', '3 Treffer', 'Idee.md Z1',
                 'Doku/Lesen.md Z1', 'mehr', 'lies Treffer 1')
     require(b'GEHEIM' not in reply and b'VERTRAULICH' not in reply, 'Projektgrenze verletzt')
-    ask(uart, 'mehr', '3 Daten.txt Z1', 'Kernel und Threads')
-    ask(uart, 'zurueck', '1 Idee.txt')
+    ask(uart, 'mehr', '3 Daten.md Z1', 'Kernel und Threads')
+    ask(uart, 'zurueck', '1 Idee.md')
     ask(uart, 'lies Treffer 2', 'Doku/Lesen.md', 'Speicher treffen sich hier')
-    ask(uart, 'Was steht im Projekt Aurora zu Fragen?', 'Plan.txt Z7', 'Offene Fragen')
+    ask(uart, 'Was steht im Projekt Aurora zu Fragen?', 'Plan.md Z7', 'Offene Fragen')
     ask(uart, 'Und zu Speicher?', '1 Treffer', 'Doku/Lesen.md')
     ask(uart, 'Was wissen wir ueber Kernel und Speicher?', '1 Doku/Lesen.md')
     ask(uart, 'Suche nach Unerwuenscht', 'ordner Unerwuenscht')
     ask(uart, 'lies Treffer 1', 'ordner Unerwuenscht')
     ask(uart, 'liste Unerwuenscht', 'nicht gefunden')
     ask(uart, 'lies Datei Doku/Lesen.md', 'Kernel und Speicher')
-    ask(uart, 'lies Datei ../Fremd.txt', 'Keine passende')
-    ask(uart, 'notiere Nachtrag.txt Kernel', 'Notiz gespeichert')
+    ask(uart, 'lies Datei ../Fremd.md', 'Keine passende')
+    ask(uart, 'notiere Nachtrag.md Kernel', 'Notiz gespeichert')
     ask(uart, 'lies Treffer 1', 'Projekt geaendert')
-    ask(uart, 'erneut suchen', 'Steuer.txt')
+    ask(uart, 'erneut suchen', 'Steuer.md')
     ask(uart, 'Was steht zu Kernel im Projekt Beta?', '1 Treffer', 'VERTRAULICH')
-    ask(uart, 'zeige das Projekt', 'Beta', 'Privat.txt')
+    ask(uart, 'zeige das Projekt', 'Beta', 'Privat.md')
     ask(uart, 'arbeite mit Fehlt', 'Projekt waehlen')
     ask(uart, 'lies Treffer 1', 'Projekt waehlen')
     ask(uart, 'Nutze Projekt Aurora', 'Aktives Projekt')
     ask(uart, 'was steht zu Computer?', 'Keine Fundstelle')
     ask(uart, 'sichere dieses Projekt', 'Ziel aktiv')
     uart.until(b'JOB GOAL DONE', 15)
-    ask(uart, 'lies Stand-001/Idee.txt', 'Kernel verwaltet Prozesse')
+    ask(uart, 'lies Stand-001/Idee.md', 'Kernel verwaltet Prozesse')
     ask(uart, 'ziel Dokument +struktur ' + 'X' * 95, 'Ziel aktiv')
     uart.until(b'JOB GOAL DONE', 15)
     ask(uart, 'arbeite mit Dokument', 'Aktives Projekt')
-    ask(uart, 'lies Datei Schritte.txt', 'lies weiter')
-    ask(uart, 'lies weiter', 'Byte 161', 'notieren')
+    # Byte 160 starts a two-byte UTF-8 character. Keep both bytes on
+    # the next page, with no omission or replacement at the boundary.
+    ask(uart, 'lies Datei Schritte.md', 'Ergebnisse pr\r\nlies weiter')
+    ask(uart, 'lies weiter', 'Byte 160\r\nüfen', '- [ ] Offene Fragen notieren')
     ask(uart, 'lies weiter', 'Keine weitere Seite')
     ask(uart, 'vergiss Projekt', 'Projektkontext geloescht')
     ask(uart, 'Und zu Kernel?', 'Projekt waehlen')
@@ -144,7 +146,7 @@ def graphical(tmp, disk, password):
             vm.click(110, 609)
             vm.key('f5')
             for query in ('arbeite mit Aurora', 'Was steht zu Kernel?', 'lies Treffer 2',
-                          'notiere Fenster.txt Desktopbeleg'):
+                          'notiere Fenster.md Desktopbeleg'):
                 vm.type(query)
                 event(lambda: vm.key('ret'), 'WM AGENT op=0x27')
             require('APP STOP' not in vm.log() and 'Desktopbeleg' not in vm.log(),
@@ -164,7 +166,7 @@ def terminal(tmp, disk, password, gui_result=False):
             if new:
                 first(uart)
             if gui_result:
-                ask(uart, 'lies Aurora/Fenster.txt', 'Desktopbeleg')
+                ask(uart, 'lies Aurora/Fenster.md', 'Desktopbeleg')
             if new:
                 # The last explicit 'vergiss Projekt' in first() cleared automatic resumption.
                 ask(uart, 'zeige das Projekt', 'Projekt waehlen')

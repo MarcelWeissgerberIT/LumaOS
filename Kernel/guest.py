@@ -147,9 +147,13 @@ class Guest:
         # QEMU benennt die physischen Tasten nach US-Belegung, der Gast nutzt QWERTZ.
         codes = {'y': 'z', 'z': 'y', ' ': 'spc', '\n': 'ret', ',': 'comma', '.': 'dot',
                  '-': 'slash', '+': 'bracket_right', '#': 'backslash'}
-        shifted = {'?': 'minus', '!': '1', '/': '7', ':': 'dot', '_': 'slash', '=': '0'}
+        shifted = {'?': 'minus', '!': '1', '/': '7', ':': 'dot', '_': 'slash', '=': '0',
+                   '`': 'equal'}
+        altgr = {'[': '8', ']': '9', '~': 'bracket_right'}
         for ch in text:
-            if ch in shifted:
+            if ch in altgr:
+                self.key(altgr[ch], 'alt_r')
+            elif ch in shifted:
                 self.key(shifted[ch], 'shift')
             elif ch in codes or (ch.isascii() and ch.isalnum()):
                 self.key(codes.get(ch.lower(), ch.lower()), 'shift' if ch.isupper() else None)

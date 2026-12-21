@@ -104,11 +104,11 @@ def inspect(raw):
         files[name] = (heap * sector + (first - 2) * cluster, length)
         loc += 96
     require(files == {'WEIGHTS.BIN': (0x200000, 6 << 20), 'MODEL.IDX': (0x800000, 144),
-                      'README.TXT': (0x801000, 140), 'NOTE.TXT': (NOTE, len(SAMPLE)),
+                      'README.MD': (0x801000, 148), 'NOTE.MD': (NOTE, len(SAMPLE)),
                       'LUMA.SYS': (STATE, 512)}, 'Dateiliste ' + str(files))
     require(raw[NOTE:NOTE + len(SAMPLE)] == SAMPLE and not any(raw[NOTE+len(SAMPLE):STATE]),
             'Text oder unbenutzter Rest der Notiz')
-    require(raw[STATE:STATE+8] == b'LUMAST04' and not raw[106] and not raw[107],
+    require(raw[STATE:STATE+8] == b'LUMAMD01' and not raw[106] and not raw[107],
             'Kennung oder VolumeDirty')
 
 
@@ -145,7 +145,7 @@ def inspect_tree(raw):
         require((attr, size) == (0x10, 4096), 'Ordner ' + folder)
         attr, at, size = entries(at)['Kapitel']
         require((attr, size) == (0x10, 4096), 'Unterordner ' + folder)
-        attr, at, size = entries(at)['Text 01.txt']
+        attr, at, size = entries(at)['Text 01.md']
         require(attr == 0x20 and raw[at:at + size] == expected, 'Dateitext ' + folder)
 
 
@@ -176,17 +176,17 @@ def mac_check(image, tree=False):
         try:
             if mount:
                 folder = Path(next(e['mount-point'] for e in entities if 'mount-point' in e))
-                require((folder / 'NOTE.TXT').read_bytes() == SAMPLE, 'Notizinhalt unter macOS')
-                require((folder / 'LUMA.SYS').read_bytes()[:8] == b'LUMAST04', 'Kennung unter macOS')
+                require((folder / 'NOTE.MD').read_bytes() == SAMPLE, 'Notizinhalt unter macOS')
+                require((folder / 'LUMA.SYS').read_bytes()[:8] == b'LUMAMD01', 'Kennung unter macOS')
                 if tree:
                     home = folder / 'USER'
-                    require((home / 'Projekte' / 'Kapitel' / 'Text 01.txt').read_bytes() == b'Hallo',
+                    require((home / 'Projekte' / 'Kapitel' / 'Text 01.md').read_bytes() == b'Hallo',
                             'Original unter macOS')
-                    require((home / 'Archiv' / 'Kapitel' / 'Text 01.txt').read_bytes() == b'Hallo LumaFS!\n',
+                    require((home / 'Archiv' / 'Kapitel' / 'Text 01.md').read_bytes() == b'Hallo LumaFS!\n',
                             'Kopie unter macOS')
                     require((home / 'Leer').read_bytes() == b'', 'Leere Datei unter macOS')
                     print('MAC PASS | Verzeichnisse, leere Datei und unabhängige Kopie')
-                print('MAC PASS | NOTE.TXT und LUMA.SYS schreibgeschützt gelesen')
+                print('MAC PASS | NOTE.MD und LUMA.SYS schreibgeschützt gelesen')
             else:
                 subprocess.run(['/sbin/fsck_exfat', '-n', device], check=True, stdout=subprocess.PIPE)
                 print('MAC PASS | fsck_exfat -n')
@@ -250,11 +250,11 @@ def main():
         unchanged(image, bytes(SIZE - 1) + b'\x01')
         unchanged(image, bytes(SIZE - 512))
         unchanged(image, raw, readonly=True)
-        for offset in (106, 0x1ff000 + 386, 0x200008, 0x800000, NOTE, STATE + 8, SIZE - 1):
+        for offset in (106, 0x1ff000 + 386, 0x1ff000 + 384 + 66, 0x200008, 0x800000, NOTE, STATE, STATE + 8, SIZE - 1):
             damaged = bytearray(raw)
             damaged[offset] ^= 1
             unchanged(image, damaged)
-        print('PROTECTION PASS | fremde Daten, falsche Größe, Schreibschutz und 7 Beschädigungen unverändert')
+        print('PROTECTION PASS | fremde Daten, falsche Größe, Schreibschutz und 9 Beschädigungen unverändert')
 
 
 if __name__ == '__main__':

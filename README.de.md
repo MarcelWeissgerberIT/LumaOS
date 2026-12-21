@@ -36,9 +36,17 @@ python3 desktop.py
 ```
 
 1. Im Terminal eine **neue Passphrase** für das verschlüsselte LumaFS-Laufwerk festlegen. Beim nächsten Start wird sie wieder benötigt. Es gibt keine Rücksetzfunktion.
-2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.txt` an und öffnet die Dateien neben seiner Antwort.
+2. In Luma **Neues Projekt** wählen. `Aurora` an den vorbereiteten Text anfügen und Enter drücken. Luma legt `Aurora/Plan.md` an und öffnet die Dateien neben seiner Antwort.
 3. **Luma** in der App-Leiste wählen. `Was steht zu Fragen?` eingeben, mit Enter bestätigen und mit `lies Treffer 1` nachfragen. **F4** öffnet die Dateien, **F5** bringt Luma nach vorn.
 4. Zum Wechsel ins Terminal zuerst QEMU beenden. Im selben Verzeichnis `sh Start.command` starten. Nach dem Entsperren zeigt `zeige das Projekt` wieder Aurora. Bei deaktiviertem Projektverlauf zuerst `arbeite mit Aurora` eingeben. `hilfe` zeigt die Aufträge, `ende` öffnet den Kernelmonitor und Strg+C beendet QEMU.
+
+### Mit Markdown schreiben
+
+Lege in Dateien eine Datei namens `Ideen` an. Öffne `Ideen.md`, schreibe `# Projektstart` in die erste Zeile und `- [ ] Vorschau testen` in die zweite. **Vorschau** zeigt die Überschrift und das Kästchen. Mit **Bearbeiten** kommst du zum Quelltext zurück. **Strg+S** speichert die Datei.
+
+![Markdown-Vorschau in Notizen mit Aufgaben, Code und Zitat](Desktop/Markdown.png)
+
+Luma legt Notizen, Pläne, Checklisten und Entwürfe als Markdown an. Mit `notiere Team - [ ] Entwurf lesen` entsteht im aktiven Projekt die Datei `Team.md`. Bestehende Textdateien behalten ihre Namen und Inhalte. Die [Vorschau in Notizen](Desktop/README.md#markdown-in-notizen) unterstützt bearbeitbare Dokumente bis 4.096 Byte. Größere Dateien kannst du seitenweise lesen.
 
 ### LumaFLY ausprobieren
 
@@ -46,7 +54,7 @@ python3 desktop.py
 
 Ein Klick auf den Kolibri neben Luma öffnet LumaFLY direkt. Mit dem Stern kehrst du in deinen Chat zurück.
 
-Unter **Aufgaben → + Ablauf** kannst du mit **Projektstart** das Projekt `Aurora` anlegen. Speichere in Notizen eine Zeile mit `TODO:` am Anfang. Wähle **Übergabe**, um eine Notiz, eine lokale Webseite und eine Projektkopie zu erstellen. [Einen Ablauf planen und Ergebnisse prüfen](Kernel/LumaFLY.md#app-übergreifende-abläufe).
+Unter **Aufgaben → + Ablauf** kannst du mit **Projektstart** das Projekt `Aurora` anlegen. Speichere in Notizen eine Zeile wie `- [ ] Vorschau testen`. Wähle **Übergabe**, um eine Notiz, eine lokale Webseite und eine Projektkopie zu erstellen. [Einen Ablauf planen und Ergebnisse prüfen](Kernel/LumaFLY.md#app-übergreifende-abläufe).
 
 Gib in Luma zuerst `Mein Arbeitstag beginnt um 08:30` und danach `Ich pruefe werktags die Tickets` ein. LumaFLY kann dich dann montags bis freitags um 08:30 Uhr erinnern. Mit `fly warum` siehst du, wie es die Uhrzeit gewählt hat. Die Erinnerung erfordert keinen Zugriff auf dein Ticketsystem.
 
@@ -86,10 +94,10 @@ Die [Rust-Shell `lsh`](Kernel/linux/shell/main.rs) läuft im ARM64-Gast. Sie ble
 
 ```sh
 python3 -B launch.py --install-app build/linux/lsh
-python3 -B codex.py shell --share README.md --write Notizen.txt
+python3 -B codex.py shell --share README.md --write Notizen.md
 ```
 
-`Notizen.txt` muss bereits existieren. In der Shell zeigen `ls` und `cat Notizen.txt` den aktuellen Stand. Mit `append Notizen.txt Erster Versuch` eine Zeile ergänzen und mit `exit` beenden. Erst jetzt erscheint der Vergleich mit dem Original. Jede Änderung braucht ein eigenes `ja`.
+`Notizen.md` muss bereits existieren. In der Shell zeigen `ls` und `cat Notizen.md` den aktuellen Stand. Mit `append Notizen.md Erster Versuch` eine Zeile ergänzen und mit `exit` beenden. Erst jetzt erscheint der Vergleich mit dem Original. Jede Änderung braucht ein eigenes `ja`.
 
 Die originale [Codex CLI](https://github.com/openai/codex) 0.179.0 wird separat installiert. Die [Erstinstallation](Kernel/linux/README.md#dauerhaft-installieren) kann das LumaFS von 256 auf 512 MiB vergrößern. Ist der geprüfte Build schon installiert, entfallen die ersten beiden Schritte.
 
@@ -98,7 +106,7 @@ python3 -B linux/fetch_codex.py
 python3 -B launch.py --install-app build/linux/codex
 python3 -B codex.py device --online
 python3 -B codex.py ask --online
-python3 -B codex.py edit --online --write Notizen.txt
+python3 -B codex.py edit --online --write Notizen.md
 ```
 
 Die [Sitzungsanleitung](Kernel/linux/Codex.md) erläutert Geräteanmeldung, API-Schlüssel, interaktives Terminal und Einzelanfragen. Mit `--online` kann die CLI Fragen und freigegebene Texte über TLS an OpenAI senden. Der Dienst erhält lesbare Inhalte. Anfragen können Kosten verursachen. `edit` gibt dem Modell nur Kopien. Die Übernahme prüft Datei, Rechte und Inhalt vor dem Ersetzen. Verwende unkritische Dateien. Eine unabhängige Sicherheitsprüfung steht aus.
@@ -183,6 +191,9 @@ python3 -B test_fly.py
 python3 -B test_fly_learning.py
 python3 -B test_fly_storage.py
 python3 -B test_fly_desktop.py
+python3 -B test_markdown.py
+python3 -B test_markdown_desktop.py
+python3 -B test_markdown_storage.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

@@ -66,8 +66,8 @@ def memory(disk, password):
         ask(u, 'fly memory name', 'Ada')
         ask(u, 'fly forget #3', 'removed')
         ask(u, 'fly memory action', 'No matching')
-        ask(u, 'note Hint.txt fly remember danger YES', 'Note saved')
-        ask(u, 'read Hint.txt', 'fly remember danger YES')
+        ask(u, 'note Hint.md fly remember danger YES', 'Note saved')
+        ask(u, 'read Hint.md', 'fly remember danger YES')
         ask(u, 'fly memory danger', 'No matching')
         for code in ('de', 'fr', 'it', 'fi', 'zh', 'en'):
             lang = {k: v.decode() for k, v in table[code].items()}
@@ -169,8 +169,8 @@ def schedule(disk, password):
         ask(u, 'fly done 3', 'Scheduled', 'Runs 1')
         ask(u, 'fly done 2', 'Scheduled', 'Daily 10:00')
         ask(u, 'fly agenda 4', 'Runs 1', 'Fly-001')
-        ask(u, 'read Fly-001/Plan.txt', 'Open questions')
-        ask(u, 'read Fly-002/Plan.txt', 'Item not found')
+        ask(u, 'read Fly-001/Plan.md', 'Open questions')
+        ask(u, 'read Fly-002/Plan.md', 'Item not found')
     with guest(disk, password, FRIDAY + 2*DAY + 300) as u:
         ask(u, 'fly agenda 4', 'Runs 1')
         ask(u, 'fly agenda 2', 'Scheduled Walk')
@@ -179,7 +179,7 @@ def schedule(disk, password):
         ask(u, 'fly agenda 4', 'Completed', 'Fly-004')
         ask(u, 'fly run 4', 'unavailable')
         ask(u, 'fly cancel 4', 'removed')
-        ask(u, 'read Fly-001/Plan.txt', 'Open questions')
+        ask(u, 'read Fly-001/Plan.md', 'Open questions')
     with guest(disk, password, FRIDAY + 3*DAY) as u:
         ask(u, 'fly agenda 1', 'Due Standup')
         ask(u, 'fly done 1', 'Scheduled', 'Runs 1')

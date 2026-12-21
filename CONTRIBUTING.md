@@ -4,6 +4,10 @@ English · [Deutsch](CONTRIBUTING.de.md)
 
 Describe what the user sees, how to reproduce it and which test covers the change. Use English for new source identifiers and comments. Keep the kernel and guest programs free of external libraries. Document any additional development tools.
 
+## Markdown documents
+
+Use Markdown (`.md`) for new notes, plans, reports and documentation examples. LumaFLY reads open tasks written as `- [ ] Review the draft`. Preserve existing files and explicit formats on import, copy and rename. [Files and the agent share these naming rules](Kernel/markdown_name.rs).
+
 ## Messages and translations
 
 Give each user-facing string a descriptive English key. Put its wording in the [language catalogs](Kernel/locales/README.md). For example, `say!(shell::SEARCH_FAILED.ptr())` uses [en/shell.json](Kernel/locales/en/shell.json) or [de/shell.json](Kernel/locales/de/shell.json). Include the wording for all six languages when submitting a new key. Check the affected window or terminal, including the smallest available window size.
@@ -16,6 +20,7 @@ From `Kernel`, run `sh build.sh` and `python3 -B verify.py --boot`. Choose the a
 |---|---|
 | Languages | `python3 -B test_locales.py`, `python3 -B test_languages.py`, `python3 -B test_packs.py` and `python3 -B test_agent_languages.py` |
 | Desktop | `python3 -B desktop.py --check` |
+| Markdown | `python3 -B test_markdown.py`, `python3 -B test_markdown_desktop.py` and `python3 -B test_markdown_storage.py` |
 | LumaFS | `python3 -B test_volume.py` and `python3 -B test_persistence.py` |
 | App suggestions | `python3 -B intent_check.py` |
 | Shell | `python3 -B test_shell.py` and `python3 -B test_tree_shell.py` |

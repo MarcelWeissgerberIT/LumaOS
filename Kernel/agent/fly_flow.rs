@@ -19,8 +19,12 @@ const START: u64 = ROOT | MATERIAL | NOTE;
 const REVIEW: u64 = ROOT | NOTE;
 const HANDOFF: u64 = REVIEW | HTML | ARCHIVE;
 
-// A typed record in the existing 72-byte task label area. The public label
-// occupies at most 23 bytes. No file ID or generation is exposed to EL0.
+// The public label occupies at most 23 bytes. The next byte was always
+// zero in older records, whose last successful run produced a text file.
+// Never switch filenames just because a file was moved or replaced.
+const RESULT_FORMAT: u64 = LABEL + 23;
+const LEGACY_NOTE: u64 = 0;
+const MARKDOWN: u64 = 1;
 const GOAL: u64 = LABEL + 24;
 const DELAY: u64 = LABEL + 32;
 const NOTE_ID: u64 = LABEL + 40;
@@ -71,6 +75,7 @@ pub(super) fn valid_task(p: u64) -> bool {
     let delay = val(p + DELAY);
     let runs = val(p + RUNS);
     val(p + LENGTH) <= 23
+        && get(p + RESULT_FORMAT) <= MARKDOWN
         && project(name)
         && title(p).rest().eq(preset(goal))
         && val(p + TARGET) > 0
@@ -115,6 +120,12 @@ pub(super) fn project_view(p: u64, dst: u64, slot: u64) {
 // File names share one free sequence number across the chosen outputs.
 fn path(seq: u64, kind: u64) -> Span {
     if seq == 0 {
+        if kind == LEGACY_NOTE {
+            return Span {
+                p: names::LEGACY_PLAN_RAW as *const _ as u64,
+                n: names::LEGACY_PLAN_LEN,
+            };
+        }
         return Span {
             p: names::PROJECT_PLAN_RAW as *const _ as u64,
             n: names::PROJECT_PLAN_LEN,
@@ -123,6 +134,9 @@ fn path(seq: u64, kind: u64) -> Span {
     let name = TMP + 32;
     let mut n = copy_name(seq);
     if kind == NOTE {
+        copy(name + n, b".md" as *const _ as u64, 3);
+        n = n + 3;
+    } else if kind == LEGACY_NOTE {
         copy(name + n, b".txt" as *const _ as u64, 4);
         n = n + 4;
     } else if kind == HTML {
@@ -140,6 +154,7 @@ fn sequence(root: u64) -> u64 {
     let mut seq = 1u64;
     while seq <= 999 {
         if child(root, path(seq, NOTE)) == 0
+            && child(root, path(seq, LEGACY_NOTE)) == 0
             && child(root, path(seq, HTML)) == 0
             && child(0, path(seq, ARCHIVE)) == 0
         {
@@ -173,8 +188,8 @@ fn follow_up(out: &mut Text, goal: u64, delay: u64) {
         }
     }
 }
-fn describe(out: &mut Text, goal: u64, seq: u64, delay: u64, open: u64) {
-    let s = path(seq, NOTE);
+fn describe(out: &mut Text, goal: u64, seq: u64, delay: u64, open: u64, kind: u64) {
+    let s = path(seq, kind);
     out.line();
     out.bytes(s.p, s.n);
     if goal & HTML != 0 {
@@ -197,6 +212,13 @@ fn describe(out: &mut Text, goal: u64, seq: u64, delay: u64, open: u64) {
     }
     follow_up(out, requested(goal, open), delay);
 }
+fn previous_kind(p: u64) -> u64 {
+    if get(p + RESULT_FORMAT) == MARKDOWN {
+        NOTE
+    } else {
+        LEGACY_NOTE
+    }
+}
 pub(super) fn receipt(out: &mut Text, p: u64) {
     if val(p + RUNS) > 0 {
         describe(
@@ -205,6 +227,7 @@ pub(super) fn receipt(out: &mut Text, p: u64) {
             val(p + LAST_COPY),
             val(p + DELAY),
             val(p + OPEN_TASKS),
+            previous_kind(p),
         );
     } else {
         if val(p + GOAL) & HTML != 0 {
@@ -407,6 +430,7 @@ struct Run {
     root: u64,
     seq: u64,
     note: u64,
+    note_kind: u64,
     web: u64,
     plain: u64,
     html: u64,
@@ -423,6 +447,7 @@ impl Run {
             root,
             seq: 0,
             note: 0,
+            note_kind: NOTE,
             web: 0,
             plain: frames.need(SYSTEM),
             html: frames.need(SYSTEM),
@@ -460,6 +485,12 @@ impl Run {
                     self.facts = self.facts | MATERIAL;
                 }
                 self.note = child(root, path(0, NOTE));
+                if self.note == 0 {
+                    self.note = child(root, path(0, LEGACY_NOTE));
+                    if self.note != 0 {
+                        self.note_kind = LEGACY_NOTE;
+                    }
+                }
                 if self.note != 0 {
                     if fs::is_dir(self.note) || fs::size(self.note) > 4096 {
                         return false;
@@ -495,7 +526,7 @@ impl Run {
             }
             entries = 1;
             if req.goal & HTML != 0 {
-                self.h = report::web(root, self.plain, self.n, self.html);
+                self.h = report::web(root, self.plain, self.n, self.html, true);
                 if self.h == 0 || self.h > 4096 {
                     return false;
                 }
@@ -560,7 +591,7 @@ impl Run {
                 if p == 0 || val(p) != 0 || now == 0 {
                     return false;
                 }
-                let s = path(self.seq, NOTE);
+                let s = path(self.seq, self.note_kind);
                 clear(p, STRIDE);
                 put64(p, SCHEDULED);
                 put64(p + KIND, REMINDER);
@@ -600,7 +631,8 @@ impl Run {
             return false;
         }
         self.seq = val(p + LAST_COPY);
-        self.note = child(self.root, path(self.seq, NOTE));
+        self.note_kind = previous_kind(p);
+        self.note = child(self.root, path(self.seq, self.note_kind));
         if self.note == 0
             || self.note != val(p + NOTE_ID)
             || fs::generation(self.note) != val(p + NOTE_LIFE)
@@ -622,7 +654,7 @@ impl Run {
             if n == 0 || n > 4096 {
                 return false;
             }
-            let h = report::web(self.root, self.plain, n, self.html);
+            let h = report::web(self.root, self.plain, n, self.html, self.note_kind == NOTE);
             if !identical(self.web, self.html, h, self.tmp) {
                 return false;
             }
@@ -655,6 +687,7 @@ fn scheduled(frames: &mut Frames, kernel: u64, p: u64, now: u64) -> u64 {
     }
     let runs = val(p + RUNS) + 1;
     put64(p + RUNS, runs);
+    set(p + RESULT_FORMAT, MARKDOWN);
     put64(p + OPEN_TASKS, run.open);
     put64(p + LAST_COPY, run.seq);
     put64(p + NOTE_ID, run.note);
@@ -727,7 +760,7 @@ fn direct(frames: &mut Frames, kernel: u64, out: &mut Text, req: &Request, previ
         add!(out, b" / \0");
         out.bytes(names::MATERIAL as *const _ as u64, names::MATERIAL_LEN);
     }
-    describe(out, req.goal, run.seq, req.delay, run.open);
+    describe(out, req.goal, run.seq, req.delay, run.open, run.note_kind);
     if preview {
         0
     } else {

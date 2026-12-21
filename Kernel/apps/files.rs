@@ -170,6 +170,7 @@ fn describe(item: u64, id: u64) -> u64 {
     match id {
         FILES => labels::TYPE_FOLDER.addr(),
         WEB => labels::TYPE_WEB_PAGE.addr(),
+        _ if markdown::matches(item) => labels::TYPE_MARKDOWN.addr(),
         _ if get(item + 24) > 4096 => labels::TYPE_PREVIEW.addr(),
         _ if string(item) >= 4 && contains(item + string(item) - 4, ptr!(b".txt"), 4) => {
             labels::TYPE_TEXT_FILE.addr()
@@ -328,6 +329,7 @@ pub fn update(ui: &App) {
     let s = ui.s;
     let foot = ui.h - 64;
     let name = ui.d + NEWNAME;
+    let proposal = s + 256;
     let edit_y = foot - 60;
     let grid = get(s + 56) == 1;
     // Reserve three drawing commands per cell for up to five columns
@@ -343,6 +345,14 @@ pub fn update(ui: &App) {
     }
     let mut mode = get(s + 8);
     let mut len = get(s + 16);
+    // Both the hint and Enter use the same name. A 12-byte stem plus
+    // .txt can fit after normalization. Keep one more byte for overflow.
+    let input_limit = if mode == MKFILE { 17 } else { 15 };
+    let proposed = if mode == MKFILE {
+        proposed_name(name, len, proposal)
+    } else {
+        0
+    };
     let mut status = get(s + 24);
     let mut start = get(s + 32);
     let clip = get(ui.d + CLIP);
@@ -382,6 +392,15 @@ pub fn update(ui: &App) {
                 }
                 mode = 0;
                 len = 0;
+            } else if mode == MKFILE {
+                if proposed > 0 && proposed <= 15 {
+                    let mut i = 0u64;
+                    while i <= proposed {
+                        put(name + i, byte(proposal + i));
+                        i = i + 1;
+                    }
+                    ui.request(mode, index, proposed);
+                }
             } else if mode == REMOVE || len > 0 {
                 ui.request(mode, index, len);
             }
@@ -393,7 +412,7 @@ pub fn update(ui: &App) {
             if ui.a == 8 && len > 0 {
                 len = len - 1;
                 put(name + len, 0);
-            } else if ui.a >= 32 && ui.a <= 126 && len < 15 {
+            } else if ui.a >= 32 && ui.a <= 126 && len < input_limit {
                 put(name + len, ui.a);
                 len = len + 1;
             }
@@ -578,16 +597,24 @@ pub fn update(ui: &App) {
         actions(ui, edit_y);
     }
     if mode != 0 {
-        ui.small(
-            25,
-            foot + 15,
-            SOFT,
-            match mode {
-                REMOVE => labels::DELETE_PERMANENTLY.addr(),
-                FIND => labels::SEARCH_BY_NAME.addr(),
-                _ => labels::NAME_LIMIT.addr(),
-            },
-        );
+        let valid = proposed > 0 && proposed <= 15;
+        if valid {
+            ui.small(25, foot + 4, SOFT, labels::SAVE_AS.addr());
+            ui.strong(25, foot + 22, PEACH, proposal);
+        } else {
+            ui.small(
+                25,
+                foot + 15,
+                if proposed > 15 { DANGER } else { SOFT },
+                match mode {
+                    REMOVE => labels::DELETE_PERMANENTLY.addr(),
+                    FIND => labels::SEARCH_BY_NAME.addr(),
+                    MKFILE if proposed == 0 => labels::MD_DEFAULT.addr(),
+                    MKFILE if len != proposed => labels::MD_LIMIT.addr(),
+                    _ => labels::NAME_LIMIT.addr(),
+                },
+            );
+        }
         ui.button(ui.w - 272, foot, 112, labels::CANCEL.addr(), false);
         let x = ui.w - 150;
         if mode == REMOVE {
@@ -604,7 +631,7 @@ pub fn update(ui: &App) {
                     RENAME => title(RENAME),
                     _ => title(PASTE),
                 },
-                true,
+                mode != MKFILE || valid,
             );
         }
     } else {

@@ -37,10 +37,10 @@ Das [Sitzungsmodul](session.rs) legt die Anmeldedatei nur im privaten Gast-RAM a
 ```sh
 python3 -B codex.py ask --online
 python3 -B codex.py ask --online --share README.md
-python3 -B codex.py edit --online --share README.md --write Notizen.txt
+python3 -B codex.py edit --online --share README.md --write Notizen.md
 ```
 
-Gib die Frage oder den Änderungswunsch erst an der Eingabeaufforderung ein. Zum Beispiel „Fasse die Installationsschritte aus README.md in drei Sätzen in Notizen.txt zusammen.“ Die Anfrage geht als UTF-8 über die serielle Eingabe an die originale CLI. Alle hier gewählten Dateien stehen mit einfachem Namen und vollständigem Inhalt in der Anfrage. Es wird kein Ordner durchsucht. Mit den eingefügten Dateiinhalten und Steuerinformationen darf die Anfrage höchstens 256 KiB umfassen. Für die Antwort sind 64 KiB reserviert. Dieser Weg unterstützt einzelne Fragen ohne Gesprächsverlauf.
+Gib die Frage oder den Änderungswunsch erst an der Eingabeaufforderung ein. Zum Beispiel „Fasse die Installationsschritte aus README.md in drei Sätzen in Notizen.md zusammen.“ Die Anfrage geht als UTF-8 über die serielle Eingabe an die originale CLI. Alle hier gewählten Dateien stehen mit einfachem Namen und vollständigem Inhalt in der Anfrage. Es wird kein Ordner durchsucht. Mit den eingefügten Dateiinhalten und Steuerinformationen darf die Anfrage höchstens 256 KiB umfassen. Für die Antwort sind 64 KiB reserviert. Dieser Weg unterstützt einzelne Fragen ohne Gesprächsverlauf.
 
 Der [Starter](../codex.py) verwendet im Gast [`codex exec`](https://developers.openai.com/codex/noninteractive/) mit `--ephemeral --skip-git-repo-check --ignore-user-config -s read-only -o /tmp/answer -`. Die CLI erhält keinen beschreibbaren Projektordner. Der Kernel verwirft die normalen Ausgabekanäle und liefert die letzte Nachricht aus der privaten Antwortdatei bei erfolgreichem Ende. Die [Rückgabe](../codex_results.py) prüft Länge, Reihenfolge und Kanal. `ask` zeigt Text mit gefilterten Steuerzeichen. `edit` akzeptiert ausschließlich ein JSON-Objekt mit einer Liste von Dateinummern und vollständigen Ersatztexten. Das Modell kann diese Vorgabe verfehlen. Ein ungültiger Vorschlag führt zu einem Abbruch ohne Übernahme.
 
@@ -92,7 +92,7 @@ Der Codex-Gast hat keinen Zugriff auf das Projektabbild. Jeder freigegebene Befe
 ## Offline-Shell für Einzeldateien
 
 ```sh
-python3 -B codex.py shell --share README.md --write Notizen.txt
+python3 -B codex.py shell --share README.md --write Notizen.md
 ```
 
 Die [Shell](shell/main.rs) ist ein eigenständig gebautes ARM64-Programm im Gast. Sie lädt weder die Codex-Identität noch einen Netzwerkadapter. Jede Sitzung startet in `/project`. Zum Ausprobieren mit einer vorhandenen Datei eignen sich diese Zeilen.
@@ -100,10 +100,10 @@ Die [Shell](shell/main.rs) ist ein eigenständig gebautes ARM64-Programm im Gast
 ```text
 pwd
 ls
-cat Notizen.txt
-append Notizen.txt Neuer Eintrag
-echo Noch eine Zeile >> Notizen.txt
-cat Notizen.txt
+cat Notizen.md
+append Notizen.md Neuer Eintrag
+echo Noch eine Zeile >> Notizen.md
+cat Notizen.md
 exit
 ```
 

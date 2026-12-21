@@ -265,6 +265,8 @@ impl Desktop {
         }
         self.document = id;
         self.offset = offset;
+        // LOAD chooses the editor position using the new file's extension.
+        self.prepare(NOTES);
         set(self.notes.proc.page(0) + DOCUMENT_SIZE, size);
         set(self.notes.proc.page(0) + DOCUMENT_OFFSET, offset);
         self.notes
@@ -371,7 +373,7 @@ impl Desktop {
         } else if id == NOTES {
             let name = self.notes.proc.page(0) + NAME;
             if self.document == 0 {
-                string(name, b"NOTE.TXT\0" as *const _ as u64);
+                string(name, lumafs::built_in_note().name);
             } else {
                 name_at(name, self.document);
             }
@@ -390,12 +392,13 @@ impl Desktop {
             }
             if self.folder == 0 {
                 string(d + NAME, desktop::MY_FILES.addr());
-                string(list, b"NOTE.TXT\0" as *const _ as u64);
+                let note = lumafs::built_in_note();
+                string(list, note.name);
                 set(list + 16, 0);
                 set(
                     list + 24,
                     if online {
-                        lumafs::file_length(b"NOTE.TXT" as *const _ as u64, 8)
+                        lumafs::file_length(note.name, note.len)
                     } else {
                         0
                     },

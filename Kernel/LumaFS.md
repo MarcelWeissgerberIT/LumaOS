@@ -43,12 +43,12 @@ Vor einer Deinstallation bei Bedarf `python3 -B codex.py logout` ausführen. Das
 Im Verzeichnis `Kernel` den Desktop mit `python3 desktop.py` starten. `python3 launch.py --terminal` öffnet den Agenten im Terminal.
 
 1. Im Desktop **Dateien** öffnen. Über **+ Ordner** etwa `Projekte` anlegen und mit der Eingabetaste öffnen.
-2. **+ Datei** wählen und `Text 01.txt` eingeben. Die Datei öffnen, in der Notizen-App schreiben und mit **Strg+S** oder **Speichern** sichern.
+2. **+ Datei** wählen und `Text 01` eingeben. Die App schlägt `Text 01.md` vor. Die Datei öffnen, in der Notizen-App schreiben und mit **Strg+S** oder **Speichern** sichern.
 3. Auf **Gespeichert** warten. Nach dem Neustart und Entsperren dieselbe Datei erneut öffnen.
 
 Die Pfeiltasten wechseln die Auswahl. Der Eintrag `..` führt zum übergeordneten Ordner. **Kopieren** übernimmt den gespeicherten Stand einer Datei oder eines ganzen Ordners. **Ausschneiden** bereitet das Verschieben vor. Im Zielordner **Einfuegen** wählen. Beim Kopieren lässt sich dort auch ein neuer Name eingeben. Die Kopie bleibt anschließend unabhängig vom Original. Das Löschen erfordert eine Bestätigung und funktioniert bei Ordnern nur, wenn sie leer sind. Es gibt keinen Papierkorb.
 
-In **Meine Dateien** bleibt `NOTE.TXT` als feste Notiz erhalten. Sie lässt sich bearbeiten, ihr Name und ihr Ort sind geschützt. Dieser Eintrag zählt zusätzlich zu den selbst angelegten Dateien.
+In **Meine Dateien** heißt die feste Notiz auf neuen Laufwerken `NOTE.MD`. Ältere Laufwerke behalten `NOTE.TXT`. Sie lässt sich bearbeiten, ihr Name und ihr Ort sind geschützt. Dieser Eintrag zählt zusätzlich zu den selbst angelegten Dateien.
 
 ## Dateien zwischen Host und Gast übertragen
 
@@ -71,7 +71,7 @@ Der [Starter](launch.py) überträgt beim Import nur die gewählte Datei in eine
 | Datei- und Ordnernamen | 1 bis 15 druckbare ASCII-Zeichen |
 | Pfad für Import und Export | bis 128 ASCII-Zeichen einschließlich der Trennzeichen |
 
-Namen behalten ihre Schreibweise. Innerhalb eines Ordners gelten etwa `Plan.txt` und `PLAN.TXT` als derselbe Name. Führende oder abschließende Leerzeichen, ein abschließender Punkt und die Zeichen `" * / : < > ? \ |` sind ausgeschlossen. Leerzeichen im Namen sind erlaubt. Der Kernel lehnt Namenskonflikte ab und verhindert, dass ein Ordner in sich selbst oder einen seiner Unterordner verschoben oder kopiert wird.
+Namen behalten ihre Schreibweise. Innerhalb eines Ordners gelten etwa `Plan.md` und `PLAN.MD` als derselbe Name. Führende oder abschließende Leerzeichen, ein abschließender Punkt und die Zeichen `" * / : < > ? \ |` sind ausgeschlossen. Leerzeichen im Namen sind erlaubt. Der Kernel lehnt Namenskonflikte ab und verhindert, dass ein Ordner in sich selbst oder einen seiner Unterordner verschoben oder kopiert wird.
 
 Der [Dateibaum](fs/tree.rs) behält beim Umbenennen und Verschieben die Datei-ID bei. Beim Löschen wird sie wieder frei. Vor dem Kopieren prüft der Kernel den Platz für den gesamten Teilbaum. Die [Dateischnittstelle](fs/bulk.rs) erlaubt Imports, abschnittsweises Lesen und Änderungen einzelner Bereiche. Dateien über 4096 Bytes öffnet die Notizen-App als schreibgeschützte Vorschau. Die Tasten `n` und `p` blättern vor und zurück. Jede Seite enthält bis zu 4096 Bytes. Die Vorschau zeigt nicht druckbare Zeichen außer Zeilenvorschüben als Punkte. Der Kernel verhindert das Überschreiben einer großen Datei mit einem kurzen Notiztext. Zum Bearbeiten großer Dateien auf dem Host eine Kopie exportieren und unter einem neuen Namen importieren.
 
@@ -110,14 +110,16 @@ Bei einem Abbruch vor dem letzten Sektor bleibt die vorherige Generation ausgew�
 
 ## Klassisches Profil und Modelltest
 
-Die [exFAT-Implementierung](exfat.rs) bleibt für den Import alter Versionen, Kompatibilitätstests und den RAM-Export erhalten. Sie orientiert sich an der [Spezifikation von Microsoft](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification). Das klassische 32-MiB-Laufwerk ist unverschlüsselt. Seine Prüfsummen erkennen typische Beschädigungen, liefern aber keinen Echtheitsnachweis. Das 0.5-Profil enthält die folgenden Einträge.
+Die [exFAT-Implementierung](exfat.rs) bleibt für den Import alter Versionen, Kompatibilitätstests und den RAM-Export erhalten. Sie orientiert sich an der [Spezifikation von Microsoft](https://learn.microsoft.com/en-us/windows/win32/fileio/exfat-specification). Das klassische 32-MiB-Laufwerk ist unverschlüsselt. Seine Prüfsummen erkennen typische Beschädigungen, liefern aber keinen Echtheitsnachweis. Der Eintrag `LUMA.SYS` bestimmt die Namen im klassischen Profil. Neue Laufwerke verwenden die Kennung `LUMAMD01` und benötigen den aktualisierten Kernel. Ein vorhandenes Profil mit `LUMAST04` behält beim Speichern und beim Import in ein verschlüsseltes Laufwerk die alten Namen `README.TXT` und `NOTE.TXT`. Dadurch bleibt eine zusätzlich vom Nutzer angelegte `NOTE.MD` unabhängig von der festen Notiz. Unbekannte Kennungen werden abgewiesen.
+
+Das aktuelle Profil enthält die folgenden Einträge.
 
 | Eintrag | Inhalt | Im RAM-Export |
 |---|---|---|
 | `WEIGHTS.BIN` | Drei synthetische Gewichtsblöcke zu je 2 MiB | ja |
 | `MODEL.IDX` | 144 Bytes mit logischen und physischen Positionen sowie Prüfsummen | ja |
-| `README.TXT` | Beschreibung des Austauschbeispiels aus 0.3 | ja |
-| `NOTE.TXT` | Feste Notiz bei Offset `0x802000` | nein |
+| `README.MD` | Markdown-Beschreibung des Austauschbeispiels | ja |
+| `NOTE.MD` | Feste Notiz bei Offset `0x802000` | nein |
 | `LUMA.SYS` | Kennungen, Nutzlänge und Prüfsummen bei `0x803000` | nein |
 | `FILES.IDX` | 16 KiB Verzeichnisindex bei `0x804000` nach Erweiterung | nein |
 | `USER` | Nutzerordner bei `0x808000` nach Erweiterung | nein |
@@ -152,6 +154,8 @@ python3 test_volume.py
 Der [Verschlüsselungstest](test_vault.py) verwendet temporäre Rohabbilder und übergibt kurzlebige Testschlüssel wie der Starter über eine Pipe. Er prüft eine Teiländerung über eine Blockgrenze hinweg, das unabhängige Kopieren, einen Neustart auf Cortex-A53, die Ablehnung eines falschen Schlüssels und beschädigter Kopf-, Metadaten- und Datenbereiche. Er bildet einen Abbruch nach den Metadaten und vor dem ersten Sektor nach. Weitere Fälle prüfen ein fremdes Volume und den Import des 0.5-Dateibaums. Mit `--large` folgen zusätzlich eine 120-MiB-Datei, ihre Kopie, eine Teiländerung, die Platzgrenze und der bytegenaue Vergleich nach einem Neustart.
 
 Der [klassische Persistenztest](test_persistence.py) prüft das alte exFAT-Profil, die Übernahme der 0.4-Notiz, Verzeichnisoperationen und 19 Negativfälle. Mit `--mac` folgen unter macOS `fsck_exfat -n` und eine schreibgeschützte Prüfung beider alten Formate. Der Monitorbefehl `p` legt bei leerer Notiz die Testzeile an. Bereits vorhandener Text bleibt erhalten. Der Befehl `z` zeigt die Anzahl der eigenen Einträge in der obersten Ebene.
+
+Die Tests [test_markdown_storage.py](test_markdown_storage.py) und [test_markdown.py](test_markdown.py) akzeptieren zusätzlich `--legacy-kernel /pfad/zum/kernel.elf`. Mit einem lokal gebauten Kernel aus dem Stand `222920c` prüfen sie auch die Übernahme älterer Laufwerke und gespeicherter LumaFLY-Ergebnisse.
 
 Der [RAM-Exporter](volume.py) speichert mit [QMP](https://www.qemu.org/docs/master/interop/qemu-qmp-ref.html) genau 32 MiB Gast-RAM ab `0xc0000000`. Der Befehl erzeugt ausschließlich das dreiteilige Austauschbeispiel. Notiz und eigene Dateien bleiben auf dem Desktop-Abbild. Bestehende Exportziele bleiben ohne `--force` erhalten. Der Import prüft über den [QEMU-Lader](https://www.qemu.org/docs/master/system/generic-loader.html) eine Kopie. Nach der Prüfung erzeugt der Gast sein internes Beispiel neu.
 
