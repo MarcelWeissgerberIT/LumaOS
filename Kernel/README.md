@@ -55,7 +55,7 @@ Beende die Konsolen-VM, bevor du mit `python3 desktop.py` dasselbe LumaFS-Laufwe
 
 ## LumaScript
 
-Unter **LumaFLY → Aufgaben → LumaScript** erstellst du [kleine Apps und Zeitpläne](LumaScript.md#deutsch) als Markdown-Dateien. Die Konsole versteht dieselben Vorlagen über `fly script`. Der [Interpreter](apps/lumascript.rs) prüft jedes Dokument in einem kurzlebigen EL0-Prozess. Der [Kernel](agent/fly_script.rs) prüft das Ergebnis und übergibt bestätigte Aktionen an den vorhandenen Zeitplaner. Mit `python3 -B test_lumascript.py` und `python3 -B test_script_desktop.py` prüfst du Konsole und Desktop im ARM64-Gast.
+Unter **LumaFLY → Aufgaben → LumaScript** erstellst du [kleine Apps und Zeitpläne](LumaScript.md#deutsch) als Markdown-Dateien. Über **Mit KI erstellen** oder `fly script make NAME BESCHREIBUNG` plant das lokale Modell die App. Nach einem Neustart stellt LumaFS den gespeicherten [App-Zustand](LumaFS.md#app-zustände-von-lumascript) wieder her. Der [Interpreter](apps/lumascript.rs) prüft jedes Dokument in einem kurzlebigen EL0-Prozess. Der [Kernel](agent/fly_script.rs) prüft das Ergebnis und übergibt bestätigte Aktionen an den vorhandenen Zeitplaner. Die [Tests](LumaScript.md#examples-and-tests--beispiele-und-tests) prüfen Konsole, Desktop und Speicherung im ARM64-Gast.
 
 ## Externe ARM64-Programme
 

@@ -47,6 +47,8 @@ build_program llm generate aarch64-unknown-none model
 .incbin "llm/model-en.bin"
 .section .weights_fly,"a"
 .incbin "llm/fly-model.bin"
+.section .weights_script,"a"
+.incbin "llm/script-model.bin"
 .section .weights,"a"
 .incbin "llm/model.bin"
 END

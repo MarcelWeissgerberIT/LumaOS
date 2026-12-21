@@ -4,15 +4,44 @@
 
 ## English
 
-Use a Markdown note to build a small interactive app or schedule a local task. LumaFLY generates editable source from templates and a few sentence patterns. This works offline without model weights. Free-form code generation is outside this version.
+Describe a small app or local automation in English or German. LumaFLY uses a [local language model](llm/README.md) to plan it and saves editable Markdown on your unlocked LumaFS volume.
 
-### Try it
+### Create with AI
+
+1. Open **LumaFLY → Tasks → LumaScript → Create with AI**. You can also press **F7** in the studio.
+2. Enter `I want to count up to 50 points in steps of 5`. Press Enter, name the file `Score` and choose **Create**. Press **+5** twice.
+3. Reopen `Score` under **My scripts**. The app resumes at 10 even after a reboot. **Edit source** opens the Markdown in Notes. **Reset progress** asks before discarding the saved value.
+
+The studio accepts up to 99 printable ASCII characters. Use digits for numbers, `HH:MM` for local time and `ae`, `oe`, `ue`, `ss` for German characters. Give a new file name for each creation. Try these descriptions in the studio or paste the commands at the Luma prompt.
+
+| Command | Expected result |
+|---|---|
+| `fly script make Water I need a water tracker, 8 glasses per day` | Counter with a goal of 8 and daily reset |
+| `fly script make Rounds Make a countdown starting from 30 in steps of 5` | Decrease by 5 with a message at zero |
+| `fly script make Desk Give me a status app with "Deep work" and "Lunch break"` | Two named states |
+| `fly script make Walk Remind me to take a break every 25 minutes` | Reminder preview |
+| `fly script make Report On weekdays at 09:00 give me a report for project Aurora` | Weekday report for an existing folder |
+| `fly script make Ship Prepare a handoff for project Aurora on weekdays at 16:00` | Report, local web page and project copy |
+
+**Review the result.** The offline planner can misunderstand a request. It generates short typed plans such as `app int add` and `automation review`. [LumaFLY](agent/script_design.rs) takes the concrete values from the request and produces a bounded script. A separate [interpreter](apps/lumascript.rs) validates that script before saving it. The model sees only the description, with no files, history or access to commands. A schedule needs your explicit approval. Choose **Schedule** or enter `fly script start Walk` after previewing `Walk`.
+
+The built-in model supports the six program types above. Each app has one value. A countdown advances by button press. Each automation has one timer and one local action. The model cannot create arbitrary native programs. For a precise result, edit the source or use a template.
+
+### Local models and saved progress
+
+`fly script make` and the studio use the bundled planner even when chat uses GGUF. With a supported [GGUF file loaded at boot](llm/README.md#externes-modell-starten), try `fly script gguf Water2 I need a water tracker, 8 glasses per day`. This asks the loaded model to choose a program type using bounded decoding. The call is synchronous and may take a minute or longer in emulation. No GGUF download is needed for the default path. Saved scripts work without the model that created them.
+
+A successful button operation saves its integer or text selection in [encrypted LumaFS metadata](LumaFS.md#app-zustände-von-lumascript). The Markdown stays unchanged. A rename keeps the value. Changed file contents or a separate copy start at the declared initial value. Exporting Markdown shares only the source. A full volume image includes progress. The console command `fly script reset Score` immediately clears the saved value.
+
+Add `reset daily` on its own line between `state` and `show` to start fresh each local day. The next open or button press applies the reset. A missing clock preserves progress. The generated tracker uses this for explicit daily goals such as “8 glasses per day”. Remove the line for an ongoing total. This uses no task slot.
+
+### Start from a template
 
 1. Open the hummingbird in the dock, then **Tasks → LumaScript**. Choose **Counter**, enter `Pages` and a step of `10`, then click **Create**. In English you can also type `LumaFLY, create a counter Pages 10` in Luma.
 2. Choose **Edit source**. In Notes change `when n >= 100` to `when n >= 30`, keeping the message. Save with **Ctrl+S** and open `Pages` again in LumaScript. Press **+10** three times. The condition now displays your message.
 3. For a reminder, choose **Reminder**, name it `Stretch`, enter `25` minutes and click **Create**. Check the [preview](../Desktop/LumaScript-Zeitplan.png) and choose **Schedule** to activate it. Manage it in **Tasks**.
 
-[My scripts](../Desktop/LumaScript-Studio.png) lists valid scripts from the root of your unlocked LumaFS volume, six per page. Open a file by name to diagnose invalid source. The file persists across reboots. One app runs at a time inside LumaFLY. Opening another app or preview replaces the session. Reloading or restarting resets the app value.
+[My scripts](../Desktop/LumaScript-Studio.png) lists valid scripts from the root of your unlocked LumaFS volume, six per page. Open a file by name to diagnose invalid source. The file persists across reboots. One app runs at a time inside LumaFLY. Opening another app or preview replaces the session. Reopening a saved app restores its own progress.
 
 ### Commands
 
@@ -29,7 +58,8 @@ Use the Luma prompt on the desktop or in the console. The `fly script` commands 
 | `fly script list` or `fly script list 2` | List up to 42 valid documents in pages. |
 | `fly script edit Pages` | Open the Markdown source in Notes on the desktop. |
 | `fly script check Pages.md` | Validate the document. Project availability is checked when opening a preview. |
-| `fly script run Pages` | Start the app from its initial value or show an automation preview. |
+| `fly script run Pages` | Resume the app or show an automation preview. |
+| `fly script reset Pages` | Clear the saved value and open the app at its initial state. |
 | `fly script press Pages 1` | Press the first button in the current app. Desktop keys **1** to **3** work too. |
 | `fly script run Stretch` then `fly script start Stretch` | Preview, then activate the reviewed task. |
 
@@ -50,11 +80,11 @@ button "Reset" set pages 0
 ```
 ~~~~
 
-An app declares a title, one typed value, one display, an optional message condition and one to three uniquely named buttons, in that order. State names match `[A-Za-z_][A-Za-z0-9_]{0,11}`. Use double quotes for captions (1–32 UTF-8 bytes) and text values (1–24 bytes). Strings have no escape syntax. A button can only update the declared value.
+An app declares a title, one typed value, an optional `reset daily`, one display, an optional message condition and one to three uniquely named buttons, in that order. State names match `[A-Za-z_][A-Za-z0-9_]{0,11}`. Use double quotes for captions (1–32 UTF-8 bytes) and text values (1–24 bytes). Strings have no escape syntax. A button can only update the declared value.
 
 | Type | Initial value | Condition | Button actions |
 |---|---|---|---|
-| `Int` | Decimal 0–999999 | `when pages >= 30 "Done"` | `add`, `sub`, `set`. Going out of range preserves the old value. |
+| `Int` | Decimal 0–999999 | `when pages >= 30 "Done"` or `when left <= 0 "Done"` | `add`, `sub`, `set`. Going out of range preserves the old value. |
 | `Text` | `"Available"` | `when mode == "Focus" "Back later"` | `set mode "Focus"`. Equality compares the exact bytes. |
 
 An automation has a title, one timer and one action. See [Pause.md](scripts/Pause.md) and [Standup.md](scripts/Standup.md).
@@ -80,17 +110,38 @@ Errors include a stable code and, where applicable, the one-based line and byte 
 
 ## Deutsch
 
-### Einen Lesetracker bauen
+### Eine App beschreiben
 
-1. Klicke auf den Kolibri und öffne **Aufgaben → LumaScript**. Wähle im [Studio](../Desktop/LumaScript-Studio.png) **Zähler**, gib `Seiten` als Dateinamen und `10` als Schrittweite ein. Klicke auf **Erstellen**. Im deutschen Luma-Chat geht auch `LumaFLY, erstelle einen Zaehler Seiten 10`.
-2. Öffne **Quelltext**. Ändere in Notizen die Schwelle von `when n >= 100` auf `when n >= 30`. Passe die Meldung in Anführungszeichen an. Speichere mit **Strg+S** und öffne `Seiten` wieder in LumaScript.
-3. Klicke dreimal auf **+10**. Bei 30 erscheint die Meldung. Mit **1** bis **3** kannst du die Schaltflächen auch über die Tastatur bedienen.
+1. Klicke auf den Kolibri und öffne **Aufgaben → LumaScript → Mit KI erstellen**. Im Studio geht das auch mit **F7**.
+2. Schreibe `Ich will heute 30 Seiten lesen und pro Klick jeweils 5 Seiten erfassen.` Drücke Enter, gib `Lesetag` als Dateinamen ein und wähle **Erstellen**.
+3. Nach sechs Klicks auf **+5** erscheint die Zielmeldung. Öffne **Meine Skripte → Lesetag** nach einem Neustart. Die App zeigt wieder 30 an. **Quelltext** öffnet die Markdown-Datei in Notizen.
 
-![Lesetracker und Markdown-Quelltext nebeneinander](../Desktop/LumaScript.png)
+![Freie Beschreibung des Lesetrackers](../Desktop/LumaScript-AI.png)
 
-Das fertige Beispiel [Lesetag.md](scripts/Lesetag.md) enthält zusätzlich einen Knopf zum Zurücksetzen. Für eine Statusanzeige probiere `LumaFLY, erstelle eine Statusanzeige Arbeit` oder öffne das Beispiel [Desk.md](scripts/Desk.md). LumaFLY nutzt feste Satzmuster und Vorlagen. Das funktioniert lokal und ohne geladenes Modell. Eine freie Beschreibung beliebiger Apps kann es bisher nicht in Code übersetzen.
+![Quelltext und gespeicherter Lesestand nach einem Neustart](../Desktop/LumaScript-Restore.png)
 
-Unter **Meine Skripte** findest du gültige Skripte im Stammverzeichnis des entsperrten LumaFS-Laufwerks. Du kannst einen fehlerhaften Entwurf über den Dateinamen und **Quelltext** öffnen. Die Markdown-Datei bleibt gespeichert. LumaFLY hält jeweils eine App oder Vorschau offen. Beim erneuten Laden oder Neustart beginnt die App wieder mit ihrem Anfangswert.
+Gib im Studio bis zu 99 druckbare ASCII-Zeichen ein. Das Modell versteht kurze Beschreibungen auf Deutsch und Englisch. Schreibe Zahlen als Ziffern, Uhrzeiten als `HH:MM` und Umlaute als `ae`, `oe`, `ue` sowie ß als `ss`. Die sechs Sprachpakete ändern die Bedienoberfläche. Vorhandene Skripte behalten ihre Beschriftungen.
+
+| Eingabe in Luma | Erwartetes Ergebnis |
+|---|---|
+| `LumaFLY, baue Lesen Ich will 30 Seiten lesen und pro Klick 5 Seiten hinzufuegen` | Zähler mit Ziel und Schrittweite |
+| `fly script make Wasser Ich moechte jeden Tag 8 Glaeser Wasser trinken` | Tagesziel mit täglichem Neustart des Zählers |
+| `fly script make Runden Zaehle von 20 herunter` | Countdown per Tastendruck |
+| `fly script make Arbeit Ich brauche einen Schalter zwischen Frei und Besetzt` | Zwei wählbare Textzustände |
+| `fly script make Pause Erinnere mich alle 25 Minuten ans Trinken` | Vorschau für eine wiederkehrende Erinnerung |
+| `fly script make Stand Erstelle einen Bericht fuer Projekt Aurora werktags um 09:00` | Bericht für das vorhandene Projekt Aurora |
+
+**Prüfe den Entwurf.** Das eingebettete [Sprachmodell](llm/README.md) kann die Absicht verwechseln. Es sieht nur die Beschreibung und erzeugt einen kurzen Plan. LumaFLY setzt die konkreten Werte aus deiner Eingabe ein und lässt den Entwurf vor dem Speichern in einem eigenen Prozess prüfen. Bei einer Übergabe kommt zum Bericht eine lokale Webseite und eine Projektkopie hinzu. Prüfe deshalb auch das Ziel und die Aktion vor dem Einplanen.
+
+Das Studio und `fly script make` funktionieren offline ohne zusätzlichen Download. Mit einem [beim Start geladenen GGUF-Modell](llm/README.md#externes-modell-starten) kannst du alternativ `fly script gguf Wasser2 I need a water tracker, 8 glasses per day` verwenden. Der Aufruf kann im Emulator eine Minute oder länger dauern. Gespeicherte Skripte laufen anschließend auch ohne das GGUF-Modell.
+
+### Den Stand behalten oder zurücksetzen
+
+LumaScript speichert nach jeder erfolgreichen Änderung den Zahlenwert oder die ausgewählte Textoption in [LumaFS](LumaFS.md#app-zustände-von-lumascript). Das funktioniert auch für handgeschriebene Apps und Vorlagen. Beim Umbenennen bleibt der Wert erhalten. Eine Kopie oder ein geänderter Quelltext beginnt mit dem Anfangswert. Ein Markdown-Export enthält nur den Quelltext. Ein vollständiges Laufwerksabbild enthält auch die gespeicherten Zustände.
+
+**Stand zurücksetzen** verlangt im Studio eine Bestätigung. In der Konsole setzt `fly script reset Lesetag` die App sofort zurück. Mit der optionalen Anweisung `reset daily` zwischen `state` und `show` beginnt der Zähler beim nächsten Öffnen oder Tastendruck nach Mitternacht wieder am Anfang. Dafür ist kein Aufgabenplatz nötig. Ohne gültige Uhrzeit bleibt der bisherige Stand erhalten.
+
+Unter **Meine Skripte** findest du gültige Skripte im Stammverzeichnis des entsperrten Laufwerks. Über den Dateinamen und **Quelltext** kannst du auch einen fehlerhaften Entwurf öffnen. LumaFLY hält jeweils eine App oder Vorschau offen. In **Notizen** speicherst du Änderungen mit **Strg+S**. Als Beispiele dienen der [Lesetracker mit Zehnerschritten](scripts/Lesetag.md) und die [Statusanzeige](scripts/Desk.md).
 
 ### Eine Aufgabe einplanen
 
@@ -110,7 +161,7 @@ Zum Pausieren verwende `fly pause N`, zum Entfernen `fly entferne N` mit der Num
 
 Die [Befehle](#commands) funktionieren in allen sechs Sprachen. Die [Syntaxbeispiele](#writing-a-script) zeigen die feste Reihenfolge. Schreibe genau einen Block mit der Kennzeichnung `lumascript` zwischen je drei Backticks in ein UTF-8-Dokument bis 4.096 Byte. Der Dateiname besteht aus 1–12 ASCII-Buchstaben, Ziffern, Bindestrichen oder Unterstrichen und der Endung `.md`. Schreibe pro Zeile eine Anweisung. Leerzeilen und eigene Kommentarzeilen mit `//` sind erlaubt.
 
-- Eine App hat einen Titel, eine Zustandsvariable mit sichtbarem Typ, eine Anzeige, optional eine Bedingung sowie ein bis drei Schaltflächen. Für `Int` sind 0 bis 999999, der Vergleich `>=` und die Aktionen `add`, `sub`, `set` erlaubt. Für `Text` gelten bis zu 24 UTF-8-Byte in doppelten Anführungszeichen, der Vergleich `==` und die Aktion `set`. Beschriftungen dürfen bis zu 32 UTF-8-Byte lang sein.
+- Eine App hat einen Titel, eine Zustandsvariable mit sichtbarem Typ, eine Anzeige, optional eine Bedingung sowie ein bis drei Schaltflächen. Für `Int` sind 0 bis 999999, die Vergleiche `>=` und `<=` sowie die Aktionen `add`, `sub`, `set` erlaubt. Für `Text` gelten bis zu 24 UTF-8-Byte in doppelten Anführungszeichen, der Vergleich `==` und die Aktion `set`. Beschriftungen dürfen bis zu 32 UTF-8-Byte lang sein.
 - Eine Automatisierung enthält genau eine Zeitangabe und eine Aktion. `in 5m` gilt einmal, `every 25m` wiederholt sich. Erlaubt sind Sekunden, Minuten, Stunden, Tage oder Wochen mit `s`, `m`, `h`, `d`, `w`. Die Mindestdauer beträgt einmalig 5 Sekunden, bei Wiederholung eine Minute. Die Höchstdauer beträgt 365 Tage. `daily 09:00` gilt täglich, `weekdays 16:00` montags bis freitags nach der beim Start ermittelten Ortszeit.
 - `remind "Pause"` zeigt bis zu 48 druckbare ASCII-Zeichen an. Für ein bestehendes Projekt schreibt `review Aurora` einen Markdown-Bericht. `handoff Aurora` erstellt zusätzlich eine lokale Webseite und eine Kopie auf demselben Laufwerk. Es gelten die [Grenzen für Projektabläufe](LumaFLY.md#app-übergreifende-abläufe) einschließlich vier erfolgreicher Durchläufe. Der [Zeitplaner](LumaFLY.md#wiederkehrende-aufgaben-planen) teilt acht Plätze mit anderen Aufgaben und fasst nach dem Neustart verpasste Termine zusammen.
 - LumaOS prüft den Quelltext in einem eigenen kurzlebigen Prozess. Skripte haben keinen direkten Zugriff auf Shell, Netzwerk oder beliebige Dateien. Der Zeitplaner speichert nur die bestätigte Aktion mit ihrem Zeitpunkt. Bei Fehlern nennt LumaFLY einen Code und, soweit zuordenbar, Zeile und Byteposition im Markdown-Dokument. `L03` steht für einen Typfehler, `L06` für einen unbekannten Variablennamen und `L10` für eine Bereichsüberschreitung.
@@ -139,4 +190,7 @@ ARM64 guest tests · Tests im ARM64-Gast
 sh build.sh
 python3 -B test_lumascript.py
 python3 -B test_script_desktop.py
+python3 -B test_script_ai.py
+python3 -B test_script_ai_desktop.py
+python3 -B test_script_state.py
 ```

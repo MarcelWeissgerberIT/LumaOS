@@ -50,6 +50,16 @@ pub(super) fn clock() -> u64 {
         epoch + div(ticks, hz)
     }
 }
+// Use the same boot-time offset as daily LumaFLY schedules. Day zero
+// is reserved for the absence of a usable clock.
+pub(super) fn local_day() -> u64 {
+    let now = clock();
+    if now == 0 {
+        0
+    } else {
+        div(now + val(ZONE) - BIAS, DAY)
+    }
+}
 fn rem(n: u64, d: u64) -> u64 {
     n - div(n, d) * d
 }

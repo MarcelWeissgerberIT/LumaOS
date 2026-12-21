@@ -164,11 +164,20 @@
   "LS_ORDER": "Reihenfolge prüfen. Eine App braucht state, show und button.",
   "LS_LABEL": "Kurzen Text in doppelte Anführungszeichen setzen.",
   "LS_SIZE": "Das Markdown-Dokument darf bis zu 4096 Byte groß sein.",
-  "LS_HELP": "fly script list\nfly script new NAME counter 1 / status\nfly script new NAME reminder 25\nfly script new NAME review PROJECT\nfly script new NAME handoff PROJECT\nfly script check NAME / edit NAME\nfly script run NAME / press NAME 1\nfly script start NAME",
+  "LS_HELP": "fly script make NAME DESCRIPTION\nfly script gguf NAME DESCRIPTION\nfly script list\nfly script new NAME counter / status / reminder 25 / review PROJECT / handoff PROJECT\nfly script check / edit / run / reset / start NAME\nfly script press NAME 1",
   "VERB_STATUS_APP": "erstelle eine statusanzeige",
   "LS_STATUS": "Status",
   "LS_FREE": "Verfügbar",
   "LS_BUSY": "Fokus",
   "LS_FOCUS": "Bitte nicht stören",
-  "LS_IDENT": "Prüfe den Namen der Variable oder des Projekts."
+  "LS_IDENT": "Prüfe den Namen der Variable oder des Projekts.",
+  "VERB_BUILD_SCRIPT": "baue",
+  "LS_SAVE_FAILED": "App-Zustand konnte nicht gespeichert werden. Der bisherige Wert bleibt erhalten.",
+  "LS_UNCLEAR": "Beschreibe einen Zähler, Countdown, Status, eine Erinnerung, einen Bericht oder eine Übergabe auf Deutsch oder Englisch.",
+  "LS_AI_TIME": "Gib eine Zeit an, z. B. alle 25 Minuten, in 10 Minuten, taeglich 09:00 oder werktags 16:00.",
+  "LS_AI_VALUE": "Gib ein positives Ziel und optional die Schrittweite an, etwa 30 Seiten in Schritten von 5.",
+  "LS_NO_GGUF": "Lade beim Start ein unterstütztes GGUF-Modell oder nutze fly script make.",
+  "LS_LEFT": "Verbleibend",
+  "LS_AI_PROJECT": "Nenne ein vorhandenes Projekt und die Zeit, etwa Bericht fuer Projekt Aurora taeglich um 09:00.",
+  "LS_AI_STATUS": "Verwende zwei verschiedene Zustände mit je bis zu 24 Zeichen, etwa zwischen Fokus und Frei."
 }

@@ -29,7 +29,7 @@ def error(u, command, code, line):
 
 def value(u, command, label, expected):
     reply = ask(u, 'fly script ' + command)
-    require(any(row.split() == [*label.split(), str(expected)] for row in reply.splitlines()),
+    require(any(row.split() == [*label.split(), *str(expected).split()] for row in reply.splitlines()),
             f'{command!r}: expected {label} = {expected} in {reply!r}')
     return reply
 
@@ -82,7 +82,8 @@ button "Rest" set mode "Away"'''
         value(u, 'press Cafe 3', 'Séances', 999999)
         error(u, 'press Cafe 1', 10, 13)
         value(u, 'press Cafe 2', 'Séances', 999995)
-        value(u, 'run Cafe', 'Séances', 2)
+        value(u, 'run Cafe', 'Séances', 999995)
+        value(u, 'reset Cafe', 'Séances', 2)
         ask(u, 'fly script new Desk status', 'Desk.md')
         ask(u, 'read Desk.md', '```lumascript', ': Text = "')
         ask(u, 'fly script check Desk', 'Valid', 'Desk.md')
@@ -93,7 +94,8 @@ button "Rest" set mode "Away"'''
         error(u, 'check WrongOp', 3, 6)
         require('Until noon' not in value(u, 'press Office 2', 'Status', 'Away'),
                 'Old conditional label survived the state change')
-        value(u, 'run Office', 'Status', 'Ready')
+        value(u, 'run Office', 'Status', 'Away')
+        value(u, 'reset Office', 'Status', 'Ready')
         ask(u, 'fly agenda', 'No tasks')
         ask(u, 'fly memory sample', 'No matching')
     result = disk.parent / 'export.md'

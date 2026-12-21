@@ -18,7 +18,7 @@ Der [Kernel](vault.rs) speichert für LumaFLY eine Seite mit 4096 Bytes in den v
 
 | Bereich innerhalb einer Metadatengeneration | LVAULT06 | LVAULT07 |
 |---|---|---|
-| Erstes Byte nach der Blockzuordnung | `0x144800` | `0x184800` |
+| LumaScript direkt nach der Blockzuordnung, 8192 Bytes | `0x144800` | `0x184800` |
 | Zähler für Datei- und Ordner-IDs, 2048 Bytes | `0x146800` | `0x186800` |
 | LumaFLY, 4096 Bytes | `0x147000` | `0x187000` |
 
@@ -29,6 +29,16 @@ Die [Lernerkennung](agent/fly_learn.rs) belegt bisher freie Felder derselben Sei
 Beim Löschen erhöht der [Dateibaum](fs/tree.rs) den Zähler der freigegebenen ID in derselben Transaktion. So lässt sich auch nach einem Neustart erkennen, wenn ein neuer Ordner den Namen und die ID eines gelöschten Projekts übernommen hat. Umbenennen und Verschieben erhalten den Zähler. Beim Vergrößern des Laufwerks verschiebt der Kernel die Zähler und die LumaFLY-Seite vor der Erweiterung der Blockzuordnung. Die Seite endet unmittelbar vor dem reservierten Bereich für die Codex-Anmeldung.
 
 Die Änderungen verwenden denselben Wechsel der Metadatengeneration wie Schreibvorgänge an Dateien. Ein vollständiges Backup schließt den gespeicherten Zustand von LumaFLY ein. Nach dem Vergessen eines Eintrags können ältere Generationen und Sicherungskopien ihn weiterhin verschlüsselt enthalten. Verwende für Änderungen an solchen Abbildern einen Kernel mit LumaFLY-Unterstützung. Ältere Kernel führen die Zähler beim Löschen nicht fort und können die Seite beim Vergrößern verwerfen.
+
+## App-Zustände von LumaScript
+
+Eine [LumaScript-App](LumaScript.md#deutsch) setzt beim nächsten Öffnen dort fort, wo du aufgehört hast. Nach dem Drücken einer Taste speichert der [Kernel](agent/script_state.rs) den geänderten Wert in den verschlüsselten Metadaten von LumaFS, bevor er ihn anzeigt. Die Markdown-Datei bleibt unverändert. `fly script reset NAME` löscht den gespeicherten Zustand dieser App und öffnet sie wieder mit ihrem Anfangswert. Ein Zurücksetzen des LumaFLY-Gedächtnisses lässt deine Apps unverändert.
+
+Mit `reset daily` zwischen `state` und `show` speichert LumaScript auch den lokalen Kalendertag der letzten Änderung. Beim ersten Öffnen nach Mitternacht beginnt die App wieder mit ihrem Anfangswert. Bleibt sie über Nacht offen, zählt der erste Tastendruck vom Anfangswert aus weiter. Hierfür verwendet der Kernel die beim Start ermittelte Zeitzone. Fehlt die Uhrzeit oder wurde das Datum zurückgestellt, bleibt der Wert erhalten. Dafür wird kein Platz im Aufgabenplaner benötigt.
+
+Jede Datei-ID hat einen reservierten Platz von 32 Bytes. Darin stehen eine Versionskennung, der Typ, der Zahlenwert oder die Nummer der gewählten Textoption, der Lebensdauerzähler und die ersten 16 Bytes des SHA-256-Prüfwerts des vollständigen Markdown-Dokuments. Beim erneuten Öffnen ermittelt der Interpreter Anzeige und Bedingung aus dem Skript. Ein Umbenennen erhält den Zustand. Bei abweichendem Dateiinhalt gilt der Anfangswert. Wird der identische Inhalt wiederhergestellt, bevor du den Zustand änderst oder zurücksetzt, passt der bisherige Eintrag wieder. Kopien beginnen unabhängig vom Original. Das Löschen einer Datei gibt ihren Zustand in derselben Transaktion frei.
+
+Auf älteren LumaFS-Laufwerken ist der reservierte Bereich leer. Beim Vergrößern übernimmt der Kernel die Tabelle zusammen mit den ID-Zählern und der LumaFLY-Seite. Verwende dafür einen Kernel mit Unterstützung für App-Zustände. Ein vollständiges Laufwerksabbild enthält auch die Zustände. Ein Export einzelner Markdown-Dateien enthält nur den Quelltext.
 
 ## Codex-Anmeldung
 
@@ -144,6 +154,7 @@ Nach dem Build im Verzeichnis `Kernel` ausführen. QEMU und Python 3 werden auf 
 
 ```sh
 python3 test_vault.py --large
+python3 -B test_script_state.py
 python3 test_persistence.py
 python3 desktop.py --check
 python3 volume.py export build/LumaFS.img
@@ -152,6 +163,8 @@ python3 test_volume.py
 ```
 
 Der [Verschlüsselungstest](test_vault.py) verwendet temporäre Rohabbilder und übergibt kurzlebige Testschlüssel wie der Starter über eine Pipe. Er prüft eine Teiländerung über eine Blockgrenze hinweg, das unabhängige Kopieren, einen Neustart auf Cortex-A53, die Ablehnung eines falschen Schlüssels und beschädigter Kopf-, Metadaten- und Datenbereiche. Er bildet einen Abbruch nach den Metadaten und vor dem ersten Sektor nach. Weitere Fälle prüfen ein fremdes Volume und den Import des 0.5-Dateibaums. Mit `--large` folgen zusätzlich eine 120-MiB-Datei, ihre Kopie, eine Teiländerung, die Platzgrenze und der bytegenaue Vergleich nach einem Neustart.
+
+Der [Test für App-Zustände](test_script_state.py) prüft Neustarts, die Zuordnung zu Dateien, die Größenänderung des Laufwerks, das Zurücksetzen und einen abgewiesenen Schreibvorgang. Mit `--legacy-kernel /pfad/zum/kernel.elf` und einem Kernel aus `77a47cf` prüft er zusätzlich den Umstieg von der ersten LumaScript-Version.
 
 Der [klassische Persistenztest](test_persistence.py) prüft das alte exFAT-Profil, die Übernahme der 0.4-Notiz, Verzeichnisoperationen und 19 Negativfälle. Mit `--mac` folgen unter macOS `fsck_exfat -n` und eine schreibgeschützte Prüfung beider alten Formate. Der Monitorbefehl `p` legt bei leerer Notiz die Testzeile an. Bereits vorhandener Text bleibt erhalten. Der Befehl `z` zeigt die Anzahl der eigenen Einträge in der obersten Ebene.
 

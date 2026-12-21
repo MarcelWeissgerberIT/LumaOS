@@ -164,11 +164,20 @@
   "LS_ORDER": "Check statement order. Apps need state, show and button.",
   "LS_LABEL": "Enclose a short label in double quotes.",
   "LS_SIZE": "The Markdown document must fit in 4096 bytes.",
-  "LS_HELP": "fly script list\nfly script new NAME counter 1 / status\nfly script new NAME reminder 25\nfly script new NAME review PROJECT\nfly script new NAME handoff PROJECT\nfly script check NAME / edit NAME\nfly script run NAME / press NAME 1\nfly script start NAME",
+  "LS_HELP": "fly script make NAME DESCRIPTION\nfly script gguf NAME DESCRIPTION\nfly script list\nfly script new NAME counter / status / reminder 25 / review PROJECT / handoff PROJECT\nfly script check / edit / run / reset / start NAME\nfly script press NAME 1",
   "VERB_STATUS_APP": "create a status app",
   "LS_STATUS": "Status",
   "LS_FREE": "Available",
   "LS_BUSY": "Focus",
   "LS_FOCUS": "Do not disturb",
-  "LS_IDENT": "Check the variable or project name."
+  "LS_IDENT": "Check the variable or project name.",
+  "VERB_BUILD_SCRIPT": "build",
+  "LS_SAVE_FAILED": "Could not save this app state. The previous value is unchanged.",
+  "LS_UNCLEAR": "Describe a counter, countdown, status, reminder, report or handoff in English or German.",
+  "LS_AI_TIME": "Specify one time, e.g. every 25 minutes, in 10 minutes, daily 09:00 or weekdays 16:00.",
+  "LS_AI_VALUE": "Specify a positive goal and an optional step. Try 30 pages in steps of 5.",
+  "LS_NO_GGUF": "Load a supported GGUF model at boot or use fly script make.",
+  "LS_LEFT": "Remaining",
+  "LS_AI_PROJECT": "Name one existing project and the time. Try a report for project Aurora daily at 09:00.",
+  "LS_AI_STATUS": "Use two distinct states of up to 24 characters each, e.g. between Focus and Free."
 }

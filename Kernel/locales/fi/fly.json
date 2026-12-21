@@ -164,11 +164,20 @@
   "LS_ORDER": "Tarkista järjestys. Sovellus tarvitsee rivit state, show ja button.",
   "LS_LABEL": "Kirjoita lyhyt teksti lainausmerkkeihin.",
   "LS_SIZE": "Markdown-tiedostoon mahtuu 4096 tavua.",
-  "LS_HELP": "fly script list\nfly script new NAME counter 1 / status\nfly script new NAME reminder 25\nfly script new NAME review PROJECT\nfly script new NAME handoff PROJECT\nfly script check NAME / edit NAME\nfly script run NAME / press NAME 1\nfly script start NAME",
+  "LS_HELP": "fly script make NAME DESCRIPTION\nfly script gguf NAME DESCRIPTION\nfly script list\nfly script new NAME counter / status / reminder 25 / review PROJECT / handoff PROJECT\nfly script check / edit / run / reset / start NAME\nfly script press NAME 1",
   "VERB_STATUS_APP": "luo tilanakyma",
   "LS_STATUS": "Tila",
   "LS_FREE": "Vapaa",
   "LS_BUSY": "Keskittyminen",
   "LS_FOCUS": "Älä häiritse",
-  "LS_IDENT": "Tarkista muuttujan tai projektin nimi."
+  "LS_IDENT": "Tarkista muuttujan tai projektin nimi.",
+  "VERB_BUILD_SCRIPT": "rakenna",
+  "LS_SAVE_FAILED": "Sovelluksen tilan tallennus epäonnistui. Entinen arvo säilyy.",
+  "LS_UNCLEAR": "Kuvaile englanniksi tai saksaksi laskuri, lähtölaskenta, tila, muistutus, raportti tai luovutus.",
+  "LS_AI_TIME": "Valitse yksi aika, esimerkiksi every 25 minutes, in 10 minutes, daily 09:00 tai weekdays 16:00.",
+  "LS_AI_VALUE": "Anna positiivinen tavoite ja halutessasi askel, esimerkiksi 30 pages in steps of 5.",
+  "LS_NO_GGUF": "Lataa tuettu GGUF-malli käynnistyksessä tai käytä komentoa fly script make.",
+  "LS_LEFT": "Jäljellä",
+  "LS_AI_PROJECT": "Nimeä olemassa oleva projekti ja aika, esimerkiksi report for project Aurora daily at 09:00.",
+  "LS_AI_STATUS": "Käytä kahta eri tilaa, enintään 24 merkkiä kussakin, esimerkiksi between Focus and Free."
 }

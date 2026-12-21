@@ -72,6 +72,7 @@ struct Model {
     prefix: bool,
     add_bos: bool,
     vote: bool,
+    script: bool,
     merges: u64,
     merge_count: u64,
     align: u64,
@@ -113,6 +114,7 @@ pub(super) fn generate(
         prefix: true,
         add_bos: true,
         vote: word(data + 392) == 0x594c46,
+        script: word(data + 392) == 0x4c5347,
         merges: 0,
         merge_count: 0,
         align: 32,
@@ -139,7 +141,7 @@ pub(super) fn generate(
         m.context = available;
     }
     let request = word(data + 392);
-    let limit = if m.vote {
+    let limit = if m.vote || m.script {
         1
     } else if request == 0 {
         MAX_NEW
@@ -159,6 +161,13 @@ pub(super) fn generate(
         let predict = i + 1 >= n;
         id = layers::step(&m, id, i, predict);
         if predict {
+            if m.script {
+                if id < 49 || id > 55 {
+                    return 0;
+                }
+                put(data + 136, id);
+                return 1;
+            }
             if m.vote {
                 if id != 89 && id != 78 {
                     return 0;

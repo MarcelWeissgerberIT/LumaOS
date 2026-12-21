@@ -62,11 +62,11 @@ Mit **Strg+T** öffnest du [Aufgaben](Desktop/LumaFLY.png) und [Gedächtnis](Des
 
 ### Mit LumaScript eine App erstellen
 
-Öffne **LumaFLY → Aufgaben → LumaScript** oder gib im deutschen Luma-Chat `LumaFLY, erstelle einen Zaehler Seiten 10` ein. Mit **Quelltext** kannst du das Ziel und die Schaltflächen in Notizen anpassen. Probiere den [Lesetracker](Kernel/scripts/Lesetag.md) oder die [Statusanzeige](Kernel/scripts/Desk.md) aus.
+Öffne **LumaFLY → Aufgaben → LumaScript → Mit KI erstellen**. Schreibe `Ich will heute 30 Seiten lesen und pro Klick jeweils 5 Seiten erfassen.` Gib der App den Namen `Lesetag` und wähle **Erstellen**. Dein Fortschritt bleibt auf dem verschlüsselten Laufwerk gespeichert.
 
-![Lesetracker mit erreichtem Tagesziel neben seinem Markdown-Quelltext in Notizen](Desktop/LumaScript.png)
+![Lesetracker und Quelltext nach einem Neustart des Gastes](Desktop/LumaScript-Restore.png)
 
-Mit `fly script new Trinkpause reminder 25` erstellst du eine Erinnerung. Prüfe die Vorschau und wähle **Einplanen**, um sie zu aktivieren. Die [LumaScript-Anleitung](Kernel/LumaScript.md#deutsch) erklärt die Vorlagen, Datentypen, Befehle und Grenzen des lokalen Interpreters.
+Mit `fly script make Pause Erinnere mich alle 25 Minuten ans Trinken` erstellst du eine Erinnerung. Prüfe die Vorschau und wähle **Einplanen**. Das eingebettete Sprachmodell funktioniert offline und kann Beschreibungen missverstehen. Die [LumaScript-Anleitung](Kernel/LumaScript.md#deutsch) erklärt die sechs unterstützten Programmarten, optionale GGUF-Modelle und tägliche Zähler.
 
 ### Desktop in 0.9.5
 
@@ -204,6 +204,9 @@ python3 -B test_markdown_desktop.py
 python3 -B test_markdown_storage.py
 python3 -B test_lumascript.py
 python3 -B test_script_desktop.py
+python3 -B test_script_ai.py
+python3 -B test_script_ai_desktop.py
+python3 -B test_script_state.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

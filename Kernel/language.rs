@@ -29,6 +29,42 @@ pub fn relevant(frames: &mut Frames, kernel: u64, input: u64, n: u64, out: u64) 
         && unsafe { byte(out) } == 89
 }
 
+// Neither path has a filesystem handle. An explicitly requested GGUF
+// must be present. Never silently substitute the bundled planner.
+pub fn script(
+    frames: &mut Frames,
+    kernel: u64,
+    input: u64,
+    n: u64,
+    out: u64,
+    external: bool,
+) -> u64 {
+    if external {
+        if crate::program::gguf() == 0 {
+            return 0;
+        }
+        request(
+            frames,
+            kernel,
+            input,
+            n,
+            out,
+            0,
+            crate::program::SCRIPT_GGUF,
+        )
+    } else {
+        request(
+            frames,
+            kernel,
+            input,
+            n,
+            out,
+            1,
+            crate::program::SCRIPT_MODEL,
+        )
+    }
+}
+
 fn request(
     frames: &mut Frames,
     kernel: u64,
@@ -69,8 +105,8 @@ fn request(
         }
     }
     let start = now();
-    let mut bytes = if lang == crate::program::FLY_VOTE {
-        process.vote()
+    let mut bytes = if lang == crate::program::FLY_VOTE || lang == crate::program::SCRIPT_GGUF {
+        process.constrained(lang)
     } else {
         process.run()
     };

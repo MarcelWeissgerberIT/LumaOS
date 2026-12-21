@@ -15,6 +15,8 @@ extern "C" {
     static __probe_end: u8;
     static __weights_fly_start: u8;
     static __weights_fly_end: u8;
+    static __weights_script_start: u8;
+    static __weights_script_end: u8;
     static __weights_en_start: u8;
     static __weights_en_end: u8;
     static __weights_start: u8;
@@ -90,8 +92,12 @@ extern "C" {
 // These selectors are internal to the inference service, never locale IDs.
 pub const FLY_MODEL: u64 = 0x464c59;
 pub const FLY_VOTE: u64 = 0x594c46;
+pub const SCRIPT_MODEL: u64 = 0x4c534d;
+pub const SCRIPT_GGUF: u64 = 0x4c5347;
 fn weight_base(lang: u64) -> u64 {
-    if lang == FLY_MODEL {
+    if lang == SCRIPT_MODEL {
+        (&raw const __weights_script_start) as u64
+    } else if lang == FLY_MODEL {
         (&raw const __weights_fly_start) as u64
     } else if lang == 1 {
         (&raw const __weights_start) as u64
@@ -100,7 +106,9 @@ fn weight_base(lang: u64) -> u64 {
     }
 }
 fn weight_bytes(lang: u64) -> u64 {
-    let end = if lang == FLY_MODEL {
+    let end = if lang == SCRIPT_MODEL {
+        (&raw const __weights_script_end) as u64
+    } else if lang == FLY_MODEL {
         (&raw const __weights_fly_end) as u64
     } else if lang == 1 {
         (&raw const __weights_end) as u64
@@ -492,17 +500,21 @@ impl Program {
     /// Private pages survive across calls. A faulted instance must be
     /// destroyed before a replacement can run.
     pub fn run(&mut self) -> u64 {
-        self.run_inner(false)
+        self.run_inner(0)
     }
 
-    pub fn vote(&mut self) -> u64 {
-        if self.ctx == 0 || self.mode() != MODEL || unsafe { read(self.ctx + 368) } == 0 {
+    pub fn constrained(&mut self, task: u64) -> u64 {
+        if self.ctx == 0
+            || self.mode() != MODEL
+            || unsafe { read(self.ctx + 368) } == 0
+            || (task != FLY_VOTE && task != SCRIPT_GGUF)
+        {
             return FAILED;
         }
-        self.run_inner(true)
+        self.run_inner(task)
     }
 
-    fn run_inner(&mut self, vote: bool) -> u64 {
+    fn run_inner(&mut self, task: u64) -> u64 {
         if self.ctx == 0
             || self.fault() != 0
             || (self.mode() > MODEL && self.mode() != AGENT && self.mode() != BROWSER)
@@ -515,8 +527,8 @@ impl Program {
                 let data = self.page(0);
                 write(
                     data + 392,
-                    if vote {
-                        FLY_VOTE
+                    if task != 0 {
+                        task
                     } else if ext > 0 {
                         tokens()
                     } else {

@@ -456,7 +456,44 @@ pub(super) fn step(m: &Model, id: u64, t: u64, predict: bool) -> u64 {
     } else {
         m.table + 64
     };
-    if m.vote {
+    if m.script {
+        // Restrict the continuation to seven complete SentencePiece tokens.
+        // Return a one-byte plan ID, never a vocabulary ID or arbitrary text.
+        let mut i = 0u64;
+        let mut best = 0u64;
+        let mut score = 0.0f32;
+        while i < 7 {
+            let token = match i {
+                0 => b"\xe2\x96\x81Track\0" as *const _ as u64,
+                1 => b"\xe2\x96\x81Down\0" as *const _ as u64,
+                2 => b"\xe2\x96\x81Switch\0" as *const _ as u64,
+                3 => b"\xe2\x96\x81Alert\0" as *const _ as u64,
+                4 => b"\xe2\x96\x81Report\0" as *const _ as u64,
+                5 => b"\xe2\x96\x81Share\0" as *const _ as u64,
+                _ => b"\xe2\x96\x81Other\0" as *const _ as u64,
+            };
+            let mut n = 0u64;
+            while byte(token + n) != 0 {
+                n = n + 1;
+            }
+            let id = tokens::lookup(m, token, n, false);
+            if id >= m.vocab {
+                return NONE;
+            }
+            let value = product(word(out) + word(out + 16) * id, word(out + 8), y, d);
+            if !(value > 0.0 - 1.0e30 && value < 1.0e30) {
+                return NONE;
+            }
+            if i == 0 || value > score {
+                score = value;
+                best = i + 49;
+            } else if value == score {
+                best = NONE;
+            }
+            i = i + 1;
+        }
+        best
+    } else if m.vote {
         // Compare only two single-token continuations of the question.
         // Decoding free-form text would give no useful authority here.
         let yes = tokens::lookup(m, b"\xe2\x96\x81Yes" as *const _ as u64, 6, false);

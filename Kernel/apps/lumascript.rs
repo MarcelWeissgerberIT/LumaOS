@@ -264,10 +264,11 @@ struct Script {
     b: u64,
     name: Span,
     value: Literal,
-    condition: Literal,
-    message: Span,
     press: u64,
     current: u64,
+    condition: Literal,
+    at_most: bool,
+    message: Span,
     selected_line: u64,
     line: u64,
     column: u64,
@@ -287,7 +288,7 @@ impl Script {
     // Text state is an index into this program's checked literals.
     // Zero denotes the initializer, 1..3 the corresponding button.
     fn selection(&self) -> u64 {
-        if self.press == 4 {
+        if self.press == ls::RESTORE {
             self.current
         } else {
             self.press
@@ -365,6 +366,16 @@ impl Script {
                 set(b + ls::TYPE, ty);
                 self.stage = SHOW;
             }
+            SHOW if op.is(ptr!(b"reset\0")) => {
+                if get(b + ls::ROLLOVER) != 0 {
+                    return ls::E_ORDER;
+                }
+                self.column = line.p - start + 1;
+                if !line.word().is(ptr!(b"daily\0")) {
+                    return ls::E_TIME;
+                }
+                set(b + ls::ROLLOVER, 1);
+            }
             SHOW => {
                 if !op.is(ptr!(b"show\0")) {
                     return ls::E_ORDER;
@@ -389,7 +400,8 @@ impl Script {
                 self.column = line.p - start + 1;
                 let ty = get(b + ls::TYPE);
                 let comparison = line.word();
-                let expected = if comparison.is(ptr!(b">=\0")) {
+                self.at_most = comparison.is(ptr!(b"<=\0"));
+                let expected = if self.at_most || comparison.is(ptr!(b">=\0")) {
                     ls::INT
                 } else if comparison.is(ptr!(b"==\0")) {
                     ls::TEXT
@@ -547,7 +559,7 @@ impl Script {
             return ls::E_ORDER;
         }
         let count = get(b + ls::COUNT);
-        if self.press != 4 && self.press > count {
+        if self.press != ls::RESTORE && self.press > count {
             return ls::E_BUTTON;
         }
         if get(b + ls::TYPE) == ls::TEXT {
@@ -561,7 +573,10 @@ impl Script {
             }
             return ls::OK;
         }
-        let mut value = if self.press == 0 {
+        // A button pressed after local midnight applies to the declared
+        // initializer, even if the app has stayed open across the date change.
+        let fresh = self.current == ls::INITIAL && get(b + ls::ROLLOVER) == 1;
+        let mut value = if self.press == 0 || fresh {
             self.value.number
         } else {
             self.current
@@ -569,7 +584,7 @@ impl Script {
         if value > MAX {
             return ls::E_RANGE;
         }
-        if self.press != 0 && self.press != 4 {
+        if self.press != 0 && self.press != ls::RESTORE {
             self.line = self.selected_line;
             let index = 8 * (self.press - 1);
             let amount = get(b + ls::OPERAND + index);
@@ -581,7 +596,12 @@ impl Script {
             };
         }
         set(b + ls::VALUE, value);
-        if self.message.len() > 0 && value >= self.condition.number {
+        let matches = if self.at_most {
+            value <= self.condition.number
+        } else {
+            value >= self.condition.number
+        };
+        if self.message.len() > 0 && matches {
             self.message.store(b + ls::MESSAGE);
         }
         ls::OK
@@ -693,10 +713,11 @@ pub fn evaluate(d: u64) -> u64 {
         b: d + 4096,
         name: EMPTY,
         value: EMPTY_VALUE,
-        condition: EMPTY_VALUE,
-        message: EMPTY,
         press: get(d + ls::PRESS),
         current: get(d + ls::CURRENT),
+        condition: EMPTY_VALUE,
+        at_most: false,
+        message: EMPTY,
         selected_line: 0,
         line: 0,
         column: 1,

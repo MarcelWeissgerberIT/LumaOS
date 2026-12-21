@@ -2,6 +2,8 @@
 //! the existing LumaFLY scheduler. Neither source nor labels enter a shell.
 use super::*;
 use crate::script_abi as ls;
+#[path = "script_state.rs"]
+mod state;
 
 // One foreground session, never serialized. Bind the visible result to the
 // source lifetime and revision, and project automations to a directory lifetime.
@@ -83,6 +85,7 @@ fn valid(b: u64) -> bool {
         let text = val(b + ls::TYPE) == ls::TEXT;
         if count == 0
             || count > 3
+            || val(b + ls::ROLLOVER) > 1
             || val(b + ls::VALUE) > 999999
             || (!text && val(b + ls::TYPE) != ls::INT)
             || (text
@@ -109,7 +112,7 @@ fn valid(b: u64) -> bool {
         }
         return true;
     }
-    if val(b + ls::KIND) != ls::AUTOMATION {
+    if val(b + ls::KIND) != ls::AUTOMATION || val(b + ls::ROLLOVER) != 0 {
         return false;
     }
     let t = val(b + ls::TIME);
@@ -163,11 +166,16 @@ fn diagnostic(out: &mut Text, code: u64, line: u64, column: u64) {
     out.msg(help);
 }
 
+#[path = "script_design.rs"]
+mod design;
+
 const COUNTER: u64 = 1;
 const REMINDER: u64 = 2;
 const REVIEW: u64 = 3;
 const HANDOFF: u64 = 4;
 const STATUS_APP: u64 = 5;
+const DESIGN: u64 = 6;
+const EXTERNAL: u64 = 7;
 fn template(kind: Span) -> u64 {
     if word!(kind, b"counter\0") {
         COUNTER
@@ -368,6 +376,7 @@ const CHECK: u64 = 3;
 const EDIT: u64 = 4;
 const PRESS: u64 = 5;
 const START: u64 = 6;
+const RESET: u64 = 7;
 struct Request {
     op: u64,
     name: Span,
@@ -377,7 +386,7 @@ struct Request {
     gui: bool,
 }
 impl Request {
-    fn execute(&self, out: &mut Text, proc: &mut Program) -> u64 {
+    fn execute(&self, out: &mut Text, proc: &mut Program, frames: &mut Frames, kernel: u64) -> u64 {
         let d = proc.page(0);
         let b = proc.page(1);
         let source = proc.page(2);
@@ -394,7 +403,11 @@ impl Request {
                 return 0;
             }
             let mut text = Text { p: GENERATED, n: 0 };
-            if !generate(&mut text, name, self.template, self.arg) {
+            if self.template == DESIGN || self.template == EXTERNAL {
+                if !design::create(self, frames, kernel, &mut text, out) {
+                    return 0;
+                }
+            } else if !generate(&mut text, name, self.template, self.arg) {
                 out.msg(fly::LS_HELP);
                 return 0;
             }
@@ -441,6 +454,9 @@ impl Request {
         if self.press != 0 {
             put64(d + ls::CURRENT, val(SESSION + ls::VALUE));
         }
+        if op == RUN || op == PRESS || op == RESET {
+            state::prepare(id, source, n, d, op == RUN);
+        }
         let status = proc.run();
         if status != ls::OK {
             diagnostic(out, status, val(d + ls::LINE), val(d + ls::COLUMN));
@@ -452,6 +468,10 @@ impl Request {
         }
         if !valid(b) {
             out.msg(fly::LS_STOPPED);
+            return 0;
+        }
+        if (op == PRESS || op == RESET) && !state::commit(id, b, op == RESET) {
+            out.msg(fly::LS_SAVE_FAILED);
             return 0;
         }
         if op == CHECK {
@@ -496,6 +516,11 @@ impl Request {
                 return 0;
             }
             out.bytes(PATH, size);
+            if self.template == EXTERNAL {
+                add!(out, b"  GGUF\0");
+            } else if self.template == DESIGN {
+                add!(out, b"  LumaFLY LM\0");
+            }
             out.line();
         }
         copy(SESSION, b, ls::BYTES);
@@ -597,6 +622,15 @@ pub(super) fn command(
         let cmd = args.word();
         op = if word!(cmd, b"new\0") {
             NEW
+        } else if word!(cmd, b"make\0") || word!(cmd, b"gguf\0") {
+            template_id = if word!(cmd, b"make\0") {
+                DESIGN
+            } else {
+                EXTERNAL
+            };
+            NEW
+        } else if word!(cmd, b"reset\0") {
+            RESET
         } else if word!(cmd, b"run\0") {
             RUN
         } else if word!(cmd, b"check\0") {
@@ -611,6 +645,9 @@ pub(super) fn command(
             0
         };
         args = args.rest();
+    } else if input.begins(fly::VERB_BUILD_SCRIPT) {
+        template_id = DESIGN;
+        args = input.after(fly::VERB_BUILD_SCRIPT.len());
     } else if input.begins(fly::VERB_STATUS_APP) {
         template_id = STATUS_APP;
         args = input.after(fly::VERB_STATUS_APP.len());
@@ -674,7 +711,7 @@ pub(super) fn command(
     };
     let before = frames.free;
     let mut proc = Program::create(frames, kernel, PLANNER);
-    result.target = req.execute(out, &mut proc);
+    result.target = req.execute(out, &mut proc, frames, kernel);
     proc.destroy(frames);
     clear(GENERATED, 256);
     crate::ensure(before == frames.free, 0xc03);

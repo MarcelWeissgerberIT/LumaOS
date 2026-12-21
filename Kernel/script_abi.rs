@@ -14,6 +14,8 @@ pub const MAX_ITEMS: u64 = 42;
 
 // Page 0. Source length uses app_abi::LEN. Source occupies page 2.
 pub const PRESS: u64 = 256;
+// Restore a value supplied by the kernel without applying a button action.
+pub const RESTORE: u64 = 4;
 pub const CURRENT: u64 = 264;
 pub const LINE: u64 = 272;
 pub const COLUMN: u64 = 280;
@@ -36,7 +38,9 @@ pub const BUTTONS: u64 = 232;
 pub const TARGET: u64 = 352;
 pub const TYPE: u64 = 408;
 pub const DISPLAY: u64 = 416;
-pub const BYTES: u64 = 448;
+pub const ROLLOVER: u64 = 448;
+pub const BYTES: u64 = 456;
+pub const INITIAL: u64 = 1000000;
 pub const INT: u64 = 1;
 pub const TEXT: u64 = 2;
 

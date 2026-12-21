@@ -9,6 +9,14 @@ const RUNNER: u64 = 16;
 const RESULT: u64 = 17;
 const RETRY: u64 = 18;
 const LIBRARY: u64 = 19;
+const DESCRIBE: u64 = 20;
+const REVISE: u64 = 21;
+const CONFIRM_RESET: u64 = 22;
+
+// Share the template's option space while describing an idea. There is
+// room for a 12-byte stem, the description and the saved chat at +320.
+const IDEA: u64 = CONTENT + 16;
+const IDEA_MAX: u64 = 99; // 128 - "fly script make " - 12 - one space
 
 const COUNTER: u64 = 0;
 const REMINDER: u64 = 1;
@@ -19,6 +27,8 @@ const RUN: u64 = 2;
 const EDIT: u64 = 3;
 const SCHEDULE: u64 = 4;
 const PRESS: u64 = 5;
+const MAKE: u64 = 6;
+const RESET: u64 = 7;
 
 fn template(ui: &App, which: u64) {
     set(ui.s + FORM_GOAL, which);
@@ -62,6 +72,9 @@ fn reply(ui: &App, previous: u64) {
         set(ui.s + EXTRAS, 0);
         set(ui.s + VIEW, LIBRARY);
     } else if ui.b == ls::PRESENT {
+        if previous == DESCRIBE {
+            end_description(ui);
+        }
         let p = ui.d + 12288 + ls::NAME;
         let n = min(string(p), 12);
         copy(ui.s + CONTENT, p, n);
@@ -71,7 +84,9 @@ fn reply(ui: &App, previous: u64) {
     } else if ui.b != ls::STUDIO {
         set(
             ui.s + VIEW,
-            if ui.b == ls::RETRY && previous == RUNNER {
+            if previous == DESCRIBE {
+                REVISE
+            } else if ui.b == ls::RETRY && previous == RUNNER {
                 RETRY
             } else {
                 RESULT
@@ -95,12 +110,20 @@ pub(super) fn handle(ui: &App, view: u64) -> bool {
         leave(ui);
         return true;
     }
-    let status = view == RESULT || view == RETRY;
+    let status = view == RESULT || view == RETRY || view == REVISE;
     if ui.key(27) || ui.hit(ui.w - 162, 65, 138, 38) || (status && ui.key(13)) {
         if view == STUDIO {
             tab(ui, AGENDA);
+        } else if view == DESCRIBE {
+            end_description(ui);
+            set(ui.s + VIEW, STUDIO);
+        } else if view == REVISE {
+            set(ui.s + VIEW, DESCRIBE);
+            focus(ui, 1);
+        } else if view == RETRY || view == CONFIRM_RESET {
+            set(ui.s + VIEW, RUNNER);
         } else {
-            set(ui.s + VIEW, if view == RETRY { RUNNER } else { STUDIO });
+            set(ui.s + VIEW, STUDIO);
         }
         return true;
     }
@@ -109,7 +132,7 @@ pub(super) fn handle(ui: &App, view: u64) -> bool {
         ui.icon(24, 64, 40, FLY_ICON);
         ui.title(76, 73, WHITE, desktop::SCRIPT_NAME.addr());
         ui.button(ui.w - 162, 64, 138, desktop::FLY_BACK.addr(), false);
-        if view == RUNNER {
+        if view == RUNNER || view == CONFIRM_RESET {
             let mut file = Buffer::new(ui);
             file.bytes(ui.s + CONTENT, get(ui.s + LENGTH));
             file.word(ptr!(b".md\0"));
@@ -118,6 +141,10 @@ pub(super) fn handle(ui: &App, view: u64) -> bool {
     }
     if view == STUDIO {
         form(ui);
+    } else if view == DESCRIBE {
+        describe(ui);
+    } else if view == CONFIRM_RESET {
+        confirm_reset(ui);
     } else if view == LIBRARY {
         library(ui);
     } else if view == RUNNER {
@@ -241,6 +268,8 @@ fn send(ui: &App, action: u64, button: u64) {
     let mut cmd = Buffer::new(ui);
     cmd.word(match action {
         CREATE => ptr!(b"fly script new \0"),
+        MAKE => ptr!(b"fly script make \0"),
+        RESET => ptr!(b"fly script reset \0"),
         EDIT => ptr!(b"fly script edit \0"),
         SCHEDULE => ptr!(b"fly script start \0"),
         PRESS => ptr!(b"fly script press \0"),
@@ -255,6 +284,9 @@ fn send(ui: &App, action: u64, button: u64) {
             _ => ptr!(b" handoff \0"),
         });
         cmd.bytes(ui.s + OPTION, get(ui.s + LENGTH + 8));
+    } else if action == MAKE {
+        cmd.push(32);
+        cmd.bytes(ui.s + IDEA, get(ui.s + LENGTH + 8));
     } else if action == PRESS {
         cmd.push(32);
         cmd.num(button);
@@ -309,6 +341,14 @@ fn card(ui: &App, i: u64, x: u64, y: u64, w: u64, h: u64) {
 }
 
 fn form(ui: &App) {
+    if ui.hit(ui.w - 245, 114, 221, 36) || ui.key(134) {
+        clear(ui.s + IDEA, 104);
+        set(ui.s + EXTRAS, 0);
+        set(ui.s + LENGTH + 8, 0);
+        set(ui.s + VIEW, DESCRIBE);
+        focus(ui, 1);
+        return;
+    }
     if ui.hit(ui.w - 318, 64, 146, 40) {
         let mut cmd = Buffer::new(ui);
         cmd.word(ptr!(b"fly script list\0"));
@@ -320,12 +360,12 @@ fn form(ui: &App) {
     }
     let foot = ui.h - 64;
     let w = div(ui.w - 60, 2);
-    let tall = ui.h >= 471;
-    let top = if tall { 148u64 } else { 117u64 };
+    let top = 161u64;
     let h = div(ui.h - top - 186, 2);
     let choice = get(ui.s + FORM_GOAL);
-    if tall && ui.ev == DRAW {
-        ui.strong(26, 119, WHITE, desktop::SCRIPT_CHOOSE.addr());
+    if ui.ev == DRAW {
+        ui.strong(26, 125, WHITE, desktop::SCRIPT_CHOOSE.addr());
+        pill(ui, ui.w - 245, 114, 221, desktop::SCRIPT_AI.addr(), true);
     }
     let mut i = 0u64;
     while i < 4 {
@@ -454,6 +494,232 @@ fn form(ui: &App) {
     editor.persist(ui);
 }
 
+fn end_description(ui: &App) {
+    clear(ui.s + IDEA, 104);
+    template(ui, get(ui.s + FORM_GOAL));
+}
+
+fn has_idea(ui: &App, n: u64) -> bool {
+    if n > IDEA_MAX {
+        return false;
+    }
+    let mut i = 0u64;
+    let mut visible = false;
+    while i < n {
+        let c = byte(ui.s + IDEA + i);
+        if c < 32 || c > 126 {
+            return false;
+        }
+        visible = visible || c != 32;
+        i = i + 1;
+    }
+    visible
+}
+
+// Examples only fill the editor. They take exactly the same route as
+// hand-written descriptions when the user explicitly submits the form.
+fn describe(ui: &App) {
+    let field = get(ui.s + FIELD);
+    let foot = ui.h - 64;
+    let name_y = foot - 67;
+    let examples = name_y - 82;
+    let top = 184u64;
+    let height = examples - top - 12;
+    let rows = div(height - 20, 23);
+    let n = get(ui.s + LENGTH + 8);
+    let name = get(ui.s + LENGTH);
+    let overflow = get(ui.s + EXTRAS) != 0;
+    let ready = !overflow && has_idea(ui, n);
+    let valid_name = valid(ui, 0);
+    let bad = name != 0 && !valid_name;
+    let w = ui.w - 48;
+    let column = div(ui.w - 160, 2);
+    if ui.key(13) && field == 1 {
+        if ready {
+            focus(ui, 0);
+        }
+        return;
+    }
+    if ui.hit(ui.w - 224, foot, 200, 40) || ui.key(13) {
+        if ready {
+            send(ui, MAKE, 0);
+        } else {
+            focus(ui, 1);
+        }
+        return;
+    }
+    let mut i = 0u64;
+    while i < 2 {
+        let x = 124 + i * (column + 12);
+        if ui.hit(x, examples, column, 36) {
+            let p = if i == 0 {
+                desktop::SCRIPT_WATER.addr()
+            } else {
+                desktop::SCRIPT_BREAKS.addr()
+            };
+            let len = string(p);
+            if len <= IDEA_MAX {
+                copy(ui.s + IDEA, p, len);
+                set(ui.s + LENGTH + 8, len);
+                set(ui.s + EXTRAS, 0);
+                focus(ui, 1);
+            }
+            return;
+        }
+        if ui.ev == DRAW {
+            pill(
+                ui,
+                x,
+                examples,
+                column,
+                if i == 0 {
+                    desktop::SCRIPT_SAMPLE_APP.addr()
+                } else {
+                    desktop::SCRIPT_SAMPLE_TASK.addr()
+                },
+                false,
+            );
+        }
+        i = i + 1;
+    }
+    let mut editor = Editor::new(ui, if field == 1 { IDEA_MAX } else { 13 });
+    editor.data = ui.s + if field == 1 { IDEA } else { CONTENT };
+    // Never submit a description that the editor silently truncated.
+    if ui.ev == KEY && field == 1 && n == IDEA_MAX && ui.a >= 32 && ui.a < 127 {
+        set(ui.s + EXTRAS, 1);
+        return;
+    }
+    if ui.ev == KEY && editor.edit(ui.a) {
+        set(ui.s + LENGTH + field * 8, editor.len);
+        if field == 1 {
+            set(ui.s + EXTRAS, 0);
+        }
+    }
+    if ui.hit(24, top, w, height) || ui.hit(24, name_y, w, 44) {
+        let next = if ui.b >= name_y { 0u64 } else { 1u64 };
+        if field != next {
+            focus(ui, next);
+            return;
+        }
+        let y = if next == 0 { name_y + 15 } else { top + 15 };
+        editor.click(
+            if ui.a > 36 { ui.a - 36 } else { 0 },
+            if ui.b > y { ui.b - y } else { 0 },
+            if next == 0 { 1 } else { rows },
+        );
+    }
+    if ui.ev == DRAW {
+        ui.strong(26, 123, WHITE, desktop::SCRIPT_PROMPT.addr());
+        if overflow {
+            ui.small(26, 153, DANGER, desktop::SCRIPT_SHORTEN.addr());
+        } else {
+            ui.small(26, 153, SOFT, desktop::SCRIPT_HINT.addr());
+        }
+        ui.small(26, examples + 11, SOFT, desktop::SCRIPT_EXAMPLES.addr());
+        ui.panel(ui.w - 188, 118, 164, 28, 13, 0xe2f5ef);
+        ui.center(ui.w - 188, 125, 164, PEACH, desktop::SCRIPT_LOCAL.addr());
+        ui.panel(
+            23,
+            top - 1,
+            w + 2,
+            height + 2,
+            15,
+            if overflow {
+                DANGER
+            } else if field == 1 {
+                MINT
+            } else {
+                LINE
+            },
+        );
+        ui.control(24, top, w, height, 14, INK);
+        if field == 1 {
+            editor.paint(ui, 36, top + 15, rows);
+        } else {
+            ui.wrap(36, top + 15, ui.s + IDEA, n, rows);
+        }
+        let mut count = Buffer::new(ui);
+        count.num(n);
+        count.word(ptr!(b" / \0"));
+        count.num(IDEA_MAX);
+        ui.words(
+            CENTER,
+            ui.w - 114,
+            152,
+            if n == IDEA_MAX { GOLD } else { SOFT },
+            count.p,
+            count.n,
+            88,
+        );
+        if bad {
+            ui.small(26, name_y - 23, DANGER, desktop::SCRIPT_RULE.addr());
+        } else {
+            ui.strong(26, name_y - 23, WHITE, desktop::SCRIPT_FILE.addr());
+        }
+        ui.panel(
+            23,
+            name_y - 1,
+            w + 2,
+            46,
+            13,
+            if bad {
+                DANGER
+            } else if field == 0 {
+                MINT
+            } else {
+                LINE
+            },
+        );
+        ui.control(24, name_y, w, 44, 12, INK);
+        ui.label(ui.w - 72, name_y + 15, SOFT, ptr!(b".md\0"));
+        if field == 0 {
+            editor.paint(ui, 36, name_y + 15, 1);
+        } else {
+            ui.words(CAPTION, 36, name_y + 15, WHITE, ui.s + CONTENT, name, 0);
+        }
+        ui.small(26, foot + 14, SOFT, desktop::SCRIPT_PREVIEW_HINT.addr());
+        ui.button(
+            ui.w - 224,
+            foot,
+            200,
+            desktop::SCRIPT_CREATE.addr(),
+            ready && valid_name,
+        );
+    }
+    editor.persist(ui);
+}
+
+fn confirm_reset(ui: &App) {
+    let y = (ui.h >> 1) + 60;
+    let w = div(ui.w - 108, 2);
+    // Keep approval away from the original button. Repeated clicks and
+    // an Enter key still held down must never confirm a reset.
+    if ui.hit(48, y, w, 40) {
+        send(ui, RESET, 0);
+    } else if ui.hit(60 + w, y, w, 40) {
+        set(ui.s + VIEW, RUNNER);
+    } else if ui.ev == DRAW {
+        ui.panel(24, 118, ui.w - 48, ui.h - 142, 18, INK);
+        ui.center(
+            30,
+            y - 116,
+            ui.w - 60,
+            WHITE,
+            desktop::SCRIPT_RESET_CHECK.addr(),
+        );
+        ui.center(
+            30,
+            y - 82,
+            ui.w - 60,
+            SOFT,
+            desktop::SCRIPT_RESET_HINT.addr(),
+        );
+        ui.control(48, y, w, 40, 12, DANGER);
+        ui.center(48, y + 13, w, INK, desktop::SCRIPT_RESET.addr());
+        ui.button(60 + w, y, w, desktop::SCRIPT_CANCEL.addr(), false);
+    }
+}
+
 fn pixels(p: u64) -> u64 {
     let n = string(p);
     let mut i = 0u64;
@@ -476,7 +742,11 @@ fn runner(ui: &App) {
         return;
     }
     if ui.hit(36 + wide, foot, wide, 40) {
-        send(ui, if app { RUN } else { SCHEDULE }, 0);
+        if app {
+            set(ui.s + VIEW, CONFIRM_RESET);
+        } else {
+            send(ui, SCHEDULE, 0);
+        }
         return;
     }
     if ui.ev == DRAW {
@@ -487,7 +757,7 @@ fn runner(ui: &App) {
             foot,
             wide,
             if app {
-                desktop::SCRIPT_RELOAD.addr()
+                desktop::SCRIPT_RESET.addr()
             } else {
                 desktop::SCRIPT_START.addr()
             },
@@ -495,6 +765,19 @@ fn runner(ui: &App) {
         );
     }
     if app {
+        if ui.ev == DRAW {
+            ui.center(
+                44,
+                foot - 108,
+                ui.w - 88,
+                SOFT,
+                if get(desc + ls::ROLLOVER) == 1 {
+                    desktop::SCRIPT_AUTO_DAILY.addr()
+                } else {
+                    desktop::SCRIPT_AUTO.addr()
+                },
+            );
+        }
         buttons(ui, desc, foot);
     } else if ui.ev == DRAW {
         schedule(ui, desc, foot);

@@ -59,9 +59,11 @@ const MAX: u64 = 0xffff_ffff_ffff_ffff;
 const FIRST: u64 = 0x200000;
 const SECOND: u64 = 0x400000;
 
-// Kernel-only metadata follows each format's block index. Older volumes
-// initialized this space to zero. The first 2 KiB hold 256 node lifetimes,
-// the next 4 KiB belong to LumaFLY. No directory entry maps these bytes.
+// Kernel-only metadata follows each format's block index. The former 8 KiB
+// gap holds one optional script record per ID, all zero on older volumes.
+// Lifetimes and LumaFLY keep their original offsets. No path maps these bytes.
+const SCRIPT_RECORD: u64 = 32;
+const SCRIPT_BYTES: u64 = 256 * SCRIPT_RECORD;
 const LIVES: u64 = 256 * 8;
 const FLY_BYTES: u64 = 4096;
 const PRIVATE_BYTES: u64 = LIVES + FLY_BYTES;
@@ -77,9 +79,9 @@ fn private_base() -> u64 {
     }
 }
 fn private_fits() -> bool {
-    MAP + ((SIZE - DATA) >> 16) * 64 <= PRIVATE06
+    MAP + ((SIZE - DATA) >> 16) * 64 <= PRIVATE06 - SCRIPT_BYTES
         && PRIVATE06 + PRIVATE_BYTES <= PLAIN + META06
-        && MAP + blocks_count() * 64 <= private_base()
+        && MAP + blocks_count() * 64 <= private_base() - SCRIPT_BYTES
         && PRIVATE07 + PRIVATE_BYTES <= IDENTITY
         && IDENTITY + 32768 <= PLAIN + META07
 }
@@ -335,8 +337,12 @@ pub fn mount(dev: u64, template: u64) -> bool {
         // The extra block entries occupy the old private region. Relocate
         // the authenticated bytes before zeroing all newly allocated space.
         let keep = MAP + ((SIZE - DATA) >> 16) * 64;
-        copy(PRIVATE07, PRIVATE06, PRIVATE_BYTES);
-        clear(keep, PRIVATE07 - keep);
+        copy(
+            PRIVATE07 - SCRIPT_BYTES,
+            PRIVATE06 - SCRIPT_BYTES,
+            SCRIPT_BYTES + PRIVATE_BYTES,
+        );
+        clear(keep, PRIVATE07 - SCRIPT_BYTES - keep);
         clear(
             PRIVATE07 + PRIVATE_BYTES,
             PLAIN + META07 - PRIVATE07 - PRIVATE_BYTES,
@@ -386,8 +392,46 @@ pub fn retire(id: u64) -> bool {
     if current == MAX {
         return false;
     }
+    clear(script_slot(id), SCRIPT_RECORD);
     set(slot, current + 1);
     true
+}
+
+// Zero is the absence of a saved state. A nonzero payload is an opaque
+// tagged scalar, never a pointer. Bind it to the node lifetime and the
+// first 16 bytes of the SHA-256 digest of the saved Markdown document.
+fn script_slot(id: u64) -> u64 {
+    private_base() - SCRIPT_BYTES + id * SCRIPT_RECORD
+}
+pub fn load_script(id: u64, digest: u64) -> u64 {
+    if id == 0 || id >= 256 || !lumafs::encrypted() {
+        return 0;
+    }
+    let slot = script_slot(id);
+    if get(slot + 8) != lifetime(id) || !equal(slot + 16, digest, 16) {
+        return 0;
+    }
+    get(slot)
+}
+pub fn store_script(id: u64, digest: u64, payload: u64) -> bool {
+    if id == 0 || id >= 256 || !lumafs::encrypted() || !storage::begin() {
+        return false;
+    }
+    let slot = script_slot(id);
+    if payload == 0 {
+        if get(slot) == 0 {
+            return true;
+        }
+        clear(slot, SCRIPT_RECORD);
+    } else {
+        if load_script(id, digest) == payload {
+            return true;
+        }
+        set(slot, payload);
+        set(slot + 8, lifetime(id));
+        copy(slot + 16, digest, 16);
+    }
+    storage::commit(false)
 }
 
 // The caller supplies one complete kernel-owned page. Empty volumes return

@@ -11,6 +11,47 @@ Both models are small demonstrations for short questions about the OS and deskto
 
 To reproduce the weights and compare the Rust decoder with a separate Python implementation, run `python3 -B llm/check.py` from `Kernel` on an ARM64 development host. After `sh build.sh`, `python3 -B llm/check.py --guest --cores 4` checks both languages on the two emulated CPU types. Use `--cores 1` for single-threaded inference.
 
+## Local planner for LumaScript
+
+The [LumaScript planner](script-model.bin) reads short English and German descriptions. It uses the same [autoregressive Rust decoder](main.rs) as the built-in chat models. This small, specialized transformer has 62,016 parameters, a 430-token vocabulary and a context of 48 tokens. Its outputs are sequences of one to three words.
+
+| Generated sequence | Intended meaning |
+|---|---|
+| `app int add` | Track progress toward a goal |
+| `app int sub` | Count down from a starting value |
+| `app text set` | Switch between states |
+| `automation remind` | Propose a reminder |
+| `automation review` | Propose a project report |
+| `automation handoff` | Propose a project handoff |
+| `skip` | Unsupported request |
+
+The model predicts the kind of program. [LumaFLY](../LumaScript.md#english) handles the concrete values, script generation and preview. The planner uses no file contents or chat history. Unknown words and standalone numbers drop out during tokenization. A name that is also a known word can affect the prediction. Always review the generated source and confirm any schedule yourself.
+
+The [synthetic corpus](script-corpus.json) contains three separate sets. For each training group, take one phrase from every array and join them in order. This gives 1,024 training examples. The [training script](script_check.py) omits numeric literals and the example project name before passing each pair to the existing [C trainer](train.c). We used 94 additional descriptions to refine the corpus and select the training order. All 94 produced the intended plan. The checks reject token sequences repeated across sets.
+
+On a further **64 held-out descriptions**, the model produced **53 exact plans**, including 42 of 48 positive examples and 11 of 16 requests that should be skipped. For example, it mistook a request for a tea reminder for a handoff. These results measure the embedded planner on short synthetic inputs, before validation or any optional GGUF processing. They do not measure end-to-end app correctness.
+
+Run these checks from `Kernel`. The first uses only Python. The second requires an ARM64 development host and the project toolchain. It retrains the weights, verifies the 261,888 bytes and replays all training pairs through Rust. It also compares Rust and Python on both evaluation sets.
+
+```sh
+python3 -B llm/script_check.py --reference-only
+python3 -B llm/script_check.py
+```
+
+**Deutsch** · Das [lokale Modell für LumaScript](../LumaScript.md#deutsch) erzeugt aus einer kurzen deutschen oder englischen Beschreibung einen Plan mit bis zu drei Wörtern. Es kennt sechs Programmarten und kann eine Anfrage als ungeeignet einstufen. In einem separaten Test mit 64 neuen Beispielen traf das Modell 53 Zuordnungen. Prüfe deshalb den Quelltext und bei Automatisierungen auch die Aktion, das Ziel und die Uhrzeit in der Vorschau.
+
+### Optional GGUF planner
+
+Use `fly script gguf NAME DESCRIPTION` to select the GGUF file loaded at boot for one request. The studio and `fly script make` always use the local LumaScript model. A generated document never depends on a particular set of weights.
+
+In this mode the [Rust GGUF decoder](gguf/layers.rs) scores seven one-token continuations of a short prompt in the same model process. The choices are `Track`, `Down`, `Switch`, `Alert`, `Report`, `Share` and `Other`. All seven space-prefixed SentencePiece tokens must exist. The process returns only a plan ID. Missing tokens, an invalid result or a tie cannot generate a file. The same [script builder](../agent/script_design.rs) and [approval checks](../agent/fly_script.rs) apply to both planning modes.
+
+This is an experimental, synchronous command. Results depend on the exact model and request. During development TinyLlama selected the expected action on six of eight English prompts with the current suffix. It chose a reminder for a countdown and a counter for a handoff. This was a small development comparison used for prompt selection. The [guest test](../test_script_ai.py) checks two working cases, a water tracker and a break reminder, then reopens both in a guest without the GGUF file. Use your own local copy of TinyLlama-1.1B-Chat-v1.0 Q4_0.
+
+```sh
+python3 -B test_script_ai.py --model tinyllama-1.1b-chat-v1.0.Q4_0.gguf
+```
+
 ## Local relevance model for LumaFLY
 
 [LumaFLY](../LumaFLY.md#english) uses a separate [58,272-parameter transformer](fly-model.bin) with 391 vocabulary entries. It runs in its own EL0 process even when a GGUF model handles chat. The decoder predicts one of eight labels from a sentence. The four fact labels are `editor`, `language`, `drink` and `start`. The three routine labels are `daily`, `weekday` and `backup`. The remaining label is `skip`. A label alone cannot authorize a write.

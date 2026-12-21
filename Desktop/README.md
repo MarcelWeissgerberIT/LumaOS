@@ -82,9 +82,11 @@ Mit **Strg+T** kehrst du zu Luma zurück. Der [LumaFLY-Leitfaden](../Kernel/Luma
 
 ## Kleine Apps mit LumaScript
 
-Öffne beim Kolibri **Aufgaben → LumaScript** oder drücke in der Aufgabenliste **S**. Wähle eine Vorlage, gib den Dateinamen ohne Endung ein und klicke auf **Erstellen**. Im Chat kannst du auch `LumaFLY, erstelle eine Statusanzeige Arbeit` eingeben.
+Öffne beim Kolibri **Aufgaben → LumaScript** oder drücke in der Aufgabenliste **S**. Wähle **Mit KI erstellen** oder drücke im Studio **F7**. Beschreibe deine Idee. Mit Enter gelangst du zum Dateinamen. Nutze einen freien Namen ohne Endung. **Erstellen** legt einen geprüften Markdown-Entwurf an.
 
-![LumaScript mit vier Vorlagen und Zugang zu den gespeicherten Skripten](LumaScript-Studio.png)
+![Eine App aus einer Beschreibung erstellen](LumaScript-AI.png)
+
+LumaFLY öffnet Zähler und Statusanzeigen direkt. Der Stand wird auf dem entsperrten Laufwerk gespeichert. **Stand zurücksetzen** fragt vor dem Löschen nach. Die [Vorlagen](LumaScript-Studio.png) bleiben verfügbar.
 
 **Quelltext** öffnet die Markdown-Datei in Notizen. Speichere mit **Strg+S** und öffne die App erneut unter **Meine Skripte**. Für eine Erinnerung, einen Projektstand oder eine Übergabe zeigt LumaFLY eine [Vorschau](LumaScript-Zeitplan.png) an. Erst **Einplanen** legt die Aufgabe an. Die [Anleitung](../Kernel/LumaScript.md#deutsch) führt dich durch einen Lesetracker mit Tagesziel.
 

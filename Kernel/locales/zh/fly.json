@@ -164,11 +164,20 @@
   "LS_ORDER": "请检查顺序。应用需要 state、show 和 button。",
   "LS_LABEL": "用双引号括起简短文字。",
   "LS_SIZE": "Markdown 文档最多 4096 字节。",
-  "LS_HELP": "fly script list\nfly script new NAME counter 1 / status\nfly script new NAME reminder 25\nfly script new NAME review PROJECT\nfly script new NAME handoff PROJECT\nfly script check NAME / edit NAME\nfly script run NAME / press NAME 1\nfly script start NAME",
+  "LS_HELP": "fly script make NAME DESCRIPTION\nfly script gguf NAME DESCRIPTION\nfly script list\nfly script new NAME counter / status / reminder 25 / review PROJECT / handoff PROJECT\nfly script check / edit / run / reset / start NAME\nfly script press NAME 1",
   "VERB_STATUS_APP": "create a status app",
   "LS_STATUS": "状态",
   "LS_FREE": "空闲",
   "LS_BUSY": "专注",
   "LS_FOCUS": "请勿打扰",
-  "LS_IDENT": "请检查变量或项目名称。"
+  "LS_IDENT": "请检查变量或项目名称。",
+  "VERB_BUILD_SCRIPT": "build",
+  "LS_SAVE_FAILED": "无法保存应用状态。原来的值保持不变。",
+  "LS_UNCLEAR": "请用英语或德语描述计数器、倒计时、状态、提醒、报告或交接。",
+  "LS_AI_TIME": "请指定一个时间，例如 every 25 minutes、in 10 minutes、daily 09:00 或 weekdays 16:00。",
+  "LS_AI_VALUE": "请输入正数目标和可选的步长，例如 30 pages in steps of 5。",
+  "LS_NO_GGUF": "请在启动时加载支持的 GGUF 模型，或使用 fly script make。",
+  "LS_LEFT": "剩余",
+  "LS_AI_PROJECT": "请指定一个现有项目和时间，例如 report for project Aurora daily at 09:00。",
+  "LS_AI_STATUS": "请使用两个不同的状态，每个最多 24 个字符，例如 between Focus and Free。"
 }

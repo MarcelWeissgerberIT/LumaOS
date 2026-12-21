@@ -44,11 +44,11 @@ Press **Ctrl+T** to review [Tasks](Desktop/LumaFLY.png) and [Memory](Desktop/Lum
 
 ### Create an app with LumaScript
 
-Open **LumaFLY → Tasks → LumaScript** or type `LumaFLY, create a counter Pages 10` in English. Edit the generated Markdown in Notes to change the goal and buttons. A [reading tracker](Kernel/scripts/Lesetag.md) and a [status app](Kernel/scripts/Desk.md) are ready to try.
+Open **LumaFLY → Tasks → LumaScript → Create with AI**. Describe your app in English or German, for example `I want to count up to 50 points in steps of 5`. Name it `Score` and click **Create**. Your progress is saved on the encrypted volume and restored when you reopen the app.
 
-![A LumaScript reading tracker reaching 30 pages beside its source in Notes](Desktop/LumaScript.png)
+![Reading tracker and source after a guest reboot](Desktop/LumaScript-Restore.png)
 
-For a repeating reminder, type `fly script new Stretch reminder 25`. Check the preview and choose **Schedule** to activate it. The [LumaScript guide](Kernel/LumaScript.md#english) covers the templates, typed values, commands and limits of this local interpreter.
+At the Luma prompt, try `fly script make Walk Remind me to take a break every 25 minutes`. Review the preview before scheduling it. The [LumaScript guide](Kernel/LumaScript.md#english) explains the six supported program types, optional GGUF models and daily resets. The built-in model works offline and can misunderstand requests.
 
 ### Change the language
 
@@ -98,6 +98,9 @@ python3 -B test_markdown_desktop.py
 python3 -B test_markdown_storage.py
 python3 -B test_lumascript.py
 python3 -B test_script_desktop.py
+python3 -B test_script_ai.py
+python3 -B test_script_ai_desktop.py
+python3 -B test_script_state.py
 python3 -B test_flow.py
 python3 -B test_flow_desktop.py
 python3 -B test_flow_ui.py

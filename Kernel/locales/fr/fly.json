@@ -164,11 +164,20 @@
   "LS_ORDER": "Vérifiez l'ordre des lignes. Une app exige state, show et button.",
   "LS_LABEL": "Placez un texte court entre guillemets doubles.",
   "LS_SIZE": "Limitez le document Markdown à 4096 octets.",
-  "LS_HELP": "fly script list\nfly script new NAME counter 1 / status\nfly script new NAME reminder 25\nfly script new NAME review PROJECT\nfly script new NAME handoff PROJECT\nfly script check NAME / edit NAME\nfly script run NAME / press NAME 1\nfly script start NAME",
+  "LS_HELP": "fly script make NAME DESCRIPTION\nfly script gguf NAME DESCRIPTION\nfly script list\nfly script new NAME counter / status / reminder 25 / review PROJECT / handoff PROJECT\nfly script check / edit / run / reset / start NAME\nfly script press NAME 1",
   "VERB_STATUS_APP": "cree un statut",
   "LS_STATUS": "Statut",
   "LS_FREE": "Disponible",
   "LS_BUSY": "Concentration",
   "LS_FOCUS": "Ne pas déranger",
-  "LS_IDENT": "Vérifiez le nom du projet ou de la variable."
+  "LS_IDENT": "Vérifiez le nom du projet ou de la variable.",
+  "VERB_BUILD_SCRIPT": "construis",
+  "LS_SAVE_FAILED": "Échec de la sauvegarde. La valeur précédente est conservée.",
+  "LS_UNCLEAR": "Décrivez en anglais ou en allemand un compteur, un décompte, un statut, un rappel, un rapport ou une transmission.",
+  "LS_AI_TIME": "Précisez une seule heure, par exemple every 25 minutes, in 10 minutes, daily 09:00 ou weekdays 16:00.",
+  "LS_AI_VALUE": "Indiquez un objectif positif et un pas facultatif, par exemple 30 pages in steps of 5.",
+  "LS_NO_GGUF": "Chargez un modèle GGUF compatible au démarrage ou utilisez fly script make.",
+  "LS_LEFT": "Restant",
+  "LS_AI_PROJECT": "Précisez le projet existant et l'heure, par exemple report for project Aurora daily at 09:00.",
+  "LS_AI_STATUS": "Indiquez deux états distincts de 24 caractères au plus, par exemple between Focus and Free."
 }

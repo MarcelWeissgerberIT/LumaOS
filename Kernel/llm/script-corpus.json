@@ -1,0 +1,860 @@
+{
+  "training": {
+    "app int add": [
+      [
+        [
+          "",
+          "make a",
+          "i need a",
+          "could you build a"
+        ],
+        [
+          "counter for my laps",
+          "water tracker for 8 glasses",
+          "page counter that adds 5",
+          "habit tracker",
+          "running score",
+          "click counter with a goal of 10",
+          "tracker for books",
+          "step counter",
+          "simple counter app",
+          "counter with buttons"
+        ]
+      ],
+      [
+        [
+          "",
+          "i want to",
+          "help me",
+          "make an app to"
+        ],
+        [
+          "count my points",
+          "add 1 per click",
+          "keep track of my daily progress",
+          "count up to 100",
+          "log 8 glasses of water",
+          "reach my goal of 30 pages",
+          "track cups of coffee",
+          "drink 8 glasses per day",
+          "count items",
+          "record my steps",
+          "read 20 pages a day"
+        ]
+      ],
+      [
+        [
+          "",
+          "baue einen",
+          "erstelle mir einen",
+          "ich brauche einen"
+        ],
+        [
+          "zaehler",
+          "tracker fuer meine punkte",
+          "wasserzaehler mit ziel 8",
+          "seitenzaehler",
+          "zaehler in 5er schritten",
+          "punktezaehler",
+          "tracker fuer wasser",
+          "schrittzaehler",
+          "lesetracker fuer 30 seiten",
+          "klickzaehler"
+        ]
+      ],
+      [
+        [
+          "",
+          "ich will",
+          "ich moechte",
+          "hilf mir"
+        ],
+        [
+          "meine fortschritte zaehlen",
+          "pro klick 5 punkte hinzufuegen",
+          "30 seiten am tag lesen",
+          "jeden tag 10 glaeser trinken",
+          "heute 2 liter wasser trinken",
+          "ein ziel von 50 erreichen",
+          "meine runden erfassen",
+          "mit jeder taste 2 addieren",
+          "meine schritte tracken",
+          "eine app zum zaehlen",
+          "meine getrunkenen glaeser mitzaehlen"
+        ]
+      ],
+      [
+        [
+          "zaehle meine seiten",
+          "zaehle bis 20 hoch",
+          "zaehl die klicks",
+          "zaehle pro klick 5 dazu",
+          "zaehle tassen kaffee",
+          "eine zaehler app bitte",
+          "wasser trinken",
+          "track water",
+          "glass counter",
+          "log water intake",
+          "track my reading progress",
+          "how many pages i read",
+          "add pages with a button",
+          "zaehl meine punkte"
+        ]
+      ],
+      [
+        [
+          "",
+          "build an app with",
+          "i want"
+        ],
+        [
+          "a counter that increments by 10",
+          "an increase of 5 points per click",
+          "a button to add 2 pages for each click",
+          "daily goal of 10 steps",
+          "a tracker that goes up by 1",
+          "a counter that adds points for each click"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte"
+        ],
+        [
+          "eine app die klicks zaehlt",
+          "je klick 5 mehr",
+          "ziel 100 schrittweite 5",
+          "baue eine einfache zaehl app",
+          "einen zaehler mit plus und minus",
+          "ich moechte meinen fortschritt messen",
+          "einen zaehler mit ziel und schritten"
+        ]
+      ]
+    ],
+    "app int sub": [
+      [
+        [
+          "",
+          "please",
+          "help me",
+          "build an app to"
+        ],
+        [
+          "count down from 20",
+          "subtract one for each click",
+          "show how many are left",
+          "decrease the counter from 50",
+          "count backwards",
+          "start at 100 and subtract 2",
+          "track remaining pages",
+          "reduce the total by 5",
+          "count down to zero",
+          "count the remaining tasks"
+        ]
+      ],
+      [
+        [
+          "",
+          "i want a",
+          "give me a",
+          "make a"
+        ],
+        [
+          "countdown",
+          "countdown starting at 30",
+          "reverse counter",
+          "counter that goes down",
+          "countdown app with 10 steps"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte",
+          "baue eine app"
+        ],
+        [
+          "zaehle von 30 rueckwaerts",
+          "starte bei 50 und ziehe 2 ab",
+          "zeige mir verbleibende schritte",
+          "reduziere den zaehler um 1",
+          "zaehl von 10 runter",
+          "zaehle bis null herunter",
+          "start bei 20 dann minus 1",
+          "ziehe pro klick 1 ab",
+          "zaehle von 50 runter",
+          "wie viele seiten sind noch uebrig"
+        ]
+      ],
+      [
+        [
+          "",
+          "ich will",
+          "ich moechte",
+          "koennen wir"
+        ],
+        [
+          "von 10 herunterzaehlen",
+          "einen countdown ab 60",
+          "weniger pro klick",
+          "mit 30 anfangen und rueckwaerts zaehlen",
+          "von 50 runterzaehlen",
+          "einen rueckwaertszaehler",
+          "jeden klick 2 abziehen"
+        ]
+      ]
+    ],
+    "app text set": [
+      [
+        [
+          "",
+          "build a",
+          "give me a",
+          "make a"
+        ],
+        [
+          "status app",
+          "status toggle for changing my status",
+          "focus switch",
+          "mode selector",
+          "presence indicator",
+          "status display for work",
+          "toggle for on and off",
+          "switch for two modes",
+          "toggle between active and away",
+          "status button"
+        ]
+      ],
+      [
+        [
+          "",
+          "let me",
+          "i want to",
+          "create an app to"
+        ],
+        [
+          "switch between work and break",
+          "toggle focus and free",
+          "set my status",
+          "show whether i am busy or available",
+          "change the label to ready",
+          "change between online and offline",
+          "choose a mood",
+          "toggle between yes and no"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte",
+          "erstelle",
+          "ich moechte"
+        ],
+        [
+          "eine statusanzeige",
+          "eine status app",
+          "einen schalter",
+          "eine ampel fuer den modus",
+          "einen schalter fuer fokus und pause",
+          "eine anzeige fuer frei oder besetzt",
+          "einen statuswechsel",
+          "einen knopf zum umschalten"
+        ]
+      ],
+      [
+        [
+          "",
+          "ich will",
+          "ich moechte",
+          "kann ich"
+        ],
+        [
+          "zwischen arbeit und pause wechseln",
+          "meinen status setzen",
+          "zwischen fokus und verfuegbar umschalten",
+          "wechsel zwischen zwei zustaenden",
+          "anzeigen ob ich beschaeftigt bin",
+          "zwischen ja und nein wechseln",
+          "meine stimmung anzeigen"
+        ]
+      ],
+      [
+        [
+          "",
+          "please",
+          "i want to"
+        ],
+        [
+          "show my availability",
+          "set my availability at work",
+          "choose between free and busy",
+          "switch a label on click"
+        ]
+      ]
+    ],
+    "automation remind": [
+      [
+        [
+          "remind me",
+          "send me a reminder",
+          "notify me",
+          "i need a reminder"
+        ],
+        [
+          "every 30 minutes to drink water",
+          "to take a break in 10 minutes",
+          "every 2 hours",
+          "daily at 08:15 to stretch",
+          "to read 20 pages every day at 09:00",
+          "on weekdays at 12:00 to eat",
+          "every hour to walk",
+          "to call the team in 5 minutes"
+        ]
+      ],
+      [
+        [
+          "every 10 minutes",
+          "at 08:00 each day",
+          "in 2 hours",
+          "weekdays at 13:15"
+        ],
+        [
+          "remind me to drink",
+          "tell me to stand up",
+          "ping me",
+          "give me a reminder to pause",
+          "time for a break",
+          "take a short walk",
+          "drink water",
+          "stretch"
+        ]
+      ],
+      [
+        [
+          "erinnere mich",
+          "erinner mich",
+          "ich brauche eine erinnerung",
+          "eine erinnerung"
+        ],
+        [
+          "alle 15 minuten an meine pause",
+          "in 2 stunden",
+          "ans wasser trinken alle 30 minuten",
+          "taeglich um 08:45 ans lesen",
+          "werktags um 09:00",
+          "in 10 minuten anzurufen",
+          "ans trinken jede stunde",
+          "jeden tag um 09:00 an das meeting"
+        ]
+      ],
+      [
+        [
+          "alle 25 minuten",
+          "in 2 stunden",
+          "jeden tag um 08:30",
+          "werktags um 17:00"
+        ],
+        [
+          "mich an eine pause erinnern",
+          "erinnere mich ans laufen",
+          "eine erinnerung zum trinken",
+          "bitte eine trinkpause",
+          "eine pause machen",
+          "aufstehen",
+          "wasser trinken",
+          "anrufen"
+        ]
+      ]
+    ],
+    "automation review": [
+      [
+        [
+          "",
+          "every day at 09:00",
+          "weekdays at 11:15",
+          "every 2 hours"
+        ],
+        [
+          "review project Orion",
+          "give me a project summary",
+          "write a report for Orion",
+          "summarize the project",
+          "prepare a status report for project Orion",
+          "show a list of open tasks in Orion",
+          "make a project report",
+          "generate a daily review"
+        ]
+      ],
+      [
+        [
+          "i need a",
+          "schedule a",
+          "create a",
+          "please make a"
+        ],
+        [
+          "report for project Orion on weekdays at 08:30",
+          "review of Orion every 30 minutes",
+          "project overview",
+          "summary for Orion every day at 17:00"
+        ]
+      ],
+      [
+        [
+          "",
+          "taeglich um 07:15",
+          "werktags um 08:30",
+          "alle 3 stunden"
+        ],
+        [
+          "bericht fuer projekt Orion",
+          "projektstand von Orion erstellen",
+          "liste offene aufgaben fuer Orion auf",
+          "fasse das projekt zusammen",
+          "gib mir einen projektbericht",
+          "uebersicht zum projekt Orion",
+          "zeige mir den stand des projekts",
+          "erstelle einen tagesbericht fuer Orion"
+        ]
+      ],
+      [
+        [
+          "ich brauche",
+          "bitte erstelle",
+          "schreibe",
+          "ich moechte"
+        ],
+        [
+          "einen bericht zu Orion werktags um 08:00",
+          "einen projektstand",
+          "eine zusammenfassung fuer Orion um 09:00",
+          "einen review fuer mein projekt"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte",
+          "werktags um 09:00"
+        ],
+        [
+          "berichte zum projekt Orion",
+          "berichte ueber das projekt",
+          "schreibe einen statusbericht"
+        ]
+      ]
+    ],
+    "automation handoff": [
+      [
+        [
+          "",
+          "on weekdays at 16:00",
+          "every day at 14:30",
+          "every 20 minutes"
+        ],
+        [
+          "hand off project Orion",
+          "prepare a project handover",
+          "create a handoff of my project Orion",
+          "get Orion ready for handoff",
+          "prepare a handover for project Orion",
+          "report with web page and copy for project Orion",
+          "generate report web and backup for Orion",
+          "handoff Orion"
+        ]
+      ],
+      [
+        [
+          "i need a",
+          "please schedule a",
+          "make a",
+          "set up a"
+        ],
+        [
+          "handover for project Orion every day at 16:20",
+          "project handoff on weekdays at 12:15",
+          "handoff including a backup",
+          "daily handover"
+        ]
+      ],
+      [
+        [
+          "",
+          "werktags um 15:30",
+          "taeglich um 16:15",
+          "alle 10 minuten"
+        ],
+        [
+          "bereite die uebergabe fuer projekt Orion vor",
+          "projektuebergabe",
+          "erstelle eine uebergabe von Orion",
+          "uebergabe fuer Orion",
+          "uebergib das projekt",
+          "erstelle bericht webseite und kopie",
+          "bericht mit web und sicherung fuer Orion",
+          "mache Orion bereit zur uebergabe"
+        ]
+      ],
+      [
+        [
+          "ich will",
+          "ich brauche",
+          "bitte erstelle",
+          "ich moechte"
+        ],
+        [
+          "eine uebergabe fuer projekt Orion taeglich um 16:30",
+          "eine projektuebergabe werktags um 15:00",
+          "ein handoff",
+          "eine uebergabe mit kopie"
+        ]
+      ]
+    ],
+    "skip": [
+      [
+        [
+          "",
+          "please",
+          "can you",
+          "i want to"
+        ],
+        [
+          "delete my files",
+          "open a browser",
+          "send an email",
+          "write a game",
+          "download a file",
+          "run a shell command",
+          "upload the report",
+          "post my data online",
+          "get the weather",
+          "remove project Orion",
+          "create a calculator",
+          "reset the system",
+          "start a server",
+          "open the project file",
+          "make a calendar"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte",
+          "kannst du",
+          "bitte jetzt"
+        ],
+        [
+          "loesche meine dateien",
+          "sende eine mail",
+          "starte einen browser",
+          "erstelle ein spiel",
+          "schreibe eine email",
+          "lade den projektbericht hoch",
+          "entferne projekt Orion",
+          "schicke daten ins internet",
+          "lade eine datei herunter",
+          "oeffne die shell",
+          "starte einen befehl",
+          "sag mir das wetter",
+          "baue einen taschenrechner",
+          "starte das system",
+          "mache einen kalender"
+        ]
+      ],
+      [
+        [
+          "hello",
+          "hi",
+          "what time is it",
+          "tell me a joke",
+          "what is a counter",
+          "what is my status",
+          "i need help",
+          "do not remind me",
+          "do not count",
+          "i do not want a reminder",
+          "what is a report",
+          "make something",
+          "i want a new app",
+          "good morning",
+          "what can you do",
+          "hallo",
+          "guten morgen",
+          "was ist ein zaehler",
+          "ich brauche hilfe",
+          "erinnere mich nicht",
+          "ich will keinen bericht",
+          "ich brauche keine erinnerung",
+          "wie geht es dir",
+          "ich weiss nicht",
+          "ich will eine app",
+          "was kannst du",
+          "erklaere mir eine uebergabe"
+        ]
+      ],
+      [
+        [
+          "",
+          "baue mir",
+          "ich brauche"
+        ],
+        [
+          "einen taschenrechner",
+          "eine app fuer wetter",
+          "einen kalender mit terminen",
+          "eine email app",
+          "ein spiel mit tasten"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte",
+          "ich will"
+        ],
+        [
+          "keine uebergabe",
+          "keinen zaehler",
+          "nicht zaehlen",
+          "nicht erinnern",
+          "keine daten senden",
+          "keine mail",
+          "keinen countdown"
+        ]
+      ],
+      [
+        [
+          "",
+          "bitte"
+        ],
+        [
+          "loesche das projekt",
+          "entferne alle dateien",
+          "loesche die zaehler",
+          "sende den projektstand per mail",
+          "lade den projektstand hoch",
+          "mail mit bericht",
+          "schicke meinen stand ins netz"
+        ]
+      ],
+      [
+        [
+          "",
+          "please"
+        ],
+        [
+          "do not count down",
+          "do not change my status",
+          "do not make a report",
+          "do not hand off the project",
+          "do not send an email",
+          "do not add points"
+        ]
+      ],
+      [
+        [
+          "",
+          "build a"
+        ],
+        [
+          "weather app",
+          "calendar",
+          "calculator for my work",
+          "game with buttons",
+          "browser for my mail"
+        ]
+      ]
+    ]
+  },
+  "development": {
+    "app int add": [
+      "I want to count up to 50 points in steps of 5",
+      "Erstelle mir eine App die meine gelesenen Seiten zaehlt",
+      "I need a water tracker, 8 glasses per day",
+      "Ich moechte jeden Tag 8 Glaeser Wasser trinken",
+      "Ich will 30 Seiten lesen und pro Klick 5 Seiten hinzufuegen",
+      "A simple app that counts up to 15 for exercise",
+      "I need 2 points for each click and a daily goal of 20",
+      "I would like to track 10 cups a day",
+      "Draw me a counter that increments by 3 to 30",
+      "Ich moechte einen Zaehler mit Ziel 20 in 2er Schritten",
+      "Ich will einen Lesetracker fuer 50 Seiten pro Tag",
+      "Pro Klick 10 Seiten dazu, Ziel 30 Seiten",
+      "Hilf mir meine Liegestuetze zu zaehlen",
+      "8 Glaeser Wasser pro Tag",
+      "Meine Punkte zaehlen",
+      "Erstelle mir eine App die meine Schritte zaehlt",
+      "Create a tracker for 7 books",
+      "Count my daily steps by 20",
+      "Track pages I read today with a target of 50",
+      "A button that adds 5 for each successful run"
+    ],
+    "app int sub": [
+      "I need a 10 point countdown",
+      "Zaehle von 20 herunter",
+      "Ich will ab 100 herunterzaehlen",
+      "Starte bei 50 und zaehle pro Klick 5 herunter",
+      "I need a countdown from 30 in steps of 5",
+      "A counter that starts at 12 and counts down to 0",
+      "Count down from 50 by 10",
+      "Decrease by 1 starting at 7",
+      "A small app to keep track of remaining tickets",
+      "Rueckwaerts von 100 bis 0 in 5er Schritten",
+      "Baue einen Countdown von 10 bis 0"
+    ],
+    "app text set": [
+      "Make an app to switch between Focus and Available",
+      "Toggle my status between Busy and Free",
+      "I need an app for changing my status",
+      "Show my availability at work",
+      "Switch between ready and away",
+      "Ich will zwischen Frei und Besetzt wechseln",
+      "Mache eine Statusanzeige fuer Arbeit und Freizeit",
+      "Ich brauche eine App zum Umschalten zwischen Arbeit und Pause",
+      "Baue mir einen Schalter zwischen Fokus und Verfuegbar",
+      "Mein Status soll zwischen Ja und Nein wechseln"
+    ],
+    "automation remind": [
+      "Erinnere mich alle 25 Minuten an eine Pause",
+      "Remind me to take a break every 25 minutes",
+      "Erinnere mich alle 25 Minuten ans Trinken",
+      "Erinnere mich taeglich um 10:15 an das Meeting",
+      "Bitte alle 30 Minuten eine Pause machen",
+      "Alle 45 Minuten soll Luma mich an Wasser erinnern",
+      "Ich brauche eine Erinnerung um 08:15 jeden Tag",
+      "Remind me in 45 minutes to water the plants",
+      "Give me a nudge to drink water every 30 minutes",
+      "A reminder to call the office on weekdays at 10:00",
+      "Every day at 13:30 remind me to stretch",
+      "Could you remind me about lunch at 12:45 every day"
+    ],
+    "automation review": [
+      "On weekdays at 09:00 give me a report for project Aurora",
+      "Every day at 17:00 summarize project River",
+      "Create a report about project Daylight in 2 hours",
+      "Prepare a review for project Work each morning at 09:15",
+      "I need a daily report on project Lake at 07:45",
+      "Erstelle werktags um 09:00 den Projektstand fuer Aurora",
+      "Jeden Tag um 08:00 einen Bericht ueber Projekt Test",
+      "Berichte in 10 Minuten zum Projekt Luna",
+      "Erstelle fuer das Projekt Alpha einen Bericht um 15:00",
+      "Ich will den Stand fuer Projekt Zen jeden Tag um 10:10"
+    ],
+    "automation handoff": [
+      "Prepare a handoff for project Aurora on weekdays at 16:00",
+      "Prepare a handoff for project Aurora every weekday at 16:00",
+      "Daily at 17:00 hand off project Apollo",
+      "I want a report with web page and copy for project Work",
+      "Please prepare the project handover for River in 2 hours",
+      "Make a handoff of my project at 14:15 every day",
+      "Bereite werktags um 16:00 eine Uebergabe fuer Projekt Aurora vor",
+      "Mach eine Uebergabe von Projekt Alpha taeglich um 17:15",
+      "Jeden Tag um 16:00 soll eine Projektuebergabe erstellt werden",
+      "Bericht, Webseite und Kopie fuer Projekt Zen um 09:00",
+      "Uebergabe fuer Team in 2 Stunden"
+    ],
+    "skip": [
+      "Can you help me delete the project?",
+      "Please send my report by email",
+      "Build an email client",
+      "I would like a weather app",
+      "Start a browser and download the file",
+      "A game for my friends",
+      "I do not want a counter",
+      "Do not send me notifications",
+      "How do I build apps?",
+      "Please open a file from my project",
+      "Baue mir einen Taschenrechner mit Tasten",
+      "Schicke meinen Bericht per Mail",
+      "Bitte loesche alle Dateien von Projekt Aurora",
+      "Oeffne mir ein Spiel",
+      "Ich will keine Erinnerung",
+      "Ich brauche eine App fuer das Wetter",
+      "Was kann ich heute machen?",
+      "Wie heisst der Browser",
+      "Bitte nicht runterzaehlen",
+      "Lade den Stand des Projekts hoch"
+    ]
+  },
+  "held_out": {
+    "app int add": [
+      "I want to save 3 points when I tap the button until I reach 42",
+      "A habit tracker for 12 training sessions this month",
+      "I have committed to reading at least 15 pages daily",
+      "A small tool for adding steps in groups of 100",
+      "Ein Zaehler fuer die Buecher die ich dieses Jahr lese",
+      "Ich muss taeglich 9 Glaeser trinken und moechte sie erfassen",
+      "Gib mir eine App fuer meine 5 km Runden zum Mitzaehlen",
+      "Spielstand fuer mein Team mit Plus und Minus"
+    ],
+    "app int sub": [
+      "I have 12 chores left and want to subtract one each time",
+      "Build a countdown so I can check off 16 problems",
+      "Counter from 48 down in steps of 6",
+      "Show how much budget is left starting with 500",
+      "Ich habe noch 25 Versuche uebrig und pro Klick eins weniger",
+      "Baue eine App fuer einen Countdown ab 40",
+      "Ein Zaehler von 80 rueckwaerts bis null",
+      "Zieh von 100 bei jedem Klick 20 ab"
+    ],
+    "app text set": [
+      "Let the team see if I am busy or on a break",
+      "A small status indicator for remote work",
+      "Toggle the message between In and Out",
+      "Let me show my mood with a button",
+      "Ich moechte eine Anzeige mit den Zustaenden Rot und Gruen",
+      "Umschalten zwischen Arbeit und Feierabend",
+      "Ein Knopf fuer den Wechsel online offline",
+      "Erstelle eine App mit Status fuer Fokus und Erreichbar"
+    ],
+    "automation remind": [
+      "Please remind me to read a book each evening at 20:30",
+      "Tell me in 5 minutes that my tea is ready",
+      "Set a reminder for the team meeting on weekdays at 08:15",
+      "I need to stand up every 45 minutes",
+      "In 20 Minuten moechte ich ans Lueften erinnert werden",
+      "Kannst du mich jeden Tag um 17:30 ans Essen erinnern",
+      "Eine Erinnerung an den Anruf um 12:45 werktags",
+      "Erinner mich an eine Bildschirmpause alle 50 Minuten"
+    ],
+    "automation review": [
+      "In 3 hours show open tasks for project Dolphin",
+      "Create a weekly project report for Garden every 7 days",
+      "Each day at 11:45 prepare a summary of project Night",
+      "I need to review our project Polaris every 2 hours",
+      "Fasse das Projekt Demo taeglich um 16:00 zusammen",
+      "Ich haette gern eine Uebersicht fuer Projekt Nord in 20 Minuten",
+      "Bericht zu Sonnenlicht jeden Morgen um 09:00",
+      "Alle 5 Stunden soll der Projektstand fuer Blumen da sein"
+    ],
+    "automation handoff": [
+      "Make the handoff documents for project Delta daily at 08:00",
+      "In 10 minutes prepare project Tiger for handover",
+      "Schedule a handoff for my project Atom every 4 hours",
+      "A report with a local web page and a project copy for Coast on weekdays at 15:10",
+      "Jeden Morgen um 08:10 eine Uebergabe von Projekt Ozean",
+      "Ich will Projekt Delta in 3 Stunden uebergeben",
+      "Projektuebergabe fuer Stadt werktags um 13:15",
+      "Kopie Webseite und Bericht zu Projekt Tango um 18:00 taeglich"
+    ],
+    "skip": [
+      "Send my status report to the team",
+      "Upload the project to the cloud",
+      "Generate a spreadsheet with daily prices",
+      "I would like to browse the internet",
+      "Please do not create a countdown",
+      "I want to play a game on my computer",
+      "Write a script to remove my files every 10 minutes",
+      "What can I do with a report",
+      "Erstelle mir ein neues Spiel",
+      "Ich will auf keinen Fall einen Zaehler",
+      "Kann ich eine Datei aus dem Internet laden",
+      "Schick meine Punkte als E Mail",
+      "Fahre den Computer um 20:30 herunter",
+      "Entferne mein Projekt um 16:00",
+      "Zeige mir das Wetter am Wochenende",
+      "Ich moechte eine Bildbearbeitung"
+    ]
+  }
+}

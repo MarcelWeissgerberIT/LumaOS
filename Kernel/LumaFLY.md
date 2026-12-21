@@ -10,7 +10,7 @@ LumaFLY uses a local language model to recognize preferences and routines. It ca
 
 ### Create an app or automation
 
-Open **Tasks → LumaScript** or enter `fly script` on the desktop. LumaFLY creates editable Markdown documents from templates. Use **My scripts** to open one again. Check the preview before scheduling an automation. [Build a reading tracker and a break reminder](LumaScript.md#english).
+Open **Tasks → LumaScript** or enter `fly script` on the desktop. Choose **Create with AI** to describe a counter, countdown, status switch, reminder, report or handoff. The local model helps create editable Markdown. Apps resume at the last saved value. Use **My scripts** to open one again. Check the preview before scheduling an automation. [Build a reading tracker and a break reminder](LumaScript.md#english).
 
 ### Try a reminder
 
@@ -164,7 +164,7 @@ LumaFLY erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann P
 
 ### Eine App oder Automatisierung erstellen
 
-Öffne **Aufgaben → LumaScript** oder gib auf dem Desktop `fly script` ein. LumaFLY erstellt aus Vorlagen bearbeitbare Markdown-Dokumente. Unter **Meine Skripte** kannst du sie erneut öffnen. Bei Automatisierungen prüfst du vor dem Einplanen die Vorschau. [Einen Lesetracker und eine Pausenerinnerung erstellen](LumaScript.md#deutsch).
+Öffne **Aufgaben → LumaScript** oder gib auf dem Desktop `fly script` ein. Wähle **Mit KI erstellen** und beschreibe eine App oder Automatisierung. Das lokale Modell hilft beim Erstellen des Markdown-Dokuments. Apps setzen beim letzten gespeicherten Stand fort. Unter **Meine Skripte** kannst du sie erneut öffnen. Bei Automatisierungen prüfst du vor dem Einplanen die Vorschau. [Einen Lesetracker und eine Pausenerinnerung erstellen](LumaScript.md#deutsch).
 
 ### Eine Erinnerung ausprobieren
 
