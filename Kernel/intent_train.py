@@ -1,18 +1,18 @@
-"""LumaOS. Deterministisches Training und Vergleich der eingebetteten Gewichte.
+"""Reproduce the bilingual LumaOS app classifier and check its embedded weights.
 
-Python 3 auf dem Entwicklungsrechner. Der normale Kernel-Build nutzt die
-eingecheckten Koeffizienten direkt und ruft diesen Trainer nicht auf.
+The host runs this Python trainer only on request. Normal kernel builds read
+the checked-in weight table directly.
 """
 from pathlib import Path
 import sys
 
 
-# Eigene Beispiele. 0 ist eine Hintergrundklasse für allgemeine Wörter.
-TRAIN = (
+# Class order is shared with the EL0 program: background, Notes, System, Help, Files.
+TRAIN_DE = (
     (
         'wie geht es dir', 'ich moechte musik hoeren', 'oeffne bitte einen browser',
         'zeig mir das wetter', 'was gibt es neues', 'welche farbe hat der himmel',
-        'kannst du ein bild malen', 'heute ist montag', 'bitte ansehen',
+        'kannst du ein bild malen', 'heute ist mittwoch', 'bitte ansehen',
         'schliesse das fenster', 'wie spaet ist es', 'wie viel zeit habe ich',
         'wieviel kostet der zug', 'schalte das licht ein', 'suche im netz',
         'wo ist meine tasse', 'mein name ist lea', 'zeige mir den kalender',
@@ -21,6 +21,7 @@ TRAIN = (
         'ich will spielen', 'wer kommt zum essen', 'rechnen wir etwas aus',
         'bitte den fernseher starten', 'kaffee und tee', 'woran denkst du gerade',
         'ich habe eine frage', 'jetzt loslegen',
+        'spiel ein video', 'mache ein foto', 'aktuelle nachrichten', 'wann ist mittag',
     ),
     (
         'notiz', 'neue notiz anlegen', 'meine notizen anzeigen',
@@ -34,6 +35,7 @@ TRAIN = (
         'neuen merkzettel', 'etwas merken', 'schreib eine erinnerung auf',
         'meine erinnerungen', 'stichpunkte aufschreiben', 'gedanken notieren',
         'zettel ablegen', 'zeig die merkliste',
+        'text bearbeiten', 'schreib etwas ins tagebuch', 'neue idee notieren', 'meine zettel',
     ),
     (
         'system', 'zeige systeminfo', 'systemstatus',
@@ -45,8 +47,9 @@ TRAIN = (
         'anzahl der kerne', 'informationen zur hardware', 'hardware pruefen',
         'systemeinstellungen anzeigen', 'einstellungen', 'wie viel speicher ist belegt',
         'freier arbeitsspeicher', 'welche version', 'version des systems',
-        'wie geht es dem computer', 'speicherstatus pruefen', 'ram usage',
-        'computer details', 'welche prozessoren sind vorhanden',
+        'wie geht es dem computer', 'speicherstatus pruefen', 'sprache einstellen',
+        'details zum computer', 'welche prozessoren sind vorhanden',
+        'hintergrund waehlen', 'sprache wechseln', 'darstellung', 'cpu kerne',
     ),
     (
         'hilfe', 'ich brauche hilfe', 'zeig mir das handbuch',
@@ -60,6 +63,8 @@ TRAIN = (
         'funktion erklaeren', 'wie funktioniert die oberflaeche', 'was ist moeglich',
         'moegliche kommandos', 'wie starte ich', 'kommandos anzeigen',
         'lies die dokumentation', 'hilfe bei der eingabe',
+        'was kann ich damit tun', 'bedienung des desktops',
+        'dokumentation zur bedienung', 'wo ist die dokumentation',
     ),
     (
         'dateien', 'datei oeffnen', 'zeige mir alle dateien',
@@ -73,11 +78,70 @@ TRAIN = (
         'dokumente', 'was liegt im ordner', 'alle dokumente anzeigen',
         'wo sind meine dateien', 'mein dokument suchen', 'lade ein dokument',
         'wie finde ich dateien', 'in den ordner wechseln',
+        'alle laufwerke', 'laufwerk suchen', 'verzeichnis wechseln', 'verzeichnis durchsuchen',
     ),
 )
 
-# Getrennte Prüfbeispiele. Daraus werden keine Koeffizienten abgeleitet.
-CHECKS = (
+TRAIN_EN = (
+    (
+        'how are you', 'play a song', 'open the browser', 'show me the weather',
+        'what is new today', 'what color is the sky', 'draw a picture', 'today is monday',
+        'please take a look', 'close this window', 'what time is it', 'how much time is left',
+        'how much is a train ticket', 'switch the lights on', 'search the web', 'where is my cup',
+        'my name is lee', 'show my calendar', 'show the clock', 'what can i cook',
+        'thank you', 'start the camera', 'good morning', 'what shall we do today',
+        'i want to play', 'who is coming to dinner', 'calculate a sum', 'start the tv',
+        'coffee and tea', 'what are you thinking about', 'what is for lunch', 'get started now',
+        'play a video', 'take a photo', 'find the latest news', 'which apps are available',
+    ),
+    (
+        'notes', 'new note', 'take a note', 'create a notebook',
+        'open my notes', 'write that down', 'please jot this down', 'write a shopping list',
+        'remember this', 'show my reminders', 'take notes', 'make a quick note',
+        'show the notebook', 'write my thoughts down', 'please take a memo', 'edit text',
+        'write some text', 'edit a note', 'jot down a reminder', 'new journal entry',
+        'write me a list', 'record an idea', 'save this thought', 'open a notepad',
+        'start a new memo', 'remember something', 'write a reminder', 'read my reminders',
+        'write down some ideas', 'capture this idea', 'start a journal', 'my shopping list',
+        'create a new note', 'take a quick memo', 'edit my notes', 'keep a journal',
+    ),
+    (
+        'system settings', 'system info', 'system status', 'available ram',
+        'free memory', 'memory usage', 'how much memory', 'ram usage',
+        'cpu load', 'processor usage', 'show cpu details', 'number of cores',
+        'running processes', 'list running processes', 'computer status', 'system information',
+        'memory available', 'processor and ram', 'how many cores', 'hardware information',
+        'check hardware', 'open settings', 'preferences', 'change the language',
+        'display settings', 'version number', 'system version', 'computer details',
+        'check the memory', 'language settings', 'device information', 'my device',
+        'choose a wallpaper', 'language preferences', 'appearance', 'change wallpaper',
+    ),
+    (
+        'open help', 'i need help', 'show the manual', 'explain the controls',
+        'show commands', 'open instructions', 'what can i do here', 'what can i type',
+        'what can you do', 'available commands', 'how does this work', 'show me help',
+        'list commands', 'can you help me', 'help please', 'user guide',
+        'help with controls', 'what does this program do', 'where is help', 'first steps',
+        'getting started', 'read the documentation', 'show instructions', 'open the user guide',
+        'explain the functions', 'how does the desktop work', 'keyboard shortcuts', 'command list',
+        'how do i get started', 'show shortcuts', 'open documentation', 'help with typing',
+        'desktop manual', 'read the manual', 'desktop documentation', 'user documentation',
+    ),
+    (
+        'files', 'open a file', 'show all files', 'list folders',
+        'open my documents', 'start file manager', 'find a file', 'open the folder',
+        'file list', 'where are my documents', 'search for files', 'search a folder',
+        'open directory', 'directory contents', 'show drives', 'show my drive',
+        'my downloads', 'open downloads folder', 'browse documents', 'open folder',
+        'show storage', 'my folders', 'open file manager', 'folder contents',
+        'find a document', 'what is in this folder', 'list documents', 'where are my files',
+        'locate a file', 'load a file', 'browse files', 'change directory',
+        'list drives', 'search by filename', 'files in a directory', 'browse folders',
+    ),
+)
+
+# Held-out phrases are never used to count trigrams or compute weights.
+CHECKS_DE = (
     ('wie wird das wetter morgen', 'welcher tag ist heute', 'guten abend',
      'ich suche ein rezept', 'bitte spiele musik', 'generiere ein bild',
      'xyz', '1234567890'),
@@ -96,8 +160,38 @@ CHECKS = (
 )
 
 
+CHECKS_EN = (
+    ('What is the weather tomorrow', 'what day is it', 'good evening',
+     'find a recipe', 'play music please', 'generate an image',
+     'what is your name', 'please open the web browser'),
+    ('Write a note', 'launch my notebook', 'show notes',
+     'jot down an idea', 'record my thoughts', 'make a shopping list',
+     'please write it down', 'open the notepad'),
+    ('Show system information', 'how much RAM is free', 'view system status',
+     'check the cpu', 'show running processes', 'open system settings',
+     'what is my memory usage', 'switch language'),
+    ('Help', 'please help me', 'where is the manual',
+     'how do i use the desktop', 'all commands', 'is there a guide',
+     'list keyboard shortcuts', 'show the documentation'),
+    ('My files', 'file manager', 'open my folders',
+     'which documents are available', 'search my documents', 'open downloads',
+     'show this directory', 'which drives are connected'),
+)
+
+
+def combine(english, german, per_group):
+    for corpus in (english, german):
+        if len(corpus) != 5 or any(len(group) != per_group for group in corpus):
+            raise ValueError('Expected five balanced groups per language')
+    return tuple(en + de for en, de in zip(english, german))
+
+
+TRAIN = combine(TRAIN_EN, TRAIN_DE, 36)
+CHECKS = combine(CHECKS_EN, CHECKS_DE, 8)
+
+
 def features(text):
-    """Trigramme im Wort. 0 steht an den Wortgrenzen, a bis z sind 1..26."""
+    """Within-word trigrams use 0 for boundaries and 1 through 26 for letters."""
     word = [0]
     for ch in text.lower() + ' ':
         if 'a' <= ch <= 'z':
@@ -118,8 +212,8 @@ def train():
                 counts.setdefault(index, [0] * len(TRAIN))[category] += 1
     weights = {}
     for index, seen in sorted(counts.items()):
-        # Der Vorsprung gegenüber der zweitstärksten Klasse bestimmt
-        # das Gewicht. Zwei zusätzliche Beobachtungen glätten kleine Stichproben.
+        # Use the winning margin over the runner-up. Two extra observations
+        # smooth the contribution of small samples.
         best = max(seen)
         if seen[0] or best < 2:
             continue
@@ -149,9 +243,9 @@ def classify(text, weights):
 
 
 def render(weights):
-    # Je Eintrag ein Index und vier Gewichte. Alle fehlenden Zeilen bleiben null.
+    # Each row packs an index and four weights. Missing rows stay zero.
     lines = [
-        '// LumaOS. Erzeugt mit python3 intent_train.py --write.',
+        '// LumaOS. Generated by python3 intent_train.py --write.',
         '.pushsection .rodata.intent,"a",%progbits',
         '.balign 8',
         '.global __intent_weights',
@@ -166,35 +260,33 @@ def render(weights):
 
 def main():
     if sys.argv[1:] not in ([], ['--write']):
-        raise SystemExit('Aufruf: python3 intent_train.py [--write]')
+        raise SystemExit('Usage: python3 intent_train.py [--write]')
     corpus = {s.lower() for group in TRAIN for s in group}
     validation = {s.lower() for group in CHECKS for s in group}
-    if len(corpus) != 160 or len(validation) != 40 or corpus & validation:
-        raise SystemExit('Trainings- und Prüfbeispiele kontrollieren')
+    if len(corpus) != 360 or len(validation) != 80 or corpus & validation:
+        raise SystemExit('Duplicate or overlapping training and validation examples')
+    if not all(1 <= len(s) <= 64 and s.isascii() and s.isprintable() for s in corpus | validation):
+        raise SystemExit('All examples must fit the EL0 input format')
     weights = train()
+    for language, checks in (('EN', CHECKS_EN), ('DE', CHECKS_DE)):
+        for target, group in enumerate(checks):
+            for phrase in group:
+                actual = classify(phrase, weights)
+                if actual != target:
+                    raise SystemExit(f'{language} {phrase!r} expected {target}, got {actual}')
+        print(f'{language} PASS | {sum(map(len, checks))} development examples')
+    for text in ['', '!', 'x' * 65, 'Hilfe\0', 'Grüße', 'hilfe oder system', 'help or system']:
+        if classify(text, weights) != 0:
+            raise SystemExit(f'Invalid or ambiguous input accepted: {text!r}')
+
+    # Only update the checked-in table after all checks pass.
     source = Path(__file__).with_name('intent_weights.inc')
     result = render(weights)
     if sys.argv[1:]:
         source.write_text(result, encoding='utf-8')
     if source.read_text(encoding='utf-8') != result:
-        raise SystemExit('Eingebettete Gewichte stimmen nicht mit dem Training überein')
-    print(f'Training reproduziert · {len(corpus)} Beispiele · {len(weights)} Merkmale')
-    hits = 0
-    for target, group in enumerate(CHECKS):
-        for phrase in group:
-            predicted = classify(phrase, weights)
-            if predicted == target:
-                hits += 1
-            else:
-                print(f'Abweichung bei „{phrase}“ · Soll {target} · Modell {predicted}')
-    print(f'Entwicklungsbeispiele · {hits} von {len(validation)} richtig')
-    # Die fünf im Gast geprüften Fälle müssen auch im Referenzlauf stimmen.
-    for target, group in enumerate(CHECKS):
-        if classify(group[0], weights) != target:
-            raise SystemExit(f'Fehler in Klasse {target}')
-    for text in ['', '!', 'x' * 65, 'Hilfe\0', 'Grüße', 'hilfe oder system']:
-        if classify(text, weights) != 0:
-            raise SystemExit('Ungültige oder mehrdeutige Eingabe angenommen')
+        raise SystemExit('Embedded weights do not match training')
+    print(f'Training reproduced | {len(corpus)} examples | {len(weights)} features')
 
 
 if __name__ == '__main__':

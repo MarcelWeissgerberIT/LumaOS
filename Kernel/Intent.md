@@ -1,36 +1,42 @@
-# LumaOS 0.9 · Lokale App-Vorschläge
+# LumaOS · Local app suggestions
 
-Das Modell ordnet kurze deutsche Eingaben einer von vier Apps zu. Die Wahl bleibt beim Nutzer. Web ist über F9 oder den Auftrag `oeffne Web` erreichbar. Der Klassifikator kann weder Texte erzeugen noch Befehle ausführen. Er ist kein LLM.
+Press **F5** to open Luma. Type a short request in English or German and press **F7** to see a suggested app. Press F7 again to open it. You can use either language regardless of the desktop language. The desktop language determines the displayed app name.
 
-| Eingabe | Ergebnis | ID |
-| --- | --- | --- |
-| Schreib eine Notiz | Notizen | 1 |
-| Wie viel Speicher ist frei | System | 2 |
-| Was kann ich tun | Hilfe | 3 |
-| Zeig mir meine Dateien | Dateien | 4 |
-| wie wird das wetter morgen | kein Vorschlag | 0 |
+**Deutsch** · Öffne Luma mit **F5**. Gib eine kurze Frage auf Deutsch oder Englisch ein. **F7** zeigt eine passende App an. Mit einem zweiten Druck auf F7 öffnest du sie. Beide Sprachen funktionieren unabhängig von der Sprache des Desktops. Die Namen der Apps folgen der gewählten Systemsprache.
 
-Im Grafikfenster öffnet F5 die Luma-App. F7 zeigt den Vorschlag. Erneutes Drücken von F7 öffnet die vorgeschlagene Anwendung. Enter übergibt den Text dem [Systemagenten](Agent.md), der freie Fragen mit dem [Sprachmodell](llm/README.md) beantwortet. Im seriellen Modus liest die Taste `c` nach `READY` eine Zeile ein, die mit Enter endet. Dort erscheint nur der Vorschlag. In die serielle Konsole eingegebener Text wird dort angezeigt. Der Desktop schreibt seine Anfragetexte und Notizinhalte nicht auf die serielle Schnittstelle.
+| English input | Deutsche Eingabe | Suggestion · Vorschlag | ID |
+| --- | --- | --- | --- |
+| Write a note | Schreib eine Notiz | Notes · Notizen | 1 |
+| Show system information | Wie viel Speicher ist frei | System | 2 |
+| Help | Was kann ich tun | Help · Hilfe | 3 |
+| My files | Zeig mir meine Dateien | Files · Dateien | 4 |
+| What is the weather tomorrow | Wie wird das Wetter morgen | No suggestion · Kein Vorschlag | 0 |
 
-## Schutzraum
+The classifier only chooses between these four apps and no suggestion. It cannot run commands or generate text. Press F9 to open Web. Press Enter to send a request to the [system agent](Agent.md), which can answer open questions with the [local language model](llm/README.md).
 
-[Die Rust-Schnittstelle](tasks/intent.rs) nimmt auf CPU 0 einen vom Aufrufer gehaltenen Kernelpuffer an. Sie prüft Adressbereich, Länge und Zeichensatz. In den privaten Datenbereich des neuen EL0-Prozesses kopiert sie nur Länge und Text. Zulässig sind 1 bis 64 druckbare ASCII-Zeichen. Für Umlaute eignet sich die Schreibweise `ae`, `oe` und `ue`.
+In the serial monitor, type `c` after `READY`, enter one line and press Enter. The monitor echoes the input and returns a suggestion. The graphical desktop keeps prompts and note contents off the serial console.
 
-Der Kernel lädt die Gewichte in einen 2-MiB-Block des [Modellpools](model.rs), versiegelt ihn und gibt dem Prozess nur Lesezugriff. Das [AArch64-Programm](intent.inc) berechnet die Klasse mit ganzzahliger Arithmetik. Der Prozess bekommt keinen IPC-Endpunkt. Er hat ein Budget von 32 Scheduler-Aufrufen. Der Kernel akzeptiert das Ergebnis erst nach regulärem Ende und nur im Bereich 0 bis 4. Ungültige Eingaben, fehlende Ressourcen und ausbleibende Ergebnisse führen ebenfalls zu 0.
+## Isolation
 
-Je Anfrage werden zusätzlich 17 Seiten zu 4 KiB für Prozess, Scheduler und Tabellen belegt. Nach der Anfrage entfernt der Kernel die Abbildung, invalidiert die TLB-Einträge und löscht die freigegebenen Seiten und den Modellblock. Der ursprüngliche Text bleibt im Puffer der Oberfläche. Der Prototyp lädt das Modell für jede Anfrage neu. Die Luma-App arbeitet in ihrem eigenen EL0-Adressraum. Der Fenstermanager vermittelt den Aufruf in EL1.
+The [Rust interface](tasks/intent.rs) runs on CPU 0. It checks the kernel buffer's address range, length and character set. It copies only the length and input into the private data page of a new EL0 process. Input must contain 1 to 64 printable ASCII characters. Use `ae`, `oe`, `ue` and `ss` for German characters.
 
-## Training und Grenzen
+The kernel loads the weights into a 2 MiB block of the [model pool](model.rs), seals the block and gives the process read-only access. The [AArch64 program](intent.inc) uses integer arithmetic. It has no IPC endpoint and can run for up to 32 scheduler calls. The kernel accepts an ID from 0 to 4 only after a normal exit. Invalid input, resource exhaustion or a missing result return 0.
 
-[Das Training](intent_train.py) verwendet 160 eigene Beispielsätze. Je 32 stehen für die vier Apps und für einen Hintergrund aus anderen Themen. Für jedes Wort mit mindestens zwei Buchstaben erzeugt es Dreierfolgen aus den Kleinbuchstaben und je einer Markierung am Wortanfang und -ende. Jede Folge zählt im Training höchstens einmal pro Satz. Folgen aus dem Hintergrund oder mit weniger als zwei Treffern in der stärksten Klasse entfallen.
+Each request temporarily uses 17 additional 4 KiB pages for process state, scheduling and translation tables. After each request the kernel removes the mapping, invalidates the TLB entries and clears the released pages and model block. The original prompt remains in the UI buffer. The EL1 window manager mediates requests from the Luma app, which runs in its own EL0 address space.
 
-Für die stärkste Klasse einer Folge gilt das ganzzahlige Gewicht `32 × (höchste − zweithöchste Trefferzahl) / (alle Treffer + 2)`, abgerundet. [Die eingebettete Tabelle](intent_weights.inc) speichert 222 von null verschiedene Einträge in 1.776 Bytes. Bei der Inferenz zählt jedes Vorkommen. Ein Vorschlag erfordert mindestens 32 Punkte und das Doppelte des zweithöchsten Wertes.
+## Training and limits
 
-Auf 40 getrennten Entwicklungsbeispielen stimmten 38 Vorschläge mit der erwarteten Klasse überein. „ich suche die Dokumentation“ ergab Dateien statt Hilfe. „welche laufwerke sind verbunden“ blieb ohne Vorschlag. Die kleine, selbst erstellte Auswahl liefert keine belastbare Trefferquote für freie Sprache.
+The [deterministic trainer](intent_train.py) learns one shared table from 360 examples. Each of the five classes has 36 English and 36 German examples. The background class covers requests outside the four supported apps.
 
-## Nachprüfen
+For each word of at least two letters, the trainer extracts lowercase trigrams with markers at both word boundaries. Each trigram counts once per training phrase. The trainer ignores trigrams seen in the background class or fewer than twice in the strongest class.
 
-Im Verzeichnis `Kernel` mit der [beschriebenen Werkzeugkette](README.md) ausführen.
+The strongest class receives the weight `floor(32 × (highest count − second highest count) / (total count + 2))`. The [embedded table](intent_weights.inc) contains 368 nonzero entries in 2,944 bytes. Inference counts every occurrence. A suggestion requires at least 32 points and at least twice the runner-up's score.
+
+All 40 English and 40 German development examples currently produce their expected IDs. These examples are separate from the training counts but were used when refining the corpus. They provide regression checks. Accuracy on general text remains unmeasured.
+
+## Reproduce the checks
+
+Run these commands from `Kernel` with the [project toolchain](README.md).
 
 ```sh
 python3 -B intent_train.py
@@ -39,12 +45,12 @@ python3 -B verify.py --boot
 python3 -B intent_check.py
 ```
 
-Der erste Aufruf vergleicht die trainierten Gewichte mit der eingecheckten Tabelle. Nur die Option `--write` erzeugt diese neu. Das Betriebssystem selbst benötigt weder Python noch eine externe Modellbibliothek.
+The first command validates both languages and compares the trained table with the checked-in weights. To regenerate the table after editing the examples, run `python3 -B intent_train.py --write`. Normal builds read the embedded table directly. The guest uses no Python or external model library.
 
-Der Starttest und der Monitorbefehl `g` prüfen die fünf Beispiele aus der Tabelle. Ein weiterer EL0-Prozess versucht absichtlich, in den versiegelten Block zu schreiben. Der Test prüft die Fehlerart, die betroffene Adresse und die Zahl der freien Seiten. Bei einem regulären Start ohne Grafik ergibt sich folgende Meldung.
+The boot test and monitor command `g` exercise the five German inputs in the table. A separate EL0 process attempts a write to the sealed block. The check verifies the fault type, address and free frame count. A successful serial boot reports the following line.
 
 ```text
 INTENT PASS classes=4 el0=4 unknown=1 readonly=1 restored=0x7dfc
 ```
 
-[Der erweiterte Vergleich](intent_check.py) erstellt eine temporäre Testkopie und ergänzt dort die Eingaben und Sollwerte der Python-Referenz. In QEMU stimmten auf Cortex-A53 und Cortex-A72 je 214 Ergebnisse überein. Das umfasst 160 Trainingssätze, 40 Entwicklungsbeispiele und 14 Grenzfälle einschließlich ungültiger Eingaben. Dieser Test prüft die Übereinstimmung der Implementierungen. Auch die beiden bekannten Fehleinschätzungen werden reproduziert.
+The [extended comparison](intent_check.py) embeds Python reference results in a temporary test build. In QEMU, the EL0 implementation matched all 454 results on each of Cortex-A53 and Cortex-A72. These include the 360 training examples, 80 development examples and 14 boundary cases covering invalid and ambiguous input.
