@@ -113,7 +113,7 @@ class Module:
         elif path == b'/incomplete':
             length += 1
         elif path == b'/large':
-            length = 17000
+            length = 65537
         else:
             require(path == b'/read?p=1', 'Unerwarteter Pfad oder Fragment übertragen')
         response = (b'HTTP/1.1 ' + status + b'\r\nContent-Type: text/html\r\n' + extra

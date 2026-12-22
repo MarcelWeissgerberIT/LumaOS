@@ -36,7 +36,7 @@ pub fn check_policy() {
         sample(unsafe { read(START) } + 1000, used);
         opt::sample(16384);
     }
-    pulse::created(10, 52, 1);
+    pulse::created(10, 116, 1);
     clear(10, 1000);
     let mut i = 0u64;
     while i < 3 {
@@ -57,7 +57,7 @@ pub fn check_policy() {
     window(650, io::RX, 8 << 20, 0, 0);
     ensure(opt::reason() == 3 && opt::target() == 10, 0xdf0);
     pulse::released(10);
-    pulse::created(10, 52, 1);
+    pulse::created(10, 116, 1);
     ensure(opt::target() == 0, 0xdf1);
     window(850, io::RX, 0, 850, 0);
     ensure(opt::reason() == 1 && opt::target() == 10, 0xdf2);

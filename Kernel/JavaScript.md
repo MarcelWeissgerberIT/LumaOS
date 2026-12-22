@@ -54,7 +54,7 @@ Der [Parser](apps/javascript/parser.rs) liest nur Quellbereiche aus dem aktuelle
 
 | Grenze | Maximum |
 |---|---:|
-| HTML einschließlich Skripten | 8.192 Byte |
+| HTML einschließlich Skripten | 65.536 Byte |
 | Inline-Blöcke und ansprechbare Textknoten | jeweils 16 |
 | Gleichzeitige Variablen | 24 |
 | Bezeichner und Element-ID | jeweils 64 Byte |

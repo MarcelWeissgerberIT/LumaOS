@@ -45,7 +45,7 @@ pub fn readable() -> bool {
 }
 pub fn send(c: u64, end: u64) -> bool {
     loop {
-        if now() >= end {
+        if now() >= end || crate::browser::cooperate() {
             return false;
         }
         if reg(0x18) & 32 == 0 {
@@ -63,7 +63,7 @@ pub fn take() -> u64 {
     b & 255
 }
 pub fn recv(end: u64) -> u64 {
-    while now() < end {
+    while now() < end && !crate::browser::cooperate() {
         if readable() {
             return take();
         }

@@ -10,6 +10,9 @@ use crate::{
     wifi,
 };
 
+mod loader;
+pub use self::loader::{busy, cancel, cooperate, enqueue, init, poll, ram_bytes};
+
 const STAGE: u64 = 0xcd00_0000;
 const TMP: u64 = STAGE + BODY_LIMIT;
 pub struct Page {
@@ -26,6 +29,8 @@ pub fn network() -> u64 {
         } else {
             1
         }
+    } else if net::ready() {
+        4
     } else {
         0
     }
@@ -48,17 +53,25 @@ fn starts(src: u64, n: u64, word: u64, exact: bool) -> bool {
     }
     !exact || i == n
 }
-fn copy_page(proc: &Program, n: u64) {
+fn deliver(proc: &Program, src: u64, n: u64) {
     let mut i = 0u64;
     while i < BODY_LIMIT {
-        let dst = proc.page(3 + (i >> 12));
-        let end = i + 4096;
-        while i < end {
-            set(dst + (i & 4095), if i < n { get(STAGE + i) } else { 0 });
-            set(STAGE + i, 0);
-            i = i + 1;
-        }
+        let dst = proc.page(WEB_BODY_PAGE + (i >> 12));
+        let size = if n <= i {
+            0
+        } else if n >= i + 4096 {
+            4096
+        } else {
+            n - i
+        };
+        crate::vault::copy(dst, src + i, size);
+        crate::vault::clear(dst + size, 4096 - size);
+        i = i + 4096;
     }
+}
+fn copy_page(proc: &Program, n: u64) {
+    deliver(proc, STAGE, n);
+    crate::vault::clear(STAGE, BODY_LIMIT);
 }
 fn local(proc: &Program, html: u64) -> u64 {
     let mut i = 0u64;
@@ -106,19 +119,25 @@ pub fn file(proc: &Program, id: u64) -> u64 {
     copy_page(proc, n);
     n
 }
-fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
-    let url = proc.page(2);
-    let invalid = Page { n: 0, status: 2 };
+fn valid(url: u64, n: u64) -> bool {
     if n == 0 || n > URL_LIMIT {
-        return invalid;
+        return false;
     }
     let mut i = 0u64;
     while i < n {
         let c = get(url + i);
         if c < 33 || c > 126 || c == 64 || c == 92 || c == 34 || c == 60 || c == 62 {
-            return invalid;
+            return false;
         }
         i = i + 1;
+    }
+    true
+}
+fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
+    let url = proc.page(2);
+    let invalid = Page { n: 0, status: 2 };
+    if !valid(url, n) {
+        return invalid;
     }
     if starts(url, n, b"luma://\0" as *const _ as u64, false) {
         let size = if starts(url, n, b"luma://start\0" as *const _ as u64, true) {
@@ -145,14 +164,24 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
     if !allow_http || (!secure && !starts(url, n, b"http://\0" as *const _ as u64, false)) {
         return Page { n: 0, status: 7 };
     }
+    let page = download(url, n, STAGE, secure);
+    if secure && page.status >= 100 && page.status <= 599 {
+        unsafe {
+            write(proc.page(0) + TLS_OK, 1);
+        }
+    }
+    copy_page(proc, page.n);
+    page
+}
+fn download(url: u64, n: u64, dest: u64, secure: bool) -> Page {
     let mut count = 0u64;
     let status = if wifi::online() && secure {
         12u64
     } else if wifi::online() {
-        count = wifi::get(url, n, STAGE, BODY_LIMIT);
+        count = wifi::get(url, n, dest, BODY_LIMIT);
         wifi::status()
     } else if net::online() {
-        count = net::get(url, n, STAGE, BODY_LIMIT);
+        count = net::get(url, n, dest, BODY_LIMIT);
         net::status()
     } else {
         1u64
@@ -160,12 +189,6 @@ fn load(proc: &Program, n: u64, allow_http: bool) -> Page {
     if count > BODY_LIMIT {
         return Page { n: 0, status: 6 };
     }
-    if secure && status >= 100 && status <= 599 {
-        unsafe {
-            write(proc.page(0) + TLS_OK, 1);
-        }
-    }
-    copy_page(proc, count);
     Page { n: count, status }
 }
 pub fn fetch(proc: &Program, n: u64, allow_http: bool) -> Page {
@@ -176,15 +199,22 @@ pub fn fetch(proc: &Program, n: u64, allow_http: bool) -> Page {
     let previous = crate::pulse_resources::enter(proc.mode());
     let page = load(proc, n, allow_http);
     crate::pulse_resources::leave(previous);
-    if unsafe { read(proc.page(0) + TLS_OK) } == 1 {
-        say!(b"BROWSER TLS1.3 PIN PASS\r\n\0");
+    report(&page, unsafe { read(proc.page(0) + TLS_OK) } == 1);
+    page
+}
+fn report(page: &Page, secure: bool) {
+    if secure {
+        if net::tls_public() {
+            say!(b"BROWSER TLS1.3 CA PASS\r\n\0");
+        } else {
+            say!(b"BROWSER TLS1.3 PIN PASS\r\n\0");
+        }
     }
     say!(b"BROWSER HTTP status=\0");
     crate::hex(page.status);
     say!(b" bytes=\0");
     crate::hex(page.n);
     crate::newline();
-    page
 }
 fn render(proc: &mut Program, page: &Page) {
     let d = proc.page(0);

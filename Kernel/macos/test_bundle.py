@@ -23,6 +23,32 @@ def require(ok, message):
         raise RuntimeError(message)
 
 
+def network_guard(args, tmp):
+    """Verify the requested adapter and block external traffic during tests."""
+    mode = os.environ.get('LUMA_TEST_MODE', '')
+    gate = 'loader,addr=0xc300d098,data=0x1,data-len=8'
+    require((gate in args) == (mode == '--zunder'), 'Unexpected browser approval flag')
+    tables = [arg for arg in args if ',addr=0xc9040000,' in arg]
+    if mode not in ('--zunder', '--network'):
+        require(args.count('-nic') == 1 and args[args.index('-nic') + 1] == 'none'
+                and '-netdev' not in args and not tables, 'Expected offline guest')
+        return
+    require(args.count('-netdev') == 1 and 'virtio-net-device,netdev=internet' in args
+            and '-nic' not in args, 'Missing the Zunder adapter')
+    adapter = args.index('-netdev') + 1
+    require(args[adapter] == 'user,id=internet,ipv6=off', 'Unexpected adapter')
+    require(len(tables) == 1, 'Expected exactly one CA table')
+    path = Path(tables[0].removeprefix('loader,file=').split(',addr=')[0])
+    require(path.parent.parent == tmp and path.name == 'tls-roots.bin', 'Unexpected CA path')
+    raw = path.read_bytes()
+    require(raw[:8] + bytes(8) + raw[16:] ==
+            (tmp / 'LumaOS.app/Contents/Resources/Kernel/net/roots.bin').read_bytes(),
+            'CA table differs from the bundle')
+    require(abs(time.time() - int.from_bytes(raw[8:16], 'little')) < 60, 'Stale CA clock')
+    args[adapter] += ',restrict=on'
+    args += ['-object', f'filter-dump,id=traffic,netdev=internet,file={tmp}/traffic.pcap']
+
+
 def qemu(args):
     """Keep the real launcher's UART handshake. Add a private QMP socket for keys."""
     binary = os.environ['LUMA_TEST_QEMU']
@@ -34,7 +60,7 @@ def qemu(args):
         display = args.index('-display')
         require(args[display+1] == 'cocoa,full-screen=on,zoom-to-fit=on',
                 'Expected full-screen Cocoa display with guest scaling')
-        require('-netdev' not in args and args[args.index('-nic') + 1] == 'none', 'Expected offline guest')
+        network_guard(args, tmp)
         require(args.count('-blockdev') == 1, 'Expected a single disposable drive')
         image = json.loads(args[args.index('-blockdev') + 1])['file']['filename']
         require(Path(image).resolve().parent == Path.home() / DATA, 'Unexpected volume path')
@@ -57,7 +83,11 @@ def session(exe, env, tmp):
     address.unlink(missing_ok=True)
     vm = Guest([], tmp)
     vm.uart.write_bytes(b'')
-    app = subprocess.Popen([exe], cwd=tmp, env=env, stdin=subprocess.DEVNULL,
+    mode = env.get('LUMA_TEST_MODE', '')
+    require(mode in ('', '--offline', '--zunder', '--network'), 'Invalid test mode')
+    capture = tmp / 'traffic.pcap'
+    capture.unlink(missing_ok=True)
+    app = subprocess.Popen([exe, mode] if mode else [exe], cwd=tmp, env=env, stdin=subprocess.DEVNULL,
                            stdout=subprocess.DEVNULL, start_new_session=True)
     try:
         with socket.socket(socket.AF_UNIX) as channel:
@@ -79,13 +109,22 @@ def session(exe, env, tmp):
             yield vm
             vm._qmp('quit')
         require(app.wait(timeout=15) == 0, 'Finder launcher failed')
+        log = vm.log()
+        if mode in ('--zunder', '--network'):
+            # Empty pcap files have exactly the global header.
+            require(capture.stat().st_size == 24, 'Unrequested guest traffic')
+            if 'UNLOCK PASS' in log:
+                require('TLS SEED' in log and 'TLS SELFTEST PASS' in log, 'Missing TLS setup')
+                require('NET READY' in log, 'Missing guest adapter')
+        else:
+            require('TLS SEED' not in log and 'NET READY' not in log, 'Unexpected guest network')
     finally:
         if app.poll() is None:
             os.killpg(app.pid, signal.SIGKILL)
             app.wait(timeout=5)
 
 
-def run(tmp):
+def run(tmp, mode=''):
     sys.path.insert(0, str(ROOT))
     home = tmp / 'Home'
     home.mkdir()
@@ -103,7 +142,7 @@ def run(tmp):
     env = dict(HOME=str(home), CFFIXED_USER_HOME=str(home), TMPDIR=str(tmp),
                PATH='/usr/bin:/bin:/usr/sbin:/sbin', LUMA_NO_GUIDE='1', QEMU=str(wrapper),
                LUMA_PYTHON=sys.executable, LUMA_TEST_SCRIPT=str(Path(__file__).resolve()),
-               LUMA_TEST_QEMU=str(Path(real).resolve()))
+               LUMA_TEST_QEMU=str(Path(real).resolve()), LUMA_TEST_MODE=mode)
     subprocess.run([exe, '--check'], cwd=tmp, env=env, check=True, timeout=30)
     disk = home / DATA / 'LumaFS-0.6.img'
     require(not disk.exists(), '--check created a volume')
@@ -145,4 +184,4 @@ if __name__ == '__main__':
     if sys.argv[1:2] == ['--qemu']:
         qemu(sys.argv[2:])
     with tempfile.TemporaryDirectory(prefix='luma-bundle-', dir='/tmp') as folder:
-        run(Path(folder).resolve())
+        run(Path(folder).resolve(), mode=' '.join(sys.argv[1:]))

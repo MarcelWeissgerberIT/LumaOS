@@ -43,7 +43,7 @@ def fetch(uart, url, status, length=0, content=None):
 
 
 HTML = b'<html><title>LumaTest</title><body>LokaleAntwort</body></html>'
-LIMIT = b'<p>Grenzwert</p>'.ljust(8192, b' ')
+LIMIT = b'<p>Grenzwert</p>'.ljust(65536, b' ')
 CHUNKS = b'<p>ChunkAntwort</p>'
 
 
@@ -66,13 +66,13 @@ class Page(BaseHTTPRequestHandler):
         elif self.path == '/badchunk':
             response = head + b'Transfer-Encoding: chunked\r\n\r\nXYZ\r\n'
         elif self.path == '/bigchunk':
-            response = head + b'Transfer-Encoding: chunked\r\n\r\n2001\r\n'
+            response = head + b'Transfer-Encoding: chunked\r\n\r\n10001\r\n'
         elif self.path == '/empty':
             response = head + b'Content-Length: 0\r\n\r\n'
         elif self.path == '/gzip':
             response = head + b'Content-Encoding: gzip\r\n\r\n'
         elif self.path == '/large':
-            response = head + b'Content-Length: 8193\r\n\r\n'
+            response = head + b'Content-Length: 65537\r\n\r\n'
         elif self.path == '/broken':
             response = head + b'Content-Length: 64\r\n\r\nx'
         elif self.path == '/conflict':
@@ -100,7 +100,7 @@ def local():
                 fetch(uart, url + '/?q=1#fragment', 200, len(HTML), b'LokaleAntwort')
                 fetch(uart, url + '/chunked', 200, len(CHUNKS), b'ChunkAntwort')
                 fetch(uart, url + '/close', 200, len(HTML), b'LokaleAntwort')
-                fetch(uart, url + '/limit', 200, 8192, b'Grenzwert')
+                fetch(uart, url + '/limit', 200, 65536, b'Grenzwert')
                 fetch(uart, url + '/large', 6)
                 fetch(uart, url + '/broken', 5)
                 fetch(uart, url + '/conflict', 5)
@@ -119,7 +119,7 @@ def local():
         finally:
             http.shutdown()
             server.join(timeout=3)
-    print('NET LOCAL PASS | offline, ARP, TCP, HTTP, 8192 Bytes, Chunking, Größenlimit, Fehler, kein Redirect')
+    print('NET LOCAL PASS | offline, ARP, TCP, HTTP, 65536 Bytes, Chunking, Größenlimit, Fehler, kein Redirect')
 
 
 # Diese Adressen bleiben im Socketpaar. Der Test hat keine Verbindung zum

@@ -1,8 +1,10 @@
 //! Finder entry point. QEMU owns the window and the guest owns login.
 mod github;
+mod network;
 mod screen;
 #[path = "../update/mod.rs"]
 mod update;
+use network::Mode;
 use std::env;
 use std::fs::File;
 use std::io::Read;
@@ -73,7 +75,7 @@ fn tools() -> Result<(PathBuf, PathBuf), String> {
     Ok((qemu, python))
 }
 
-fn run(kernel: &Path, check: bool) -> Result<(), String> {
+fn run(kernel: &Path, mode: Mode) -> Result<(), String> {
     for file in [
         "desktop.py",
         "locales/registry.json",
@@ -109,7 +111,8 @@ fn run(kernel: &Path, check: bool) -> Result<(), String> {
         .stdin(Stdio::null())
         .args(PYTHON_FLAGS)
         .arg(kernel.join("desktop.py"));
-    if check {
+    mode.configure(kernel, &mut desktop)?;
+    if mode == Mode::Check {
         // desktop.py --check boots a test VM. Only validate imports here.
         probe(
             desktop.arg("--help"),
@@ -160,29 +163,37 @@ fn main() -> ExitCode {
             }
         };
     }
+    const USAGE: &str = "LumaOS [--offline | --zunder | --network | --check | --help]";
+    let unattended = env::var_os("LUMA_NO_GUIDE").as_deref() == Some("1".as_ref());
     let mut args = env::args_os().skip(1);
-    let check = match (args.next(), args.next()) {
-        (None, None) => false,
-        (Some(arg), None) if arg.to_string_lossy().starts_with("-psn_") => false,
-        (Some(arg), None) if arg == "--check" => true,
-        (Some(arg), None) if arg == "--help" || arg == "-h" => {
-            println!("{}", update::HELP);
-            println!("{}", github::HELP);
-            println!("LumaOS [--check | --help]\n--check verifies the local tools and resources without starting the guest.");
-            return ExitCode::SUCCESS;
-        }
-        _ => {
-            eprintln!("Usage: LumaOS [--check | --help]");
-            return ExitCode::from(2);
-        }
+    let arg = args.next();
+    if args.next().is_some() {
+        eprintln!("Usage: {USAGE}");
+        return ExitCode::from(2);
+    }
+    if matches!(
+        arg.as_deref().and_then(|a| a.to_str()),
+        Some("--help" | "-h")
+    ) {
+        println!("{}", update::HELP);
+        println!("{}", github::HELP);
+        println!(
+            "{USAGE}
+--offline starts without a network adapter.
+--zunder waits for approval in the browser (Finder default).
+--network enables guest networking at boot.
+--check verifies the local tools and resources without starting the guest."
+        );
+        return ExitCode::SUCCESS;
+    }
+    let Some(mode) = Mode::parse(arg.as_deref(), unattended) else {
+        eprintln!("Usage: {USAGE}");
+        return ExitCode::from(2);
     };
-    if let Err(message) = run(&kernel, check) {
+    if let Err(message) = run(&kernel, mode) {
         eprintln!("LumaOS  {message}");
         let guide = kernel.join("macos/README.md");
-        if !check
-            && env::var_os("LUMA_NO_GUIDE").as_deref() != Some("1".as_ref())
-            && guide.is_file()
-        {
+        if mode != Mode::Check && !unattended && guide.is_file() {
             let _ = Command::new("/usr/bin/open").arg("-t").arg(guide).status();
         }
         return ExitCode::FAILURE;

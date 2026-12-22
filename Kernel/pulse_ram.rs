@@ -97,7 +97,7 @@ fn devices() -> u64 {
     // Display/import page, four boot request pages (c300c000..c300ffff)
     // plus the block and serial device state. The storage queue and
     // 128 KiB DMA buffer are committed only for a mounted drive.
-    let mut n = 7 * PAGE + crate::net::ram_bytes();
+    let mut n = 7 * PAGE + crate::net::ram_bytes() + crate::browser::ram_bytes();
     if storage::online() {
         n = n + 3 * PAGE + 0x20000;
     }

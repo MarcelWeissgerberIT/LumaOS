@@ -247,7 +247,7 @@ fn draft(frames: &mut Frames, kernel: u64, path: &Path) -> bool {
 }
 pub fn tick(frames: &mut Frames, kernel: u64) -> bool {
     let wlan = crate::wifi::online();
-    if wlan {
+    if wlan && !crate::browser::busy() {
         crate::wifi::poll();
     }
     let changed = wlan && !crate::wifi::online();

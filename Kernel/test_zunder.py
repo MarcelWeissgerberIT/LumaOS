@@ -1,0 +1,170 @@
+"""Headless guest test. External access only with the explicit --public flag."""
+import argparse
+from contextlib import contextmanager
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+import secrets
+import socket
+import tempfile
+import threading
+import time
+
+import boot
+import desktop
+from guest import Guest
+import launch
+from test_system import require
+
+
+SMALL = b'<p style="background:#147def">Second tab</p>'
+TAIL = b'<p style="background:#ab3456">End of 64 KiB</p>'
+BIG = b'<!--' + b'x' * (65536 - 7 - len(TAIL)) + b'-->' + TAIL
+
+
+class Site(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def do_GET(self):
+        state = self.server
+        state.paths.append(self.path)
+        if self.path.startswith('/wait'):
+            state.started.set()
+            state.release.wait(10)
+        data = SMALL if self.path == '/next' else BIG
+        self.send_response(200)
+        self.send_header('Content-Type', 'text/html')
+        self.send_header('Content-Length', str(len(data)))
+        self.end_headers()
+        try:
+            self.wfile.write(data)
+        except ConnectionError:
+            pass  # The user stopped loading.
+
+
+@contextmanager
+def guest(tmp):
+    # Same gate and roots as the Finder launcher. Use only a temporary disk.
+    with launch.volume(tmp / 'test.img', lambda _: secrets.token_hex(16)) as (disk, key, _, _):
+        (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
+        args = (boot.machine(network=True, language='de') + launch.drive(disk)
+                + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp)
+                + launch.public_roots(tmp) + boot.flag(0xc300d098, 1))
+        vm = Guest(args, tmp)
+        pos = vm.args.index('-serial')
+        vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',
+                             '-serial', 'chardev:console']
+        with vm, socket.socket(socket.AF_UNIX) as channel:
+            channel.connect(str(tmp / 'uart.sock'))
+            vm.wait('TLS SEED', 15)
+            channel.sendall(secrets.token_bytes(32))
+            vm.wait('READY desktop')
+            desktop.expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
+            yield vm
+            require('APP STOP' not in vm.log() and 'FAIL ' not in vm.log(), 'Guest error')
+
+
+def load(vm, address, marker):
+    vm.key('l', 'ctrl')
+    vm.type(address)
+    desktop.expect_event(vm, lambda: vm.key('ret'), marker)
+
+
+def toggle(vm, state):
+    desktop.expect_event(vm, lambda: vm.click(1122, 643), 'ZUNDER ' + state)
+
+
+def pixel(vm, color):
+    until = time.monotonic() + 3
+    while time.monotonic() < until:
+        if desktop.crop(desktop.capture(vm), 790, 254, 1, 1) == bytes.fromhex(color):
+            return
+        time.sleep(.025)
+    raise RuntimeError(f'Missing guest page background #{color}\n{vm.log()[-650:]}')
+
+
+def check(vm, server):
+    origin = f'http://10.0.2.2:{server.server_port}'
+    initial_successes = vm.log().count('BROWSER HTTP status=0xc8 ')
+    def offline():
+        previous = len(vm.log())
+        vm.key('l', 'ctrl')
+        vm.type(origin + '/offline')
+        vm.key('ret')
+        toggle(vm, 'ONLINE')
+        time.sleep(.2)
+        require('ZUNDER QUEUED' not in vm.log()[previous:] and '/offline' not in server.paths,
+                'Request while disabled or automatic submission on enable')
+    offline()
+    load(vm, origin + '/wait', 'ZUNDER QUEUED')
+    require(server.started.wait(3), 'Guest GET not received')
+    start = time.monotonic()
+    desktop.expect_event(vm, lambda: vm.key('f2'), 'WM OPEN id=0x1')
+    elapsed = time.monotonic() - start
+    require(elapsed < 2, 'Desktop blocked while waiting for HTTP')
+    desktop.expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
+    vm.key('t', 'ctrl')
+    load(vm, origin + '/next', 'ZUNDER QUEUED')
+    require(server.paths == ['/wait'], 'Unexpected concurrent use of single transport')
+    desktop.expect_event(vm, server.release.set, f'BROWSER HTTP status=0xc8 bytes={len(SMALL):#x}')
+    pixel(vm, '147def')
+    require(server.paths == ['/wait', '/next'], 'Lost queued request')
+    desktop.expect_event(vm, lambda: vm.click(420, 230), 'BROWSER HTTP status=0xc8 bytes=0x10000')
+    pixel(vm, 'ab3456')
+    print(f'ZUNDER ASYNC PASS | Notes opened in {elapsed:.3f}s during a held HTTP reply, '
+          'queued tab and 64 KiB tail rendered independently')
+
+    for action, suffix in [(lambda: vm.key('esc'), 'esc'),
+                           (lambda: vm.key('w', 'ctrl'), 'tab'),
+                           (lambda: vm.click(1195, 125), 'window'),
+                           (lambda: toggle(vm, 'OFFLINE'), 'gate')]:
+        server.started.clear()
+        server.release.clear()
+        load(vm, origin + '/wait-' + suffix, 'ZUNDER QUEUED')
+        require(server.started.wait(3), 'Missing request to cancel')
+        desktop.expect_event(vm, action, 'ZUNDER CANCEL')
+        server.release.set()
+        if suffix == 'window':
+            desktop.expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
+        if suffix == 'gate':
+            offline()
+        load(vm, origin + '/next', 'BROWSER HTTP status=0xc8 ')
+        pixel(vm, '147def')
+    require(vm.log().count('BROWSER HTTP status=0xc8 ') == initial_successes + 6, 'Late or lost response')
+    print('ZUNDER CANCEL PASS | Escape, tab, window, disconnect and reconnect')
+
+
+def public(vm, output):
+    if output:
+        time.sleep(.35)
+        (output / 'Zunder-start.ppm').write_bytes(vm.snap())
+    toggle(vm, 'ONLINE')
+    for address in ['example.org', 'https://www.rfc-editor.org/robots.txt']:
+        pos = len(vm.log())
+        load(vm, address, 'BROWSER HTTP status=0xc8 ')
+        require('BROWSER TLS1.3 CA PASS' in vm.log()[pos:], 'Missing CA validation')
+        print('ZUNDER PUBLIC PASS |', address, vm.log()[pos:].strip().splitlines()[-1])
+        if output and address == 'example.org':
+            time.sleep(.35)
+            (output / 'Zunder-https.ppm').write_bytes(vm.snap())
+    toggle(vm, 'OFFLINE')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--public', action='store_true', help='also open two public HTTPS sites')
+    parser.add_argument('--screens', type=Path, help='existing output folder for public guest frames')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as tmp, guest(Path(tmp)) as vm:
+        if args.public:
+            public(vm, args.screens)
+        with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:
+            server.paths = []
+            server.started = threading.Event()
+            server.release = threading.Event()
+            threading.Thread(target=server.serve_forever, daemon=True).start()
+            try:
+                check(vm, server)
+            finally:
+                server.release.set()
+                server.shutdown()

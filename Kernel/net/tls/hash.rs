@@ -66,10 +66,6 @@ pub(crate) fn block(p: u64, h0: u64, w: u64) {
     save(h0 + 48, (at(h0 + 48) + g) & MASK);
     save(h0 + 56, (at(h0 + 56) + h) & MASK);
 }
-fn compress(p: u64) {
-    block(p, H, W);
-}
-
 pub(crate) fn initialize(state: u64) {
     save(state, 0x6a09e667);
     save(state + 8, 0xbb67ae85);
@@ -81,33 +77,38 @@ pub(crate) fn initialize(state: u64) {
     save(state + 56, 0x5be0cd19);
 }
 
-fn digest(prefix: u64, p: u64, n: u64, out: u64) {
-    initialize(H);
+pub(super) fn digest_at(prefix: u64, p: u64, n: u64, out: u64, state: u64) {
+    let schedule = state + 64;
+    let tail = schedule + 512;
+    initialize(state);
     if prefix != 0 {
-        compress(prefix);
+        block(prefix, state, schedule);
     }
     let mut i = 0u64;
     while i + 64 <= n {
-        compress(p + i);
+        block(p + i, state, schedule);
         i = i + 64;
     }
-    clear(TAIL, 128);
-    copy(TAIL, p + i, n - i);
-    set(TAIL + n - i, 128);
+    clear(tail, 128);
+    copy(tail, p + i, n - i);
+    set(tail + n - i, 128);
     let extra = if n - i >= 56 { 64u64 } else { 0 };
     put32(
-        TAIL + 60 + extra,
+        tail + 60 + extra,
         (n + if prefix != 0 { 64 } else { 0 }) * 8,
     );
-    compress(TAIL);
+    block(tail, state, schedule);
     if extra > 0 {
-        compress(TAIL + 64);
+        block(tail + 64, state, schedule);
     }
     i = 0;
     while i < 8 {
-        put32(out + 4 * i, at(H + i * 8));
+        put32(out + 4 * i, at(state + i * 8));
         i = i + 1;
     }
+}
+fn digest(prefix: u64, p: u64, n: u64, out: u64) {
+    digest_at(prefix, p, n, out, H)
 }
 pub(super) fn sha(p: u64, n: u64, out: u64) {
     digest(0, p, n, out);

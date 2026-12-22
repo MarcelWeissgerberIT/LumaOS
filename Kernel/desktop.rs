@@ -280,6 +280,10 @@ impl Desktop {
         self.close(id, frames);
     }
     fn close(&mut self, id: u64, frames: &mut Frames) {
+        if id == WEB {
+            crate::browser::cancel();
+            self.web.send(WEB_CANCEL, 0, 0, false, frames.free);
+        }
         if is_script(id) {
             self.edit_script(id).release(frames);
         }
@@ -355,7 +359,13 @@ impl Desktop {
             131 => self.launch(FILES, frames, kernel),
             136 => self.launch(WEB, frames, kernel),
             137 => crate::agent::stop(),
-            139 => crate::wifi::disconnect(),
+            139 => {
+                if crate::wifi::online() {
+                    crate::browser::cancel();
+                    self.web.send(WEB_CANCEL, 0, 0, false, frames.free);
+                }
+                crate::wifi::disconnect();
+            }
             132 => self.launch(LUMA, frames, kernel),
             133 => self.switch(if self.desk == 3 { 1 } else { self.desk + 1 }),
             138 => {
@@ -366,8 +376,12 @@ impl Desktop {
             }
             9 => self.raise(self.after(0)),
             27 => {
-                if (f == FILES || f == LUMA || is_script(f))
-                    && unsafe { crate::memory::read(self.window(f).proc.page(0) + MODAL) } != 0
+                let loading = f == WEB
+                    && !self.web.stopped()
+                    && unsafe { crate::memory::read(self.web.proc.page(0) + WEB_PENDING) } != 0;
+                if loading
+                    || ((f == FILES || f == LUMA || is_script(f))
+                        && unsafe { crate::memory::read(self.window(f).proc.page(0) + MODAL) } != 0)
                 {
                     self.dispatch(f, KEY, k, 0, frames, kernel);
                 } else {
@@ -622,7 +636,8 @@ impl Desktop {
             self.script(id).draw_title(x + 57, y + 21, w - 240, ink);
         } else {
             tile(x + 20, y + 14, 26, id);
-            let title = if id == NOTES && !win.failed
+            let title = if id == NOTES
+                && !win.failed
                 && unsafe { crate::memory::read(win.proc.page(1) + CODE_VIEW) } != 0
             {
                 desktop::CODE_NAME.addr()
@@ -874,6 +889,16 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
                 dirty = true;
             }
             n = n + 1;
+        }
+        if ui.web.stopped() || ui.web.failed {
+            crate::browser::cancel();
+        } else {
+            let page = crate::browser::poll(&ui.web.proc);
+            if page.status != 0 {
+                let focus = ui.front() == WEB;
+                ui.web.send(REPLY, page.n, page.status, focus, frames.free);
+                dirty = true;
+            }
         }
         let generation = crate::lumadb::epoch();
         let working = crate::lumadb::service();

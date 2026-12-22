@@ -133,7 +133,7 @@ fn pages(mode: u64) -> u64 {
     if has_model(mode) {
         1
     } else if mode == BROWSER {
-        32
+        crate::app_abi::WEB_PAGES
     } else {
         8
     }

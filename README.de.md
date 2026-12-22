@@ -1,18 +1,22 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.1
+# LumaOS 0.10.2
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.1/LumaOS-0.10.1-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.2/LumaOS-0.10.2-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.1** · Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
+**Neu in 0.10.2** · Öffne [Zunder](Kernel/Browser.md) mit **F9**, wähle **Internet aktivieren**, gib `example.org` ein und drücke **Enter**. Zunder ergänzt HTTPS. Während die Seite lädt, kannst du in einem anderen Tab oder in den Notizen weiterarbeiten. **Esc** stoppt den laufenden Abruf.
+
+![Zunder vor der Internetfreigabe](Desktop/Zunder-start.png)
+
+Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
 ![Rust-Quelltext in Luma Code](Desktop/LumaCode-Rust.png)
 
-Über [System → Updates](Kernel/update/README.md#deutsch) erhältst du den signierten Gastkernel. Für die neuen GitHub-Befehle brauchst du die **vollständige Mac-App 0.10.1**. Sichere vorher bei beendeter VM den gesamten LumaOS-Ordner in Application Support.
+Über [System → Updates](Kernel/update/README.md#deutsch) erhältst du den signierten Gastkernel. Für den virtuellen Netzadapter und die mitgelieferten Stammzertifikate brauchst du die **vollständige Mac-App 0.10.2**. Sichere vorher bei beendeter VM den gesamten LumaOS-Ordner in Application Support.
 
 ![Updates auf einem 16:10-Desktop in QEMU](Desktop/Updates-0.10.png)
 
@@ -26,7 +30,7 @@ Drücke in Pulse **P** für [privaten RAM und Geräteaktivität pro Prozess](Des
 
 Probiere [LumaDB 1.2](Kernel/LumaDB.md#deutsch) mit `db put Atlas.status Entwurf`, `db get Atlas.status` und `db stats` in Luma aus. Das verschlüsselte Log wächst auf bis zu 2.097.152 Einträge und wird im Hintergrund verdichtet. Während der Kopie und Prüfung kannst du lesen und schreiben. Mit `db maintenance` prüfst du den Fortschritt. Das Log enthält auch LumaFLYs Erinnerungen und [private App-Zustände](Kernel/LumaDB-Apps.md#deutsch). Mit der [lokalen Vektorsuche](Kernel/LumaDB-Search.md) findest du verwandte Einträge. **System → Mein Gerät** zeigt die aktuelle Belegung. Die [Leistungsmessungen](Kernel/LumaDB.md#foreground-latency) zeigen die Antwortzeiten während der Verdichtung von zwei Millionen Einträgen.
 
-[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Web](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
+[Desktop und Logo](Desktop/README.md) · [Systemagent](Kernel/Agent.md) · [Zunder](Kernel/Browser.md) · [HTTPS](Kernel/HTTPS.md) · [JavaScript](Kernel/JavaScript.md) · [GGUF](Kernel/llm/README.md) · [LumaFS](Kernel/LumaFS.md) · [Kernel](Kernel/README.md) · [ARM64-Apps](Kernel/linux/README.md) · [Prüfprotokoll 0.9.5](Kernel/linux/Pruefprotokoll-0.9.5.txt) · [Prüfprotokoll 0.9.4](Kernel/linux/Pruefprotokoll-0.9.4.txt) · [Prüfprotokoll 0.9.3](Kernel/linux/Pruefprotokoll-0.9.3.txt) · [Prüfprotokoll 0.9.2](Kernel/linux/Pruefprotokoll-0.9.2.txt) · [Prüfprotokoll 0.9.1](Kernel/linux/Pruefprotokoll.txt) · [Prüfprotokoll 0.9](Kernel/Pruefprotokoll.txt)
 
 **Auf dem Mac** laufen Desktop und Terminal im virtuellen Vierkern-Rechner von QEMU. `python3 desktop.py --mac-wifi` nutzt auf Wunsch das [bereits verbundene WLAN](Kernel/Mac-WLAN.md). macOS steuert den Funkchip. Die Prüfung der WLAN-Route beim Start bindet die VM nicht dauerhaft an diesen Adapter.
 
@@ -161,8 +165,8 @@ python3 -B demo_apps.py
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
 - **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Projektsuche und die Planung von Projektzielen folgen festen Regeln. Für freie Fragen und für das Erkennen von Routinen nutzt Luma eigene lokale Modelle.
-- **[Web](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet kleine Dokumente bis 8.192 Byte, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
-- **[HTTPS](Kernel/HTTPS.md)** · Bis zu acht vorab festgelegte Ziele mit je einem öffentlichen Serverzertifikat. Ein allgemeiner Zertifikatsspeicher fehlt. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
+- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält Seite, Scrollposition, Verlauf und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet Dokumente bis 64 KiB, einfaches CSS und nach **F7** einen [Teil von JavaScript](Kernel/JavaScript.md). Umfangreiche Websites, Mediendateien und moderne Web-Apps sind nicht abgedeckt.
+- **[HTTPS](Kernel/HTTPS.md)** · Der Gast prüft unterstützte RSA-Ketten gegen [14 ausgewählte Stammzertifikate](Kernel/net/Roots.md). Alternativ lassen sich bis zu acht einzelne Serverzertifikate festlegen. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)
 
@@ -187,7 +191,7 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 |---|---|
 | Konsolenprogramme | 0.9.5 ermöglicht freigegebene Shell-Befehle durch Codex, Projektordner und eine lesende Git-Ansicht. 0.9.4 ergänzt die eigene Shell, Modellanfragen und Änderungen mit Einzelbestätigung. 0.9.3 ergänzt die interaktive [Codex-Sitzung](Kernel/linux/Codex.md). Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
-| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Zertifikatsbindung und ein Teil von JavaScript. |
+| Browser | Eigener Parser, Textlayout, Links und Verlauf im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP, HTTPS mit Kettenprüfung oder Zertifikatsbindung und ein Teil von JavaScript. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
 | Desktop | Sechs isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
 | Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |
@@ -247,6 +251,8 @@ python3 -B test_https.py
 python3 -B test_network.py
 python3 -B test_mac_wifi.py
 python3 -B test_browser.py
+python3 -B test_zunder.py
+python3 -B test_zunder_tls.py
 python3 -B test_wlan.py
 python3 -B llm/fault_check.py
 python3 -B ../Desktop/mark.py --check

@@ -54,7 +54,12 @@ fn lower(c: u64) -> u64 {
 }
 fn key_matches(id: u64, query: u64) -> bool {
     // Keep an ASCII alias for keyboards without a matching input method.
-    prefix(name(id), query) || prefix(app_name(id).ptr_for(0) as u64, query)
+    prefix(name(id), query)
+        || prefix(app_name(id).ptr_for(0) as u64, query)
+        || (id == WEB
+            && (prefix(crate::text::phrases::WEB.addr(), query)
+                || prefix(crate::text::phrases::WEB.ptr_for(0) as u64, query)
+                || prefix(crate::text::phrases::BROWSER.addr(), query)))
 }
 fn prefix(mut p: u64, query: u64) -> bool {
     let mut i = 0u64;
@@ -393,7 +398,15 @@ impl Desktop {
         let minute = local_minute();
         if login::active() {
             let hot_lock = inside(self.mx, self.my, 177, 10, 42, 42);
-            glass(177, 10, 42, 42, 21, 0x092536, if hot_lock { 224 } else { 158 });
+            glass(
+                177,
+                10,
+                42,
+                42,
+                21,
+                0x092536,
+                if hot_lock { 224 } else { 158 },
+            );
             // A closed shackle in the same profile as the top bar buttons.
             panel(192, 20, 12, 14, 6, INK);
             panel(194, 22, 8, 10, 4, 0x1e3e52);
@@ -412,7 +425,12 @@ impl Desktop {
             0x092536,
             if hot == 15 { 200 } else { 125 },
         );
-        emblem(left - 30, 19, WEB, if net != 0 { 0x98ffe8 } else { INK });
+        emblem(
+            left - 30,
+            19,
+            WEB,
+            if net >= 1 && net <= 3 { 0x98ffe8 } else { INK },
+        );
         styled(left, 25, status, 16, INK, REGULAR);
         if minute < 1440 {
             rect(1257, 23, 1, 16, 0x8eacad);

@@ -100,15 +100,15 @@ Mit `fly script new Karte form` öffnest du ein Formular in einem eigenen Fenste
 
 Über **App erweitern** erstellst du nach einer [Vorschau](LumaScript-Extend.png) eine Kopie mit den zuletzt gespeicherten Daten. Das Beispiel [Atlas](../Kernel/scripts/Atlas.md) lässt sich mit `Ergaenze eine Liste` um Projektschritte erweitern. [Hinweise zur Laufwerkskompatibilität](../Kernel/LumaFS.md#app-zustände-von-lumascript).
 
-## Aufgaben und Web
+## Aufgaben und Zunder
 
 `ziel Aurora Was ist ein Kernel?` lässt Luma einen Projektordner einrichten, die Frage beantworten und eine Kopie anlegen. `aufgaben` zeigt die erreichten Schritte. F10 hält den Auftrag zwischen zwei Aktionen an.
 
 Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.md Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
-**F9** öffnet den eigenen [Textbrowser](../Kernel/Browser.md). Zurück, Vor, Start, Adresse und Los liegen in einer Zeile. **Strg+T** öffnet einen weiteren Tab und **Strg+F** die Seitensuche. Mit den Pfeiltasten nach oben und unten scrollen. Die Startseite und die drei internen Anleitungen benötigen keine Netzwerkverbindung. Die Dateien-App übergibt HTML-Dokumente bis 8.192 Bytes direkt an den Browser. Im Browser schaltet F7 [JavaScript](../Kernel/JavaScript.md) für die aktuelle Seite ein oder aus. Das Testnetz unterstützt HTTP und über VirtIO-Ethernet auch [HTTPS mit bis zu acht vorgegebenen Zielen](../Kernel/HTTPS.md). Für den Mac gibt es die Option [`--mac-wifi`](../Kernel/Mac-WLAN.md).
+**F9** öffnet [Zunder](../Kernel/Browser.md). Die Anleitungen und lokale HTML-Dateien bis 64 KiB kannst du offline lesen. Wähle **Internet aktivieren**, gib eine Domain ein und bestätige mit **Enter**. Zunder ergänzt [HTTPS](../Kernel/HTTPS.md) und lädt die Seite im Hintergrund. Mit **Strg+T** öffnest du einen weiteren Tab und mit **Strg+F** die Seitensuche. **Esc** stoppt einen laufenden Abruf. **F7** schaltet die [JavaScript-Teilmenge](../Kernel/JavaScript.md) für das aktuelle Dokument ein oder aus. Die virtuelle Netzwerkkarte nutzt die Verbindung des Macs, einschließlich [WLAN](../Kernel/Mac-WLAN.md).
 
-![Web mit drei geöffneten Tabs](LumaOS-0.9.5-Web.png)
+![Zunder mit geprüfter HTTPS-Verbindung](Zunder-https.png)
 
 ## Fenster
 
@@ -120,7 +120,7 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 | Quadratsymbol oder F11 | Maximieren oder die vorherige Größe und Position wiederherstellen |
 | Klick auf ein Fenster oder Tab | Fokus wechseln und Fenster nach vorn holen |
 | `x` oder Esc | Fenster ausblenden. Bei aktivem Dateidialog bricht Esc zuerst den Dialog ab. |
-| F9 | Web öffnen |
+| F9 | Zunder öffnen |
 | F10 | Die aktuelle Agentenaufgabe beenden |
 | F12 | Das serielle WLAN-Modul abmelden |
 | F1 bis F5 | Hilfe, Notizen, System, Dateien oder Luma öffnen |

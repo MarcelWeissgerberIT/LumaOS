@@ -1,4 +1,4 @@
-//! EL0 text browser. Pages 3 and 4 hold a single document.
+//! Zunder runs in EL0. Pages 32 through 47 hold the active document.
 //! Visible lines store only offsets into that document.
 //! F7 enables inline scripts. Additional resources require user action.
 use super::*;
@@ -37,7 +37,7 @@ const LINE_BUF: u64 = 1024;
 const TOP: u64 = 154;
 const STEP: u64 = 24;
 const FIELD: u64 = 8192;
-const BODY: u64 = 12288;
+const BODY: u64 = WEB_BODY_PAGE * 4096;
 
 fn copy(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
@@ -660,8 +660,14 @@ fn address(ui: &App, p: u64, n: u64) {
     set(ui.s + EDIT_LEN, n);
 }
 fn request(ui: &App, n: u64) {
-    set(ui.d + LEN, n);
-    ui.request(FETCH, 0, n);
+    let local = n >= 7 && eq(ui.d + FIELD, 7, ptr!(b"luma://\0"));
+    if !local && get(ui.d + NETWORK) == 4 {
+        // Enabling the adapter never implicitly sends the address.
+        set(ui.s + BACK, 0);
+        return;
+    }
+    let ticket = if local { 0u64 } else { tabs::begin(ui) };
+    ui.request(FETCH, ticket, n);
 }
 fn link(ui: &App, meta: u64) {
     let n = (meta >> 16) & 65535;
@@ -748,8 +754,10 @@ fn link(ui: &App, meta: u64) {
 
 fn draw(ui: &App, rows: u64) {
     let s = ui.s;
+    // Reserve drawing commands for protocol and network controls before
+    // laying out an untrusted page with potentially many styled rows.
+    footer(ui, rows);
     if toolbar(ui, rows) {
-        footer(ui, 0, rows);
         return;
     }
     let mut off = get(s + SCROLL);
@@ -770,7 +778,6 @@ fn draw(ui: &App, rows: u64) {
     ui.panel(18, 149, ui.w - 36, ui.h - 215, 8, INK);
     if start::visible(ui) {
         start::page(ui);
-        footer(ui, 0, rows);
         return;
     }
     let total = layout(ui, off, rows, 0);
@@ -825,10 +832,14 @@ fn draw(ui: &App, rows: u64) {
             MINT,
         );
     }
-    footer(ui, last, rows);
+    scroll_position(ui, last);
 }
 pub fn update(ui: &App) {
     tabs::init(ui);
+    if ui.ev == WEB_CANCEL {
+        tabs::cancel_all(ui);
+        return;
+    }
     if ui.ev == FLOW_TAB {
         // Save the previous tab including its address draft and find query.
         // A full browser never replaces a document to admit a workflow.
@@ -848,6 +859,12 @@ pub fn update(ui: &App) {
         receive(ui);
     } else if ui.ev == DRAW {
         draw(ui, rows);
+    } else if network_click(ui) {
+        return;
+    } else if tabs::loading(ui) {
+        if !tabs::handle(ui) {
+            loading_input(ui);
+        }
     } else if find::handle(ui, rows) || tabs::handle(ui) || navigation(ui, rows) {
         return;
     } else if ui.key(134) {

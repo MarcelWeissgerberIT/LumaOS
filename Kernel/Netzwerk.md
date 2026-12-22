@@ -1,24 +1,25 @@
-# LumaOS 0.9 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.2 · VirtIO-Netz, HTTP und HTTPS
 
-LumaOS startet standardmäßig ohne Netzwerkgerät. Die internen Seiten von [Web](Browser.md) und lokale HTML-Dateien aus [LumaFS](LumaFS.md) bleiben nutzbar. Die folgenden Befehle gelten im Verzeichnis `Kernel`.
+Die Mac-App stellt im Finder ein virtuelles Netzwerkgerät bereit. Erst **F9 → Internet aktivieren** erlaubt Anfragen für die aktuelle Sitzung. Beim Quellstart ohne Optionen fehlt der Adapter. Die internen Seiten von [Zunder](Browser.md) und lokale HTML-Dateien aus [LumaFS](LumaFS.md) bleiben nutzbar. Die folgenden Befehle gelten im Verzeichnis `Kernel`.
 
 | Start | Verfügbare Abrufe |
 |---|---|
 | `python3 desktop.py` | Nur lokale Inhalte |
 | `python3 desktop.py --mac-wifi` | Gastnetz über die beim Start geprüfte [WLAN-Route des Macs](Mac-WLAN.md) |
-| `python3 desktop.py --network` | HTTP über VirtIO-Ethernet |
+| `python3 desktop.py --zunder` | HTTP und HTTPS nach Freigabe in Zunder |
+| `python3 desktop.py --network` | HTTP und HTTPS über VirtIO-Ethernet ab Start |
 | `python3 desktop.py --network --tls-host 10.0.2.2:8443 --tls-cert ./server.pem` | HTTP sowie HTTPS für genau das vorgegebene Ziel über VirtIO-Ethernet |
 | `python3 desktop.py --wifi-serial /dev/cu.usbserial-ESP32` | HTTP über ein externes ESP32-Modul mit ESP-AT. Den Gerätepfad anpassen. |
 
 **F9** öffnet Web. Die vollständige Adresse eingeben und mit **Enter** oder **Los** bestätigen. Für den Kernelmonitor `python3 launch.py --monitor` mit denselben Netzwerkoptionen starten. Dort **f** drücken und nach `URL>` die Adresse mit Enter bestätigen.
 
-`--network`, `--mac-wifi` und `--wifi-serial` schließen sich aus. Auch der Dateiimport und -export über den Starter erfordern einen getrennten Start ohne Netzwerk. Um wieder offline zu arbeiten, die Netzwerkoptionen beim nächsten Start weglassen.
+`--zunder`, `--network`, `--mac-wifi` und `--wifi-serial` schließen sich aus. Auch der Dateiimport und -export über den Starter erfordern einen getrennten Start ohne Netzwerk. Um wieder offline zu arbeiten, die Netzwerkoptionen beim nächsten Start weglassen.
 
 ## Verbindung wählen
 
 **HTTP** verwendet ohne Portangabe Port 80. Die Verbindung ist unverschlüsselt und prüft keine Serveridentität. Keine Zugangsdaten oder privaten Inhalte übertragen. QEMUs virtuelles Netzwerk kann auch Dienste auf dem Host und im lokalen Netz erreichen.
 
-**HTTPS** verwendet standardmäßig Port 443. Für den Beispielbefehl oben muss auf dem Host bereits ein passender TLS-Server für `https://10.0.2.2:8443/` laufen. Der [Starter](launch.py) akzeptiert mit `--network` oder `--mac-wifi` bis zu acht Zuordnungen über `--tls-pin HOST[:PORT]=DATEI`. Für ein Ziel kann auch das bisherige Paar `--tls-host HOST[:PORT]` und `--tls-cert DATEI` verwendet werden. Als Datei dient das vorab geprüfte öffentliche Serverzertifikat in DER- oder PEM-Form. Der Gast prüft das konfigurierte Ziel und das Zertifikat bereits vor der Namensauflösung. Beim Verbindungsaufbau muss der Server genau dieses Zertifikat vorlegen und den zugehörigen Schlüssel nachweisen. Der Gast verwendet keinen allgemeinen Zertifikatsspeicher. Einzelheiten und Einschränkungen stehen unter [HTTPS mit TLS 1.3](HTTPS.md).
+**HTTPS** verwendet standardmäßig Port 443. Bei VirtIO prüft der Gast unterstützte Zertifikatsketten gegen die [mitgelieferten Wurzeln](net/Roots.md). Wer eigene Serverzertifikate angibt, wechselt für die ganze Sitzung zur ausschließlichen Zertifikatsbindung. Für den Beispielbefehl oben muss auf dem Host bereits ein passender TLS-Server für `https://10.0.2.2:8443/` laufen. Der [Starter](launch.py) akzeptiert mit `--network` oder `--mac-wifi` bis zu acht Zuordnungen über `--tls-pin HOST[:PORT]=DATEI`. Für ein Ziel kann auch das bisherige Paar `--tls-host HOST[:PORT]` und `--tls-cert DATEI` verwendet werden. Als Datei dient das vorab geprüfte öffentliche Serverzertifikat in DER- oder PEM-Form. Der Gast prüft das konfigurierte Ziel und das Zertifikat bereits vor der Namensauflösung. Beim Verbindungsaufbau muss der Server genau dieses Zertifikat vorlegen und den zugehörigen Schlüssel nachweisen. In diesem Modus bleiben die Stammzertifikate ungenutzt. Einzelheiten und Einschränkungen stehen unter [HTTPS mit TLS 1.3](HTTPS.md).
 
 Der Zertifikatseintrag gilt nur für HTTPS. Er beschränkt HTTP-Abrufe nicht auf diesen Host. Ein HTTPS-Fehler führt zum Abbruch. Ein ausdrücklich bestätigter HTTP-Link wird weiterhin im Klartext geladen. Die Namensauflösung über DNS bleibt auch bei HTTPS unverschlüsselt.
 
@@ -68,13 +69,13 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 | URL | `http://` und `https://`, bis 512 Byte, druckbares ASCII ohne Leerzeichen und Benutzerinformationen |
 | Ziel | DNS-Name oder IPv4-Adresse, optionaler Port von 1 bis 65.535. Pfad und Suchparameter werden übertragen. Der Teil ab `#` bleibt lokal. |
 | HTTP-Kopf | Bis 8.192 Byte |
-| Dokument | Bis 8.192 Byte nach Entfernen der Chunk-Kodierung |
-| Empfangspuffer | Bis 65.535 Byte für die HTTP-Nachricht einschließlich Kopf und Chunk-Rahmen. Bei HTTPS zählen die entschlüsselten HTTP-Daten. |
+| Dokument | Bis 65.536 Byte nach Entfernen der Chunk-Kodierung |
+| Empfangspuffer | Bis 131.072 Byte für die HTTP-Nachricht einschließlich Kopf und Chunk-Rahmen. Bei HTTPS zählen die entschlüsselten HTTP-Daten. |
 | Netzwerk | Ein VirtIO-Netzgerät, IPv4, Ethernet ohne VLAN, keine IP-Fragmentierung |
-| Abrufe | Ein GET zur Zeit, keine Hintergrundabrufe und keine automatischen Weiterleitungen |
+| Abrufe | Ein aktiver GET, drei Auftragsplätze, keine automatischen Weiterleitungen oder Unteranfragen |
 | Nicht unterstützt | IPv6, Cookies, HTTP-Authentifizierung, komprimierte Antworten und Nachladen von Medien |
 
-Während eines synchronen Abrufs wartet die Oberfläche. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Die Anzeige einer Seite aktiviert keine Skripte. **F7** gibt im Desktop den [JavaScript-Interpreter](JavaScript.md) nur für das aktuelle Dokument frei. Skripte haben keinen Netzwerkzugriff. Beim Neuladen und beim Wechsel zu einer anderen Seite ist die Freigabe wieder aus.
+Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Die Anzeige einer Seite aktiviert keine Skripte. **F7** gibt im Desktop den [JavaScript-Interpreter](JavaScript.md) nur für das aktuelle Dokument frei. Skripte haben keinen Netzwerkzugriff. Beim Neuladen und beim Wechsel zu einer anderen Seite ist die Freigabe wieder aus.
 
 ## Status im Kernelmonitor
 
@@ -97,7 +98,7 @@ Während eines synchronen Abrufs wartet die Oberfläche. Die Auflösung der Ethe
 
 ## Prüfungen
 
-Der [Netzwerktest](test_network.py) prüft den Offline-Start, einen normalen Aufruf, die Trennung von Anfrage und Fragment, Chunk-Kodierung mit Zusatzfeldern, einen Abschluss durch Verbindungsende, eine leere Seite und eine Seite mit genau 8.192 Byte. Zu große, fehlerhafte, unvollständige und komprimierte Antworten werden abgewiesen. Auf eine Weiterleitung folgt keine zweite Anfrage.
+Der [Netzwerktest](test_network.py) prüft den Offline-Start, einen normalen Aufruf, die Trennung von Anfrage und Fragment, Chunk-Kodierung mit Zusatzfeldern, einen Abschluss durch Verbindungsende, eine leere Seite und eine Seite mit genau 65.536 Byte. Zu große, fehlerhafte, unvollständige und komprimierte Antworten werden abgewiesen. Auf eine Weiterleitung folgt keine zweite Anfrage.
 
 Ein zweiter Teil verbindet QEMU über ein lokales Socketpaar mit einer synthetischen Gegenstelle. Dafür gibt es keinen Weg zum öffentlichen Netz. Er prüft eine komprimierte DNS-Antwort mit Alias, eine unzulässige Rückreferenz, das Routing zu einer Adresse außerhalb des Gastsubnetzes, einen abgewiesenen Verbindungsaufbau, ein verlorenes erstes SYN, eine kleine maximale Segmentgröße, eine fehlerhafte Prüfsumme, doppelte, überlappende und vertauschte Segmente sowie den Überlauf einer 32-Bit-Sequenznummer.
 

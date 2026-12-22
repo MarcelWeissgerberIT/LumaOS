@@ -152,7 +152,7 @@ pub(super) fn resolve(host: u64, len: u64) -> u64 {
     let id = ticks() & 65535;
     let n = query(host, len, id);
     let mut attempt = 0u64;
-    while attempt < 2 {
+    while attempt < 2 && !crate::browser::cooperate() {
         let udp = link::PAYLOAD;
         put16(udp, local);
         put16(udp + 2, 53);
@@ -163,7 +163,7 @@ pub(super) fn resolve(host: u64, len: u64) -> u64 {
         }
         let deadline = ticks() + second();
         let mut p = 0u64;
-        while ticks() < deadline {
+        while ticks() < deadline && !crate::browser::cooperate() {
             let size = link::packet(DNS, 17, deadline, &mut p);
             if size == 0 {
                 break;

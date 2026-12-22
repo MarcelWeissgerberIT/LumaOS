@@ -44,7 +44,7 @@ impl Client {
     }
 
     fn recv(&self, until: u64, p: &mut u64) -> u64 {
-        while ticks() < until {
+        while ticks() < until && !crate::browser::cooperate() {
             let n = link::packet(self.peer, 6, until, p);
             if n == 0 {
                 break;
@@ -92,7 +92,7 @@ impl Client {
     fn connect(&mut self) -> bool {
         let mut attempt = 0u64;
         let mut p = 0u64;
-        while attempt < 3 {
+        while attempt < 3 && !crate::browser::cooperate() {
             if !self.send(SYN, 0, 0) {
                 return false;
             }
@@ -164,7 +164,7 @@ impl Client {
         let mut retries = 0u64;
         let mut p = 0u64;
         let end = ticks() + second() * if secure { 12 } else { 6 };
-        while ticks() < end {
+        while ticks() < end && !crate::browser::cooperate() {
             let left = size - sent;
             let n = if left > self.mss { self.mss } else { left };
             if n > 0 {
@@ -179,7 +179,7 @@ impl Client {
             } else {
                 deadline
             };
-            while ticks() < until {
+            while ticks() < until && !crate::browser::cooperate() {
                 let len = self.recv(until, &mut p);
                 if len == 0 {
                     break;

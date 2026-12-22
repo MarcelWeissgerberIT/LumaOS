@@ -84,9 +84,9 @@ fn allowed(ui: &App) -> bool {
     (n > 7 && eq(site, 7, ptr!(b"http://\0")) && get(ui.d + TLS_OK) == 0)
         || (n > 8 && eq(site, 8, ptr!(b"https://\0")) && get(ui.d + TLS_OK) == 1)
 }
-pub(super) fn badge(ui: &App) -> bool {
+pub(super) fn badge(ui: &App) {
     if !allowed(ui) {
-        return false;
+        return;
     }
     let state = get(ui.d + STATE);
     let label = match state {
@@ -97,9 +97,11 @@ pub(super) fn badge(ui: &App) -> bool {
         EMPTY => web::NO_INLINE_JS.addr(),
         _ => web::JS_BLOCKED.addr(),
     };
-    ui.panel(ui.w - 228, ui.h - 45, 205, 32, 12, INK);
+    let width = if ui.w < 700 { 149u64 } else { 205u64 };
+    let x = ui.w - width - 211;
+    ui.panel(x, ui.h - 45, width, 32, 12, INK);
     ui.panel(
-        ui.w - 217,
+        x + 11,
         ui.h - 33,
         8,
         8,
@@ -112,8 +114,11 @@ pub(super) fn badge(ui: &App) -> bool {
             0xc8612e
         },
     );
-    ui.label(ui.w - 202, ui.h - 36, WHITE, label);
-    true
+    if ui.w < 700 {
+        ui.small(x + 26, ui.h - 35, WHITE, label);
+    } else {
+        ui.label(x + 26, ui.h - 36, WHITE, label);
+    }
 }
 
 // Only the matching closing tag ends raw text. In particular, a comparison

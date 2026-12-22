@@ -1,4 +1,4 @@
-# Luma Code · 0.10.1
+# Luma Code · 0.10.2
 
 [Deutsch](#deutsch) · [English](#english) · [Rust](Rust.md) · [LumaScript](LumaScript.md) · [Git](git_bundle.rs)
 
@@ -80,7 +80,7 @@ A project holds 1–8 regular UTF-8 files of up to 4096 bytes each, with no subf
 
 ### GitHub transfer
 
-Install the **full Mac app 0.10.1** for the host commands. A guest update alone supplies the new IDE and compiler. Set up the app once, close the VM before each transfer, and unlock LumaFS when prompted. The launcher uses macOS Git over HTTPS and the `osxkeychain` helper. Custom Git settings and GitHub CLI sessions are not inherited. Substitute your own repository, new folder name and exact bundle name.
+Install the **full Mac app 0.10.1 or later** for the host commands. A guest update alone supplies the new IDE and compiler. Set up the app once, close the VM before each transfer, and unlock LumaFS when prompted. The launcher uses macOS Git over HTTPS and the `osxkeychain` helper. Custom Git settings and GitHub CLI sessions are not inherited. Substitute your own repository, new folder name and exact bundle name.
 
 ```sh
 LUMA=/Applications/LumaOS.app/Contents/MacOS/LumaOS

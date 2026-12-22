@@ -1,4 +1,4 @@
-//! TLS 1.3 for one confirmed HTTP request. One selected server certificate
+//! TLS 1.3 for one HTTP request. A bounded RSA path or one selected pin
 //! per destination, X25519, RSA-PSS and TLS_CHACHA20_POLY1305_SHA256.
 //! RFC 8446 §§4, 5 and 7. No resumption, 0-RTT or protocol switching.
 use super::*;
@@ -6,6 +6,10 @@ use super::*;
 mod cert;
 #[path = "tls/hash.rs"]
 pub(crate) mod hash;
+#[path = "tls/rsa.rs"]
+mod rsa;
+#[path = "tls/wide.rs"]
+mod wide;
 #[path = "tls/x25519.rs"]
 mod x25519;
 use hash::{expand, mac, sha};
@@ -111,9 +115,56 @@ fn valid_list() -> bool {
     }
     true
 }
+// Alternative to the explicit leaf pin list. Trusted launcher data, not
+// network input. Epoch/count and lengths are LE u64, each DER padded to 8.
+const ROOTS: u64 = 0xc904_0000;
+const ROOT_LIMIT: u64 = 0x20_0000;
+fn aligned(n: u64) -> u64 {
+    (n + 7) & (LIMIT - 7)
+}
+fn root_size() -> u64 {
+    let count = at(ROOTS + 16);
+    if !eq(ROOTS, b"LUMA_CA1" as *const _ as u64, 8)
+        || at(ROOTS + 8) < 1577836800
+        || at(ROOTS + 8) > 7258118400
+        || count == 0
+        || count > 256
+    {
+        return 0;
+    }
+    let mut i = 0u64;
+    let mut p = ROOTS + 24;
+    while i < count {
+        if p > ROOTS + ROOT_LIMIT - 8 {
+            return 0;
+        }
+        let n = at(p);
+        if n < 256 || n > 8192 {
+            return 0;
+        }
+        p = p + 8 + aligned(n);
+        if p > ROOTS + ROOT_LIMIT {
+            return 0;
+        }
+        i = i + 1;
+    }
+    p - ROOTS
+}
+pub(super) fn public_roots() -> bool {
+    at(TRUST) == 1 && at(ROOTS) != 0
+}
+pub(super) fn start_clock() {
+    save(WHEN, ticks());
+}
+fn now() -> u64 {
+    at(TRUST + 32) + crate::paint::div(ticks() - at(WHEN), second())
+}
 // Only report the number of committed pages. No certificate bytes or
 // destination identifiers are exposed to the monitor.
 pub(super) fn ram_bytes() -> u64 {
+    if public_roots() {
+        return PINS - TRUST + ((root_size() + 4095) & (LIMIT - 4095));
+    }
     let n = at(PINS + 8);
     if at(TRUST) != 1 || n == 0 || n > MAX_PINS {
         return 0;
@@ -132,7 +183,11 @@ pub(super) fn init() {
         save(PINS + 8, 1);
         clear(TRUST, SLOT);
     }
-    if !valid_list() {
+    if at(ROOTS) != 0 {
+        if at(PINS) != 0 || root_size() == 0 {
+            return;
+        }
+    } else if !valid_list() {
         return;
     }
     say!(b"TLS SEED\r\n\0");
@@ -141,12 +196,12 @@ pub(super) fn init() {
         set(SEED + i, unsafe { crate::uart_get() });
         i = i + 1;
     }
-    save(WHEN, ticks());
     wipe();
     set(BASE_POINT, 9);
     sha(b"abc" as *const _ as u64, 3, TH);
+    digest(b"abc" as *const _ as u64, 3, TH + 32);
     // FIPS 180-4 and RFC 7748 section 6.1.
-    let ok=!same32(SEED,ZERO)
+    let ok=!same32(SEED,ZERO) && same32(TH,TH+32) && wide::self_test()
         &&same32(TH,b"\xba\x78\x16\xbf\x8f\x01\xcf\xea\x41\x41\x40\xde\x5d\xae\x22\x23\xb0\x03\x61\xa3\x96\x17\x7a\x9c\xb4\x10\xff\x61\xf2\x00\x15\xad" as *const _ as u64)
         &&x25519::compute(b"\x77\x07\x6d\x0a\x73\x18\xa5\x7d\x3c\x16\xc1\x72\x51\xb2\x66\x45\xdf\x4c\x2f\x87\xeb\xc0\x99\x2a\xb1\x77\xfb\xa5\x1d\xb9\x2c\x2a" as *const _ as u64,BASE_POINT,TH)
         &&same32(TH,b"\x85\x20\xf0\x09\x89\x30\xa7\x54\x74\x8b\x7d\xdc\xb4\x3e\xf7\x5a\x0d\xbf\x3a\x0d\x26\x38\x1a\xf4\xeb\xa4\xa9\x8e\xaa\x9b\x4e\x6a" as *const _ as u64);
@@ -178,6 +233,18 @@ pub(super) fn authorize(t: &http::Target) -> u64 {
     }
     // The browser runs serially. Clear the last selection before each connection.
     clear(TRUST + 8, SLOT - 8);
+    if public_roots() {
+        if t.name_len == 0 || t.name_len > 253 {
+            return 0;
+        }
+        save(TRUST + 16, t.name_len);
+        save(TRUST + 24, t.port);
+        save(TRUST + 32, at(ROOTS + 8));
+        save(TRUST + 40, t.ip);
+        copy(TRUST + NAME_OFFSET, t.host, t.name_len);
+        // Nonzero permits the handshake only. Certificate supplies the key.
+        return 1;
+    }
     if !valid_list() {
         return 0;
     }
@@ -190,8 +257,8 @@ pub(super) fn authorize(t: &http::Target) -> u64 {
     }
     let p = pin(i);
     copy(TRUST + 8, p + 8, 512 - 8 + at(p + 8));
-    let now = at(TRUST + 32) + crate::paint::div(ticks() - at(WHEN), second());
-    cert::modulus(t, now)
+    save(TRUST + 40, t.ip);
+    cert::pinned(now())
 }
 macro_rules! label_key {
     ($secret:expr,$name:literal,$context:expr,$size:expr,$out:expr) => {
@@ -235,6 +302,7 @@ pub(super) fn goodbye() -> u64 {
 pub(super) struct Session {
     stage: u64,
     modulus: u64,
+    key_size: u64,
     seq: u64,
     buffered: u64,
     total: u64,
@@ -249,6 +317,7 @@ impl Session {
         Self {
             stage: 0,
             modulus,
+            key_size: 256,
             seq: 0,
             buffered: 0,
             total: 0,
@@ -277,7 +346,7 @@ impl Session {
         set(p + 43, 1);
         set(p + 44, 0);
         let mut q = p + 47;
-        if t.ip == 0 {
+        if at(TRUST + 40) == 0 {
             put16(q, 0);
             put16(q + 2, 5 + t.name_len);
             put16(q + 4, 3 + t.name_len);
@@ -287,8 +356,8 @@ impl Session {
             q = q + 9 + t.name_len;
         }
         // supported_versions, supported_groups, signature_algorithms, key_share
-        copy(q,b"\x00\x2b\x00\x03\x02\x03\x04\x00\x0a\x00\x04\x00\x02\x00\x1d\x00\x0d\x00\x04\x00\x02\x08\x04\x00\x33\x00\x26\x00\x24\x00\x1d\x00\x20" as *const _ as u64,33);
-        q = q + 33;
+        copy(q,b"\x00\x2b\x00\x03\x02\x03\x04\x00\x0a\x00\x04\x00\x02\x00\x1d\x00\x0d\x00\x0a\x00\x08\x08\x04\x04\x01\x05\x01\x06\x01\x00\x33\x00\x26\x00\x24\x00\x1d\x00\x20" as *const _ as u64,39);
+        q = q + 39;
         set(BASE_POINT, 9);
         if !x25519::compute(SECRET, BASE_POINT, q) {
             return 0;
@@ -374,17 +443,19 @@ impl Session {
         }
         q == p + n
     }
-    fn certificate(&self, p: u64, n: u64) -> bool {
+    fn certificate(&mut self, p: u64, n: u64) -> bool {
         if n < 9 || b(p) != 0 || read24(p + 1) != n - 4 {
             return false;
         }
         let mut q = p + 4;
+        let mut count = 0u64;
         while q + 5 <= p + n {
+            count = count + 1;
             let size = read24(q);
-            if size == 0 || size > p + n - q - 5 {
+            if count > 6 || size == 0 || size > 8192 || size > p + n - q - 5 {
                 return false;
             }
-            if q == p + 4 && (size != at(TRUST + 8) || !eq(q + 3, CERT, size)) {
+            if !public_roots() && q == p + 4 && (size != at(TRUST + 8) || !eq(q + 3, CERT, size)) {
                 return false;
             }
             q = q + 3 + size;
@@ -393,7 +464,14 @@ impl Session {
             }
             q = q + 2;
         }
-        q == p + n
+        if q != p + n {
+            return false;
+        }
+        if public_roots() {
+            self.modulus = cert::path(p + 4, p + n, now(), &mut self.key_size);
+            return self.modulus != 0;
+        }
+        true
     }
     fn finish(&mut self, p: u64) -> bool {
         sha(TRANSCRIPT, self.parsed - 36, TH);
@@ -446,9 +524,10 @@ impl Session {
                 3 => {
                     sha(TRANSCRIPT, msg - TRANSCRIPT, TH);
                     kind == 15
-                        && size == 260
-                        && u32be(data) == 0x08040100
-                        && cert::verify(self.modulus, data + 4, TH)
+                        && size == self.key_size + 4
+                        && u16be(data) == 0x0804
+                        && u16be(data + 2) == self.key_size
+                        && rsa::handshake(self.modulus, self.key_size, data + 4, TH)
                 }
                 4 => kind == 20 && size == 32 && self.parsed == self.total && self.finish(data),
                 _ => false,
@@ -547,6 +626,8 @@ impl Session {
 
 // Reuse the SHA-256 implementation for local ELF admission checks.
 pub(super) fn digest(p: u64, n: u64, out: u64) {
-    hash::sha(p, n, out);
-    wipe();
+    // A browser connection may be suspended during this syscall.
+    const EXTERNAL: u64 = ROOTS + ROOT_LIMIT;
+    hash::digest_at(0, p, n, out, EXTERNAL);
+    clear(EXTERNAL, 704);
 }

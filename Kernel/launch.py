@@ -1,4 +1,4 @@
-"""LumaOS 0.10.1 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.10.2 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time
@@ -467,6 +467,24 @@ def pinned_server(tmp, authority, cert):
     return pinned_servers(tmp, [(authority, cert)])
 
 
+def public_roots(tmp):
+    """Load only the bundled CA table. The guest validates each DER certificate."""
+    source = ROOT / 'net/roots.bin'
+    if not stat.S_ISREG(source.lstat().st_mode):
+        raise ValueError('Missing TLS trust anchors')
+    with source.open('rb') as stream:
+        raw = stream.read((2 << 20) + 1)
+    if (not 24 <= len(raw) <= 2 << 20 or raw[:16] != b'LUMA_CA1' + bytes(8)
+            or not 1 <= struct.unpack_from('<Q', raw, 16)[0] <= 256):
+        raise ValueError('Invalid TLS trust anchors')
+    expected = os.environ.get('LUMA_CA_SHA512')
+    if expected is not None and hashlib.sha512(raw).hexdigest() != expected:
+        raise ValueError('TLS trust anchors differ from the signed desktop')
+    path = tmp / 'tls-roots.bin'
+    path.write_bytes(raw[:8] + struct.pack('<Q', int(time.time())) + raw[16:])
+    return boot.blob(0xc9040000, path)
+
+
 def seed_tls(uart):
     uart.until(b'TLS SEED\r\n', 15)
     uart.send(secrets.token_bytes(32))
@@ -584,8 +602,10 @@ def start(opts, disk=DISK, password=ask):
         raise ValueError('Das Exportziel existiert bereits.')
     moving = incoming is not None or outgoing is not None
     targets = pin_targets(opts)
-    tls = bool(targets)
-    network = opts.network or opts.mac_wifi
+    zunder = getattr(opts, 'zunder', False)
+    if zunder and opts.terminal:
+        raise ValueError('Zunder network activation requires the desktop')
+    network = opts.network or opts.mac_wifi or zunder
     if app_mode and (network or opts.wifi_serial or opts.model or opts.monitor):
         raise ValueError('App-Befehle offline ohne Zusatzmodell oder Monitor starten.')
     if moving and (network or opts.wifi_serial):
@@ -624,8 +644,8 @@ def start(opts, disk=DISK, password=ask):
             args += boot.flag(0xc300d080, service)
         if guest_login and not opts.windowed:
             args += viewport_flags()
-        if tls:
-            args += pinned_servers(tmp, targets)
+        if zunder:
+            args += boot.flag(0xc300d098, 1)
         if installing:
             args += app_launch.install(tmp, opts.install_app, opts.name)
             args += ['-display', 'none']
@@ -665,8 +685,11 @@ def start(opts, disk=DISK, password=ask):
                 args += import_previous(disk.parent)
             if opts.mac_wifi:
                 args += mac_wifi()
+            if network:
+                # A pin list is exclusive. Never broaden it with CA trust.
+                args += pinned_servers(tmp, targets) if targets else public_roots(tmp)
             diagnostics = app_launch.diagnostics(tmp) if installing or cmd is not None else contextlib.nullcontext()
-            with diagnostics as log, running(args + drive(actual), tmp, key, opts.wifi_serial, tls, log,
+            with diagnostics as log, running(args + drive(actual), tmp, key, opts.wifi_serial, network, log,
                                             guest_login=guest_login, enroll=enroll) as uart:
                 if installing:
                     app_launch.check_install(uart)
@@ -700,7 +723,7 @@ def start(opts, disk=DISK, password=ask):
                 if (guest_login or prompt) and not opts.language and not selection.saved(preference):
                     selection.save(preference, language)
                 print(words['UNLOCKED'] + '  ' + str(disk), flush=True)
-                if network or opts.wifi_serial:
+                if opts.network or opts.mac_wifi or opts.wifi_serial:
                     print(words['HTTP'], flush=True)
                 if opts.terminal:
                     uart.until(b'release A/B')
@@ -761,6 +784,8 @@ def options(terminal=False, *, desktop=False, language='en'):
     p.add_argument('--tokens', type=int, default=8, help=words['CLI_TOKENS'])
     p.add_argument('--cores', type=int, choices=(1, 4), default=0, help=words['CLI_CORES'])
     net = p.add_mutually_exclusive_group()
+    if desktop:
+        net.add_argument('--zunder', action='store_true', help=words['CLI_ZUNDER'])
     net.add_argument('--network', action='store_true', help=words['CLI_NETWORK'])
     net.add_argument('--mac-wifi', action='store_true', help=words['CLI_MAC_WIFI'])
     net.add_argument('--wifi-serial', type=Path, metavar=words['CLI_DEVICE'], help=words['CLI_WIFI_SERIAL'])

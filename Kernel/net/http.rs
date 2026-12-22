@@ -1,7 +1,7 @@
 //! HTTP/1.1 uses explicit Connection: close and RFC 9112 message framing.
 //! No cookies, redirects, authentication or subresources.
 use super::*;
-const BODY: u64 = BASE + 0x41000;
+const BODY: u64 = BASE + 0x50000;
 const HEAD_MAX: u64 = 8192;
 
 pub(super) struct Target {

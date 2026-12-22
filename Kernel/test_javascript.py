@@ -77,7 +77,7 @@ for path, code in {
 }.items():
     CASES[path] = BASE + '<script>' + code + '</script>'
 edge = '<script>' + WRITE + "'Wert 42';</script>"
-CASES['/edge'] = BASE.ljust(8192-len(edge)) + edge
+CASES['/edge'] = BASE.ljust(65536-len(edge)) + edge
 
 
 class Page(BaseHTTPRequestHandler):
@@ -95,7 +95,7 @@ class Page(BaseHTTPRequestHandler):
 
 
 def glyphs(frame, row):
-    x, y = (1024, 639) if row < 0 else (394, 253 + 24 * row)
+    x, y = (836, 639) if row < 0 else (394, 253 + 24 * row)
     data = desktop.crop(frame, x, y, 170, 14)
     # Text und Status verwenden dieselbe Schrift und dieselbe dunkle Farbe.
     # Der Schwellwert lässt geringe Unterschiede am geglätteten Rand zu.

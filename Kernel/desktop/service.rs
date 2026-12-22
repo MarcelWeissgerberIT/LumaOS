@@ -760,8 +760,12 @@ impl Desktop {
         }
         let mut reply = 0u64;
         let mut extra = 0u64;
-        if id == NOTES && self.front() == NOTES && op >= CODE_RUN && op <= CODE_FILE_OPEN
-            && (ev == KEY || ev == CLICK) && n <= 4096
+        if id == NOTES
+            && self.front() == NOTES
+            && op >= CODE_RUN
+            && op <= CODE_FILE_OPEN
+            && (ev == KEY || ev == CLICK)
+            && n <= 4096
             && (self.document == 0 || lumafs::size(self.document) <= 4096)
         {
             let previous = pulse_resources::enter(self.notes.proc.mode());
@@ -774,21 +778,53 @@ impl Desktop {
             crate::hex(reply);
             crate::newline();
         } else if id == WEB
+            && self.front() == WEB
+            && op == WEB_CONNECT
+            && ev == CLICK
+            && a >= self.web.w - 198
+            && a < self.web.w - 20
+            && b >= self.web.h - 48
+            && b < self.web.h - 10
+            && n == 0
+            && ((arg == 1 && crate::browser::network() == 4)
+                || (arg == 0 && crate::browser::network() == 1))
+        {
+            if arg == 0 {
+                crate::browser::cancel();
+                say!(b"ZUNDER OFFLINE\r\n\0");
+            } else {
+                say!(b"ZUNDER ONLINE\r\n\0");
+            }
+            crate::net::enable(arg == 1);
+            return;
+        } else if id == WEB
             && op == FETCH
             && (ev == CLICK || (ev == KEY && (a == 13 || a == 140 || a == 142)))
         {
-            let page = crate::browser::fetch(
-                &self.web.proc,
-                n,
-                (ev == KEY && a == 13)
-                    || (ev == CLICK
-                        && a >= self.web.w - 100
-                        && a < self.web.w - 20
-                        && b >= 70
-                        && b < 110),
-            );
-            reply = page.n;
-            extra = page.status;
+            if arg == 0 {
+                let page = crate::browser::fetch(&self.web.proc, n, false);
+                reply = page.n;
+                extra = page.status;
+            } else {
+                let explicit = self.front() == WEB
+                    && ((ev == KEY && a == 13)
+                        || (ev == CLICK
+                            && a >= self.web.w - 100
+                            && a < self.web.w - 20
+                            && b >= 70
+                            && b < 110));
+                let status = if explicit {
+                    crate::browser::enqueue(&self.web.proc, arg, n)
+                } else {
+                    7
+                };
+                if status == 0 {
+                    return;
+                }
+                set(d + TLS_OK, 0);
+                reply = 0;
+                extra = status;
+            }
         } else if id == NOTES
             && op == BROWSE
             && self.document != 0

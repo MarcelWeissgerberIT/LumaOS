@@ -168,6 +168,9 @@ impl Desktop {
     }
 
     fn stop_window(&mut self, id: u64, frames: &mut Frames) {
+        if id == WEB {
+            crate::browser::cancel();
+        }
         if is_script(id) {
             self.edit_script(id).stop(frames);
         } else {

@@ -1,4 +1,4 @@
-//! Synchronous HTTP client for the optional VirtIO network device.
+//! Cooperative HTTP client for the optional VirtIO network device.
 //! CPU 0 handles one explicit fetch at a time. No background connections.
 //! IPv4 configuration for QEMU user networking without DHCP.
 use crate::memory::{byte, put, read, write};
@@ -29,7 +29,7 @@ const OUT: u64 = BASE + 0x20000 + 12;
 const IN: u64 = BASE + 0x21000;
 const REQUEST: u64 = BASE + 0x22000;
 const RESPONSE: u64 = BASE + 0x30000;
-const WINDOW: u64 = 65535;
+const WINDOW: u64 = 131072;
 const OUR_IP: u64 = 0x0a00_020f;
 const GATEWAY: u64 = 0x0a00_0202;
 const DNS: u64 = 0x0a00_0203;
@@ -150,7 +150,22 @@ pub fn init() {
     save(DEVICE, dev);
     say!(b"NET READY virtio-net IPv4=10.0.2.15\r\n\0");
 }
+pub fn start_clock() {
+    tls::start_clock();
+}
+pub fn tls_public() -> bool {
+    tls::public_roots()
+}
+const GATE: u64 = 0xc300_d098;
 pub fn online() -> bool {
+    ready() && at(GATE) == 0
+}
+pub fn enable(enabled: bool) {
+    if ready() {
+        save(GATE, if enabled { 0 } else { 1 });
+    }
+}
+pub fn ready() -> bool {
     crate::smp::id() == 0 && at(DEVICE) != 0 && virtio::reg(at(DEVICE), 0x70) == 15
 }
 pub fn ram_bytes() -> u64 {
@@ -159,8 +174,8 @@ pub fn ram_bytes() -> u64 {
         return state;
     }
     // Two queues and 32 receive buffers, then TX, input, request,
-    // DNS, two body pages and the response buffer.
-    state + 6 * 4096 + 65536 + 6 * 4096 + 65536
+    // DNS, decoded body and encoded response buffer.
+    state + 6 * 4096 + 65536 + 4 * 4096 + 65536 + WINDOW
 }
 pub fn status() -> u64 {
     at(STATUS)
@@ -180,13 +195,13 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     tls::wipe();
     // Clear only the private working copies. The device still owns the
     // receive ring. Wait for DMA to complete before clearing transmit data.
-    let mut p = if online() { OUT - 12 } else { IN };
+    let mut p = if ready() { OUT - 12 } else { IN };
     while p < BASE + 0x24000 {
         save(p, 0);
         p = p + 8;
     }
     p = RESPONSE;
-    while p < BASE + 0x43000 {
+    while p < BASE + 0x60000 {
         save(p, 0);
         p = p + 8;
     }
@@ -230,7 +245,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
         return error(4);
     }
     let size = target.request();
-    let limit = if cap > 8192 { 8192 } else { cap };
+    let limit = if cap > 65536 { 65536 } else { cap };
     tcp::fetch(&target, size, dst, limit, modulus)
 }
 

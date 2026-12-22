@@ -61,6 +61,7 @@ fn transmit(n: u64) -> bool {
             }
             break;
         }
+        crate::browser::cooperate();
         idle();
     }
     // Never reuse the buffer while DMA status is unknown.
@@ -74,7 +75,7 @@ fn receive(deadline: u64) -> u64 {
     if dev == 0 {
         return 0;
     }
-    while ticks() < deadline {
+    while ticks() < deadline && !crate::browser::cooperate() {
         let done = virtio::pop(dev, RX, N);
         if done == 0 {
             idle();
@@ -150,7 +151,7 @@ pub(super) fn route(peer: u64) -> bool {
         GATEWAY
     };
     let mut attempts = 0u64;
-    while attempts < 3 {
+    while attempts < 3 && !crate::browser::cooperate() {
         if !arp(hop, false) {
             return false;
         }

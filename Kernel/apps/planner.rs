@@ -165,7 +165,10 @@ pub fn plan(d: u64) -> u64 {
             FILES
         } else if is!(arg, len, lexicon::LUMA.ptr()) {
             LUMA
-        } else if is!(arg, len, lexicon::WEB.ptr()) || is!(arg, len, lexicon::BROWSER.ptr()) {
+        } else if is!(arg, len, lexicon::WEB.ptr())
+            || is!(arg, len, lexicon::BROWSER.ptr())
+            || is!(arg, len, b"zunder\0")
+        {
             WEB
         } else {
             return INVALID;

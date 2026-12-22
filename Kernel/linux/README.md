@@ -1,4 +1,4 @@
-# ARM64-Programme in LumaOS 0.10.1
+# ARM64-Programme in LumaOS 0.10.2
 
 Die folgenden deutschen Konsolenbeispiele verwenden `--language de`. Auf Englisch heißen die interaktiven Befehle `list`, `start NAME`, `remove NAME` und `exit`. Beide Sprachfassungen verwenden dieselben installierten Programme.
 
@@ -16,7 +16,7 @@ Die zweite Zeile stammt aus der installierten Datei. Die App-Konsole kennzeichne
 
 ## Demo auf einem temporären Laufwerk
 
-Alle Beispiele beginnen im Verzeichnis `Kernel`. Für einen frischen Git-Klon gelten die [Build-Voraussetzungen](../README.md#start). Bei einem bereits gebauten 0.10.1-Kernel entfällt die erste Zeile. Die Demo benötigt Python und QEMU auf dem Entwicklungsrechner.
+Alle Beispiele beginnen im Verzeichnis `Kernel`. Für einen frischen Git-Klon gelten die [Build-Voraussetzungen](../README.md#start). Bei einem bereits gebauten 0.10.2-Kernel entfällt die erste Zeile. Die Demo benötigt Python und QEMU auf dem Entwicklungsrechner.
 
 ```sh
 sh build.sh

@@ -1,10 +1,31 @@
-# HTTPS im LumaOS-Testnetz
+# HTTPS mit Zunder
 
-LumaOS 0.9 kann kleine HTML-Seiten von bis zu acht vorher festgelegten HTTPS-Zielen laden. Das Netzwerk ist beim normalen Start aus. Für den Test arbeiten der [TLS-Client](net/tls.rs), der [TCP-Treiber](net/tcp.rs) und der [HTTP-Parser](net/http.rs) im ARM64-Gast. Es gibt keinen HTTPS-Proxy auf dem Entwicklungsrechner.
+Ab LumaOS 0.10.2 prüft Zunder Zertifikatsketten im ARM64-Gast. Für unterstützte Webseiten genügen ein Netzwerkzugang und die [14 mitgelieferten Stammzertifikate](net/Roots.md). Der [TCP-Treiber](net/tcp.rs), der [TLS-Client](net/tls.rs) und der [HTTP-Parser](net/http.rs) laufen in LumaOS. Der Host stellt die Netzwerkverbindung bereit. Er terminiert die TLS-Verbindung nicht.
 
-**Experimenteller Stand.** Verwende nur Testdaten. Die Implementierung hat keine unabhängige Sicherheitsprüfung durchlaufen. Sie besitzt keinen öffentlichen Zertifikatsspeicher. Wer ein Serverzertifikat hinterlegt, muss dessen Herkunft und Zuordnung vorab über einen vertrauenswürdigen Weg prüfen. Das gilt auch beim Erneuern eines abgelaufenen Zertifikats.
+**Experimenteller Stand.** Verwende nur Testdaten. Die Implementierung hat keine unabhängige Sicherheitsprüfung durchlaufen. Sie prüft weder Widerrufe über CRL oder OCSP noch Certificate Transparency. Die begrenzte Auswahl an Stammzertifikaten, Signaturverfahren und Verschlüsselungsverfahren schließt einen Teil der Webseiten aus.
+
+## Eine öffentliche Seite öffnen
+
+Im Verzeichnis `Kernel` den Gast mit Netzwerk starten.
+
+```sh
+sh build.sh
+python3 -B desktop.py --network
+```
+
+1. **F9** öffnet Zunder. Bei einem Start mit vorbereitetem, aber deaktiviertem Netzwerk in Zunder zuerst die Verbindung aktivieren.
+2. **Strg+L** wählt die Adresszeile aus. `example.org` eingeben und **Enter** drücken. Zunder ergänzt auf dem Desktop `https://`.
+3. Nach erfolgreicher Prüfung erscheint **HTTPS geprüft** oder **HTTPS / Zertifikat geprüft**. Während des Ladens bleiben die übrigen Fenster bedienbar. **Esc** bricht den Abruf ab.
+
+Für den Kernelmonitor `python3 -B launch.py --monitor --network` aufrufen, **f** drücken und die vollständige Adresse `https://example.org/` eingeben. Die Meldung `BROWSER TLS1.3 CA PASS` bestätigt den TLS-Aufbau über ein Stammzertifikat. Der HTTP-Status folgt separat. Beispielsweise bedeutet `0xc8` HTTP 200. Auch ein Server mit gültigem Zertifikat kann eine Umleitung oder einen Fehler liefern. Zunder folgt Umleitungen nicht automatisch.
+
+**Datenschutz.** DNS-Abfrage, Zieladresse und Servername im TLS-Verbindungsaufbau bleiben sichtbar. Zunder wechselt bei einem TLS-Fehler nicht selbstständig auf HTTP. Eine ausdrücklich eingegebene `http://`-Adresse ist unverschlüsselt. [JavaScript](JavaScript.md) bleibt bis zur Freigabe mit **F7** deaktiviert.
 
 ## Einen Dienst festlegen
+
+Für eigene Testdienste lässt sich beim Start das öffentliche Serverzertifikat hinterlegen. Prüfe die Herkunft, den Namen und das Zertifikat vorher auf einem vertrauenswürdigen Weg. Nach einem Zertifikatswechsel ist eine neue Zuordnung erforderlich.
+
+Mit dem ersten Pin gilt für HTTPS ausschließlich die Liste zugeordneter Server. Es gibt keinen Rückfall auf die öffentliche Liste der Stammzertifikate. Die Liste schränkt separate HTTP-Abrufe nicht ein.
 
 Im Verzeichnis `Kernel` ein einzelnes **öffentliches Serverzertifikat** im Format PEM oder DER übergeben. Aus dem Gast ist ein lokaler Testdienst am Loopback des QEMU-Hosts über `10.0.2.2` erreichbar. In diesem Beispiel muss das Zertifikat diese IP-Adresse als IP-Eintrag im Subject Alternative Name (SAN) enthalten. Der angegebene Port ist Teil der Freigabe. Der private Schlüssel verbleibt auf dem Server.
 
@@ -12,7 +33,7 @@ Im Verzeichnis `Kernel` ein einzelnes **öffentliches Serverzertifikat** im Form
 python3 -B desktop.py --network --tls-host 10.0.2.2:8443 --tls-cert /pfad/zum/server.pem
 ```
 
-Mit **F9** Web öffnen, `https://10.0.2.2:8443/` eingeben und Enter drücken. Nach einem erfolgreichen Abruf erscheint `HTTPS  /  Zertifikat geprüft`. [JavaScript](JavaScript.md) bleibt bis zu einer Freigabe mit F7 deaktiviert. Für das Terminal dieselben Optionen an `python3 -B launch.py --monitor` übergeben und mit `f` eine Adresse eingeben.
+Mit **F9** Zunder öffnen, `https://10.0.2.2:8443/` eingeben und Enter drücken. Im Kernelmonitor bestätigt `BROWSER TLS1.3 PIN PASS` die Prüfung per Pin.
 
 ## Mehrere Dienste in Tabs verwenden
 
@@ -28,37 +49,46 @@ Mit **F9** die Seite `https://10.0.2.2:8443/` laden, dann **Strg+T** drücken un
 
 Ohne Port gilt 443. Groß- und Kleinschreibung im Hostnamen unterscheiden keine Ziele. Doppelte Zuordnungen oder ein neuntes Ziel verhindern den Start. Die bisherige Kombination `--tls-host` und `--tls-cert` kann gemeinsam mit `--tls-pin` verwendet werden und zählt als ein Ziel. Zum Freischalten des Netzwerks ist `--network` oder [`--mac-wifi`](Mac-WLAN.md) erforderlich.
 
-Der Pin bindet nur HTTPS an das gewählte Ziel. **Ein separat eingegebener HTTP-Aufruf bleibt möglich und ist unverschlüsselt.** Der Netzwerkmodus schaltet keine Firewall für andere Adressen ein. Bei DNS-Namen sind Namensauflösung und der Servername im Verbindungsaufbau sichtbar. Der Browser wechselt bei einem TLS-Fehler nicht selbstständig auf HTTP.
-
-## Automatischer Test ohne eigenen Server
+## Automatische Tests
 
 ```sh
 sh build.sh
+python3 -B test_zunder_tls.py
 python3 -B test_https.py
 ```
 
-[Der Test](test_https.py) erzeugt kurzlebige Testzertifikate mit `openssl req` und startet mit `node:tls` unabhängige Gegenstellen auf `127.0.0.1` an freien Ports. Dafür müssen `openssl` mit `-addext` und Node.js mit TLS 1.3 auf dem Entwicklungsrechner verfügbar sein. Beide Werkzeuge dienen nur dem Test und werden nicht in LumaOS eingebunden. Der Test verwendet einen eigenen temporären Datenträger.
+Diese Tests benötigen keinen Internetzugang. Sie erstellen einen temporären Datenträger und kurzlebige Testzertifikate. Auf dem Entwicklungsrechner müssen `openssl` mit `-addext` und Node.js mit TLS 1.3 verfügbar sein. Die Testserver laufen auf `127.0.0.1` an freien Ports. Beide Werkzeuge dienen nur dem Test und werden nicht in LumaOS eingebunden.
+
+[Der Test für Zertifikatsketten](test_zunder_tls.py) prüft alle drei RSA-Schlüssellängen und alle drei Ausstellersignaturen. Nur die beiden gültigen Ketten dürfen einen GET auslösen. Der Test umfasst einen unbekannten Stamm mit gleichem Namen, fehlende Zwischenzertifikate, falsche Namen oder Berechtigungen, überschrittene Pfadlänge, kritische Erweiterungen und Must-Staple.
+
+[Der Pin-Test](test_https.py) prüft die Einschränkung auf einzeln freigegebene Dienste.
 
 - Im Kernelmonitor lädt der Gast die Ziele an Position eins und acht, lehnt einen unbekannten Port ab und wechselt zurück zum ersten Ziel. Ein weiterer Start vertauscht beide Zertifikate. Die Serverprotokolle dürfen nur die drei freigegebenen GET-Anfragen enthalten.
 - Zwei Abrufe mit einem einzelnen Pin prüfen getrennte Sitzungen. Die Antwortteile kommen in mehreren Schreibvorgängen. Die zweite Seite hat kein Längenfeld und erfordert ein authentifiziertes `close_notify`.
 - Ein abweichender Port, ein falscher SAN, ein anderes Zertifikat und Testzeiten vor oder nach der Gültigkeit dürfen keinen HTTP-Aufruf beim Server auslösen. Die Hostuhr bleibt unverändert.
 - Auf dem Desktop lädt der Browser eine Vergleichsseite, prüft einen zweiten Dienst in einem neuen Tab, lehnt einen unbekannten Port ab und lädt nach dem Tabwechsel die interaktive Seite vom ersten Dienst. Der Test vergleicht nach F7 und einem Mausklick den Bildschirminhalt mit den erwarteten Textzeilen. Beide Serverprotokolle werden auf die erwarteten GET-Anfragen geprüft.
 
+Für einen zusätzlichen [Desktop-Test mit Internetzugriff](test_zunder.py) `python3 -B test_zunder.py --public` ausführen. Er ruft `https://example.org/` und `https://www.rfc-editor.org/robots.txt` ab und erwartet in beiden Fällen die Prüfung per Stammzertifikat und HTTP 200. Die Erreichbarkeit und die Zertifikatsketten der Gegenstellen können sich ändern.
+
 ## Unterstütztes Profil
 
 | Bereich | Umfang |
 |---|---|
-| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 8.192 Byte Dokumentinhalt |
+| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 64 KiB Dokumentinhalt |
 | Protokoll | [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) mit `TLS_CHACHA20_POLY1305_SHA256`, ohne Sitzungswiederaufnahme, 0-RTT oder Protokollwechsel |
 | Schlüssel | [X25519](net/tls/x25519.rs) nach [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748.html), [HMAC und HKDF](net/tls/hash.rs) nach [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869.html), [ChaCha20-Poly1305](crypto.rs) nach [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439.html) |
-| Servernachweis | Exaktes DER-Blatt bis 8.192 Byte, RSA-Schlüssel mit 2.048 Bit und Exponent 65.537. [CertificateVerify](net/tls/cert.rs) mit [RSA-PSS](https://www.rfc-editor.org/rfc/rfc8017.html) und SHA-256 sowie ein gültiges Finished sind vor dem GET erforderlich. |
-| Zertifikatsprofil | Teilmenge von [X.509](https://www.rfc-editor.org/rfc/rfc5280.html) mit Gültigkeitsintervall und [Namensprüfung](https://www.rfc-editor.org/rfc/rfc9525.html) über exakten DNS- oder IPv4-SAN. Keine Wildcards oder Rückfälle auf den Common Name. Key Usage und Extended Key Usage müssen, soweit vorhanden, Signaturen und Serverauthentifizierung erlauben. |
-| Vertrauensgrenze | Der Pin ist die Vertrauensgrundlage. Keine Prüfung einer öffentlichen Zertifikatskette, der Ausstellersignatur oder von Widerrufen. Der [Starter](launch.py) liefert die UTC-Startzeit und 32 Zufallsbytes aus dem Host. Der Gast zählt die Zeit mit dem ARM-Timer weiter. |
+| Servernachweis | [CertificateVerify](net/tls/rsa.rs) mit [RSA-PSS](https://www.rfc-editor.org/rfc/rfc8017.html) und SHA-256 sowie ein gültiges Finished sind vor dem GET erforderlich. |
+| Öffentliche Zertifikatskette | Blatt und bis zu drei geordnete Zwischenzertifikate. Die Prüfung endet an einem lokalen Stammzertifikat. Jedes DER-Zertifikat darf bis zu 8.192 Byte belegen. RSA mit 2.048, 3.072 oder 4.096 Bit und Exponent 65.537. Ausstellersignaturen mit PKCS#1 v1.5 und SHA-256, SHA-384 oder SHA-512. Kein ECDSA und kein Nachladen fehlender Zertifikate. |
+| Zertifikatsprüfung | [Teilmenge von X.509](net/tls/cert.rs) nach [RFC 5280](https://www.rfc-editor.org/rfc/rfc5280.html). Prüfung von Gültigkeit, Ausstellername, Signatur, CA-Berechtigung, Pfadlänge und Schlüsselverwendung. Nicht unterstützte kritische Erweiterungen, Namens- und Richtlinienbeschränkungen und [TLS Feature](https://www.rfc-editor.org/rfc/rfc7633.html) führen zum Abbruch. |
+| [Namensprüfung](https://www.rfc-editor.org/rfc/rfc9525.html) | DNS- oder IPv4-SAN für den ursprünglich eingegebenen Host. Im öffentlichen Modus darf `*` genau ein vollständiges linkes DNS-Label vor einem mindestens zweiteiligen Suffix ersetzen. Kein Rückgriff auf den Common Name. |
+| Pin | Exaktes, lokal festgelegtes Blatt mit 2.048-Bit-RSA und exaktem SAN. Die Prüfung von Zeitraum, Schlüsselverwendung und Servernachweis bleibt aktiv. Das hinterlegte Blatt selbst begründet das Vertrauen. Seine Ausstellersignatur wird nicht geprüft. |
 
-Die TLS-Daten beginnen im privaten Kernelbereich bei `0xc9000000`. Die Tabelle der öffentlichen Freigaben belegt ab `0xc9020000` einen Kopf von 16 Byte und höchstens acht Einträge zu je 12.288 Byte. Die erste freie Adresse dahinter ist `0xc9038010`. Beim bisherigen Einzelformat übernimmt der Gast den Eintrag beim Start in dieselbe Tabelle. Die Auswahl für den jeweils nächsten Abruf ersetzt die vorherige Kopie im Arbeitsfeld. Der Startwert kommt über eine Pipe und bleibt getrennt vom öffentlichen Zertifikatsabbild. Bei aktivierter Option laufen vor dem ersten Abruf Selbsttests für SHA-256 und X25519. Der Gast leitet für jeden Aufbau getrennte Werte für Zufallsfeld, privaten Schlüssel und nächsten Startwert ab. Nach dem Aufruf leert er den TLS-Arbeitsbereich. Die Startumgebung einschließlich des Emulators bleibt vertrauenswürdig vorausgesetzt.
+Der [Starter](launch.py) liefert die UTC-Startzeit und 32 Zufallsbytes aus dem Host. Der Gast zählt die Zeit mit dem ARM-Timer weiter. Die Startumgebung einschließlich des Emulators und die Uhrzeit müssen vertrauenswürdig sein. Der Startwert kommt über eine Pipe und bleibt getrennt vom öffentlichen Zertifikatsabbild. Vor dem ersten Abruf laufen Selbsttests für SHA-256, SHA-384, SHA-512 und X25519. Der Gast leitet für jeden Aufbau getrennte Werte für Zufallsfeld, privaten Schlüssel und nächsten Startwert ab. Nach dem Aufruf leert er den TLS-Arbeitsbereich.
+
+Die TLS-Daten beginnen im privaten Kernelbereich bei `0xc9000000`. Die Pin-Tabelle belegt ab `0xc9020000` einen Kopf von 16 Byte und höchstens acht Einträge zu je 12.288 Byte. Alternativ liest der Gast ab `0xc9040000` die Stammzertifikate in einem Bereich von höchstens 2 MiB. Das Format `LUMA_CA1` enthält den UTC-Zeitstempel und die Anzahl der Zertifikate. Jedem DER-Eintrag geht die Länge voraus, danach folgt eine Auffüllung auf acht Byte. Alle Zahlen sind 64 Bit breit und in Little Endian gespeichert. Ab `0xc9240000` verwendet die lokale SHA-256-Prüfung einen separaten Arbeitsbereich, damit sie pausierte Browser-Verbindungen nicht verändert.
 
 | Status im Kernelmonitor | Bedeutung |
 |---|---|
-| `0xa` | Ziel, Port, Zertifikatsprofil oder Zeit passen nicht zur Freigabe. |
-| `0xb` | Der TLS-Aufbau oder die Prüfung der Datensätze ist fehlgeschlagen. |
+| `0xa` | TLS ist nicht aktiv oder Ziel, Port, Zertifikatsprofil oder Zeit passen nicht zum Pin. |
+| `0xb` | Der TLS-Aufbau, die Zertifikatskette oder die Prüfung der Datensätze ist fehlgeschlagen. |
 | `0xc` | Der serielle WLAN-Pfad unterstützt in diesem Stand nur HTTP. |

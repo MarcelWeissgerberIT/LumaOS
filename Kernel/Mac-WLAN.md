@@ -17,7 +17,7 @@ Der Starter meldet die erfolgreiche Prüfung im Terminal. Falls er die WLAN-Rout
 
 Auf dem Desktop öffnet **F9** den Browser. Für einen öffentlichen Funktionstest `http://example.com/` eingeben und bestätigen. Im Textmonitor zuerst **f** drücken, nach `URL>` dieselbe Adresse eingeben und die Eingabetaste drücken. Der Test ist freiwillig. Der Start selbst sendet keine Anfrage an die Beispielseite.
 
-**HTTP ist unverschlüsselt.** Keine Zugangsdaten, privaten Adressen oder vertraulichen Suchbegriffe eingeben. Ein Abruf überträgt die angeforderte Adresse an die Gegenstelle und kann eine DNS-Abfrage auslösen. Für den vorhandenen HTTPS-Modus gelten die gleichen Optionen für ein vorab geprüftes Serverzertifikat wie bei `--network`.
+**HTTP ist unverschlüsselt.** Keine Zugangsdaten, privaten Adressen oder vertraulichen Suchbegriffe eingeben. Ein Abruf überträgt die angeforderte Adresse an die Gegenstelle und kann eine DNS-Abfrage auslösen. Bei [HTTPS](HTTPS.md) prüft Zunder unterstützte RSA-Ketten gegen die eingebauten Stammzertifikate. Die gleichen Optionen wie bei `--network` erlauben die Bindung an einzelne Server.
 
 ## Prüfung und Grenzen
 

@@ -1,12 +1,15 @@
-//! Three documents share one EL0 process. Pages 0 through 4 hold the active
-//! document, page 8 tracks tabs and page 9 holds forward history. Each tab
-//! has a private copy including JS bindings, starting at page 10.
+//! Three documents share one EL0 process. Pages 0 to 2 hold active state,
+//! page 8 tracks tabs and page 9 holds forward history. Each tab has a
+//! private copy including JS bindings from page 10 and HTML from page 48.
 //! Kernel events and drawing commands stay in place during tab switches.
 use super::*;
 const INDEX: u64 = 8 * 4096;
 const COUNT_TABS: u64 = INDEX + 8;
+const NEXT_TICKET: u64 = INDEX + 16;
 const FIRST: u64 = 10 * 4096;
-const SPAN: u64 = 6 * 4096;
+const SAVED_FORWARD: u64 = 3 * 4096;
+const SPAN: u64 = SAVED_FORWARD + 4096;
+const FIND_W: u64 = 90;
 const TITLE: u64 = 768;
 const TITLE_LEN: u64 = 224;
 const TAB_Y: u64 = 116;
@@ -14,6 +17,45 @@ const MAX_TABS: u64 = 3;
 pub(super) const FORWARD: u64 = 9 * 4096;
 fn addr(ui: &App, i: u64) -> u64 {
     ui.d + FIRST + i * SPAN
+}
+fn body(ui: &App, i: u64) -> u64 {
+    ui.d + BODY + (i + 1) * BODY_LIMIT
+}
+fn ticket(ui: &App, i: u64) -> u64 {
+    ui.d + WEB_LIVE + i * 8
+}
+pub(super) fn loading(ui: &App) -> bool {
+    get(ui.d + WEB_PENDING) != 0
+}
+pub(super) fn begin(ui: &App) -> u64 {
+    let mut next = get(ui.d + NEXT_TICKET) + 1;
+    if next == 0 {
+        next = 1;
+    }
+    set(ui.d + NEXT_TICKET, next);
+    set(ticket(ui, get(ui.d + INDEX)), next);
+    set(ui.d + WEB_PENDING, next);
+    next
+}
+pub(super) fn finish(ui: &App) {
+    set(ticket(ui, get(ui.d + INDEX)), 0);
+    set(ui.d + WEB_PENDING, 0);
+}
+pub(super) fn cancel_all(ui: &App) {
+    let mut i = 0u64;
+    while i < get(ui.d + COUNT_TABS) {
+        if get(ticket(ui, i)) != 0 {
+            let d = if i == get(ui.d + INDEX) {
+                ui.d
+            } else {
+                addr(ui, i)
+            };
+            cancel_address(d);
+            set(ticket(ui, i), 0);
+        }
+        i = i + 1;
+    }
+    set(ui.d + WEB_PENDING, 0);
 }
 fn move64(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
@@ -30,18 +72,24 @@ fn erase(dst: u64, n: u64) {
     }
 }
 fn save(ui: &App) {
-    let p = addr(ui, get(ui.d + INDEX));
+    let i = get(ui.d + INDEX);
+    let p = addr(ui, i);
+    move64(body(ui, i), ui.d + BODY, BODY_LIMIT);
     set(p, get(ui.d + TLS_OK));
-    move64(p + 512, ui.d + 512, 20480 - 512);
-    move64(p + 20480, ui.d + FORWARD, 4096);
+    move64(p + 512, ui.d + 512, SAVED_FORWARD - 512);
+    move64(p + SAVED_FORWARD, ui.d + FORWARD, 4096);
 }
 fn restore(ui: &App, i: u64) {
     let p = addr(ui, i);
     set(ui.d + INDEX, i);
+    set(ui.d + WEB_PENDING, get(ticket(ui, i)));
+    move64(ui.d + BODY, body(ui, i), BODY_LIMIT);
+    erase(body(ui, i), BODY_LIMIT);
     set(ui.d + TLS_OK, get(p));
-    move64(ui.d + 512, p + 512, 20480 - 512);
-    move64(ui.d + FORWARD, p + 20480, 4096);
+    move64(ui.d + 512, p + 512, SAVED_FORWARD - 512);
+    move64(ui.d + FORWARD, p + SAVED_FORWARD, 4096);
     erase(p, SPAN);
+    set(ui.d + LEN, get(ui.s + EDIT_LEN));
     set(ui.s + 128, 0);
     css::prepare(ui);
 }
@@ -81,9 +129,13 @@ fn close(ui: &App, idx: u64) {
     let mut i = idx;
     while i + 1 < count {
         move64(addr(ui, i), addr(ui, i + 1), SPAN);
+        move64(body(ui, i), body(ui, i + 1), BODY_LIMIT);
+        set(ticket(ui, i), get(ticket(ui, i + 1)));
         i = i + 1;
     }
     erase(addr(ui, count - 1), SPAN);
+    erase(body(ui, count - 1), BODY_LIMIT);
+    set(ticket(ui, count - 1), 0);
     if count > 1 {
         set(ui.d + COUNT_TABS, count - 1);
         restore(
@@ -99,7 +151,9 @@ fn close(ui: &App, idx: u64) {
     }
 }
 fn width(ui: &App) -> u64 {
-    min(244, div(ui.w - 145, get(ui.d + COUNT_TABS)))
+    let count = get(ui.d + COUNT_TABS);
+    let add = if count < MAX_TABS { 42u64 } else { 0 };
+    min(244, div(ui.w - FIND_W - 44 - add, count))
 }
 pub(super) fn handle(ui: &App) -> bool {
     if ui.key(20) || ui.key(23) {
@@ -121,9 +175,9 @@ pub(super) fn handle(ui: &App) -> bool {
             save(ui);
             restore(ui, i);
         }
-    } else if ui.a < 20 + w * count + 40 {
+    } else if count < MAX_TABS && ui.a < 20 + w * count + 40 {
         create(ui);
-    } else if ui.a >= ui.w - 86 {
+    } else if ui.a >= ui.w - 20 - FIND_W && !loading(ui) {
         find::toggle(ui);
     }
     true
@@ -171,10 +225,11 @@ pub(super) fn draw(ui: &App) {
         let x = 20 + i * w;
         let mut p = s + TITLE;
         let mut n = get(s + TITLE_LEN);
-        if get(s + STATUS_CODE) == LOCAL_FILE {
+        let pending = get(ticket(ui, i)) != 0;
+        if !pending && get(s + STATUS_CODE) == LOCAL_FILE {
             p = web::TAB_DOCUMENT.addr();
             n = web::TAB_DOCUMENT.len();
-        } else if get(s + STATUS_CODE) == LOCAL_PAGE {
+        } else if !pending && get(s + STATUS_CODE) == LOCAL_PAGE {
             p = d + FIELD + URL_LIMIT + 7;
             let len = get(s + CURRENT);
             if len >= 7 {
@@ -197,9 +252,10 @@ pub(super) fn draw(ui: &App) {
                 p = web::TAB_LUMA.addr();
                 n = web::TAB_LUMA.len();
             }
-        } else if n == 0 {
-            let url = d + FIELD + URL_LIMIT;
-            let len = get(s + CURRENT);
+        } else if pending || n == 0 {
+            n = 0;
+            let url = d + FIELD + if pending { 0 } else { URL_LIMIT };
+            let len = get(s + if pending { EDIT_LEN } else { CURRENT });
             let mut j = if len >= 8 && eq(url, 8, ptr!(b"https://\0")) {
                 8u64
             } else if len >= 7 && eq(url, 7, ptr!(b"http://\0")) {
@@ -224,16 +280,28 @@ pub(super) fn draw(ui: &App) {
         } else {
             ui.control(x, y, w - 5, 30, 10, LIT);
         }
-        ui.record(EMBLEM, x + 7, y + 4, if current { MINT } else { SOFT }, WEB);
-        ui.words(
-            CAPTION,
-            x + 36,
-            y + 9,
-            if current { WHITE } else { SOFT },
-            p,
-            fit(p, n, w - 69),
-            0,
-        );
+        let inset = if pending {
+            ui.panel(x + 10, y + 10, 10, 10, 5, MINT);
+            26u64
+        } else if w < 180 {
+            10
+        } else {
+            ui.record(EMBLEM, x + 7, y + 4, if current { MINT } else { SOFT }, WEB);
+            36
+        };
+        let available = w - inset - 33;
+        let color = if current { WHITE } else { SOFT };
+        let mut visible = fit(p, n, available);
+        if visible < n {
+            visible = fit(p, n, available - 14);
+            ui.label(
+                x + inset + measure(p, visible),
+                y + 9,
+                color,
+                ptr!(b"...\0"),
+            );
+        }
+        ui.words(CAPTION, x + inset, y + 9, color, p, visible, 0);
         if current {
             ui.control(x + w - 32, y + 4, 22, 22, 11, INK);
         }
@@ -244,6 +312,8 @@ pub(super) fn draw(ui: &App) {
         ui.control(23 + w * count, y + 2, 34, 26, 9, LIT);
         ui.center(20 + w * count, y + 9, 40, WHITE, web::ADD_TAB_BUTTON.addr());
     }
-    ui.control(ui.w - 86, y + 2, 66, 26, 9, LIT);
-    ui.center(ui.w - 86, y + 9, 66, MINT, web::FIND.addr());
+    if !loading(ui) {
+        ui.control(ui.w - 20 - FIND_W, y + 2, FIND_W, 26, 9, LIT);
+        ui.center(ui.w - 20 - FIND_W, y + 9, FIND_W, MINT, web::FIND.addr());
+    }
 }

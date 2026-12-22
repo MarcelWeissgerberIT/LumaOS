@@ -12,7 +12,7 @@ Press **P** inside Pulse or enter `pulse resources` in Luma. **T** switches betw
 
 ![Luma Pulse showing per-process RAM, network and drive totals in the ARM64 guest](../Desktop/LumaPulse-Resources.png)
 
-- **Identify an instance.** In `Web #5`, 5 is the process serial. Use `pulse process #5` to look up that exact instance. A bare number selects a stable role, so `pulse process 10` always selects the latest Web instance. Replacing a role resets its current counters. An old serial cannot select its successor.
+- **Identify an instance.** In `Zunder #5`, 5 is the process serial. Use `pulse process #5` to look up that exact instance. A bare number selects a stable role, so `pulse process 10` always selects the latest Web instance. Replacing a role resets its current counters. An old serial cannot select its successor.
 - **RAM and Max.** [The kernel](pulse_resources.rs) counts unique private pages, including stacks, translation tables and runtime data. External programs also own ELF segments, mapped anonymous pages, thread state and their private RAM files. A shared file slot counts once across aliases. On exit, current RAM falls to zero and the peak stays visible until replacement. Shared code, model weights, transfer buffers, caches and LumaDB belong to the system total. The separate scheduler monitor reports its running PIDs' private mapped pages and context with **l** then **m**.
 - **RX, TX, Read, Write.** Rates use completed driver bytes divided by the last full sampling window. A dash in the desktop rate column means no device or no complete interval. The terminal prints raw counters and `window_us`. A short-lived task can finish before the first rate appears. Use totals for exact byte counts.
 - **Attribution.** The kernel records the caller across [desktop service calls](desktop/service.rs), [script actions](desktop/script.rs) and [browser requests](browser.rs). Successful package loads include their drive reads. Failed launches without an instance remain system activity. Network frames and storage blocks can include protocol, metadata and encryption overhead. A cache hit or in-memory file operation produces no device I/O.
@@ -78,7 +78,7 @@ The [Rust driver interface](pulse_accel.rs) runs on CPU 0 in EL1. Call `attach(i
 
 ## Managing a desktop app
 
-1. Select a row by clicking it or pressing **1–8** on the current page. Notes, Help, Files, Luma, Web and the two LumaScript windows support manual control. System hosts Pulse and stays protected. Short-lived workers and completed commands are read-only.
+1. Select a row by clicking it or pressing **1–8** on the current page. Notes, Help, Files, Luma, Zunder and the two LumaScript windows support manual control. System hosts Pulse and stays protected. Short-lived workers and completed commands are read-only.
 2. Choose **End process** (**S**) or **Restart** (**R**). Check the app name and instance number in the [confirmation dialog](../Desktop/LumaPulse-Action.png). Press **Enter** within ten seconds to confirm, or **C** to cancel. Losing focus or leaving the tab cancels the request. The [window manager](desktop/control.rs) checks the selected role, serial and current permissions again before acting.
 3. Ending releases private pages and discards temporary window contents. Save or finish pending edits first. Pulse blocks ending a window with a reported draft or an open Files or Luma dialog. Stopping Luma closes its conversation and Studio session. Background schedules and saved memories survive.
 4. Restarting a running app creates a fresh address space, restores the window state and requests a redraw. To reopen a stopped app, select its row and choose **Start** (**R**). A stopped script can return while its slot and saved source revision still match. Manual actions remain available with the watcher off and do not spend automatic recovery attempts.
@@ -139,7 +139,7 @@ The [kernel recorder](pulse.rs) runs on CPU 0. [Built-in apps](program.rs), the 
 | 6 | Local language model runtime |
 | 7 | Intent classifier for app suggestions |
 | 9 | Agent planner |
-| 10 | Web |
+| 10 | Zunder |
 | 11 | External Linux-compatible ARM64 program |
 | 12–13 | LumaScript windows A and B |
 
@@ -159,9 +159,9 @@ Look for the LumaFLY badge, open its highlighted Pulse button or enter `fly puls
 
 ### Automatic recovery
 
-A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mode. When a Notes, Files, System, Help, Web, Luma or LumaScript window exceeds this deadline, the [window manager](desktop/recovery.rs) asks the LumaFLY watcher whether it may restart the program. High CPU usage, a slow sample, a normal error and a trapped instruction do not authorize a restart.
+A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mode. When a Notes, Files, System, Help, Zunder, Luma or LumaScript window exceeds this deadline, the [window manager](desktop/recovery.rs) asks the LumaFLY watcher whether it may restart the program. High CPU usage, a slow sample, a normal error and a trapped instruction do not authorize a restart.
 
-1. Before delivery, EL1 copies the window's private state to a single temporary area at `0xce100000` (up to 128 KiB). The app cannot access that area. The copy is scrubbed when the event finishes.
+1. Before delivery, EL1 copies the window's private state to a single temporary area at `0xce100000` (up to 384 KiB). The app cannot access that area. The copy is scrubbed when the event finishes.
 2. On timeout, the kernel discards any pending action, invalidates the old translations, scrubs and reuses the process's own frames, and builds a fresh address space, stack and register set. The process receives a new serial. It recovers the previous window state, including edits made before the failed event.
 3. Only a passive load, reply or view notification can be redelivered. The interrupted keystroke or click is dropped. A redraw under the normal deadline must succeed. The kernel ignores any action requested by the recovery calls.
 4. Two attempts are allowed per role in a rolling 60-second window. A third timeout in that window or a failed recovery blocks further automatic restarts for the role until reboot. Acknowledgment and toggling the watcher do not reset this limit. Pulse counts successful restarts, including manual restarts, as **+N** by the row when space permits. **Details** reports session totals.
