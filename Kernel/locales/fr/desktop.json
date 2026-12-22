@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Effet de verre",
   "GLASS_EFFECT_HINT": "Voir le fond flouté à travers les fenêtres.",
   "APPEARANCE_DURATION": "Ces réglages restent actifs jusqu'au redémarrage.",
-  "OS_VERSION": "LumaOS 0.10.7",
+  "OS_VERSION": "LumaOS 0.10.8",
   "DEVICE_SUMMARY": "ARM64  ·  4 processeurs  ·  6 apps isolées",
   "FREE_MEMORY": "Mémoire libre",
   "MEMORY_UNIT": "Mio",
@@ -426,5 +426,13 @@
   "IDE_FILE_HINT": "Avec extension, par exemple calcul.rs.",
   "IDE_LIMIT": "De 1 à 15 caractères parmi A-Z, a-z, 0-9 et . _ -",
   "IDE_RUST_OUTPUT": "Sortie Rust",
-  "IDE_OPEN_HINT": "Ouvrez un fichier du projet dans Fichiers."
+  "IDE_OPEN_HINT": "Ouvrez un fichier du projet dans Fichiers.",
+  "PIN_CREATE": "Créer un code PIN",
+  "PIN_REPEAT": "Confirmer le code PIN",
+  "PIN_ENTER": "Saisir le code PIN",
+  "PIN_HINT": "6 à 12 chiffres. Le site ne reçoit pas votre code.",
+  "PIN_MISMATCH": "Les codes diffèrent. Recommencez.",
+  "PIN_WRONG": "Code PIN incorrect. Réessayez.",
+  "PIN_EXPIRED": "Demande expirée. Échap pour fermer.",
+  "PIN_LOCKED": "Code PIN bloqué. Réessayez plus tard."
 }

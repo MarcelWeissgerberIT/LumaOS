@@ -117,8 +117,10 @@
   "AUTH_NEW": "Anmeldeschlüssel erstellen",
   "AUTH_USE": "Mit Schlüssel anmelden",
   "AUTH_SITE": "Für diese Website",
-  "AUTH_SCOPE": "An das LumaOS-Laufwerk gebunden. Ohne PIN oder Biometrie.",
+  "AUTH_SCOPE": "Passkeys nutzen eine lokale PIN auf diesem Laufwerk.",
   "AUTH_HINT": "Leertaste bestätigt. Esc bricht ab.",
   "AUTH_CREATE": "Erstellen",
-  "AUTH_SIGN_IN": "Anmelden"
+  "AUTH_SIGN_IN": "Anmelden",
+  "AUTH_LOCAL": "An das LumaOS-Laufwerk gebunden. Ohne PIN oder Biometrie.",
+  "AUTH_UNKNOWN": "Je nach Schlüssel fragt LumaOS nach deiner PIN."
 }

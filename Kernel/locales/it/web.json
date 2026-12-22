@@ -117,8 +117,10 @@
   "AUTH_NEW": "Crea una chiave di accesso",
   "AUTH_USE": "Accedi con una chiave",
   "AUTH_SITE": "Per questo sito",
-  "AUTH_SCOPE": "Legata al disco LumaOS. Senza PIN o dati biometrici.",
+  "AUTH_SCOPE": "Le passkey usano un PIN locale su questo disco.",
   "AUTH_HINT": "Spazio per confermare. Esc per annullare.",
   "AUTH_CREATE": "Crea",
-  "AUTH_SIGN_IN": "Accedi"
+  "AUTH_SIGN_IN": "Accedi",
+  "AUTH_LOCAL": "Legata al disco LumaOS. Senza PIN o dati biometrici.",
+  "AUTH_UNKNOWN": "LumaOS può richiedere un PIN per questa chiave."
 }

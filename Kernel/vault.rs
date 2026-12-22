@@ -75,7 +75,7 @@ pub fn ram_bytes() -> u64 {
     if !lumafs::encrypted() {
         return 0;
     }
-    2 * page_bytes(meta_len()) + 8192 + BUFFER_SIZE + BLOCK + get(LOOKUP_BYTES)
+    passkeys::BYTES + 2 * page_bytes(meta_len()) + 8192 + BUFFER_SIZE + BLOCK + get(LOOKUP_BYTES)
 }
 const MAP: u64 = PLAIN + PREFIX - NOTE;
 const DATA: u64 = 6 << 20;
@@ -114,7 +114,8 @@ fn private_fits() -> bool {
         && MAP + blocks_count() * 64 <= private_base() - SCRIPT_BYTES
         && PRIVATE07 + PRIVATE_BYTES <= IDENTITY
         && IDENTITY + 32768 <= PLAIN + META07
-        && META07 + EXTRA <= SECOND - FIRST
+        && META07 + EXTRA <= passkeys::OFFSET
+        && passkeys::OFFSET + 4096 <= SECOND - FIRST
         && SECOND + META07 + EXTRA <= DATA
 }
 
@@ -198,6 +199,7 @@ fn zeros(a: u64, n: u64) -> bool {
 }
 pub fn wipe() {
     lumadb::wipe();
+    passkeys::wipe();
     clear(CONTROL + 8, 48);
     clear(KEY, 64);
     if mode() {
@@ -498,6 +500,8 @@ pub fn mount(dev: u64, template: u64) -> bool {
 
 #[path = "vault/credential.rs"]
 mod credential;
+#[path = "vault/passkeys.rs"]
+pub(crate) mod passkeys;
 pub(crate) use self::credential::webauthn_key;
 
 #[path = "vault/blocks.rs"]

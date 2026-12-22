@@ -6,6 +6,7 @@ const LENGTH: u64 = 16;
 const FIRST: u64 = 64;
 const SECOND: u64 = FIRST + URL_LIMIT;
 const RETURN_LEN: u64 = 24;
+const PIN_EXPECTED: u64 = 24; // Only for WebAuthn, mutually exclusive with OAuth.
 const POST_META: u64 = 32;
 const PAGE_NO: u64 = 40;
 const PAGES: u64 = 48;
@@ -81,6 +82,12 @@ pub(super) fn prepare(ui: &App) {
         copy(a + FIRST, url, size);
         copy(ui.d + WEB_URL_PAGE * 4096, url, size);
         copy(ui.d + WEB_POST_PAGE * 4096, p, WEB_AUTH_BYTES);
+        // An explicit ID can refer to either a legacy key or a passkey.
+        // Do not probe the credential store until the user consents.
+        set(
+            a + PIN_EXPECTED,
+            (get(p + 48) != 0 || (kind == 2 && get(p + 32) == 0)) as u64,
+        );
         tabs::erase(p, WEB_AUTH_BYTES);
         set(a + LENGTH, size);
         set(a + POST_META, kind);
@@ -421,7 +428,14 @@ fn auth_review(ui: &App, a: u64) {
     ui.panel(34, 190, ui.w - 68, 46 + count * 22, 10, 0xf0f8f6);
     ui.strong(48, 200, MINT, web::AUTH_SITE.addr());
     rows(ui, a + FIRST, get(a + LENGTH), 0, count, 225);
-    ui.small(40, bottom + 8, SOFT, web::AUTH_SCOPE.addr());
+    let scope = if get(a + PIN_EXPECTED) != 0 {
+        web::AUTH_SCOPE.addr()
+    } else if create {
+        web::AUTH_LOCAL.addr()
+    } else {
+        web::AUTH_UNKNOWN.addr()
+    };
+    ui.small(40, bottom + 8, SOFT, scope);
     ui.button(
         ui.w - 184,
         ui.h - 116,

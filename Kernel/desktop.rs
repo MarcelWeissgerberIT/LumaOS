@@ -4,6 +4,7 @@ mod code;
 mod control;
 pub(crate) mod login;
 mod login_view;
+pub(crate) mod passkey;
 mod recovery;
 mod script;
 mod service;

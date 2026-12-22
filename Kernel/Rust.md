@@ -1,4 +1,4 @@
-# Rust in Luma Code · 0.10.7
+# Rust in Luma Code · 0.10.8
 
 [English](#english) · [Deutsch](#deutsch) · [Examples / Beispiele](#examples--beispiele) · [Diagnostics / Diagnose](#diagnostics--diagnose)
 

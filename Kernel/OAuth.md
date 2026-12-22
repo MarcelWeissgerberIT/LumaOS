@@ -1,10 +1,10 @@
-# OAuth-Anmeldung in Zunder 0.10.7
+# OAuth-Anmeldung in Zunder 0.10.8
 
 [English](#english) · [Browser bedienen](Browser.md) · [Sitzungen](Sessions.md)
 
 Zunder unterstützt einen OAuth-2.0-Ablauf für Web-Apps mit eigenem Server. Der Browser öffnet die Anmeldeseite eines zweiten HTTPS-Dienstes. Der Server der Web-App tauscht den Autorisierungscode mit PKCE ein, liest das freigegebene Profil und richtet eine lokale Sitzung ein. OAuth regelt die Freigabe. Die Zuordnung zu einem Benutzerkonto ist Aufgabe der Web-App. Zunder prüft keine OpenID-Connect-ID-Tokens.
 
-**Neu in 0.10.7** ist die Anmeldung über mehrere Seiten. Im Gasttest startet ein bestätigtes Formular die Anmeldung. Nach der Kontoauswahl lädt Zunder die Einwilligungsseite. Erst wenn du dort zugestimmt und den Versand bestätigt hast, kehrst du zur App zurück. Die Anmeldung funktioniert im Test mit zwei lokalen HTTPS-Diensten. Verwende nur Wegwerfkonten. Eine unabhängige Sicherheitsprüfung steht aus.
+**Neu in 0.10.8** sind längere Zustandswerte für Web-Apps und weitere Google-Optionen. Ein neuer ARM64-Test führt beide Anbieterprofile von der Kontoauswahl bis zur Sitzung in der Web-App aus. Google und GitHub werden dabei von lokalen Testdiensten simuliert. Die Anmeldung bei den öffentlichen Diensten bleibt offen. Verwende für Tests nur Wegwerfkonten. Eine unabhängige Sicherheitsprüfung steht aus.
 
 ## Anmeldung im Desktop
 
@@ -18,16 +18,16 @@ Zunder unterstützt einen OAuth-2.0-Ablauf für Web-Apps mit eigenem Server. Der
 
 ## Google und GitHub
 
-**Offen bleibt die vollständige Anmeldung bei beiden Anbietern.** Die Profile in [providers.rs](browser/providers.rs) wählen anhand der exakten Autorisierungsadresse aus, welche Parameter Zunder zulässt. Der Name im Dialog bezeichnet den Zielserver. Er bestätigt weder die Identität des App-Betreibers noch die angeforderten Berechtigungen. Die folgenden Bilder zeigen den Freigabedialog mit Anfragen einer lokalen Test-App. Der Test bricht jeweils vor dem Aufruf des Anbieters ab.
+Die Profile in [providers.rs](browser/providers.rs) wählen anhand der exakten Autorisierungsadresse aus, welche Parameter Zunder zulässt. Der Name im Dialog bezeichnet den Zielserver. Er bestätigt weder die Identität des App-Betreibers noch die angeforderten Berechtigungen. Die folgenden Bilder zeigen den Freigabedialog mit Anfragen einer lokalen Test-App. Der Test bricht jeweils vor dem Aufruf des Anbieters ab.
 
 | Google | GitHub |
 | --- | --- |
 | ![Google als Ziel im nativen Zunder-Dialog](../Desktop/Zunder-Google.png) | ![GitHub als Ziel im nativen Zunder-Dialog](../Desktop/Zunder-GitHub.png) |
 
-- Für [Google OAuth für Webanwendungen](https://developers.google.com/identity/protocols/oauth2/web-server) erkennt Zunder `https://accounts.google.com/o/oauth2/v2/auth`. Zusätzlich zum Grundprofil prüft Zunder `access_type`, `include_granted_scopes`, `prompt`, `login_hint`, `hd` und die [Sprachauswahl](https://developers.google.com/identity/openid-connect/openid-connect) über `hl`, etwa `de-DE`. Die Kontovorauswahl erlaubt `hd=*`. Bei der Rückkehr dürfen auch `scope`, `authuser`, `prompt` und eine konkrete Domain in `hd` vorkommen. Falls `iss` vorliegt, muss der Wert `https://accounts.google.com` sein.
+- Für [Google OAuth für Webanwendungen](https://developers.google.com/identity/protocols/oauth2/web-server) erkennt Zunder `https://accounts.google.com/o/oauth2/v2/auth`. Zusätzlich zum Grundprofil prüft Zunder `access_type`, `include_granted_scopes`, `prompt`, `login_hint`, `hd` und die [Sprachauswahl](https://developers.google.com/identity/openid-connect/openid-connect) über `hl`, etwa `de-DE`. Die Kontovorauswahl erlaubt `hd=*`. Die Option `enable_granular_consent` akzeptiert `true` oder `false`. Für den Darstellungshinweis `display` sind `page`, `popup`, `touch` und `wap` möglich. Auch bei `popup` bleibt der Ablauf im selben Tab. Bei der Rückkehr dürfen auch `scope`, `authuser`, `prompt` und eine konkrete Domain in `hd` vorkommen. Falls `iss` vorliegt, muss der Wert `https://accounts.google.com` sein.
 - Für die [Autorisierung von GitHub OAuth Apps](https://docs.github.com/en/apps/oauth-apps/building-oauth-apps/authorizing-oauth-apps) erkennt Zunder `https://github.com/login/oauth/authorize`. Er erlaubt zusätzlich `allow_signup`, `login` und `prompt=select_account`. Nur bei GitHub darf `response_type` fehlen. Ein angegebener Wert muss `code` sein.
-- Für den Ende-zu-Ende-Test braucht die jeweilige Web-App eine eigene Registrierung mit passender HTTPS-Rücksprungadresse. Client-Geheimnisse und PKCE-Verifier bleiben beim Server der Web-App. Im Repository liegen keine Zugangsdaten für diesen Test. Es gibt keinen Umweg über den macOS-Browser.
-- Noch zu prüfen sind Kontoauswahl, Anmeldung einschließlich möglicher weiterer Faktoren, Zustimmung oder Ablehnung, Code-Austausch, Profilanzeige und Abmeldung je Anbieter. Eine Seite kann an komplexen Skripten, zusätzlichen Diensten oder einem von Zunder nicht unterstützten Authentifizierungsverfahren scheitern. Die neue [WebAuthn-Unterstützung](WebAuthn.md) allein ermöglicht keine Anmeldung bei einem bestimmten Anbieter.
+- Für den Test bei den öffentlichen Diensten braucht die jeweilige Web-App eine eigene Registrierung mit passender HTTPS-Rücksprungadresse. Client-Geheimnisse und PKCE-Verifier bleiben beim Server der Web-App. Im Repository liegen keine Zugangsdaten für diesen Test. Es gibt keinen Umweg über den macOS-Browser.
+- Noch zu prüfen sind Kontoauswahl, Anmeldung einschließlich möglicher weiterer Faktoren, Zustimmung oder Ablehnung, Code-Austausch, Profilanzeige und Abmeldung je Anbieter. Eine Seite kann an komplexen Skripten, zusätzlichen Diensten oder einem von Zunder nicht unterstützten Authentifizierungsverfahren scheitern. Die [WebAuthn-Unterstützung](WebAuthn.md) allein ermöglicht keine Anmeldung bei einem bestimmten Anbieter.
 
 ### Wann gilt eine öffentliche Anmeldung als geprüft?
 
@@ -47,7 +47,7 @@ Der [Browserdienst](browser/loader.rs) reserviert im Kernel einen zeitlich begre
 | Start | GET oder bestätigter Formular-POST zur Web-App, danach Status 302 oder 303 mit vollständigem HTTPS-Ziel auf einer anderen Herkunft. Der Browser wartet vor dem Anbieter-GET auf eine separate Freigabe. Für sichtbare Adressen gelten 512 Byte. Private Weiterleitungsziele dürfen mit Abfrage bis zu 2.048 Byte lang sein. |
 | Autorisierung | Je einmal `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge` und `code_challenge_method=S256`. Optional sind `scope` und `nonce`. Der Browser prüft die Form des Parameters `nonce`. Der Server bleibt für seine Auswertung verantwortlich. |
 | Adressen | Die Rücksprungadresse gehört zur ursprünglichen HTTPS-Herkunft einschließlich Port. Beide Endpunkte benötigen absolute Pfade ohne Abfrage, Fragment, kodierte Pfadzeichen oder Punktsegmente. |
-| Werte | `state` umfasst 16 bis 128 Zeichen. Abgesehen vom Schrägstrich in Google-Codes verwenden Code, Client-ID und Zustandswert ASCII-Buchstaben, Ziffern oder `-._~`. Die S256-Challenge besteht aus 43 Base64url-Zeichen. Die Anwendung erzeugt den Zufallswert und verwahrt den PKCE-Verifier. |
+| Werte | `state` umfasst nach dem Dekodieren 16 bis 448 ASCII-Zeichen. Für Code, Client-ID und Zustandswert sind Buchstaben, Ziffern und `-._~` zulässig. Google-Codes dürfen auch `/` enthalten. Für `state` akzeptiert Zunder zusätzlich `/` und `%2B` sowie bis zu zwei abschließende `=`. Der dekodierte Wert muss beim Rücksprung bytegenau übereinstimmen. Die S256-Challenge besteht aus 43 Base64url-Zeichen. Die Anwendung erzeugt den Zufallswert und verwahrt den PKCE-Verifier. |
 | Anbieter | Ein Link, ein GET-Formular oder ein bestätigter POST innerhalb derselben HTTPS-Herkunft kann die Anmeldung fortsetzen. Bis zu vier automatische 302/303-Schritte pro Aktion und insgesamt höchstens 16 dieser Schritte sind zulässig. Sie starten jeweils einen GET und dürfen auch auf einen Pfad ab dem Stammverzeichnis der Website zeigen. Die Freigabe wechselt mit dem Dokument und läuft nach zehn Minuten ab. |
 | Rücksprung | Status 302 oder 303 mit der exakt vereinbarten Rücksprungadresse, passendem `state` und entweder `code` oder `error=access_denied`. Zunder verbraucht die Freigabe vor dem einmaligen GET. Es folgt kein erneutes Senden der Formularwerte. |
 | Abschluss | Die Web-App prüft den Vorgang selbst, löst den Code beim Anbieter ein und kann ein HTTPS-Sitzungscookie setzen. Erlaubt ist eine direkte Antwort oder eine weitere 302/303-Antwort zu einem Pfad derselben Herkunft ohne Parameter. |
@@ -64,6 +64,7 @@ Nach dem [Build](README.md) im Verzeichnis `Kernel` ausführen.
 
 ```sh
 python3 -B test_zunder_oauth.py
+python3 -B test_zunder_providers.py
 python3 -B test_fetch.py
 python3 -B test_fetch_post.py
 python3 -B test_zunder_login.py
@@ -80,6 +81,10 @@ Der optionale [Netzwerktest](test_zunder.py) `python3 -B test_zunder.py --provid
 
 Der [OAuth-Test](test_zunder_oauth.py) erzeugt temporäre Zugangsdaten, zwei HTTPS-Server mit getrennten Zertifikaten und ein verschlüsseltes Testlaufwerk. Er bedient Zunder über die Gastoberfläche. Die Web-App tauscht den Code beim Anbieter über eine eigene TLS-Verbindung ein. Eine falsche Zuordnung beim Rücksprung und ein ungültiger Verifier müssen an unterschiedlichen Stellen scheitern. Die Prüfung kontrolliert die Serverereignisse, die Darstellung und das serielle Protokoll auf ausgewählte Testwerte. Die Server laufen auf dem Loopback-Interface des Hosts. QEMU vermittelt die Verbindung. Python, Node.js und OpenSSL dienen nur dem Test und werden nicht in den Gast eingebunden.
 
+Der [isolierte Anbietertest](test_zunder_providers.py) startet je einen Gast pro Profil mit dem regulären Kernel. Die einzige Netzwerkkarte hängt über einen privaten Unix-Socket am [Testnetz](test_network.py). Dort existieren nur die Test-App `studio.test:8443` und das jeweilige Anbieterprofil. Der Test beantwortet nur die beiden erwarteten DNS-Anfragen und verbindet TLS ausschließlich mit den zwei lokalen HTTPS-Diensten. Beide Zertifikate sind einmalige, für diesen Gast ausgewählte Testzertifikate. Weder der DNS-Resolver des Hosts noch öffentliche Stammzertifikate kommen zum Einsatz.
+
+Der Browser verwendet so die oben aufgeführten Autorisierungsadressen, einschließlich HTTPS-Standardport. Die Dienste simulieren eine bereits bestehende Anbietersitzung, die Kontoauswahl und die Zustimmung. Die Test-App prüft den zurückgegebenen 256 Zeichen langen Base64-Zustandswert und löst den Code mit einem temporären Client-Geheimnis und dem PKCE-Verifier ein. Vor dem Anlegen der App-Sitzung prüft sie die erwartete Profilkennung (`sub` oder `id`) über einen eigenen HTTPS-Aufruf. Der Gast muss anschließend das Dashboard erneut öffnen können und nach dem Löschen der Cookies HTTP 401 erhalten. Die Testseiten sind vereinfachte Formulare. Die Originalseiten, echte Passkeys bei diesen Anbietern und die Validierung von ID-Tokens sind von diesem Nachweis ausgenommen.
+
 ![Angemeldete Testanwendung in Zunder](../Desktop/Zunder-OAuth.png)
 
 ## English
@@ -88,4 +93,6 @@ This preview supports a server-backed OAuth 2.0 authorization code flow with PKC
 
 Zunder recognizes the exact Google and GitHub authorization endpoints listed above. A confirmed form POST to the app can now open a separate OAuth review. Same-origin account selection via GET and consent via POST retain the original one-time return permission. Zunder permits four automatic HTTPS 302/303 steps per action and sixteen in total before returning to the app. Each step uses a fresh GET. The address bar accepts 512 bytes. Private redirect URLs can contain up to 2,048 bytes including the query. A flow expires after ten minutes. Each same-origin HTTPS Fetch GET or POST needs separate approval.
 
-**End-to-end Google and GitHub sign-in is still open.** The provider screenshots show cancelled requests from a local web app. The optional `--provider-pages` test checks TLS and HTTP on public pages without signing in. The completed sign-in test uses two local TLS services and a disposable account. Real provider tests require registered clients on the app server, interactive sign-in, consent and verified profile retrieval. Complex scripts, unsupported WebAuthn options and additional origins may prevent completion. No system browser or macOS login service is involved. Sign out on the sites before clearing the shared cookie store with **Ctrl+K**.
+**End-to-end Google and GitHub sign-in is still open.** The provider screenshots show cancelled requests from a local web app. The optional `--provider-pages` test checks TLS and HTTP on public pages without signing in. The [isolated guest tests](test_zunder_providers.py) use each exact authorization URL in an independent QEMU network. A private Unix socket connects the guest to two local TLS fixtures. Neither public service is contacted. The tests simulate an existing provider session, account selection and consent, then exercise the callback, a server-side S256 exchange, profile identification, a second authenticated request and cookie clearing. They use a 256-character Base64 state. Zunder now accepts 16 to 448 decoded state bytes and the Google `display` and `enable_granular_consent` parameters.
+
+Real provider tests require registered clients on the app server, interactive sign-in, consent and verified profile retrieval. Complex scripts, unsupported WebAuthn options and additional origins may prevent completion. No system browser or macOS login service is involved. Sign out on the sites before clearing the shared cookie store with **Ctrl+K**.

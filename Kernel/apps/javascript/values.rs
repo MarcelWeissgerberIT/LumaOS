@@ -317,9 +317,9 @@ impl Engine {
     pub(super) fn find(&mut self, p: u64, n: u64) -> u64 {
         let mut i = get(self.d + VARS);
         while i > 0 {
-            // A top-level function sees its own locals and the globals.
-            // Variables in the caller's frame never enter its scope.
-            if self.level != 0 && i == self.floor {
+            // Only a synchronous inline array callback inherits the lexical
+            // scope of its enclosing frame. Named calls start a fresh scope.
+            if self.level != 0 && i == self.scope {
                 i = self.globals;
                 if i == 0 {
                     break;

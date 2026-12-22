@@ -10,6 +10,10 @@ const USER: u64 = 4;
 const SELECT: u64 = 5;
 const DESCRIPTOR: u64 = 6;
 const ALGORITHM: u64 = 7;
+// Request policy at packet offset 48. Only EL1 can attest that verification
+// actually succeeded. A GET without a credential ID asks for discovery.
+const REQUIRE_UV: u64 = 1;
+const RESIDENT: u64 = 2;
 
 fn matches(v: u64, name: u64) -> bool {
     v >= STR && same(v & MASK, size(v), name, string(name))
@@ -141,6 +145,7 @@ impl Reader {
         self.skip();
         let mut seen = 0u64;
         let mut result = 1u64;
+        let mut legacy_resident = false;
         if self.take(125) {
             return if kind == SELECT { 1 } else { 0 };
         }
@@ -191,7 +196,7 @@ impl Reader {
                 }
                 64
             } else if kind == GET && matches(key, ptr!(b"allowCredentials\0")) {
-                if !self.list(DESCRIPTOR, dst, false) {
+                if !self.list(DESCRIPTOR, dst, true) {
                     return 0;
                 }
                 2
@@ -204,7 +209,9 @@ impl Reader {
                 4
             } else if (kind == GET || kind == SELECT) && matches(key, ptr!(b"userVerification\0")) {
                 let v = self.quoted();
-                if !matches(v, ptr!(b"discouraged\0")) && !matches(v, ptr!(b"preferred\0")) {
+                if matches(v, ptr!(b"required\0")) {
+                    set(dst + 48, get(dst + 48) | REQUIRE_UV);
+                } else if !matches(v, ptr!(b"discouraged\0")) && !matches(v, ptr!(b"preferred\0")) {
                     return 0;
                 }
                 8
@@ -244,14 +251,18 @@ impl Reader {
                 4
             } else if kind == SELECT && matches(key, ptr!(b"residentKey\0")) {
                 let v = self.quoted();
-                if !matches(v, ptr!(b"discouraged\0")) && !matches(v, ptr!(b"preferred\0")) {
+                if matches(v, ptr!(b"required\0")) || matches(v, ptr!(b"preferred\0")) {
+                    set(dst + 48, get(dst + 48) | RESIDENT);
+                } else if !matches(v, ptr!(b"discouraged\0")) {
                     return 0;
                 }
                 1
             } else if kind == SELECT && matches(key, ptr!(b"requireResidentKey\0")) {
-                if self.read(0) != FALSE {
+                let v = self.read(0);
+                if v != TRUE && v != FALSE {
                     return 0;
                 }
+                legacy_resident = v == TRUE;
                 2
             } else if kind == SELECT && matches(key, ptr!(b"authenticatorAttachment\0")) {
                 if !matches(self.quoted(), ptr!(b"platform\0")) {
@@ -299,10 +310,14 @@ impl Reader {
             }
             self.skip();
         }
+        // The legacy boolean is a fallback only if residentKey was omitted.
+        if kind == SELECT && seen & 1 == 0 && legacy_resident {
+            set(dst + 48, get(dst + 48) | RESIDENT);
+        }
         let required = match kind {
             CREATE => 15,
             USER => 7,
-            RP => 1,
+            RP | GET => 1,
             SELECT => 0,
             _ => 3,
         };

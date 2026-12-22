@@ -117,8 +117,10 @@
   "AUTH_NEW": "Créer une clé de connexion",
   "AUTH_USE": "Connexion avec une clé",
   "AUTH_SITE": "Pour ce site",
-  "AUTH_SCOPE": "Liée au disque LumaOS. Sans code PIN ni biométrie.",
+  "AUTH_SCOPE": "Les clés d'accès utilisent un code PIN local.",
   "AUTH_HINT": "Espace pour confirmer. Échap pour annuler.",
   "AUTH_CREATE": "Créer",
-  "AUTH_SIGN_IN": "Connexion"
+  "AUTH_SIGN_IN": "Connexion",
+  "AUTH_LOCAL": "Liée au disque LumaOS. Sans code PIN ni biométrie.",
+  "AUTH_UNKNOWN": "LumaOS peut demander un code PIN selon la clé."
 }

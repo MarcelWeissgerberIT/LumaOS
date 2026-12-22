@@ -82,6 +82,19 @@ fn separate_authorization_options() {
     for locale in ["", "-en", "en-", "en--US", "0a", "de_DE", "en-abcdefghij"] {
         assert_eq!(mask(GOOGLE, &[("hl", locale)], false), 0);
     }
+    for value in ["page", "popup", "touch", "wap"] {
+        let params = [("display", value), ("enable_granular_consent", "true")];
+        assert_ne!(mask(GOOGLE, &params, false), 0);
+        assert_eq!(mask(GITHUB, &params, false), 0);
+        assert_eq!(mask(0, &params, false), 0);
+    }
+    for option in [("display", "window"), ("enable_granular_consent", "yes")] {
+        assert_eq!(mask(GOOGLE, &[option], false), 0);
+    }
+    assert_eq!(
+        mask(GOOGLE, &[("display", "page"), ("display", "page")], false),
+        0
+    );
     assert_ne!(mask(GOOGLE, &[("hd", "*")], false), 0);
     assert_eq!(mask(GOOGLE, &[("hd", "*")], true), 0);
     for issuer in [GOOGLE, GITHUB, 0] {
@@ -246,6 +259,10 @@ fn download(url: u64, n: u64, _destination: u64, secure: bool) -> Page {
     Page { status: 200, n: 0 }
 }
 fn ceremony(provider: u64, answer: &str, accept: bool) {
+    flow(provider, "opaque_test_state", Some(answer), accept);
+}
+fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
+    assert_eq!(FLOW + oauth::BYTES, POST_BODY);
     // All guest reads/writes land in two aligned, zeroed 12 KiB slots.
     let mut memory = vec![0u64; 3072];
     let slot = memory.as_mut_ptr() as u64;
@@ -266,7 +283,7 @@ fn ceremony(provider: u64, answer: &str, accept: bool) {
         _ => unreachable!(),
     };
     let grant = format!(
-        "{endpoint}?client_id=client&{extra}&state=opaque_test_state\
+        "{endpoint}?client_id=client&{extra}&state={state}\
          &redirect_uri=https%3A%2F%2Fstudio.example%2Freturn\
          &code_challenge={}&code_challenge_method=S256",
         "Z".repeat(43)
@@ -275,6 +292,12 @@ fn ceremony(provider: u64, answer: &str, accept: bool) {
     vault::copy(slot + URL, app.as_ptr() as u64, app.len() as u64);
     net::redirect(&grant);
     let dialog = oauth::review(slot, Page { status: 302, n: 0 });
+    let Some(answer) = answer else {
+        assert_eq!(dialog.status, 7);
+        assert!(!oauth::ready(slot + FLOW));
+        assert!(net::REQUESTS.with(|log| log.take()).is_empty());
+        return;
+    };
     assert_eq!(dialog.status, WEB_REVIEW_CODE);
     assert_eq!(
         text(slot + BODY, dialog.n),
@@ -359,4 +382,26 @@ fn github_authorization_code_and_errors() {
         false,
     );
     ceremony(GITHUB, "code=4%2F0_code&state=opaque_test_state", false);
+}
+
+#[test]
+fn opaque_state_retains_every_byte_across_documents() {
+    for profile in [GOOGLE, GITHUB] {
+        let payload = "A".repeat(444);
+        let state = format!("{payload}%2B%2F%3D%3D");
+        let answer = format!("state={payload}%2b/==&code=ok");
+        flow(profile, &state, Some(&answer), true);
+        flow(profile, &state, Some(&answer.replace("%2b", "%2f")), false);
+        flow(profile, &state, Some(&answer.replace("%2b", "+")), false);
+        for bad in [
+            "short",
+            "unsafe_test_state%26code%3Dtest",
+            "opaque_test_state%3Dseparated",
+            "opaque_test_state%3D%3D%3D",
+            "opaque_test_state%",
+            &"A".repeat(449),
+        ] {
+            flow(profile, bad, None, false);
+        }
+    }
 }

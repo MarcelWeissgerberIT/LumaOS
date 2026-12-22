@@ -117,8 +117,10 @@
   "AUTH_NEW": "创建登录密钥",
   "AUTH_USE": "使用密钥登录",
   "AUTH_SITE": "此网站",
-  "AUTH_SCOPE": "仅限此 LumaOS 磁盘。无需 PIN 或生物识别。",
+  "AUTH_SCOPE": "通行密钥使用此磁盘上的本地 PIN 码。",
   "AUTH_HINT": "按空格键确认，按 Esc 取消。",
   "AUTH_CREATE": "创建",
-  "AUTH_SIGN_IN": "登录"
+  "AUTH_SIGN_IN": "登录",
+  "AUTH_LOCAL": "仅限此 LumaOS 磁盘。无需 PIN 或生物识别。",
+  "AUTH_UNKNOWN": "LumaOS 可能会要求输入本地 PIN 码。"
 }

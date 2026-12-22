@@ -15,7 +15,7 @@ const PROFILE: u64 = 48;
 const HOPS: u64 = 56;
 const CALLBACK: u64 = 64;
 const STATE: u64 = 576;
-const REQUEST: u64 = 704;
+const REQUEST: u64 = 1024;
 // Each job and each document has 3072 bytes after FLOW. Reuse the
 // request buffer for the next private redirect once the GET has returned.
 pub(super) const BYTES: u64 = REQUEST + net::AUTH_URL;
@@ -101,6 +101,26 @@ fn endpoint(p: u64, n: u64) -> bool {
     }
     path
 }
+// Compare opaque state after form decoding. A literal '+' is a space,
+// so clients carrying standard Base64 must escape it as %2B. Keep
+// delimiters out and allow at most two trailing padding characters.
+fn state(value: u64, n: u64) -> bool {
+    if n < 16 || n > REQUEST - STATE {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < n {
+        let c = get(value + i);
+        if c == 61 {
+            return n - i == 1 || (n - i == 2 && get(value + i + 1) == 61);
+        }
+        if c != 43 && c != 47 && !token(value + i, 1, false) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
 fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
     let mut seen = 0u64;
     let value = f + DECODED;
@@ -116,7 +136,7 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
         }
         let k = eq - p;
         let bit = if starts(p, k, b"state\0" as *const _ as u64, true) {
-            if n < 16 || n > 128 || !token(value, n, false) {
+            if !state(value, n) {
                 return false;
             }
             if request {

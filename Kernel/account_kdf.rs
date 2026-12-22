@@ -1,6 +1,6 @@
 //! LumaFS account keys, compatible with launch.derive. RFC 8018 §5.2,
 //! PBKDF2-HMAC-SHA256 with a 32-byte salt and a single 32-byte output block.
-//! Only the account service calls this in EL1. No user pointer crosses here.
+//! Only the account and passkey services call this in EL1. No user pointer crosses here.
 use crate::memory::{byte, put, read, write};
 use crate::net::sha256;
 

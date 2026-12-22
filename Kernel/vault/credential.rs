@@ -13,7 +13,7 @@ const ROOT: u64 = STATE + 864;
 const INFO: u64 = ROOT + 32;
 const TAG: u64 = INFO + 64;
 
-fn fresh(id: u64) -> bool {
+pub(super) fn fresh(id: u64) -> bool {
     let n = get(ENTROPY_LEFT);
     if n < 16 || n > 65536 {
         return false;

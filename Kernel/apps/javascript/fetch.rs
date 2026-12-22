@@ -243,7 +243,7 @@ impl Engine {
             self.fail(SPACE);
             return false;
         }
-        if get(self.d + TLS_OK) != 1 || self.new_request() {
+        if self.iterating || get(self.d + TLS_OK) != 1 || self.new_request() {
             self.fail(ERROR);
             return false;
         }

@@ -44,7 +44,7 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def guest(tmp, pins=None, *, test_drive=None):
+def guest(tmp, pins=None, *, test_drive=None, isolated=False):
     # Same gate and roots as the Finder launcher. Use only a temporary disk.
     path, password = test_drive or (tmp / 'test.img', secrets.token_hex(16))
     with launch.volume(path, lambda _: password) as (disk, key, _, publish):
@@ -53,6 +53,12 @@ def guest(tmp, pins=None, *, test_drive=None):
                 + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp)
                 + (launch.pinned_servers(tmp, pins) if pins else launch.public_roots(tmp))
                 + boot.flag(0xc300d098, 1))
+        if isolated:
+            require(bool(pins), 'Private test network requires explicit leaf pins')
+            # Replace QEMU user networking entirely. The fixture accepts
+            # one connection in the private working directory of the VM.
+            args[args.index('user,id=internet,ipv6=off')] = (
+                'stream,id=internet,server=off,addr.type=unix,addr.path=network.sock')
         if test_drive:
             # DNS-only WebAuthn RP IDs, routed to the loopback fixture.
             # Only explicit .test pins support this optional record field.

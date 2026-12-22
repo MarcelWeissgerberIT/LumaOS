@@ -1,6 +1,6 @@
 //! Zunder platform authenticator. The caller has already checked the
 //! active document and obtained approval for this specific invocation.
-//! Non-discoverable credentials, UP without UV, Ed25519, fmt=none. No
+//! PIN-protected passkeys or UP-only credentials. Ed25519, fmt=none. No
 //! signature counter. No credential private material crosses into EL0.
 //! https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data
 use crate::memory::{byte, put, read, write};
@@ -30,6 +30,7 @@ const PUBLIC: u64 = SPKI + 12;
 const SIGNATURE: u64 = WORK + 0x440;
 const ID: u64 = WORK + 0x480;
 const SEED: u64 = WORK + 0x4a0;
+const USER: u64 = WORK + 0x4c0;
 
 fn b(p: u64) -> u64 {
     unsafe { byte(p) }
@@ -242,21 +243,27 @@ fn response(page: u64, n: u64, create: bool) -> u64 {
     } else {
         p = literal!(p, b"\",\"signature\":\"\0");
         p = encode(p, SIGNATURE, 64);
+        if at(USER) != 0 {
+            p = literal!(p, b"\",\"userHandle\":\"\0");
+            p = encode(p, USER + 8, at(USER));
+        }
     }
     literal!(p, b"\"}}\0") - page
 }
 
-fn run(url: u64, len: u64, page: u64) -> u64 {
+fn run(url: u64, len: u64, page: u64, deadline: u64) -> u64 {
     let op = at(page);
     let challenge = at(page + 8);
     let handle = at(page + 24);
     let id = at(page + 32);
+    let flags = at(page + 48);
     let create = op == 1;
     if challenge < 16
         || challenge > 128
         || (id != 0 && id != 32)
         || (create && (handle == 0 || handle > 64))
-        || (!create && (op != 2 || handle != 0 || id != 32))
+        || flags > 3
+        || (!create && (op != 2 || handle != 0 || flags > 1))
     {
         return 0;
     }
@@ -266,35 +273,50 @@ fn run(url: u64, len: u64, page: u64) -> u64 {
     }
     if id == 32 {
         copy(ID, page + 512, 32);
-        if create && vault::webauthn_key(AUTH, ID, SEED, false) {
-            return 0;
-        }
     }
-    if !vault::webauthn_key(AUTH, ID, SEED, create) {
+    let old = id == 32 && vault::webauthn_key(AUTH, ID, SEED, false);
+    if old && (create || flags != 0) {
+        // An existing UP-only key must never acquire a UV flag.
         return 0;
     }
-    // User handles need not be retained for non-discoverable credentials.
+    let verified = if create { flags != 0 } else { !old };
+    if verified {
+        if !vault::passkeys::authorize(AUTH, url, size, page, ID, SEED, USER, deadline) {
+            return 0;
+        }
+    } else if create
+        && ((id != 0 && !vault::passkeys::available(AUTH, ID))
+            || !vault::webauthn_key(AUTH, ID, SEED, true))
+    {
+        return 0;
+    }
+    if crate::pulse::now() >= deadline {
+        return 0;
+    }
     let n = client_data(url, size, page + 64, challenge, create);
     if create {
         register();
+        if verified {
+            set(AUTH + 32, 69);
+        }
     } else {
-        set(AUTH + 32, 1);
+        set(AUTH + 32, if verified { 5 } else { 1 });
         net::digest(CLIENT, n, AUTH + 37);
         ed25519::sign(SEED, PUBLIC, AUTH, 69, SIGNATURE);
     }
     response(page, n, create)
 }
 
-// The input page contains five u64 words followed by challenge, RP ID,
+// The input page contains seven u64 words followed by challenge, RP ID,
 // user handle and credential ID bytes at offsets 64, 192, 448 and 512.
 // On create an optional ID is the single excluded credential. On success
 // page holds only WebAuthn response JSON. Serialized by the EL1 broker.
-pub(super) fn perform(url: u64, len: u64, page: u64, scratch: u64) -> u64 {
+pub(super) fn perform(url: u64, len: u64, page: u64, scratch: u64, deadline: u64) -> u64 {
     if scratch != WORK {
         return 0;
     }
     clear(WORK, SIZE);
-    let n = run(url, len, page);
+    let n = run(url, len, page, deadline);
     clear(WORK, SIZE);
     if n == 0 {
         clear(page, 4096);

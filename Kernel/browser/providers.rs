@@ -146,6 +146,25 @@ pub(super) fn option(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u64
         if starts(key, k, b"hl\0" as *const _ as u64, true) && language(value, n) {
             return 8192;
         }
+        // Display preferences are passed through as hints. Even "popup"
+        // continues in the same tab, under the same return permission.
+        if starts(key, k, b"display\0" as *const _ as u64, true)
+            && (starts(value, n, b"page\0" as *const _ as u64, true)
+                || starts(value, n, b"popup\0" as *const _ as u64, true)
+                || starts(value, n, b"touch\0" as *const _ as u64, true)
+                || starts(value, n, b"wap\0" as *const _ as u64, true))
+        {
+            return 16384;
+        }
+        if starts(
+            key,
+            k,
+            b"enable_granular_consent\0" as *const _ as u64,
+            true,
+        ) && boolean(value, n)
+        {
+            return 32768;
+        }
     } else if provider == GITHUB {
         if starts(key, k, b"allow_signup\0" as *const _ as u64, true) && boolean(value, n) {
             return 256;

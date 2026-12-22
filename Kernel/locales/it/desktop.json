@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Effetto vetro",
   "GLASS_EFFECT_HINT": "Mostra lo sfondo sfocato attraverso le finestre.",
   "APPEARANCE_DURATION": "Le modifiche durano fino al riavvio.",
-  "OS_VERSION": "LumaOS 0.10.7",
+  "OS_VERSION": "LumaOS 0.10.8",
   "DEVICE_SUMMARY": "ARM64  ·  Quattro core  ·  Sei app isolate",
   "FREE_MEMORY": "Memoria libera",
   "MEMORY_UNIT": "MiB",
@@ -426,5 +426,13 @@
   "IDE_FILE_HINT": "Con estensione, ad esempio dati.rs.",
   "IDE_LIMIT": "Da 1 a 15 caratteri tra A-Z, a-z, 0-9 e . _ -",
   "IDE_RUST_OUTPUT": "Output Rust",
-  "IDE_OPEN_HINT": "Apri un file del progetto da File."
+  "IDE_OPEN_HINT": "Apri un file del progetto da File.",
+  "PIN_CREATE": "Crea un PIN per le passkey",
+  "PIN_REPEAT": "Conferma il PIN",
+  "PIN_ENTER": "Inserisci il PIN delle passkey",
+  "PIN_HINT": "6-12 cifre. Il sito non riceve il PIN.",
+  "PIN_MISMATCH": "I PIN non coincidono. Ricomincia.",
+  "PIN_WRONG": "PIN errato. Riprova.",
+  "PIN_EXPIRED": "Richiesta scaduta. Premi Esc per chiudere.",
+  "PIN_LOCKED": "PIN bloccato. Riprova più tardi."
 }

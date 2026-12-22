@@ -306,6 +306,106 @@ impl Engine {
     pub(super) fn array_value(&mut self, v: u64) -> bool {
         self.valid(v) && self.container(v).peek() == 91
     }
+    // The parser validated the array span. Keep one cursor across calls,
+    // copying strings before any nested expression reuses JSON scratch.
+    // map/filter share the literal stack with enclosing and nested arrays.
+    pub(super) fn array_apply(&mut self, v: u64, method: u64, f: u64) -> u64 {
+        let mut r = self.container(v);
+        r.take(91);
+        r.skip();
+        let first = self.pairs;
+        let mut index = ZERO;
+        while r.p + 1 < r.end {
+            let item = self.own(r.read(1));
+            if item == REJECTED {
+                return self.fail(ERROR);
+            }
+            let value = self.invoke(f, item, index);
+            if self.err != 0 || (value >= PROMISED && value < EVENT) {
+                return self.fail(ERROR);
+            }
+            let yes = values::truth(value);
+            if method == MAP || (method == FILTER && yes) {
+                if self.pairs >= 256 {
+                    return self.fail(SPACE);
+                }
+                if method == MAP && value == UNDEFINED {
+                    return self.fail(ERROR);
+                }
+                let slot = self.d + PACK + self.pairs * 16;
+                set(slot, UNDEFINED);
+                set(slot + 8, if method == MAP { value } else { item });
+                self.pairs = self.pairs + 1;
+            } else if method == FIND && yes {
+                return item;
+            } else if method == FIND_INDEX && yes {
+                return index;
+            } else if method == SOME && yes {
+                return TRUE;
+            } else if method == EVERY && !yes {
+                return FALSE;
+            }
+            index = index + 1;
+            r.skip();
+            if !r.take(44) {
+                break;
+            }
+            r.skip();
+        }
+        match method {
+            MAP | FILTER => self.aggregate(first, false),
+            FIND => UNDEFINED,
+            FIND_INDEX => ZERO - 1,
+            SOME => FALSE,
+            _ => TRUE,
+        }
+    }
+
+    // Primitive values only. Copy the decoded bytes immediately so even
+    // long arrays need one bounded result buffer and one conversion slot.
+    pub(super) fn array_join(&mut self, v: u64, sep: u64) -> u64 {
+        let separator = if sep == UNDEFINED {
+            text(ptr!(b","), 1)
+        } else {
+            self.string(sep)
+        };
+        let used = self.mem;
+        let p = self.alloc(LIMIT);
+        if p == 0 {
+            return ZERO;
+        }
+        let mut r = self.container(v);
+        r.take(91);
+        r.skip();
+        let mut n = 0u64;
+        while r.p + 1 < r.end {
+            let item = r.read(1);
+            if item != NULL {
+                let s = self.string(item);
+                if self.err != 0 || n + size(s) > LIMIT {
+                    return self.fail(SPACE);
+                }
+                copy(p + n, s & MASK, size(s));
+                n = n + size(s);
+                self.mem = used + LIMIT;
+            }
+            r.skip();
+            if !r.take(44) {
+                break;
+            }
+            if n + size(separator) > LIMIT {
+                return self.fail(SPACE);
+            }
+            copy(p + n, separator & MASK, size(separator));
+            n = n + size(separator);
+            r.skip();
+        }
+        if !self.tick(n) {
+            return ZERO;
+        }
+        self.mem = used + n;
+        text(p, n)
+    }
     // Scan once. A string element is compared before the next value
     // reuses the decoder scratch area, without retaining its bytes.
     pub(super) fn array_index(&mut self, v: u64, needle: u64) -> u64 {

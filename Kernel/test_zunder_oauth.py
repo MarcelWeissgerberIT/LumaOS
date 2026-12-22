@@ -89,6 +89,14 @@ function peer(keys,handle){
   });
 }
 let appOrigin, providerOrigin, callback, providerPort;
+// Optional wire-format fixtures run only with a private socket NIC. All
+// token/profile traffic always uses numeric loopback, including in this mode.
+let google, github, fixtureClient, tokenPath, profilePath, authorizePath, consentPath;
+const picker=id=>id===pickerClient || id===fixtureClient;
+const googleScope='openid email profile';
+const githubScope='read:user user:email';
+const grantedScope=()=>google?googleScope:github?'read:user,user:email':'profile';
+const secret=random();
 
 // Issuer state never shares objects with the web application. Bind a form
 // to the initiating browser, then bind a short-lived code to this PKCE
@@ -96,15 +104,23 @@ let appOrigin, providerOrigin, callback, providerPort;
 function provider(account){
   const forms=new Map(), codes=new Map(), access=new Set();
   return peer(idpKeys,(req,res,url,body)=>{
-    if(url.pathname==='/token' || url.pathname==='/profile'){
+    if(url.pathname===tokenPath || url.pathname===profilePath){
       check(url.origin==='https://'+loopback+':'+providerPort && !url.search && !req.headers.cookie);
-      if(url.pathname==='/profile'){
+      if(url.pathname===profilePath){
         check(req.method==='GET' && access.has(req.headers.authorization));
         event('profile');
+        if(google)return json(res,200,{sub:'100000000000000000001',name:'Studio'});
+        if(github)return json(res,200,{id:100001,login:'studio'});
         return json(res,200,{name:'Nordlicht',projects:2,aurora:'Freigabe erteilt',fjord:'2 neue Skizzen'});
       }
-      check(req.method==='POST' && exact(body,['grant_type','code','client_id','redirect_uri','code_verifier']));
-      check(body.get('grant_type')==='authorization_code' && [client,pickerClient].includes(body.get('client_id')));
+      const fields=['grant_type','code','client_id','redirect_uri','code_verifier'];
+      if(fixtureClient){
+        fields.push('client_secret');
+        check(same(body.get('client_secret'),secret) && req.headers.accept==='application/json');
+      }
+      check(req.method==='POST' && exact(body,fields));
+      check(body.get('grant_type')==='authorization_code' &&
+            (fixtureClient ? body.get('client_id')===fixtureClient : [client,pickerClient].includes(body.get('client_id'))));
       const code=body.get('code'), grant=codes.get(code);
       // Consume in the same event-loop turn, including on rejected requests.
       codes.delete(code);
@@ -116,7 +132,7 @@ function provider(account){
       const token=random();
       access.add('Bearer '+token);
       event('exchanged');
-      return json(res,200,{access_token:token,token_type:'Bearer',scope:'profile'});
+      return json(res,200,{access_token:token,token_type:'Bearer',scope:grantedScope()});
     }
 
     check(url.origin===providerOrigin && !req.headers.authorization);
@@ -124,15 +140,32 @@ function provider(account){
       event('cycle');
       return send(res,302,'',{Location:'/cycle'});
     }
-    if(req.method==='GET' && url.pathname==='/authorize'){
+    if(req.method==='GET' && url.pathname===authorizePath){
       const q=url.searchParams;
-      check(!req.headers.cookie && exact(q,['response_type','client_id','redirect_uri','scope',
-                                          'state','code_challenge','code_challenge_method']));
-      check(q.get('response_type')==='code' &&
-            [client,badStateClient,duplicateClient,pickerClient,denyClient,mixedClient].includes(q.get('client_id')) &&
-            q.get('redirect_uri')===callback && q.get('scope')==='profile' &&
-            q.get('code_challenge_method')==='S256' && /^[A-Za-z0-9_-]{43}$/.test(q.get('code_challenge')) &&
-            /^[A-Za-z0-9_-]{32}$/.test(q.get('state')));
+      const fields=['client_id','redirect_uri','scope','state','code_challenge','code_challenge_method'];
+      if(!github){
+        fields.push('response_type');
+        check(q.get('response_type')==='code');
+      }
+      if(google){
+        fields.push('nonce','prompt','include_granted_scopes','access_type','login_hint','hl','hd',
+                    'display','enable_granular_consent');
+        check(q.get('scope')===googleScope && q.get('display')==='page' &&
+              q.get('enable_granular_consent')==='true' && q.get('prompt')==='consent select_account');
+      }else if(github){
+        fields.push('allow_signup','prompt','login');
+        check(q.get('scope')===githubScope && q.get('allow_signup')==='false' &&
+              q.get('prompt')==='select_account' && q.get('login')==='studio');
+      }else check(q.get('scope')==='profile');
+      if(fixtureClient){
+        check(q.get('client_id')===fixtureClient && q.get('state').length===256 &&
+              q.get('state').startsWith('+/') && q.get('state').endsWith('=='));
+      }else{
+        check([client,badStateClient,duplicateClient,pickerClient,denyClient,mixedClient].includes(q.get('client_id')) &&
+              /^[A-Za-z0-9_-]{32}$/.test(q.get('state')));
+      }
+      check(!req.headers.cookie && exact(q,fields) && q.get('redirect_uri')===callback &&
+            q.get('code_challenge_method')==='S256' && /^[A-Za-z0-9_-]{43}$/.test(q.get('code_challenge')));
       const id=random(), csrf=random();
       // A deliberately nonconforming fixture client exercises the
       // browser's refusal to request a callback with a different state.
@@ -140,7 +173,7 @@ function provider(account){
       forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
                     client:q.get('client_id'),redirect:q.get('redirect_uri')});
       event('authorize');
-      if(q.get('client_id')===pickerClient){
+      if(picker(q.get('client_id'))){
         // Simulate an existing provider session with an account chooser.
         // This form cannot submit credentials or the app's initial POST.
         return send(res,200,'<title>Nordlicht ID</title><form method="get" action="/accounts/select">'+
@@ -172,7 +205,7 @@ function provider(account){
     }
     if(req.method==='GET' && req.url==='/accounts/select?account=studio'){
       const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
-      check(pending && pending.client===pickerClient && !pending.selected);
+      check(pending && picker(pending.client) && !pending.selected);
       event('select');
       pending.selected=random(480);
       return send(res,302,'',{Location:'/consent?continue='+pending.selected});
@@ -181,27 +214,34 @@ function provider(account){
       const pending=forms.get(cookieId(req,'__Host-provider'));
       check(pending && pending.selected && pending.selected===url.searchParams.get('continue'));
       event('consent');
-      return send(res,200,'<title>Nordlicht ID</title><form method="post" action="/login/oauth/authorize">'+
+      return send(res,200,'<title>Nordlicht ID</title><form method="post" action="'+consentPath+'">'+
         '<input type="hidden" name="authenticity_token" value="'+pending.csrf+'">'+
         '<button name="decision" value="allow">Profil freigeben</button></form>');
     }
     check(req.method==='POST' && req.headers.origin===providerOrigin);
     const id=cookieId(req,'__Host-provider'), form=forms.get(id);
     forms.delete(id);
-    if(req.url==='/login/oauth/authorize'){
-      check(form && form.client===pickerClient && form.selected &&
+    if(req.url===consentPath){
+      check(form && picker(form.client) && form.selected &&
             exact(body,['authenticity_token','decision']) && body.get('authenticity_token')===form.csrf &&
             body.get('decision')==='allow');
     }else{
-      check(req.url==='/login' && form && form.client!==pickerClient &&
+      check(req.url==='/login' && form && !picker(form.client) &&
             exact(body,['csrf','user','password']) && body.get('csrf')===form.csrf &&
             body.get('user')===account.user && body.get('password')===account.password);
     }
-    const code=random();
+    const code=(google?'4/0_':'')+random();
+    privateValues.add(code);
     codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
                     until:Date.now()+60000});
     event('approved');
     const result=new URLSearchParams({code,state:form.state});
+    if(google){
+      result.set('iss',providerOrigin);
+      result.set('scope',googleScope);
+      result.set('authuser','0');
+      result.set('prompt','consent');
+    }
     if(form.client===duplicateClient)result.append('state',form.state);
     send(res,303,'',{Location:callback+'?'+result,
                      'Set-Cookie':cookie('__Host-provider','','Strict')});
@@ -273,9 +313,12 @@ function application(){
     if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
         '/google','/github','/bad-option','/wrong-endpoint','/cycle','/start-post','/deny','/mixed'].includes(req.url)){
       check(!req.headers.cookie);
-      const id=random(), state=random(24), verifier=random();
+      const id=random(), verifier=random();
+      const state=fixtureClient ?
+          Buffer.concat([Buffer.from([251,255]),crypto.randomBytes(188)]).toString('base64') : random(24);
+      privateValues.add(state);
       // One negative trial loses the verifier on the application side.
-      const client_id=({'/invalid-state':badStateClient,'/duplicate':duplicateClient,
+      const client_id=fixtureClient || ({'/invalid-state':badStateClient,'/duplicate':duplicateClient,
                         '/start-post':pickerClient,'/deny':denyClient,'/mixed':mixedClient})[req.url]||client;
       flows.set(id,{state,client_id,verifier:req.url==='/invalid-verifier'?random():verifier,
                     until:Date.now()+120000});
@@ -283,14 +326,16 @@ function application(){
           redirect_uri:req.url==='/wrong-port'?providerOrigin+'/callback':callback,
           scope:'profile',state,code_challenge:s256(verifier),
           code_challenge_method:req.url==='/plain'?'plain':'S256'});
-      // A pinned fixture cannot connect to either public endpoint. The
-      // browser checks their real URL formats and we cancel before the GET.
+      // Public endpoints are never contacted. The ordinary test cancels
+      // here. test_zunder_providers.py uses an isolated two-service NIC.
       let target=providerOrigin+'/authorize';
       if(req.url==='/google' || req.url==='/wrong-endpoint'){
         target='https://accounts.google.com/o/oauth2/v2/auth';
         if(req.url==='/wrong-endpoint')target+='/other';
         query.set('client_id','sample.apps.googleusercontent.com');
-        query.set('scope','openid email profile');
+        query.set('scope',googleScope);
+        query.set('display','page');
+        query.set('enable_granular_consent','true');
         query.set('nonce',random());
         query.set('prompt','consent select_account');
         query.set('include_granted_scopes','true');
@@ -301,7 +346,8 @@ function application(){
       }else if(req.url==='/github' || req.url==='/bad-option'){
         target='https://github.com/login/oauth/authorize';
         query.delete('response_type');
-        query.set('scope','read:user user:email');
+        query.set('scope',githubScope);
+        query.set('login','studio');
         query.set('allow_signup',req.url==='/github'?'false':'maybe');
         query.set('prompt','select_account');
       }else if(req.url==='/cycle'){
@@ -326,15 +372,32 @@ function application(){
         event('denied');
         return send(res,200,'<p>Freigabe abgelehnt</p>',{'Set-Cookie':cookie('__Host-flow','')});
       }
-      check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
+      if(google){
+        check(exact(q,['code','state','iss','scope','authuser','prompt']) &&
+              q.get('iss')===providerOrigin && q.get('scope')===googleScope &&
+              q.get('authuser')==='0' && q.get('prompt')==='consent' &&
+              /^4\/0_[A-Za-z0-9_-]{43}$/.test(q.get('code')));
+      }else check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
       event('callback');
-      const body=new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),
-          client_id:flow.client_id,redirect_uri:callback,code_verifier:flow.verifier}).toString();
-      const reply=await backchannel('/token',body,{'Content-Type':formType,'Content-Length':body.length});
+      const params=new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),
+          client_id:flow.client_id,redirect_uri:callback,code_verifier:flow.verifier});
+      if(fixtureClient)params.set('client_secret',secret);
+      const body=params.toString();
+      const redeem=()=>backchannel(tokenPath,body,{'Content-Type':formType,'Content-Length':body.length,
+                                                  Accept:'application/json'});
+      const reply=await redeem();
       if(reply.status===400 && reply.data.error==='invalid_grant')return send(res,400);
-      check(reply.status===200 && reply.data.token_type==='Bearer' && reply.data.scope==='profile');
+      check(reply.status===200 && reply.data.token_type==='Bearer' && reply.data.scope===grantedScope());
+      const token=reply.data.access_token;
+      if(fixtureClient){
+        // Resolve the test identity from the authenticated profile before
+        // granting an application session. No ID token is simulated.
+        const user=await backchannel(profilePath,'',{Authorization:'Bearer '+token});
+        check(user.status===200 && (google ? user.data.sub==='100000000000000000001' :
+                                    user.data.id===100001 && user.data.login==='studio'));
+      }
       const session=random();
-      sessions.set(session,{token:reply.data.access_token,filled:false});
+      sessions.set(session,{token,filled:false});
       event('session');
       return send(res,303,'',{Location:'/dashboard','Set-Cookie':[
           cookie('__Host-flow',''),cookie('__Host-app',session)]});
@@ -346,7 +409,12 @@ function application(){
     }
     const session=sessions.get(cookieId(req,'__Host-app'));
     check(session);
-    const profile=await backchannel('/profile','',{Authorization:'Bearer '+session.token});
+    if(fixtureClient){
+      check(req.url==='/dashboard');
+      event('dashboard');
+      return send(res,200,dashboard({},false));
+    }
+    const profile=await backchannel(profilePath,'',{Authorization:'Bearer '+session.token});
     check(profile.status===200 && profile.data.name==='Nordlicht' && profile.data.projects===2);
     if(req.url==='/api/projects'){
       session.filled=true;
@@ -361,12 +429,19 @@ input.once('line',line=>{
   const account=JSON.parse(line);
   privateValues.add(account.user);
   privateValues.add(account.password);
+  google=account.fixture==='accounts.google.com';
+  github=account.fixture==='github.com';
+  fixtureClient=google?'sample.apps.googleusercontent.com':github?'studio-fixture':null;
+  authorizePath=google?'/o/oauth2/v2/auth':github?'/login/oauth/authorize':'/authorize';
+  consentPath=google?'/signin/oauth/consent':'/login/oauth/authorize';
+  tokenPath=github?'/login/oauth/access_token':'/token';
+  profilePath=google?'/v1/userinfo':github?'/user':'/profile';
   const auth=provider(account), app=application();
   auth.listen(0,loopback,()=>{
     providerPort=auth.address().port;
-    providerOrigin='https://10.0.2.2:'+providerPort;
+    providerOrigin=fixtureClient?'https://'+account.fixture:'https://10.0.2.2:'+providerPort;
     app.listen(0,loopback,()=>{
-      appOrigin='https://10.0.2.2:'+app.address().port;
+      appOrigin=fixtureClient?'https://studio.test:8443':'https://10.0.2.2:'+app.address().port;
       callback=appOrigin+'/callback';
       console.log(app.address().port,providerPort);
     });
@@ -382,15 +457,17 @@ input.once('line',line=>{
 
 
 @contextmanager
-def services(tmp):
-    # The browser reaches each server via QEMU's host alias. The app talks
-    # directly to the provider over 127.0.0.1 with the same verified leaf.
+def services(tmp, fixture=None):
+    # Browser requests arrive via QEMU's host alias or a private socket
+    # fixture. Only the app makes the independent loopback token request.
+    require(fixture in (None, 'github.com', 'accounts.google.com'), 'Unknown test fixture')
     certs = []
-    for name in ('app', 'provider'):
+    for name, host in [('app', 'studio.test'), ('provider', fixture)]:
         folder = tmp / name
         folder.mkdir()
-        certs.append(certificate(folder, 'cert.pem', san='10.0.2.2,IP:127.0.0.1'))
-    account = {'user': 'u' + secrets.token_hex(4), 'password': 'p+' + secrets.token_hex(6)}
+        san = '127.0.0.1,DNS:' + host if fixture else '10.0.2.2,IP:127.0.0.1'
+        certs.append(certificate(folder, 'cert.pem', san=san))
+    account = {'user': 'u' + secrets.token_hex(4), 'password': 'p+' + secrets.token_hex(6), 'fixture': fixture}
     with subprocess.Popen(['node', '-e', SERVER], cwd=tmp, stdin=subprocess.PIPE,
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as child:
         try:
@@ -406,7 +483,7 @@ def services(tmp):
             child.terminate()
 
 
-def exercise(tmp, vm, origin, account, screens):
+def exercise(tmp, vm, origin, account, screens, profile=None):
     def events():
         return (tmp / 'events').read_text('ascii').splitlines()
 
@@ -477,43 +554,56 @@ def exercise(tmp, vm, origin, account, screens):
             require('ZUNDER OAUTH RETURN' in reply, 'Callback validation missing')
         return events()[start:]
 
-    expect(lambda: vm.click(1122, 643), 'ZUNDER ONLINE')
-    begin('/start')
-    initial_panel = desktop.crop(desktop.capture(vm), 390, 222, 805, 375)
-    vm.key('esc')
-    wait(lambda: not review(), 'Escape did not dismiss authorization')
-    clear()
-    require(events() == ['start'], 'Cancellation contacted the provider')
-    print('OAUTH CANCEL PASS | declined before provider navigation')
-
-    start = len(events())
-    visit('/connect', status(200))
-
     def button():
         # The pointer may hover here after the previous submission.
         wait(lambda: color(406, 264, '006e65') or color(406, 264, '026b65'), 'Missing form button')
         vm.click(428, 270)
 
-    button()
-    wait(review, 'Missing initial POST review')
-    require(events()[start:] == ['connect'], 'Initial POST was not confirmed')
-    expect(lambda: vm.key('ret'), 'ZUNDER OAUTH REVIEW')
-    wait(review, 'Missing authorization review after POST')
-    require(events()[start:] == ['connect', 'start'], 'POST followed to another origin')
+    expect(lambda: vm.click(1122, 643), 'ZUNDER ONLINE')
+    if profile:
+        start = begin('/' + profile)
+    else:
+        begin('/start')
+        initial_panel = desktop.crop(desktop.capture(vm), 390, 222, 805, 375)
+        vm.key('esc')
+        wait(lambda: not review(), 'Escape did not dismiss authorization')
+        clear()
+        require(events() == ['start'], 'Cancellation contacted the provider')
+        print('OAUTH CANCEL PASS | declined before provider navigation')
+
+        start = len(events())
+        visit('/connect', status(200))
+
+        button()
+        wait(review, 'Missing initial POST review')
+        require(events()[start:] == ['connect'], 'Initial POST was not confirmed')
+        expect(lambda: vm.key('ret'), 'ZUNDER OAUTH REVIEW')
+        wait(review, 'Missing authorization review after POST')
+        require(events()[start:] == ['connect', 'start'], 'POST followed to another origin')
     expect(lambda: vm.key('ret'), status(200))
     button()
-    require(events()[start:] == ['connect', 'start', 'authorize'], 'Premature account choice')
+    prefix = ['start', 'authorize'] if profile else ['connect', 'start', 'authorize']
+    require(events()[start:] == prefix, 'Premature account choice')
     selection = expect(lambda: vm.key('ret'), status(200))
     require('ZUNDER OAUTH CONTINUE' in selection, 'Provider GET lost the authorization')
     button()
     wait(review, 'Missing consent review')
-    picker = ['connect', 'start', 'authorize', 'select', 'consent']
+    picker = prefix + ['select', 'consent']
     require(events()[start:] == picker, 'Unexpected traffic before consent')
     # Keep the pointer above the review panel used in pixel comparisons.
     result = expect(lambda: vm.click(1160, 190), status(200))
     require('ZUNDER OAUTH RETURN' in result, 'Missing return after consent')
-    require(events()[start:] == picker + ['approved', 'callback', 'exchanged', 'session', 'profile', 'dashboard'],
-            'Incomplete sign-in after account choice')
+    completed = picker + ['approved', 'callback', 'exchanged']
+    completed += ['profile', 'session'] if profile else ['session', 'profile']
+    require(events()[start:] == completed + ['dashboard'], 'Incomplete sign-in after account choice')
+    if profile:
+        wait(lambda: color(700, 254, '135855'), 'Missing authenticated dashboard')
+        visit('/dashboard', status(200))
+        require(events()[-2:] == ['dashboard', 'dashboard'], 'Session cookie missing')
+        clear()
+        visit('/dashboard', status(401))
+        require(events()[-1] == 'signed out', 'Cookie clearing did not end browser access')
+        return
     clear()
     print('OAUTH PICKER PASS | app POST, review, account GET, consent POST, PKCE and profile')
 

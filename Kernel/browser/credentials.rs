@@ -104,8 +104,9 @@ pub fn auth_finish(proc: &Program, approved: bool) -> u64 {
         return 0;
     }
     vault::copy(RESPONSE, p + DATA, WEB_AUTH_BYTES);
+    let deadline = at(p + UNTIL);
     clear(ptr);
-    let n = authenticator::perform(ptr + 16, at(ptr + 8), RESPONSE, WORK);
+    let n = authenticator::perform(ptr + 16, at(ptr + 8), RESPONSE, WORK, deadline);
     if n > 0 && n <= 4096 {
         vault::copy(page, RESPONSE, n);
     }

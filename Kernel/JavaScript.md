@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.7
+# JavaScript in Zunder · LumaOS 0.10.8
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Neu in 0.10.7 sind [WebAuthn aus JavaScript](#webauthn-aus-javascript), aufeinanderfolgende Anfragen mit `await` oder `.then()` und neue Methoden für Arrays. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Mit 0.10.8 können Web-Apps [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) anfordern und [Listen direkt im Browser verarbeiten](#listen-verarbeiten). **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -90,7 +90,7 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 
 Lege [Funktionen](apps/javascript/functions.rs) auf oberster Ebene vor ihrem ersten Aufruf an. Neben `function add(a, b) { return a + b; }` akzeptiert der Interpreter `const add = (a, b) => a + b;` und `const add = function(a, b) { return a + b; };`. Eine Pfeilfunktion kann einen einzelnen Ausdruck oder einen Block mit mehreren Anweisungen enthalten. Bei einer einzelnen Zuweisung liefert die Pfeilfunktion den zugewiesenen Wert, bei `n++` den vorherigen Wert.
 
-Jeder Aufruf sieht seine Parameter, lokale Variablen und die globalen Namen des Dokuments. Lokale Namen dürfen globale verdecken. Eine Funktion sieht die lokalen Variablen ihrer Aufrufer nicht. Funktionen werden in der Reihenfolge ihrer Definition verfügbar. Verschachtelte Funktionsdefinitionen und Closures sind nicht implementiert.
+Jeder Aufruf sieht seine Parameter, lokale Variablen und die globalen Namen des Dokuments. Lokale Namen dürfen globale verdecken. Benannte Funktionen sehen die lokalen Variablen ihrer Aufrufer nicht. Direkt in einer Array-Methode definierte Funktionen sehen zusätzlich die lokalen Variablen des umgebenden Codes. Sie bleiben nur für die Dauer des Methodenaufrufs erhalten. Allgemeine Closures fehlen.
 
 Für eine Schaltfläche sind `.onclick` und `.addEventListener("click", handler)` mit zusammen bis zu zwei Bindungen möglich. Sie laufen in der Reihenfolge ihrer Registrierung. Eine erneute Zuweisung an `.onclick` ersetzt die vorherige. Dieselbe Funktion wird mit `addEventListener` nur einmal registriert. Der erste Parameter erhält ein Ereignis mit `.type`, `.target` und `.currentTarget`. Beide Zielverweise zeigen auf die angeklickte Schaltfläche. Auf dem Dokument kann ein Handler auf `DOMContentLoaded` reagieren. Dieses Ereignis bietet nur `.type` an. Innerhalb einer Funktion können bereits definierte Funktionen als Klickhandler registriert werden.
 
@@ -107,6 +107,26 @@ document.querySelector("#stand").textContent = plan.titel + " / " + anzahl;
 ```
 
 Die Ausgabe lautet **Aurora / 0**. Die Literale übernehmen JSON-Datentypen einschließlich verschachtelter Objekte und Arrays. Ein Feld mit `undefined` entfällt, in Arrays wird daraus `null`. Der [JSON-Leser](apps/javascript/json.rs) akzeptiert nur ganze Zahlen im Bereich des Interpreters. Ungültiger Text in einem direkten Aufruf von `JSON.parse` beendet das Skript. Klassen, dynamische Imports, veränderliche Objektfelder und allgemeine Ausnahmebehandlung fehlen.
+
+### Listen verarbeiten
+
+Mit `filter`, `map` und `join` kannst du beispielsweise die Namen offener Aufgaben aus einer JSON-Antwort anzeigen. Das folgende Beispiel schreibt **Plan, Test** in das Element mit der ID `stand`.
+
+```js
+const aufgaben = [
+  {titel: "Plan", fertig: false},
+  {titel: "Text", fertig: true},
+  {titel: "Test", fertig: false}
+];
+const offen = aufgaben.filter(eintrag => !eintrag.fertig);
+const namen = offen.map(eintrag => eintrag.titel);
+document.querySelector("#stand").textContent = namen.join(", ");
+```
+
+- `filter` und `map` erzeugen neue, schreibgeschützte JSON-Arrays. Bei `map` muss jeder Rückgabewert in JSON darstellbar sein. Ein fehlender Rückgabewert oder `undefined` beendet die Ausführung.
+- `find` liefert den ersten Treffer, `findIndex` dessen Index. Fehlt ein Treffer, erhältst du `undefined` bzw. `-1`. Mit `some` und `every` prüfst du, ob mindestens ein Element bzw. alle Elemente die Bedingung erfüllen. Die Suche endet, sobald das Ergebnis feststeht.
+- Die Methoden übergeben der Funktion das Element und optional den bei null beginnenden Index. Erlaubt sind benannte Funktionen, anonyme Funktionen und Pfeilfunktionen. Die Verarbeitung läuft synchron. Diese Funktionen können keine weiteren Fetch- oder WebAuthn-Anfragen starten.
+- `join` verbindet einfache Werte mit einem Trennzeichen. Der Standard ist ein Komma. `null` ergibt ein leeres Feld. Für Objekte und verschachtelte Arrays musst du zuerst per `map` die gewünschten Werte auswählen.
 
 ## Daten mit Fetch laden
 
@@ -219,8 +239,9 @@ Der Ablauf braucht drei Freigaben. Der erste GET holt die Optionen, die zweite F
 
 - Die beiden Parser prüfen die Optionen. Bis zur Übergabe an den Browser bleiben die Binärfelder als Base64url-Strings ohne Füllzeichen gespeichert. Der Interpreter stellt keine allgemeinen `ArrayBuffer`- oder `Uint8Array`-Objekte bereit. `antwort.toJSON()` ist während der zugehörigen Fortsetzung verfügbar. Die Antwort lässt sich auch direkt mit `JSON.stringify(antwort)` kodieren.
 - Eine Challenge umfasst 16 bis 128 Byte. Für die Registrierung benötigt die App `rp.name`, `user.name`, `user.displayName`, eine binäre `user.id` von 1 bis 64 Byte und unter `pubKeyCredParams` mindestens einen Eintrag mit `type: "public-key"` und `alg: -8`. Bis zu 16 Algorithmen können angeboten werden. Zunder unterstützt Ed25519 und das Attestierungsformat `none`.
-- Die Anmeldung verlangt unter `allowCredentials` genau eine lokale Kennung mit 32 Byte. Bei der Registrierung darf `excludeCredentials` leer sein oder eine einzelne solche Kennung enthalten. Sofern gesetzt, muss die RP-ID dem HTTPS-Host entsprechen. Ein positiver `timeout` gilt in Millisekunden. Der Kernel begrenzt die Wartezeit auf 90 Sekunden.
-- Zunder unterstützt die Bestätigung der Anwesenheit des Benutzers. Zusätzliche Benutzerverifikation, auffindbare Schlüssel und nichtleere Erweiterungen werden nicht unterstützt. Anforderungen wie `userVerification: "required"` oder `residentKey: "required"` blockieren die Ausführung vor der Vorschau. Bei einer abgelehnten Schlüsselanfrage erhält der Fehlerhandler den String `NotAllowedError`.
+- Bei der Anmeldung kann `allowCredentials` eine lokale Kennung mit 32 Byte enthalten. Fehlt die Liste oder ist sie leer, sucht der Authentifikator nach einem auffindbaren Passkey für die RP-ID. Bei der Registrierung darf `excludeCredentials` leer sein oder eine einzelne solche Kennung enthalten. Sofern gesetzt, muss die RP-ID dem HTTPS-Host entsprechen. Ein positiver `timeout` gilt in Millisekunden. Der Kernel begrenzt die Wartezeit auf 90 Sekunden.
+- Zur Registrierung eines auffindbaren Passkeys verwendet die App `authenticatorSelection: {residentKey: "required", userVerification: "required"}`. Auch `residentKey: "preferred"` fordert die lokale Speicherung an. Das ältere `requireResidentKey: true` greift nur bei fehlendem `residentKey`. Die Reihenfolge der Felder spielt dabei keine Rolle. Pro RP-ID kann das System derzeit einen auffindbaren Passkey speichern.
+- Bei der Anmeldung steht `userVerification: "required"` direkt in den Anfrageoptionen. Die PIN wird im Systemdialog eingegeben und bleibt für JavaScript unzugänglich. Ein Passkey mit PIN liefert bei der Anmeldung die ursprüngliche `user.id` als Base64url-String unter `antwort.response.userHandle`. Eine ältere Kennung mit reiner Anwesenheitsbestätigung erfüllt die Anforderung `"required"` nicht. Zunder lehnt unbekannte Optionen, ungültige Werte und nichtleere Erweiterungen ab. Bei einer abgelehnten Schlüsselanfrage erhält der Fehlerhandler den String `NotAllowedError`.
 - Beachte die Grenze von 1.024 Byte für den gesamten JSON-POST. Insbesondere Registrierungsantworten können bei langen Herkunftsadressen oder Challenges größer ausfallen.
 
 ## Isolation und Grenzen
@@ -256,8 +277,8 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 
 Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, klassische und verzögerte externe Dateien, gzip, UTF-8, vier Skriptdateien, das Ablehnen einer fünften Datei, einen erneuten Abruf nach falschem Medientyp, Klicks nach dem Schließen eines anderen Tabs, einen Knoten am Ende eines 256-KiB-Dokuments, blockierte Operationen und den Abbruch von Endlosschleifen ab. Der Test prüft außerdem Funktionsaufrufe und Rückgabewerte, verschachtelte Textvorlagen, Ereignisreihenfolge, doppelte Klickbindungen, Textmethoden und Abbrüche bei zu tiefer Rekursion. Er prüft keine externen Websites.
 
-Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks, Typprüfung und Suche in Arrays, negative Indizes und die Ablehnung ungültiger Daten.
+Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks, Typprüfung und Suche in Arrays, verkettete und verschachtelte Listenoperationen, lokale Variablen in Array-Funktionen, negative Indizes und die Ablehnung ungültiger Daten.
 
-[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404. Weitere Fälle prüfen die Übergabe lokaler Variablen zwischen Anfragen, die separate Freigabe für jede Stufe einer Kette und das Blockieren ungültiger WebAuthn-Optionen.
+[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404. Weitere Fälle prüfen die Übergabe lokaler Variablen zwischen Anfragen, die separate Freigabe für jede Stufe einer Kette, die Verarbeitung von JSON-Listen nach `await`, die Passkey-Optionen und die Ablehnung fehlerhafter Eingaben.
 
 [`python3 -B test_fetch_post.py`](test_fetch_post.py) vergleicht die tatsächlich übertragenen Daten mit der erwarteten Aufgabe und prüft das Ergebnis im Gast. Weitere Fälle decken die drei Medientypen, leere und mehrseitige Anfragen, die Bytegrenze, den Abbruch, fehlende Berechtigungen und die Ablehnung von Weiterleitungen ab. Alle Gegenstellen laufen lokal. Es werden keine echten Benutzerkonten benötigt.

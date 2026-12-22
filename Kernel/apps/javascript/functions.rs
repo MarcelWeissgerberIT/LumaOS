@@ -1,6 +1,6 @@
 //! Top-level functions are immutable source spans, never executable pointers.
 //! A call reparses its own span with the caller's remaining fuel and string
-//! space. Only globals and the current frame participate in name lookup.
+//! space. Inline array callbacks can also see their immediate lexical scope.
 use super::*;
 
 const BLOCK: u64 = 1;
@@ -10,6 +10,9 @@ const ASYNC: u64 = 4;
 const RESUME: u64 = 5;
 const MAX_CALLS: u64 = 4;
 const MAX_FUNCTIONS: u64 = 16;
+const TOP_LEVEL: u64 = 0;
+const PROMISE_HANDLER: u64 = 1;
+const INLINE: u64 = FUNC + 32; // never exposed as a script value
 
 impl Engine {
     fn parameter(&mut self) -> u64 {
@@ -45,12 +48,12 @@ impl Engine {
     }
 
     pub(super) fn function(&mut self, arrow: bool, depth: u64, run: bool) -> u64 {
-        self.definition(arrow, depth, run, false, false)
+        self.definition(arrow, depth, run, TOP_LEVEL, false)
     }
 
     pub(super) fn async_expression(&mut self, depth: u64, run: bool) -> u64 {
         let arrow = !self.named(ptr!(b"function\0"));
-        self.definition(arrow, depth, run, false, true)
+        self.definition(arrow, depth, run, TOP_LEVEL, true)
     }
 
     fn definition(
@@ -58,10 +61,10 @@ impl Engine {
         arrow: bool,
         depth: u64,
         run: bool,
-        promise: bool,
+        kind: u64,
         asynchronous: bool,
     ) -> u64 {
-        if !promise && (depth != 0 || self.level != 0 || self.parsing_body) {
+        if kind == TOP_LEVEL && (depth != 0 || self.level != 0 || self.parsing_body) {
             return self.fail(ERROR);
         }
         let mut a = 0u64;
@@ -84,6 +87,9 @@ impl Engine {
         }
         let nested = self.parsing_body;
         self.parsing_body = true;
+        // Inline expressions may contain further callbacks. Keep the
+        // parser's depth bound even in skipped branches.
+        let body_depth = if kind == INLINE { depth + 1 } else { 1 };
         let mut start = self.start;
         let end: u64;
         let mode: u64;
@@ -96,14 +102,14 @@ impl Engine {
             mode = ASYNC;
         } else if self.tok == 123 {
             start = self.p;
-            end = self.block(1, false);
+            end = self.block(body_depth, false);
             mode = BLOCK;
         } else if arrow {
-            self.expr(1, 1, false);
+            self.expr(body_depth, 1, false);
             if assignment(self.tok) {
                 // A concise handler may be a single write or increment.
                 self.seek(start);
-                self.action(1, false);
+                self.action(body_depth, false);
                 mode = ACTION;
             } else {
                 mode = EXPRESSION;
@@ -118,7 +124,13 @@ impl Engine {
         }
         let token: u64;
         let f: u64;
-        if promise {
+        if kind == INLINE {
+            if self.level >= MAX_CALLS {
+                return self.fail(SPACE);
+            }
+            token = INLINE;
+            f = self.d + INLINE_FUNCTION + self.level * 48;
+        } else if kind == PROMISE_HANDLER {
             token = self.reserve_handler();
             f = self.handler(token);
             if f == 0 {
@@ -149,7 +161,7 @@ impl Engine {
         let start = self.start;
         let len = self.p - start;
         self.next();
-        let value = self.definition(false, depth, run, false, asynchronous);
+        let value = self.definition(false, depth, run, TOP_LEVEL, asynchronous);
         if run && self.err == 0 {
             self.declare(start, len, value, false);
         }
@@ -195,7 +207,10 @@ impl Engine {
     }
 
     pub(in super::super) fn invoke(&mut self, value: u64, a: u64, b: u64) -> u64 {
-        let f = if self.callable(value) {
+        let inline = value == INLINE && self.iterating;
+        let f = if inline {
+            self.d + INLINE_FUNCTION + self.level * 48
+        } else if self.callable(value) {
             self.d + FUNCTION + (value - FUNC) * 48
         } else if self.settling {
             self.handler(value)
@@ -218,12 +233,16 @@ impl Engine {
         let saved_end = self.end;
         let saved_token = self.tok;
         let previous_floor = self.floor;
+        let previous_scope = self.scope;
         let previous_awaiting = self.awaiting;
         let vars = get(self.d + VARS);
         if self.level == 0 {
             self.globals = vars;
         }
         self.floor = vars;
+        if !inline {
+            self.scope = vars;
+        }
         self.level = self.level + 1;
         self.result = UNDEFINED;
         let mode = get(f + 16);
@@ -265,6 +284,7 @@ impl Engine {
         set(self.d + VARS, vars);
         self.level = self.level - 1;
         self.floor = previous_floor;
+        self.scope = previous_scope;
         self.awaiting = previous_awaiting;
         self.result = UNDEFINED;
         self.returned = false;
@@ -275,18 +295,24 @@ impl Engine {
         result
     }
 
-    fn continuation(&mut self, run: bool) -> u64 {
+    pub(super) fn array_callback(&mut self, depth: u64, run: bool) -> u64 {
+        self.callback_value(depth, run, INLINE)
+    }
+
+    fn callback_value(&mut self, depth: u64, run: bool, kind: u64) -> u64 {
         if self.named(ptr!(b"function\0")) {
-            self.definition(false, 0, run, true, false)
+            self.definition(false, depth, run, kind, false)
         } else if self.arrow() {
-            self.definition(true, 0, run, true, false)
+            self.definition(true, depth, run, kind, false)
         } else {
             let slot = self.binding(run);
             if slot == 0 {
                 ZERO
             } else {
                 let f = get(slot + 16);
-                if self.callable(f) {
+                if self.callable(f)
+                    && (kind != INLINE || get(self.d + FUNCTION + (f - FUNC) * 48 + 16) != ASYNC)
+                {
                     f
                 } else {
                     self.fail(ERROR)
@@ -463,12 +489,12 @@ impl Engine {
                 return self.fail(ERROR);
             }
             self.need(40);
-            let first = self.continuation(run);
+            let first = self.callback_value(depth, run, PROMISE_HANDLER);
             let success = if then { first } else { 0 };
             let failure = if !then {
                 first
             } else if self.eat(44) {
-                self.continuation(run)
+                self.callback_value(depth, run, PROMISE_HANDLER)
             } else {
                 0
             };

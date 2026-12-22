@@ -25,6 +25,7 @@ const VAR: u64 = 576; // 24 * 32
 const DOM: u64 = 1344; // 16 * 64
 const SCRIPT: u64 = 2368; // 16 * 16
 const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
+const INLINE_FUNCTION: u64 = FUNCTION + 16 * 48; // 4 * 48, synchronous array calls
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
@@ -55,6 +56,12 @@ const NODE: u64 = 1u64 << 61;
 const STR: u64 = 1u64 << 62;
 const MASK: u64 = 0xffffffff;
 const UNSET: u64 = 1u64 << 60;
+const MAP: u64 = 1;
+const FILTER: u64 = 2;
+const FIND: u64 = 3;
+const FIND_INDEX: u64 = 4;
+const SOME: u64 = 5;
+const EVERY: u64 = 6;
 fn text(p: u64, n: u64) -> u64 {
     STR | (n << 32) | p
 }
@@ -303,6 +310,8 @@ struct Engine {
     level: u64,
     globals: u64,
     floor: u64,
+    scope: u64,
+    iterating: bool,
     parsing_body: bool,
     returned: bool,
     result: u64,
@@ -421,6 +430,8 @@ fn engine(ui: &App) -> Engine {
         level: 0,
         globals: 0,
         floor: 0,
+        scope: 0,
+        iterating: false,
         parsing_body: false,
         returned: false,
         result: UNDEFINED,

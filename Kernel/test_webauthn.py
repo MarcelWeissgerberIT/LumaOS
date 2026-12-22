@@ -97,35 +97,51 @@ function send(res,event,status,body,mime='text/html',extra={}){
                         'Cache-Control':'no-store',...extra});
   res.end(body);
 }
-let current,key,id,session;
+let current,session;
 const rp='atelier.test';
+const resident=process.argv[1]==='resident';
+const primary={account:resident?'Mira':'Studio',handle:resident?crypto.randomBytes(17).toString('base64url'):'AQIDBA'};
+const second={account:'Noa',handle:crypto.randomBytes(23).toString('base64url')};
 function options(path,host){
-  const create=['/new','/duplicate'].includes(path);
+  const create=['/new','/duplicate','/add'].includes(path);
+  const profile=resident&&['/add','/second'].includes(path)?second:primary;
+  const {account,handle,id}=profile;
   const challenge=crypto.randomBytes(32).toString('base64url');
-  current={create,challenge};
+  current={create,challenge,profile};
   const item={type:'public-key',id};
   const opts=create?{
-    rp:{name:'Atelier',id:rp},user:{id:'AQIDBA',name:'studio',displayName:'Studio'},
+    rp:{name:'Atelier',id:rp},user:{id:handle,name:account.toLowerCase(),displayName:account},
     challenge,pubKeyCredParams:[{type:'public-key',alg:-8}],
     authenticatorSelection:{userVerification:'discouraged'}
   }:{challenge,rpId:host,allowCredentials:[item],userVerification:'discouraged'};
+  if(resident&&create){
+    const discoverable=profile===primary;
+    opts.authenticatorSelection={residentKey:discoverable?'required':'discouraged',
+      requireResidentKey:discoverable,userVerification:'required'};
+  }else if(resident&&path!=='/explicit'){
+    opts.userVerification='required';
+    if(path==='/empty')opts.allowCredentials=[];
+    else if(profile===primary)delete opts.allowCredentials;
+  }
   if(path==='/duplicate')opts.excludeCredentials=[item];
   if(path==='/mismatch')opts.rpId='wrong.test';
   if(path==='/expired')opts.timeout=1;
   if(path==='/unknown')item.id=crypto.randomBytes(32).toString('base64url');
   current.host=host;
   current.opts=opts;
-  return page.replace('SCRIPT',create?registration.replace('OPTIONS',JSON.stringify(opts)):signIn);
+  return page.replace('Mira',account).replace('SCRIPT',create?registration.replace('OPTIONS',JSON.stringify(opts)):signIn);
 }
 function verify(cred,origin){
-  const {create,challenge}=current;
+  const {create,challenge,profile}=current;
+  const {handle,key,id}=profile;
   current=null;
   check(cred.type==='public-key'&&cred.id===cred.rawId&&decode(cred.id).length===32);
   const r=cred.response, client=decode(r.clientDataJSON), data=JSON.parse(client);
   check(data.type===(create?'webauthn.create':'webauthn.get')&&data.challenge===challenge);
   check(data.origin===origin&&data.crossOrigin===false);
   const a=decode(r.authenticatorData);
-  check(a.subarray(0,32).equals(sha(rp))&&a[32]===(create?65:1)&&a.readUInt32BE(33)===0);
+  const flags=(create?0x41:0x01)|(resident?0x04:0);
+  check(a.subarray(0,32).equals(sha(rp))&&a[32]===flags&&a.readUInt32BE(33)===0);
   if(create){
     check(!key&&a.length===129&&a.readUInt16BE(53)===32&&a.subarray(37,53).equals(Buffer.alloc(16)));
     const att=decode(r.attestationObject);
@@ -134,16 +150,20 @@ function verify(cred,origin){
     check(a.subarray(87,97).toString('hex')==='a4010103272006215820'&&r.publicKeyAlgorithm===-8);
     const pub=decode(r.publicKey);
     check(pub.length===44&&pub.subarray(12).equals(a.subarray(97)));
-    key=crypto.createPublicKey({key:pub,format:'der',type:'spki'});
-    check(key.asymmetricKeyType==='ed25519');
-    id=cred.id;
+    profile.key=crypto.createPublicKey({key:pub,format:'der',type:'spki'});
+    check(profile.key.asymmetricKeyType==='ed25519');
+    profile.id=cred.id;
+    if(profile===second){
+      check(primary.id&&primary.id!==profile.id&&!primary.key.equals(profile.key));
+      return 'registered-second';
+    }
     return 'registered';
   }
-  check(id===cred.id&&a.length===37&&r.userHandle==null);
+  check(id===cred.id&&a.length===37&&(resident?r.userHandle===handle:r.userHandle==null));
   const sig=decode(r.signature);
   check(crypto.verify(null,Buffer.concat([a,sha(client)]),key,sig));
   check(!crypto.verify(null,Buffer.concat([a,sha('different challenge')]),key,sig));
-  return 'verified';
+  return profile===second?'verified-second':'verified';
 }
 const server=https.createServer(tls,async(req,res)=>{
   try{
@@ -155,9 +175,9 @@ const server=https.createServer(tls,async(req,res)=>{
         return send(res,'/options',200,JSON.stringify(current.opts),'application/json');
       }
       if(path==='/home'){
-        check(host===rp&&session&&req.headers.cookie==='__Host-login='+session);
+        check(host===rp&&session&&req.headers.cookie==='__Host-login='+session.token);
         return send(res,'/home',200,page.split('<script>')[0]
-          .replace('Bitte bestätigen','Angemeldet als Studio')
+          .replace('Mira',session.account).replace('Bitte bestätigen','Angemeldet als '+session.account)
           .replace('Anmeldung ausstehend','Willkommen zurück. Die neue Ausgabe ist bereit.')+'</body></html>');
       }
       return send(res,path,200,options(path,host));
@@ -166,12 +186,13 @@ const server=https.createServer(tls,async(req,res)=>{
     check(req.headers.origin===origin&&req.headers['content-type']==='application/json');
     const chunks=[];
     for await(const chunk of req)chunks.push(chunk);
+    const {account}=current.profile;
     const result=verify(JSON.parse(Buffer.concat(chunks)),origin);
-    const ok=result==='verified';
-    if(ok)session=crypto.randomBytes(24).toString('hex');
-    send(res,result,200,JSON.stringify({status:ok?'Angemeldet als Studio':'Schlüssel erstellt',
+    const ok=result==='verified'||result==='verified-second';
+    if(ok)session={account,token:crypto.randomBytes(24).toString('hex')};
+    send(res,result,200,JSON.stringify({status:ok?'Angemeldet als '+account:'Schlüssel erstellt',
       detail:ok?'Willkommen zurück. Die neue Ausgabe ist bereit.':'Der Zugang ist eingerichtet.'}),
-      'application/json',ok?{'Set-Cookie':'__Host-login='+session+'; Secure; HttpOnly; Path=/; SameSite=Lax'}:{});
+      'application/json',ok?{'Set-Cookie':'__Host-login='+session.token+'; Secure; HttpOnly; Path=/; SameSite=Lax'}:{});
   }catch{send(res,'unexpected',400,'');}
 });
 server.listen(0,'127.0.0.1',()=>console.log(server.address().port));
@@ -179,8 +200,9 @@ server.listen(0,'127.0.0.1',()=>console.log(server.address().port));
 
 
 @contextmanager
-def site(tmp):
-    (tmp / 'site.html').write_text(PAGE)
+def site(tmp, *, resident=False):
+    page = PAGE.replace('WebAuthn', 'Passkey mit PIN').replace('Studio', 'Mira') if resident else PAGE
+    (tmp / 'site.html').write_text(page)
     (tmp / 'new.js').write_text(REGISTER)
     (tmp / 'login.js').write_text(SIGN_IN)
     cert = tmp / 'cert.pem'
@@ -190,13 +212,23 @@ def site(tmp):
                     '-addext', 'basicConstraints=critical,CA:FALSE',
                     '-addext', 'keyUsage=critical,digitalSignature',
                     '-addext', 'extendedKeyUsage=serverAuth'], check=True, stderr=subprocess.PIPE)
-    with subprocess.Popen(['node', '-e', SERVER], cwd=tmp, stdout=subprocess.PIPE,
+    with subprocess.Popen(['node', '-e', SERVER, 'resident' if resident else 'legacy'],
+                          cwd=tmp, stdout=subprocess.PIPE,
                           stderr=subprocess.DEVNULL, text=True) as process:
         try:
             port = int(process.stdout.readline())
             yield [(f'{name}.test:{port}', cert) for name in ('atelier', 'other')]
         finally:
             process.terminate()
+
+
+def select_post(vm):
+    for _ in range(10):
+        time.sleep(.15)
+        frame = desktop.capture(vm)
+        if desktop.crop(frame, 1140, 178, 1, 1).hex() in ('006e65', '026b65'):
+            break
+        vm.key('right')
 
 
 def exercise(tmp, pins, screens):
@@ -251,12 +283,7 @@ def exercise(tmp, pins, screens):
         wait_log(offset, 'ZUNDER WEBAUTHN COMPLETE')
         wait_log(offset, 'ZUNDER FETCH REVIEW')
         verify()
-        for _ in range(10):
-            time.sleep(.15)
-            frame = desktop.capture(vm)
-            if desktop.crop(frame, 1140, 178, 1, 1).hex() in ('006e65', '026b65'):
-                break
-            vm.key('right')
+        select_post(vm)
         expect('ret', 'ZUNDER FETCH RESPONSE')
         verify(event)
         time.sleep(.35)

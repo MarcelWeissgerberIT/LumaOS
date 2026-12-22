@@ -117,8 +117,10 @@
   "AUTH_NEW": "Create a sign-in key",
   "AUTH_USE": "Sign in with a key",
   "AUTH_SITE": "For this site",
-  "AUTH_SCOPE": "Bound to this LumaOS drive. No PIN or biometrics.",
+  "AUTH_SCOPE": "Passkeys use a local PIN on this drive.",
   "AUTH_HINT": "Space to confirm. Esc to cancel.",
   "AUTH_CREATE": "Create key",
-  "AUTH_SIGN_IN": "Sign in"
+  "AUTH_SIGN_IN": "Sign in",
+  "AUTH_LOCAL": "Bound to this LumaOS drive. No PIN or biometrics.",
+  "AUTH_UNKNOWN": "A PIN may be required for keys on this drive."
 }

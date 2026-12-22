@@ -1,4 +1,4 @@
-# LumaOS 0.10.7 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.8 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 
@@ -98,6 +98,8 @@ Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die fol
 | [POST-Formular](Forms.md) | Erst **Senden** oder **Enter** in der Bestätigung übermittelt die Felder im Anfragekörper. Die Vorschau zeigt nur das Ziel. |
 
 Der [HTTP-Parser](net/http.rs) prüft beim Nachladen den Medientyp. Stylesheets erfordern `text/css`. Bilder benötigen `image/png`, `image/jpeg`, `image/gif`, `image/bmp` oder `image/x-ms-bmp`. Für externe Skripte sind `text/javascript` und `application/javascript` vorgesehen. Zunder verarbeitet nur nicht leere Antworten mit Status 200 für diese Abrufe. Beim Neuladen oder Öffnen einer anderen Seite endet die Freigabe.
+
+Die [Passkey-PIN](WebAuthn.md) bleibt im Gastkernel. WebAuthn gibt nach der Bestätigung nur die Antwort für den Dienst an Zunder zurück. Vor einem Fetch-POST zeigt Zunder Ziel und Inhalt zur Prüfung an.
 
 Bei [Fetch](JavaScript.md) übernimmt der Kernel die Bytes des bestätigten POST in den privaten Auftrag. Nur der Kernel erzeugt die Kopfzeilen, einschließlich `Origin`, `Content-Type` und `Content-Length`. Die Antwort kann JSON oder Text enthalten. Der Browser stellt die Statuscodes 200, 201, 202 und 204 sowie 400, 401, 403, 404, 409, 422 und 500 für die Skriptauswertung bereit. Die bis zu 2.048 Byte langen [OAuth-Weiterleitungen](OAuth.md) bleiben im Kernel und sind von der 512-Byte-Adresszeile getrennt.
 

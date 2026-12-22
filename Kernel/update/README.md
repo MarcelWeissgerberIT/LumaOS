@@ -1,16 +1,16 @@
-# Luma Update · 0.10.7
+# Luma Update · 0.10.8
 
 [Deutsch](#deutsch) · [English](#english) · [Publisher](#publisher) · [Tests](#tests)
 
 ## Deutsch
 
-### Wechsel zu 0.10.7
+### Wechsel zu 0.10.8
 
-In der **Mac-App 0.10.2 bis 0.10.6** erhältst du [Zunders neue Funktionen](../Browser.md) über den signierten Gastkernel. Die vorhandene virtuelle Netzwerkkarte und die Stammzertifikate der App bleiben verfügbar. 0.10.0 und 0.10.1 können den Kernel installieren, benötigen aber für das Gastnetz die vollständige App. Sichere vor dem Wechsel den ganzen Datenordner. Der Starter führt eine ausstehende Wiederherstellung vor dem Wechsel zu seinem eingebetteten Kernel aus. Der manuelle App-Tausch durchläuft keinen Kernel-Probestart.
+In der **Mac-App 0.10.2 bis 0.10.7** erhältst du [Zunders neue Funktionen](../Browser.md) über den signierten Gastkernel. Die vorhandene virtuelle Netzwerkkarte und die Stammzertifikate der App bleiben verfügbar. 0.10.0 und 0.10.1 können den Kernel installieren, benötigen aber für das Gastnetz die vollständige App. Sichere vor dem Wechsel den ganzen Datenordner. Der Starter führt eine ausstehende Wiederherstellung vor dem Wechsel zu seinem eingebetteten Kernel aus. Der manuelle App-Tausch durchläuft keinen Kernel-Probestart.
 
 ### Einmalig von 0.9.9 wechseln
 
-Sichere bei beendeter VM den gesamten Ordner `~/Library/Application Support/LumaOS/`. Entpacke die [Desktop-App 0.10.7](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.7/LumaOS-0.10.7-Desktop-Mac.zip) und ersetze die bisherige App. Das Benutzerlaufwerk bleibt separat. Der 0.9.9-Starter kennt das neue Updateformat noch nicht. Die [Voraussetzungen für den Mac](../macos/README.md#deutsch) gelten weiterhin. Die App hat eine lokale Ad-hoc-Signatur und keine Apple-Notarisierung.
+Sichere bei beendeter VM den gesamten Ordner `~/Library/Application Support/LumaOS/`. Entpacke die [Desktop-App 0.10.8](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.8/LumaOS-0.10.8-Desktop-Mac.zip) und ersetze die bisherige App. Das Benutzerlaufwerk bleibt separat. Der 0.9.9-Starter kennt das neue Updateformat noch nicht. Die [Voraussetzungen für den Mac](../macos/README.md#deutsch) gelten weiterhin. Die App hat eine lokale Ad-hoc-Signatur und keine Apple-Notarisierung.
 
 Unter **F3 → Updates** findest du die letzte Prüfung. Wähle **Beim Beenden nach Updates suchen**. Beim regulären Beenden fragt der Mac einen signierten Vorschaukatalog auf GitHub ab. Das Ergebnis erscheint beim nächsten Start. Wenn ein neuer Gastkernel verfügbar ist, wähle **Update für den nächsten Start vorbereiten**. Beim Beenden folgt der Download. Eine aktivierte Prüfung allein erlaubt keine Installation. Ohne Auftrag bleibt der Dienst offline.
 
@@ -50,7 +50,7 @@ Die Freigabe ist experimentell. Ein Download aus derselben Quelle wie der Schlü
 
 ## English
 
-The **0.10.2 through 0.10.6 Mac app** can install the signed 0.10.7 guest kernel with [Zunder](../Browser.md) and keep using its existing network adapter and trust anchors. Versions 0.10.0 and 0.10.1 can install the kernel but need the full app for networking. The new launcher recovers interrupted trials before adopting its bundled guest. An explicit app replacement skips the kernel trial.
+The **0.10.2 through 0.10.7 Mac app** can install the signed 0.10.8 guest kernel with [Zunder](../Browser.md) and keep using its existing network adapter and trust anchors. Versions 0.10.0 and 0.10.1 can install the kernel but need the full app for networking. The new launcher recovers interrupted trials before adopting its bundled guest. An explicit app replacement skips the kernel trial.
 
 Install the [Mac launcher](../macos/README.md#english) once. Quit the VM and back up the entire LumaOS folder in Application Support before replacing 0.9.9. Open **System → Updates** to request a GitHub preview check on quit. The next launch shows the result. Select preparation separately to fetch a verified kernel for a trial on the following launch. The default is offline. The guest has no network access through this facility. The GitHub host sees the IP address and requested resources.
 

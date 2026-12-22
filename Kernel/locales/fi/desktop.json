@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Lasitehoste",
   "GLASS_EFFECT_HINT": "Näytä sumennettu tausta ikkunoiden läpi.",
   "APPEARANCE_DURATION": "Muutokset säilyvät uudelleenkäynnistykseen asti.",
-  "OS_VERSION": "LumaOS 0.10.7",
+  "OS_VERSION": "LumaOS 0.10.8",
   "DEVICE_SUMMARY": "ARM64  ·  4 ydintä  ·  6 eristettyä sovellusta",
   "FREE_MEMORY": "Vapaa muisti",
   "MEMORY_UNIT": "MiB",
@@ -426,5 +426,13 @@
   "IDE_FILE_HINT": "Lisää pääte, esimerkiksi luvut.rs.",
   "IDE_LIMIT": "1-15 merkkiä joukosta A-Z, a-z, 0-9 ja . _ -",
   "IDE_RUST_OUTPUT": "Rust-tuloste",
-  "IDE_OPEN_HINT": "Avaa projektitiedosto Tiedostoissa."
+  "IDE_OPEN_HINT": "Avaa projektitiedosto Tiedostoissa.",
+  "PIN_CREATE": "Luo pääsyavaimen PIN-koodi",
+  "PIN_REPEAT": "Toista PIN-koodi",
+  "PIN_ENTER": "Anna pääsyavaimen PIN-koodi",
+  "PIN_HINT": "6-12 numeroa. Sivusto ei saa PIN-koodiasi.",
+  "PIN_MISMATCH": "Koodit eivät täsmää. Aloita alusta.",
+  "PIN_WRONG": "Väärä PIN-koodi. Yritä uudelleen.",
+  "PIN_EXPIRED": "Pyyntö vanheni. Sulje Esc-näppäimellä.",
+  "PIN_LOCKED": "PIN-koodi on lukittu. Yritä myöhemmin uudelleen."
 }

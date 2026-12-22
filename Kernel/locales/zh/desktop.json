@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "毛玻璃效果",
   "GLASS_EFFECT_HINT": "透过窗口显示模糊的背景。",
   "APPEARANCE_DURATION": "外观设置在重启后恢复默认。",
-  "OS_VERSION": "LumaOS 0.10.7",
+  "OS_VERSION": "LumaOS 0.10.8",
   "DEVICE_SUMMARY": "ARM64  ·  四核  ·  6 个独立运行的应用",
   "FREE_MEMORY": "可用内存",
   "MEMORY_UNIT": "MiB",
@@ -426,5 +426,13 @@
   "IDE_FILE_HINT": "请包含扩展名，例如 math.rs。",
   "IDE_LIMIT": "使用 1 至 15 个字符：A-Z a-z 0-9 . _ -",
   "IDE_RUST_OUTPUT": "Rust 输出",
-  "IDE_OPEN_HINT": "请在文件中打开项目文件。"
+  "IDE_OPEN_HINT": "请在文件中打开项目文件。",
+  "PIN_CREATE": "设置通行密钥 PIN 码",
+  "PIN_REPEAT": "再次输入 PIN 码",
+  "PIN_ENTER": "输入通行密钥 PIN 码",
+  "PIN_HINT": "6-12 位数字。网站不会收到你的 PIN 码。",
+  "PIN_MISMATCH": "两次输入不一致。请重新设置。",
+  "PIN_WRONG": "PIN 码错误。请重试。",
+  "PIN_EXPIRED": "请求已过期。按 Esc 关闭。",
+  "PIN_LOCKED": "PIN 码已暂时锁定。请稍后重试。"
 }

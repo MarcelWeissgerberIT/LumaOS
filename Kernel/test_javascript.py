@@ -167,6 +167,33 @@ CASES = {
             out.textContent = "Wert " + values.at(-2);
         }
     </script>""",
+    '/lists': BASE + """<script>
+        const out = document.querySelector('#out');
+        const tasks = [{name:'A',done:true},{name:'B',done:false},{name:'C',done:true}];
+        function complete(task) { return task.done; }
+        const selected = tasks.filter(complete);
+        const labels = selected.map((task, index) => task.name + index);
+        const matrix = [[1,2], [3,4]].map((row, i) => row.map(n => n + i).join(''));
+        const empty = [];
+        let count = 0;
+        if (selected.length === 2 && labels.join() === 'A0,C1'
+            && tasks.find(t => !t.done).name === 'B'
+            && tasks.findIndex((t,i) => i > 0 && t.done) === 2
+            && tasks.findIndex(t => t.name === 'D') === -1
+            && tasks.some(t => { count++; return t.done; }) && count === 1
+            && selected.every(complete) && !tasks.every(complete)
+            && empty.find(complete) === undefined && !empty.some(complete)
+            && empty.every(complete) && empty.map(complete).join() === ''
+            && matrix.join('/') === '12/45'
+            && [null, true, 'é', -1, null].join('|') === '|true|é|-1|') {
+            out.textContent = 'Wert 42';
+        }
+        document.querySelector('#inc').onclick = () => {
+            const offset = 42;
+            const next = labels.map(function(name, i) { return {name, n:offset + i}; });
+            if (next[0].name === 'A0') { out.textContent = 'Wert ' + next[1].n; }
+        };
+    </script>""",
     '/returns': BASE + """<script>
         const el = document.getElementById('out');
         const add = function(x, y) { return x + y; };
@@ -218,6 +245,12 @@ for path, code in {
     '/closure': "function outer() { let hidden=4; return read(); }"
                 "function read(){return hidden;} " + WRITE + "outer();",
     '/recursion': "function loop(n) { return loop(n + 1); } " + WRITE + "loop(0);",
+    '/bad-map': "const rows=[1, 2]; const bad=rows.map(7);",
+    '/async-map': "async function send(){const r=await fetch('/never');} const bad=[1].map(send);",
+    '/bad-join': "const bad=[{}, 1].join();",
+    '/deep-map': "const bad=" + "[1].map(x => " * 64 + "x" + ")" * 64 + ";",
+    '/large-join': "const s='a" + "b" * 599 + "'; const bad=[s,s].join();",
+    '/map-budget': "const bad=[1].filter(x => { while(true){} return x; });",
     '/template': WRITE + "`Wert ${42`;",
     '/deep-template': WRITE + "`${" * 100 + "7" + "}`" * 100 + ";",
     '/listeners': "const btn=document.getElementById('inc');" +
@@ -359,6 +392,11 @@ def run(vm, http):
     load('/arrays')
     toggle('Wert 42')
     print('JS ARRAY PASS | JSON type check, negative indexes, lookup, property names')
+    load('/lists')
+    toggle('Wert 42')
+    click('Wert 43')
+    click('Wert 43')
+    print('JS LIST PASS | map, filter, join, find, findIndex, some, every, nesting and local scope')
     print('JS VALUES PASS | literals, JSON roundtrip, optional chaining, nullish fallback, retained objects')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
@@ -370,6 +408,9 @@ def run(vm, http):
                         ('/memory', 'JS Grenze'), ('/range', 'JS Grenze'),
                         ('/cookie', 'JS blockiert'), ('/form', 'JS blockiert'),
                         ('/closure', 'JS blockiert'), ('/recursion', 'JS Grenze'),
+                        ('/bad-map', 'JS blockiert'), ('/bad-join', 'JS blockiert'),
+                        ('/async-map', 'JS blockiert'), ('/deep-map', 'JS Grenze'),
+                        ('/large-join', 'JS Grenze'), ('/map-budget', 'JS Zeitlimit'),
                         ('/template', 'JS blockiert'), ('/deep-template', 'JS Grenze'),
                         ('/listeners', 'JS Grenze'),
                         ('/budget', 'JS Zeitlimit')]:

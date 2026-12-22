@@ -483,7 +483,7 @@ impl Engine {
                 }
             } else if !run && self.tok == IDENT {
                 // In a skipped branch the receiver may be a JSON object.
-                // Any method syntax must still be a supported string call.
+                // Method syntax must still be a supported sequence call.
                 let name = self.start;
                 self.next();
                 if self.tok == 40 {
@@ -503,6 +503,55 @@ impl Engine {
         NODE + (event - EVENT)
     }
     fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
+        let method = if self.named(ptr!(b"map\0")) {
+            MAP
+        } else if self.named(ptr!(b"filter\0")) {
+            FILTER
+        } else if self.named(ptr!(b"find\0")) {
+            FIND
+        } else if self.named(ptr!(b"findIndex\0")) {
+            FIND_INDEX
+        } else if self.named(ptr!(b"some\0")) {
+            SOME
+        } else if self.named(ptr!(b"every\0")) {
+            EVERY
+        } else {
+            0
+        };
+        if method != 0 {
+            self.need(40);
+            let f = self.array_callback(depth, run);
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            if !self.array_value(v) {
+                return self.fail(ERROR);
+            }
+            let first = self.pairs;
+            let outer = self.iterating;
+            self.iterating = true;
+            let value = self.array_apply(v, method, f);
+            self.iterating = outer;
+            self.pairs = first;
+            return value;
+        }
+        if self.named(ptr!(b"join\0")) {
+            self.need(40);
+            let sep = if self.tok == 41 {
+                UNDEFINED
+            } else {
+                self.expr(depth + 1, 1, run)
+            };
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            if !self.array_value(v) {
+                return self.fail(ERROR);
+            }
+            return self.array_join(v, sep);
+        }
         let at = self.named(ptr!(b"at\0"));
         let index = !at && self.named(ptr!(b"indexOf\0"));
         if at || index || self.named(ptr!(b"includes\0")) {

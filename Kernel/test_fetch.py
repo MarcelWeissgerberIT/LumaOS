@@ -75,12 +75,14 @@ PAGES = {
             const prefs = {label:'Wert'};
             const r = await fetch(endpoint);
             const data = await r.json();
-            const count = data.items[1].number + 2;
+            const offset = 2;
+            const numbers = data.items.filter(item => !item.done).map(item => item.number + offset);
+            const count = numbers.join(', ');
             const label = data.label;
             const next = await fetch('/plain');
             const text = await next.text();
             if (text.startsWith('<a>') && data.label === label && data.offset === -2
-                && prefs.label === label && endpoint.startsWith('/items')
+                && prefs.label === label && endpoint.startsWith('/items') && numbers[0] === 42
                 && Array.isArray(data.items) && data.items.at(-1).number === 40) {
                 out.textContent = label + ' ' + count;
             }
@@ -145,18 +147,37 @@ PAGES = {
     '/repeat': page("""let response;
         fetch('/plain').then(r => { response = r; return r.text(); })
         .then(s => response.text()).catch(() => out.textContent = 'Wert 43');"""),
+    '/callback-request': page("""
+        const denied = [1].map(n => fetch('/never').then(r => r.text()));"""),
 }
 
-# Each request below must fail before the browser or authenticator is contacted.
 CREATE = dict(
     challenge='AAAAAAAAAAAAAAAAAAAAAA',
     rp={'name': 'Atelier'},
     user={'name': 'demo', 'displayName': 'User', 'id': 'AQIDBA'},
     pubKeyCredParams=[{'type': 'public-key', 'alg': -8}],
 )
+REQUEST = dict(challenge=CREATE['challenge'], userVerification='required')
+PAGES['/passkey-options'] = page("""
+    const create = PublicKeyCredential.parseCreationOptionsFromJSON(%s);
+    const preferred = PublicKeyCredential.parseCreationOptionsFromJSON(%s);
+    const legacy = PublicKeyCredential.parseCreationOptionsFromJSON(%s);
+    const omitted = PublicKeyCredential.parseRequestOptionsFromJSON(%s);
+    const empty = PublicKeyCredential.parseRequestOptionsFromJSON(%s);
+    if (create.user.id === 'AQIDBA' && omitted.challenge === create.challenge
+        && empty.allowCredentials.length === 0) { out.textContent = 'Wert 42'; }
+""" % tuple(json.dumps(o, separators=(',', ':')) for o in [
+    dict(CREATE, authenticatorSelection=dict(residentKey='required', userVerification='required')),
+    dict(CREATE, authenticatorSelection=dict(residentKey='preferred')),
+    dict(CREATE, authenticatorSelection=dict(requireResidentKey=True)),
+    REQUEST, dict(REQUEST, allowCredentials=[]),
+]))
+# Each request below must fail before the browser or authenticator is contacted.
 for key, extra in {
-    'uv': dict(authenticatorSelection={'userVerification': 'required'}),
-    'resident': dict(authenticatorSelection={'residentKey': 'required'}),
+    'uv': dict(authenticatorSelection={'userVerification': 'unknown'}),
+    'resident': dict(authenticatorSelection={'residentKey': 'unknown'}),
+    'legacy': dict(authenticatorSelection={'requireResidentKey': 1}),
+    'pin': dict(authenticatorSelection={'pin': 'invalid'}),
     'padding': dict(challenge=CREATE['challenge'] + '=='),
     'tail': dict(challenge=CREATE['challenge'][:-1] + 'B'),
     'short': dict(challenge='AA'),
@@ -168,6 +189,15 @@ for key, extra in {
     PAGES['/key-' + key] = page(
         'navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON('
         + options + ')}).then(c => out.textContent=c.id);')
+for key, request in {
+    'no-challenge': dict(allowCredentials=[]),
+    'invalid-list': dict(REQUEST, allowCredentials=None),
+    'invalid-id': dict(REQUEST, allowCredentials=[{'type': 'public-key', 'id': 'AA'}]),
+    'invalid-uv': dict(REQUEST, userVerification=False),
+}.items():
+    PAGES['/key-' + key] = page(
+        'navigator.credentials.get({publicKey:PublicKeyCredential.parseRequestOptionsFromJSON('
+        + json.dumps(request, separators=(',', ':')) + ')}).then(c => out.textContent=c.id);')
 
 SERVER = r"""
 const https=require('node:https'), fs=require('node:fs'), zlib=require('node:zlib');
@@ -291,6 +321,11 @@ def exercise(vm, root, origin):
         else:
             confirm('/plain', '<a>Text</a>' if path == '/chained' else 'Wert 42')
     print('FETCH SEQUENCE PASS | approval per step, async locals, returned requests, cancel')
+    visit('/passkey-options')
+    vm.key('f7')
+    check(vm, expected, 'Wert 42', 'F7 JS an')
+    verify()
+    print('WEBAUTHN OPTIONS PASS | required UV, resident keys, legacy fallback and discovery')
     for path in PAGES:
         if path.startswith('/key-'):
             visit(path)
@@ -299,7 +334,7 @@ def exercise(vm, root, origin):
             verify()
     print('WEBAUTHN JS PASS | malformed IDs, noncanonical challenges, unsupported requirements')
     for path, body in [('/foreign', 'F7 JS an'), ('/options', 'JS blockiert'),
-                       ('/async-invalid', 'JS blockiert'),
+                       ('/async-invalid', 'JS blockiert'), ('/callback-request', 'JS blockiert'),
                        ('/twice', 'JS blockiert'), ('/steps', 'JS Grenze')]:
         visit(path)
         vm.key('f7')

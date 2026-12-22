@@ -114,9 +114,9 @@ Bei [Anmeldungen](../Kernel/Sessions.md) gibt Zunder das Passwort erst nach der 
 
 [Flexbox und Grid](../Kernel/CSS.md) richten Karten und Navigation am verfügbaren Platz aus. Bei `fetch` prüfst du vor dem Abruf die HTTPS-Adresse. Bei POST siehst du zusätzlich den Inhaltstyp und die Daten. Lies längere Angaben mit den Pfeiltasten bis zum Ende, um **Senden** freizuschalten. Bei [OAuth](../Kernel/OAuth.md) zeigt Zunder den Anmeldeanbieter und den Rückweg zur Web-App. Bestätige mit **Enter** oder brich mit **Esc** ab.
 
-Für [WebAuthn](../Kernel/WebAuthn.md) prüfst du zuerst die angezeigte Website. **Leertaste** erstellt den Schlüssel oder bestätigt die Anmeldung, **Esc** bricht ab. Der private Schlüssel ist an das verschlüsselte LumaOS-Laufwerk gebunden. Die folgende Aufnahme stammt von einem lokalen HTTPS-Testdienst.
+Für [WebAuthn](../Kernel/WebAuthn.md) prüfst du zuerst die angezeigte Website. **Leertaste** bestätigt die Anfrage, **Esc** bricht ab. Für einen Passkey wechselt LumaOS in einen eigenen Systemdialog. Lege dort beim ersten Mal eine PIN mit 6 bis 12 Ziffern fest. Gib diese PIN nie in ein Webformular ein. Der private Schlüssel ist an das verschlüsselte LumaOS-Laufwerk gebunden. Die folgende Aufnahme stammt von einem lokalen HTTPS-Testdienst.
 
-![Bestätigung für einen lokalen Anmeldeschlüssel](Zunder-WebAuthn.png)
+![Passkey-PIN im Systemdialog](Zunder-0.10.8.png)
 
 ![Aufgabe nach einem Fetch-POST in Zunder](Zunder-0.10.6.png)
 

@@ -1,4 +1,4 @@
-# Zunder · Der Browser in LumaOS 0.10.7
+# Zunder · Der Browser in LumaOS 0.10.8
 
 [Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
@@ -6,7 +6,7 @@
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.7** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.8** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -110,7 +110,7 @@ Auf einer erfolgreich geladenen Webseite müssen Stylesheets, Bildquellen, exter
 
 ## Anmeldung und Sitzungen
 
-Bei [WebAuthn](WebAuthn.md) zeigt der Browser die Website, die einen lokalen Schlüssel anlegen oder verwenden möchte. Prüfe den Host und gegebenenfalls den Port. **Leertaste** oder der grüne Knopf bestätigt den Vorgang. **Esc** bricht ab. Die danach angeforderte Übertragung der Antwort per Fetch braucht eine eigene Freigabe.
+Bei [WebAuthn](WebAuthn.md) zeigt der Browser die Website, die einen lokalen Schlüssel anlegen oder verwenden möchte. Prüfe den Host und gegebenenfalls den Port. **Leertaste** oder der grüne Knopf bestätigt den Vorgang. **Esc** bricht ab. Für einen Passkey wechselt LumaOS in einen eigenen PIN-Dialog. Bei der ersten Einrichtung gibst du die PIN mit 6 bis 12 Ziffern zweimal ein. Die danach angeforderte Übertragung der Antwort per Fetch braucht eine eigene Freigabe.
 
 Für die [Anmeldung über einen zweiten HTTPS-Dienst](OAuth.md) öffnest du die Startadresse der Web-App und prüfst den angezeigten Anbieter und die Rücksprungadresse. **Enter** öffnet die Anmeldeseite. **Esc** bricht ab. Die Web-App muss den Autorisierungscode mit PKCE auf ihrem eigenen Server einlösen. Zunder erkennt die Autorisierungsadressen von Google und GitHub. Die Anmeldung mit echten Konten bei diesen Anbietern bleibt ungeprüft. Alle Schritte laufen im Gast.
 
@@ -166,12 +166,14 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_layout.py`](test_layout.py) | Flexbox, Grid, Abstände und Klickflächen im Gastfenster. |
 | [`python3 test_fetch.py`](test_fetch.py) | Bestätigte HTTPS-Abrufe, JSON, Text, abgelehnte Ziele und Fehler. |
 | [`python3 test_fetch_post.py`](test_fetch_post.py) | Bestätigtes Speichern, Sitzungscookie, sichtbare Antwort, Seitenwechsel, Abbruch, abgelehnte Ziele. |
+| [`python3 test_passkeys.py`](test_passkeys.py) | PIN-Einrichtung, auffindbare Passkeys, Sperre über Neustart, erneute Freigabe und beschädigter Speicher. Mit `--multi` zwei Konten beim selben Dienst. |
+| [`python3 test_zunder_providers.py`](test_zunder_providers.py) | Beide OAuth-Anbieterprofile im isolierten Testnetz mit simulierten Konten, Profilprüfung und Abmeldung. |
 | [`python3 test_webauthn.py`](test_webauthn.py) | Registrierung, Anmeldung nach Neustart, Signaturprüfung, anderer Host, abgelaufene Anfrage und zweites Laufwerk. |
 | [`python3 test_zunder_oauth.py`](test_zunder_oauth.py) | Zwei HTTPS-Dienste, Anmeldung, Rücksprung, PKCE und geschützter Bereich. |
 | [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
 | [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
-| [`python3 test_javascript.py`](test_javascript.py) | Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
+| [`python3 test_javascript.py`](test_javascript.py) | JSON-Listen, Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
 | [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--provider-pages` prüft der Gast die öffentlichen Google- und GitHub-Seiten ohne Anmeldung. Mit `--public` zusätzlich zwei echte HTTPS-Abrufe an `example.org` und `www.rfc-editor.org`. |
 | [`python3 test_zunder_assets.py`](test_zunder_assets.py) | Lokale Wetterseite mit gzip, PNG, externem JavaScript und GET-Formular. Prüft auch JPEG, statisches GIF, BMP, Transparenz, späte CSS-Regeln und Links, Herkunft, Medientyp, Abbruch, erneute Freigabe nach Netztrennung und ungültige gzip-Daten. |
 | [`python3 test_forms.py`](test_forms.py) | Eingaben, Auswahl, Vorschau, Bestätigung und beim Server eingegangene Adressen im ARM64-Gast. |
@@ -187,10 +189,10 @@ Each of the three tabs retains its own document, stylesheets, images, GET entrie
 
 - **Ctrl+S** loads up to four external [stylesheets](CSS.md) totaling 32 KiB after decompression. Zunder supports up to 96 selectors, including compound selectors. Simple media queries can adapt styles to the window width.
 - **F8** or a click on an active placeholder requests the first four eligible [images](Image.md) together. Supported formats include PNG, baseline JPEG, single-frame GIF and uncompressed BMP.
-- **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Fetch supports a limited form of async functions with await, JSON conversion and optional chaining. Scripts cannot read cookies or form values. Local files support inline scripts only.
+- **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Array methods including `map`, `filter` and `find`, named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Fetch supports a limited form of async functions with await, JSON conversion and optional chaining. Scripts cannot read cookies or form values. Local files support inline scripts only.
 - Flexbox and Grid support navigation rows and text cards. See the [layout tests](test_layout.py) for working examples.
 - Each `fetch` requires approval for a same-origin HTTPS GET or POST. Review the full POST body (up to 1,024 bytes) before confirming. Redirects are blocked. The response can contain up to 1,024 bytes of plain text or 4 KiB of JSON. Matching cookies are sent.
-- For [WebAuthn](WebAuthn.md#english), check the site and press **Space** to create or use a key. The server needs Ed25519 and a non-discoverable credential. A separate POST review follows when the site sends the response.
+- For [WebAuthn](WebAuthn.md#english), check the site and press **Space** to create or use a key. Compatible sites can request Ed25519 passkeys. Enter the local PIN only in the system prompt. A separate POST review follows when the site sends the response.
 - For [OAuth](OAuth.md#english), check the provider and callback before pressing **Enter**. The app server redeems the code with PKCE. The Google and GitHub profiles were tested without signing in to a public account.
 - For a [GET form](Forms.md), **Enter** previews the URL. **Enter** or **Go** confirms it. Keep private information out of query strings.
 - For a POST form over verified HTTPS, check the destination and press **Enter** to confirm. **Backspace** cancels the preview and discards input. Ordinary POST requests permit one same-origin GET after a 302 or 303.

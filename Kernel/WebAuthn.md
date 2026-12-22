@@ -1,40 +1,40 @@
-# WebAuthn in Zunder 0.10.7
+# WebAuthn in Zunder 0.10.8
 
 [English](#english) · [Browser](Browser.md) · [JavaScript-Beispiel](JavaScript.md#webauthn-aus-javascript) · [OAuth](OAuth.md)
 
-Zunder kann für eine kompatible HTTPS-Website im Gast einen Anmeldeschlüssel erstellen und bei einer späteren Anmeldung eine neue Challenge signieren. Der [Software-Authentifikator](browser/authenticator.rs) läuft im Rust-Kernel. Die Test-App „Atelier“ ist ein lokaler Testdienst. **Die Anmeldung bei Google und GitHub mit echten Konten bleibt offen.**
+Eine kompatible HTTPS-App kann einen Passkey auf dem verschlüsselten LumaOS-Laufwerk anlegen. Beim nächsten Besuch kann Zunder den Schlüssel auch ohne vorherige Eingabe eines Benutzernamens finden. Der [Software-Authentifikator](browser/authenticator.rs) läuft im Rust-Kernel. „Atelier“ ist eine lokale Test-App. **Anmeldungen mit echten Google- und GitHub-Konten sind offen.**
 
-## Bedienung
+## Ausprobieren
 
-1. Starte den Desktop mit einem verschlüsselten LumaFS-Laufwerk. Öffne Zunder mit **F9** und aktiviere das Internet. Lade die HTTPS-Adresse einer kompatiblen Test-App.
+1. Starte den Desktop mit verschlüsseltem LumaFS. Öffne Zunder mit **F9**, aktiviere das Internet und lade die HTTPS-Adresse einer kompatiblen Test-App. Nutze ein Wegwerfkonto mit einem zweiten Anmeldeweg.
 2. Aktiviere die Skripte für diese Seite mit **F7**. Manche Apps fragen zuerst per GET die Optionen vom Server ab. Prüfe das Ziel und bestätige diesen Abruf separat.
-3. Im Dialog **WebAuthn** erkennst du, ob die Seite einen Schlüssel anlegen oder verwenden möchte. Prüfe die vollständige Herkunft einschließlich eines angezeigten Ports. **Leertaste** oder die grüne Schaltfläche bestätigt. **Esc** verwirft den Vorgang. **Enter** bestätigt hier keinen Schlüssel.
-4. Zum Übermitteln der öffentlichen Antwort an den Server kann das Skript einen eigenen [Fetch-POST](JavaScript.md#daten-mit-post-senden) anfordern. Gehe mit den Pfeiltasten durch die Vorschau. Auf der letzten Seite erlaubt **Enter** den Versand.
-5. Melde dich auf der Seite ab und lösche mit **Strg+K** lokale Sitzungscookies. Um den Schlüssel für das Konto zu widerrufen, entferne die Registrierung beim Dienst. Das Löschen von Cookies ändert keine Registrierung.
+3. Der WebAuthn-Dialog zeigt dir die Website und den Zweck der Anfrage. Prüfe Host und Port. **Leertaste** oder die grüne Schaltfläche bestätigt. **Esc** bricht ab.
+4. Bei deinem ersten Passkey richtest du im LumaOS-Dialog eine eigene PIN aus 6 bis 12 Ziffern ein. Gib sie zweimal ein und bestätige jeweils mit **Enter**. Dieselbe lokale PIN schützt weitere Passkeys auf diesem Laufwerk. Gib sie nie in ein Webformular ein. Der Dialog ist an der vollständigen Herkunft und am LumaOS-Logo über dem Hintergrundbild zu erkennen.
+5. Prüfe die öffentliche Antwort vor dem [Fetch-POST](JavaScript.md#daten-mit-post-senden). Gehe mit den Pfeiltasten durch die Vorschau. Auf der letzten Seite erlaubt **Enter** den Versand.
+6. Zum Abmelden nutze die Funktion der Website. **Strg+K** löscht die lokalen Sitzungscookies. Den Schlüssel widerrufst du beim Dienst. Der lokale Speicher hat noch keine Verwaltung zum Löschen oder Ändern der PIN.
 
-![Lokaler Freigabedialog im ARM64-Gast](../Desktop/Zunder-WebAuthn.png)
+![Systemdialog für den Passkey der lokalen Testseite im ARM64-Gast](../Desktop/Zunder-0.10.8.png)
 
 ## Was die Freigabe bestätigt
 
-Die Geste bestätigt die Anwesenheit des Benutzers (UP). Zunder prüft dabei weder eine PIN noch biometrische Daten (UV). Wer eine entsperrte Sitzung bedienen kann, kann die Geste ausführen. Die Vorschau verwendet keinen Hardware-Sicherheitsschlüssel und keine Secure Enclave. Sie wurde nicht unabhängig sicherheitsgeprüft. Verwende nur Wegwerfkonten und behalte einen zweiten Anmeldeweg beim Dienst.
+Der [Browserdienst](browser/credentials.rs) bindet jede Anfrage an ein geladenes HTTPS-Dokument im aktiven Tab. Er vergleicht die angezeigte Herkunft mit der im Kernel hinterlegten Adresse und hält die Anfragedaten während der Freigabe im Kernel. Die Freigabe gilt einmalig für höchstens 90 Sekunden. Eine kürzere Frist der Website gilt auch im PIN-Dialog.
 
-Der [Browserdienst](browser/credentials.rs) bindet die Anfrage an das geladene HTTPS-Dokument im aktiven Tab. Er vergleicht das angezeigte Ziel mit der Adresse aus dem Kernel und hält die Anfragedaten während der Freigabe in einem eigenen Speicherbereich. Eine Bestätigung verbraucht die Freigabe. Die Frist beträgt maximal 90 Sekunden, bei kürzerem `timeout` entsprechend weniger. Nach Ablauf muss die Seite den Vorgang neu beginnen. Für die spätere Anmeldung gibt der Dienst eine neue zufällige Challenge aus und prüft selbst Herkunft, Challenge, RP-ID, Benutzeranwesenheit und Signatur.
-
-## Technischer Umfang
-
-| Bereich | Unterstützt |
+| Anforderung bei der Registrierung | Verhalten |
 | --- | --- |
-| JavaScript | `PublicKeyCredential.parseCreationOptionsFromJSON`, `parseRequestOptionsFromJSON`, `navigator.credentials.create`, `navigator.credentials.get` und `toJSON()` im [dokumentierten Teilumfang](JavaScript.md#webauthn-aus-javascript) |
-| Herkunft | Geprüftes HTTPS mit kleingeschriebenem DNS-Namen. Die RP-ID muss dem Host genau entsprechen. Kein Wechsel zur übergeordneten Domain. Ein abweichender HTTPS-Port bleibt Teil der signierten Herkunft. |
-| Registrierung | Ed25519 (COSE-Algorithmus −8), `public-key`, `platform`, Transport `internal`, Attestierung `none`. Die Kennung ist 32 Byte lang. Maximal eine ausgeschlossene lokale Kennung. |
-| Anmeldung | Eine nicht auffindbare Kennung. Die Website gibt sie in `allowCredentials` an. Keine kontolose Auswahl, synchronisierten Passkeys, zusätzlichen Erweiterungen oder vorgeschriebene Benutzerverifikation. |
-| Daten | 16 bis 128 Byte Challenge. Kein Signaturzähler, das Feld ist immer null. Der Fetch-POST ist auf 1.024 Byte begrenzt. Bei langen Adressen oder Challenges kann die Registrierung dieses Limit überschreiten. |
+| `residentKey: "required"` oder `"preferred"` | Auffindbarer Passkey mit PIN. Ohne `residentKey` wirkt auch `requireResidentKey: true`. Pro exaktem Host ist ein auffindbarer Passkey möglich. Ein zweiter ersetzt ihn nicht. |
+| Nur `userVerification: "required"` | PIN-geschützter Schlüssel. Bei der Anmeldung muss die Website seine Kennung liefern. |
+| Keine dieser Anforderungen | Nicht auffindbarer Schlüssel wie in 0.10.7. Die Geste bestätigt die Anwesenheit (UP). Ein solcher Schlüssel erfüllt keine spätere Pflicht zur Benutzerverifikation (UV). |
 
-Die [Schlüsselableitung](vault/credential.rs) verwendet den Schlüssel des entsperrten verschlüsselten Laufwerks und [HKDF mit SHA-256](https://www.rfc-editor.org/rfc/rfc5869.html). Jede Registrierung erhält 16 neue Zufallsbytes aus dem vom Starter bereitgestellten Vorrat. Die zweite Hälfte der Kennung ist ein 16-Byte-Prüfwert. Der Hash der RP-ID und die Zufallsbytes gehen in die getrennten Ableitungen für diesen Prüfwert und den Ed25519-Startwert ein. Der Kernel verwirft die temporären Schlüssel nach jeder Operation. Der Webserver speichert die Kennung und den öffentlichen Schlüssel. Der private Schlüssel gelangt weder in JavaScript noch in die HTTP-Anfrage.
+Bei der Anmeldung wählt ein leeres oder fehlendes `allowCredentials` den auffindbaren Passkey. Eine vorgegebene Kennung kann auch einen nicht auffindbaren Schlüssel wählen. Ein PIN-geschützter Schlüssel verlangt immer seine PIN, selbst bei `userVerification: "discouraged"`. Die [Eingabe](desktop/passkey.rs) bleibt in EL1. Nach erfolgreicher Prüfung setzt der Authentifikator die Flags UP und UV und gibt bei der Anmeldung das ursprüngliche `userHandle` zurück. Die Website muss unter anderem Challenge, Herkunft, RP-ID, Flags, Konto und Signatur prüfen.
 
-Dadurch bleiben Anmeldungen über Neustarts mit demselben Laufwerk möglich. **Eine entsperrbare Kopie des Laufwerks kann dieselben Schlüssel verwenden.** Der Verlust oder Wechsel des Laufwerkschlüssels macht sie unzugänglich. Auf einem neuen Laufwerk ist eine neue Registrierung nötig. Ein leerer Zufallsvorrat verhindert weitere Registrierungen bis zum nächsten Start.
+## Speicher und Grenzen
 
-Die Implementierung orientiert sich am [WebAuthn-Datenformat](https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data), dem [JSON-Format](https://www.w3.org/TR/webauthn-3/#sctn-parseCreationOptionsFromJSON) und [Ed25519 in RFC 8032](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1). Eine FIDO-Zertifizierung und eine vollständige WebAuthn-Implementierung stehen aus.
+- Der [Passkey-Speicher](vault/passkeys.rs) enthält bis zu 16 Einträge. Jeder Eintrag erhält eine zufällige 32-Byte-Kennung und einen zufälligen Ed25519-Startwert. Der Kernel schützt den Startwert mit XChaCha20-Poly1305. RP-Hash, Kennung, Benutzerkennung und Auffindbarkeit gehören zu den authentifizierten Daten. Die [Ableitung aus der PIN](account_kdf.rs) nutzt PBKDF2-HMAC-SHA256 mit 600.000 Runden und 32 zufälligen Salt-Bytes. Der Kernel löscht die temporären Puffer nach dem Vorgang.
+- Zwei abwechselnd beschriebene 4-KiB-Seiten in den Reserven der LumaFS-Metadaten bei `0x3f0000` und `0x5f0000` schützen die gesamte Tabelle zusätzlich mit dem Laufwerkschlüssel. Bei unlesbaren Seiten, ungültigen Tags oder nicht aufeinanderfolgenden Generationen verweigert der Gast den Zugriff. Es gibt keine automatische Reparatur. Sichere bei beendeter VM das gesamte Laufwerk.
+- Ein Versuch wird gespeichert, bevor der Kernel die PIN prüft. Ab dem dritten Fehler gilt eine Wartezeit von 30 Sekunden, die sich bis auf acht Minuten verdoppelt. Sie übersteht einen normalen Neustart. Erfolgreiche Prüfung setzt den Zähler zurück. Die Uhr stammt vom Starter. Ein wiederhergestelltes älteres Laufwerk kann auch einen älteren Zähler enthalten.
+- Die PIN hat begrenzte Entropie. Wer über eine entsperrbare Laufwerkskopie verfügt, kann außerhalb des Gasts PINs ausprobieren. Die [älteren Schlüssel ohne PIN](vault/credential.rs) bleiben allein an den Laufwerkschlüssel gebunden und werden über [HKDF mit SHA-256](https://www.rfc-editor.org/rfc/rfc5869.html) abgeleitet. Verlust von Schlüsselmaterial oder PIN kann den Zugang dauerhaft sperren. Keine Hardwarebindung, Biometrie, Synchronisierung, FIDO-Zertifizierung oder unabhängige Sicherheitsprüfung.
+- Die RP-ID muss dem kleingeschriebenen DNS-Host genau entsprechen. Ein abweichender HTTPS-Port bleibt Teil der signierten Herkunft. Passt die Herkunft nicht vollständig in den PIN-Dialog, lehnt LumaOS ab.
+- Die Implementierung unterstützt [WebAuthn](https://www.w3.org/TR/webauthn-3/#sctn-authenticator-data) mit [Ed25519](https://www.rfc-editor.org/rfc/rfc8032.html#section-7.1) (COSE −8), `public-key`, `platform`, Transport `internal` und Attestierung `none`. Signaturzähler null, 16 bis 128 Byte Challenge, 1 bis 64 Byte Benutzerkennung und höchstens eine erlaubte oder ausgeschlossene Kennung. Der Fetch-POST bleibt auf 1.024 Byte begrenzt. Bei langen Adressen oder Challenges kann die Antwort dieses Limit überschreiten. Eine abgebrochene Übermittlung löscht keinen bereits angelegten Schlüssel.
 
 ## Reproduzierbarer Test
 
@@ -44,18 +44,18 @@ Nach dem [Kernel-Build](README.md) im Verzeichnis `Kernel` ausführen.
 rustc --edition=2021 -Dwarnings -O --test browser/authenticator/test_signer.rs -o build/test_signer
 build/test_signer
 python3 -B test_webauthn.py
+python3 -B test_passkeys.py
+python3 -B test_passkeys.py --multi
 ```
 
-Der [Gasttest](test_webauthn.py) startet eine lokale HTTPS-Gegenstelle und mehrere ARM64-Gäste mit temporären Laufwerken. Die reservierten Namen `atelier.test` und `other.test` sind nur im Test mit einem ausdrücklich vorgegebenen Zertifikat und dem lokalen QEMU-Gateway verknüpft. Die normale öffentliche Zertifikatsprüfung nutzt diese Zuordnung nicht. Node.js und OpenSSL laufen ausschließlich als Testwerkzeuge auf dem Entwicklungsrechner.
+Der [bisherige Gasttest](test_webauthn.py) und der [PIN-Test](test_passkeys.py) starten einen lokalen HTTPS-Dienst und mehrere ARM64-Gäste mit temporären Laufwerken. Die reservierten Namen `atelier.test` und `other.test` sind nur im Test mit einem ausdrücklich vorgegebenen Zertifikat und dem lokalen QEMU-Gateway verknüpft. Node.js und OpenSSL laufen ausschließlich als Testwerkzeuge auf dem Entwicklungsrechner.
 
-Der Test prüft die Registrierung mit einer Promise-Kette. Nach dem Neustart holt die Website mit `await fetch()` die Optionen, wartet auf die WebAuthn-Antwort und sendet sie nach Bestätigung zurück. Die Gegenstelle prüft die binäre Attestierungsstruktur und die Signatur unabhängig vom Gast. Ein neues Sitzungscookie öffnet die geschützte Seite. Weitere Fälle prüfen Abbruch, falsche RP-ID, fremden Host, unbekannte oder ausgeschlossene Kennung, abgelaufene Anfrage und ein unabhängiges Laufwerk.
+Der Testdienst prüft die Ed25519-Signatur, die neue Challenge nach dem Neustart, die Benutzerkennung, die Flags und die Sitzung. Der PIN-Test deckt zudem Abbruch, falsche Wiederholung, falsche PIN, Sperre über einen Neustart, erneuten Zugriff nach Ablauf, eine beschädigte Seite, eine andere Website und ein separates Laufwerk ab.
 
-![Lokale Test-App nach erfolgreicher Anmeldung](../Desktop/Zunder-0.10.7.png)
+Mit `--multi` prüft der Test zwei Benutzer beim gleichen Dienst. Eine zweite auffindbare Registrierung wird abgelehnt. Ein weiterer PIN-geschützter Schlüssel mit expliziter Kennung bleibt neben dem ersten nach dem Neustart nutzbar.
 
 ## English
 
-Zunder implements a limited WebAuthn platform authenticator in freestanding Rust. A compatible HTTPS site can register a non-discoverable Ed25519 credential and sign in after a guest reboot. Check the exact site in the browser dialog, then press **Space** to approve or **Esc** to cancel. A separate Fetch prompt reviews the response before the browser sends it. Each ceremony requires explicit user presence. PIN and biometric user verification, discoverable credentials, roaming keys and hardware-backed storage are unavailable.
+Zunder supports local Ed25519 passkeys on compatible HTTPS test sites. Check the full origin, press **Space**, then set and confirm a 6–12 digit PIN in the LumaOS system dialog. The browser never receives the PIN. Review the POST separately. **Esc** cancels. The same PIN protects up to 16 keys on this encrypted drive. One discoverable key per exact host is supported. A required UV request can also register a PIN-protected key that needs an explicit credential ID. Older presence-only credentials cannot satisfy required UV.
 
-The service must offer COSE algorithm −8 and supply one credential ID at sign-in. The RP ID must equal the lowercase DNS host. Attestation is `none`, the signature counter is zero and the maximum approved Fetch POST is 1,024 bytes. Long registrations can exceed the limit. The site stores the public key and credential ID. The guest derives the signing key using the unlocked volume key. An unlockable backup can use the same credentials. Losing the volume key also loses access. Remove credentials at the service to revoke them.
-
-The ARM64 test uses an independent loopback relying party and disposable accounts. **Google and GitHub sign-in is unverified.** See the [provider test boundaries](OAuth.md#english). Use test accounts only.
+After three failed attempts the guest imposes a 30-second delay, doubling to eight minutes. The software authenticator cannot prevent offline PIN guesses against unlocked disk copies or rollback of a disk snapshot. It has no hardware protection or local key management. Keep a second sign-in method and use disposable accounts only. The ARM64 tests use a local relying party and an independent signature verifier. **Google and GitHub sign-in with real accounts remains unverified.** See the [provider test boundaries](OAuth.md#english).
