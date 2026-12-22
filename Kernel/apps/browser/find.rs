@@ -36,7 +36,7 @@ fn fold(c: u64) -> u64 {
         c
     }
 }
-pub(super) fn row(ui: &App, idx: u64, n: u64, card: u64) {
+pub(super) fn row(ui: &App, idx: u64, p: u64, n: u64, card: u64) {
     let d = data(ui);
     let len = get(d + LENGTH);
     if len == 0 || len > n {
@@ -45,7 +45,7 @@ pub(super) fn row(ui: &App, idx: u64, n: u64, card: u64) {
     let mut i = 0u64;
     while i + len <= n {
         let mut j = 0u64;
-        while j < len && fold(byte(ui.s + LINE_BUF + i + j)) == fold(byte(d + QUERY + j)) {
+        while j < len && fold(byte(p + i + j)) == fold(byte(d + QUERY + j)) {
             j = j + 1;
         }
         if j == len {
@@ -61,15 +61,26 @@ pub(super) fn row(ui: &App, idx: u64, n: u64, card: u64) {
         i = i + 1;
     }
 }
-pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64, fixed: bool, card: u64, n: u64) -> bool {
+pub(super) fn mark(
+    ui: &App,
+    idx: u64,
+    x: u64,
+    y: u64,
+    fixed: bool,
+    card: u64,
+    p: u64,
+    n: u64,
+    begin: u64,
+) -> bool {
     let d = data(ui);
     if active(ui) && get(d + HITS) > 0 && idx == get(d + ROW) && card == get(d + CARD) {
-        let offset = get(d + TARGET);
-        let len = get(d + LENGTH);
-        if offset + len > n {
+        let first = get(d + TARGET);
+        let end = first + get(d + LENGTH);
+        if end <= begin || first >= begin + n {
             return false;
         }
-        let p = ui.s + LINE_BUF;
+        let offset = if first > begin { first - begin } else { 0 };
+        let len = min(n, end - begin) - offset;
         ui.panel(
             x + if fixed {
                 utf8::fixed_width(p, offset)

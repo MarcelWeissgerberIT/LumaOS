@@ -15,7 +15,6 @@ mod boxes;
 const BASE: u64 = WEB_BASE + (WEB_LAYOUT - WEB_EXTRA) * 4096;
 const TRACKS: u64 = BASE + 6336;
 const ENABLED: u64 = BASE + 6464;
-const COLLECT: u64 = BASE + 6472;
 const END: u64 = BASE + 6480;
 const LINKS: u64 = BASE + 6488;
 const SCROLLED: u64 = BASE + 6496;
@@ -53,16 +52,13 @@ pub(super) fn reset(ui: &App) {
 // Modal overlays and loading screens may return before document layout.
 // Discard their previous hit targets even on those early return paths.
 pub(super) fn begin_draw(ui: &App) {
-    if !matches_page(ui) {
+    if !matches_page(ui) || css::viewport_changed(ui) {
         css::prepare(ui);
     }
     set(LINKS, 0);
 }
 pub(super) fn enable() {
     set(ENABLED, 1);
-}
-pub(super) fn collecting() -> bool {
-    get(COLLECT) != 0
 }
 pub(super) fn inline(ui: &App, attrs: u64, end: u64) {
     if get(ENABLED) != 0 {
@@ -88,9 +84,7 @@ pub(super) fn prepare(ui: &App, skip: u64, rows: u64, mode: u64) {
     }
     set(END, FIRST);
     if get(ENABLED) != 0 {
-        set(COLLECT, 1);
         walk(ui, 0, 0, 5);
-        set(COLLECT, 0);
         if get(END) > FIRST {
             walk(ui, 0, 0, 6);
         }
@@ -139,7 +133,14 @@ fn background(ui: &App, line: &Layout, box_at: u64, top: u64, style: u64) {
         TOP - 5 + cut - start,
         get(box_at + W),
         min(end, bottom) - cut,
-        0,
+        if cut == top && bottom <= end {
+            min(
+                value(box_at, RADIUS, 0),
+                min(get(box_at + W), bottom - top) >> 1,
+            )
+        } else {
+            0
+        },
         (style >> 24) & css::RGB,
     );
 }
@@ -241,8 +242,14 @@ pub(super) fn transition(ui: &App, line: &mut Layout, old: u64, tag: u64, style:
         close(ui, line);
     }
 }
+pub(super) fn direct_item(line: &Layout, tag: u64) -> bool {
+    line.card != 0 && get(line.card + TAG) == tag
+}
 pub(super) fn width(ui: &App, line: &Layout) -> u64 {
     if line.card == 0 {
+        if line.cell > 0 {
+            return ui.w - line.cell - 30;
+        }
         return ui.w - 2 * line.margin;
     }
     if line.mode == 5 {
@@ -250,24 +257,24 @@ pub(super) fn width(ui: &App, line: &Layout) -> u64 {
     }
     get(line.card + W) - 2 * boxes::pad(line.card)
 }
-pub(super) fn text_x(line: &Layout, pixels: u64) -> u64 {
+pub(super) fn text_x(line: &Layout, pixels: u64, style: u64) -> u64 {
     let card = line.card;
     let pad = boxes::pad(card);
     let width = get(card + W) - pad * 2;
     let remaining = width - min(width, pixels);
     get(card + X)
         + pad
-        + match (line.style >> 50) & 3 {
+        + match (style >> 50) & 3 {
             1 => remaining >> 1,
             2 => remaining,
             _ => 0,
         }
 }
-pub(super) fn text_background(ui: &App, line: &Layout, y: u64) {
+pub(super) fn text_background(ui: &App, line: &Layout, y: u64, style: u64) {
     let card = line.card;
     // A flat card already has a single clipped background command.
     let bg = css::BG | (css::RGB << 24);
-    if get(card + SHADE) & bg == line.style & bg {
+    if get(card + SHADE) & bg == style & bg {
         return;
     }
     let pad = boxes::pad(card);
@@ -277,17 +284,38 @@ pub(super) fn text_background(ui: &App, line: &Layout, y: u64) {
         get(card + W) - pad * 2,
         STEP,
         0,
-        (line.style >> 24) & css::RGB,
+        (style >> 24) & css::RGB,
     );
 }
-pub(super) fn remember(x: u64, y: u64, w: u64, link: u64) {
+// A direct flex or grid link covers only the painted part of its card.
+// Wrapping the label does not consume any further hit records.
+pub(super) fn card_link(line: &Layout, target: u64) {
+    let count = get(LINKS);
+    if count > 0 && count <= 96 && get(HITS + (count - 1) * 16) == target {
+        return;
+    }
+    let top = line.origin * STEP + get(line.card + Y);
+    let start = line.skip * STEP;
+    let cut = if start > top { start } else { top };
+    let bottom = min(start + line.rows * STEP, top + get(line.card + H));
+    if bottom > cut {
+        remember(
+            get(line.card + X),
+            TOP - 5 + cut - start,
+            get(line.card + W),
+            bottom - cut,
+            target,
+        );
+    }
+}
+pub(super) fn remember(x: u64, y: u64, w: u64, h: u64, link: u64) {
     let count = get(LINKS);
     if count >= 96 || w == 0 {
         return;
     }
     let at = HITS + count * 16;
     set(at, link);
-    set(at + 8, x | (y << 16) | (w << 32));
+    set(at + 8, x | (y << 16) | (w << 32) | (h << 48));
     set(LINKS, count + 1);
 }
 pub(super) fn click(ui: &App, off: u64) -> bool {
@@ -298,7 +326,12 @@ pub(super) fn click(ui: &App, off: u64) -> bool {
     while i < min(get(LINKS), 96) {
         let at = HITS + i * 16;
         let rect = get(at + 8);
-        if ui.hit(rect & 65535, (rect >> 16) & 65535, rect >> 32, 19) {
+        if ui.hit(
+            rect & 65535,
+            (rect >> 16) & 65535,
+            (rect >> 32) & 65535,
+            rect >> 48,
+        ) {
             let meta = get(at);
             if meta < 65536 {
                 javascript::run(ui, meta);

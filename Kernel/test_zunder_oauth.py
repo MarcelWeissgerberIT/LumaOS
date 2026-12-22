@@ -107,6 +107,7 @@ const continueKey=()=>github?'return_to':'continue';
 // challenge and the exact registered redirect URI.
 function provider(account){
   const forms=new Map(), codes=new Map(), access=new Set();
+  let declined=false;
   return peer(idpKeys,(req,res,url,body)=>{
     if(url.pathname===tokenPath || url.pathname===profilePath){
       check(url.origin==='https://'+loopback+':'+providerPort && !url.search && !req.headers.cookie);
@@ -154,7 +155,8 @@ function provider(account){
       if(google){
         fields.push('nonce','prompt','include_granted_scopes','access_type','login_hint','hl','hd',
                     'display','enable_granular_consent');
-        check(q.get('scope')===googleScope && q.get('display')==='page' &&
+        check(/^\+\/[A-Za-z0-9+/]{41}=$/.test(q.get('nonce')) &&
+              q.get('scope')===googleScope && q.get('display')==='page' &&
               q.get('enable_granular_consent')==='true' && q.get('prompt')==='consent select_account');
       }else if(github){
         fields.push('allow_signup','prompt','login');
@@ -162,7 +164,7 @@ function provider(account){
               q.get('prompt')==='select_account' && q.get('login')==='studio');
       }else check(q.get('scope')==='profile');
       if(fixtureClient){
-        check(q.get('client_id')===fixtureClient && q.get('state').length===256 &&
+        check(q.get('client_id')===fixtureClient && q.get('state').length===1024 &&
               q.get('state').startsWith('+/') && q.get('state').endsWith('=='));
       }else{
         check([client,badStateClient,duplicateClient,pickerClient,denyClient,mixedClient].includes(q.get('client_id')) &&
@@ -177,6 +179,14 @@ function provider(account){
       forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
                     client:q.get('client_id'),redirect:q.get('redirect_uri')});
       event('authorize');
+      if(fixtureClient && !declined){
+        // The first attempt offers cancellation before any credentials.
+        // A second attempt must start from a new app-issued authorization.
+        return send(res,200,'<title>Nordlicht ID</title><form method="post" action="/cancel">'+
+          '<input type="hidden" name="csrf" value="'+csrf+'">'+
+          '<button name="decision" value="deny">Abbrechen</button></form>',
+          {'Set-Cookie':cookie('__Host-provider',id,'Strict')});
+      }
       if(q.get('client_id')===pickerClient){
         // The generic test also exercises a pre-existing sign-in.
         return send(res,200,chooser,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
@@ -232,6 +242,21 @@ function provider(account){
     }
     check(req.method==='POST' && req.headers.origin===providerOrigin);
     const id=cookieId(req,'__Host-provider'), form=forms.get(id);
+    if(req.url==='/cancel'){
+      check(fixtureClient && !declined && form && exact(body,['csrf','decision']) &&
+            body.get('csrf')===form.csrf && body.get('decision')==='deny');
+      declined=true;
+      forms.delete(id);
+      const answer=new URLSearchParams({error:'access_denied',state:form.state});
+      if(google)answer.set('iss',providerOrigin);
+      if(github){
+        answer.set('error_description','The user declined the authorization request.');
+        answer.set('error_uri','/apps/oauth-apps/troubleshooting-authorization-request-errors/#access-denied');
+      }
+      event('cancelled');
+      return send(res,303,'',{Location:form.redirect+'&'+answer,
+                              'Set-Cookie':cookie('__Host-provider','','Strict')});
+    }
     if(req.url===consentPath){
       check(form && picker(form.client) && form.selected &&
             exact(body,['authenticity_token','decision']) && body.get('authenticity_token')===form.csrf &&
@@ -349,8 +374,10 @@ function application(){
         '/google','/github','/bad-option','/wrong-endpoint','/cycle','/start-post','/deny','/mixed'].includes(req.url)){
       check(!req.headers.cookie);
       const id=random(), verifier=random();
+      // Exercise exactly 1024 decoded bytes including escaped +, / and ==.
+      // The inner base64url keeps even the nested login continuation bounded.
       const state=fixtureClient ?
-          Buffer.concat([Buffer.from([251,255]),crypto.randomBytes(188)]).toString('base64') : random(24);
+          Buffer.concat([Buffer.from([251,255]),Buffer.from(random(573))]).toString('base64') : random(24);
       privateValues.add(state);
       // One negative trial loses the verifier on the application side.
       const client_id=fixtureClient || ({'/invalid-state':badStateClient,'/duplicate':duplicateClient,
@@ -371,7 +398,9 @@ function application(){
         query.set('scope',googleScope);
         query.set('display','page');
         query.set('enable_granular_consent','true');
-        query.set('nonce',random());
+        const nonce=Buffer.concat([Buffer.from([251,255]),crypto.randomBytes(30)]).toString('base64');
+        privateValues.add(nonce);
+        query.set('nonce',nonce);
         query.set('prompt','consent select_account');
         query.set('include_granted_scopes','true');
         query.set('access_type','online');
@@ -406,6 +435,13 @@ function application(){
       if(!same(q.get('state'),flow.state)){
         event('state rejected');
         return send(res,400);
+      }
+      if(fixtureClient && q.get('error')==='access_denied'){
+        check(google ? exact(q,['state','error','iss']) && q.get('iss')===providerOrigin :
+              exact(q,['state','error','error_description','error_uri']) &&
+              q.get('error_uri').endsWith('#access-denied'));
+        event('denied');
+        return send(res,200,'<p>Freigabe abgelehnt</p>',{'Set-Cookie':cookie('__Host-flow','')});
       }
       if(flow.client_id===denyClient){
         check(exact(q,['state','error','error_description']) && q.get('error')==='access_denied' &&
@@ -611,6 +647,17 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
 
     expect(lambda: vm.click(1122, 643), 'ZUNDER ONLINE')
     if profile:
+        denied = begin('/' + profile)
+        expect(lambda: vm.key('ret'), status(200))
+        button()
+        wait(review, 'Missing cancellation confirmation')
+        require(events()[denied:] == ['start', 'authorize'], 'Premature cancellation')
+        result = expect(lambda: vm.key('ret'), status(200))
+        require('ZUNDER OAUTH RETURN' in result, 'Missing callback on cancellation')
+        visit('/dashboard', status(401))
+        require(events()[denied:] == ['start', 'authorize', 'cancelled', 'denied', 'signed out'],
+                'Cancellation issued a grant or opened a session')
+        print(f'OAUTH {profile.upper()} DENIAL PASS | confirmed cancellation, exact callback, no session')
         start = begin('/' + profile)
     else:
         begin('/start')

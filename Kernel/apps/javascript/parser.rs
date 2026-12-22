@@ -6,7 +6,11 @@ use super::*;
 mod functions;
 
 fn assignment(op: u64) -> bool {
-    op == 61 || op == ADD || op == SUB || op == INC || op == DEC
+    op == 61 || op == ADD || op == SUB || op == INC || op == DEC || op == COALESCE_ASSIGN
+}
+
+fn nullish(v: u64) -> bool {
+    v == NULL || v == UNDEFINED
 }
 
 fn digit(c: u64) -> bool {
@@ -156,6 +160,9 @@ impl Engine {
                     if (self.tok == EQ || self.tok == NE) && self.p < self.end && byte(self.p) == 61
                     {
                         self.tok = self.tok + 2;
+                        self.p = self.p + 1;
+                    } else if self.tok == COALESCE && self.p < self.end && byte(self.p) == 61 {
+                        self.tok = COALESCE_ASSIGN;
                         self.p = self.p + 1;
                     }
                 }
@@ -439,18 +446,24 @@ impl Engine {
             if slot != 0 {
                 v = get(slot + 16);
             }
-            if self.tok == 40 {
-                v = self.call(v, depth, run);
-            }
         }
+        // A nullish optional receiver skips the entire remaining chain,
+        // including computed keys and arguments. Parentheses start a new one.
         let mut active = run;
         loop {
             let optional = self.eat(OPTIONAL);
-            if optional && active && (v == NULL || v == UNDEFINED) {
+            if optional && active && nullish(v) {
                 v = UNDEFINED;
                 active = false;
             }
             let run = active;
+            if self.tok == 40 {
+                let result = self.call(v, depth, run);
+                if run {
+                    v = result;
+                }
+                continue;
+            }
             if self.eat(91) {
                 let key = self.expr(depth + 1, 1, run);
                 self.need(93);
@@ -462,16 +475,27 @@ impl Engine {
             if !optional && !self.eat(46) {
                 break;
             }
-            if self.word(ptr!(b"toJSON\0")) && (!run || (v >= JSON && self.credential_result == v))
-            {
+            if !run && self.tok == IDENT {
+                let name = self.start;
                 self.next();
+                if self.method_call() {
+                    self.seek(name);
+                    self.sequence_method(v, depth, false);
+                }
+            } else if self.word(ptr!(b"toJSON\0")) && v >= JSON && self.credential_result == v {
+                self.next();
+                self.eat(OPTIONAL);
                 self.need(40);
                 self.need(41);
             } else if run && v >= JSON && v < RESPONSE && self.tok == IDENT {
                 let name = self.start;
                 let key = text(name, self.p - name);
                 self.next();
-                if self.tok == 40 {
+                if self.tok == 40
+                    || (self.method_call()
+                        && self.array_value(v)
+                        && !same(name, size(key), ptr!(b"length"), 6))
+                {
                     self.seek(name);
                     v = self.sequence_method(v, depth, run);
                 } else {
@@ -485,6 +509,7 @@ impl Engine {
             } else if self.word(ptr!(b"text\0")) || self.word(ptr!(b"json\0")) {
                 let json = self.word(ptr!(b"json\0"));
                 self.next();
+                self.eat(OPTIONAL);
                 if self.eat(40) {
                     self.need(41);
                     if run && self.err == 0 {
@@ -521,17 +546,14 @@ impl Engine {
                 if run {
                     v = self.units(v);
                 }
-            } else if !run && self.tok == IDENT {
-                // In a skipped branch the receiver may be a JSON object.
-                // Method syntax must still be a supported sequence call.
-                let name = self.start;
-                self.next();
-                if self.tok == 40 {
-                    self.seek(name);
-                    self.sequence_method(v, depth, false);
-                }
             } else {
                 v = self.sequence_method(v, depth, run);
+            }
+            // Distinguish an absent optional method from a method that
+            // was actually invoked and returned undefined (e.g. [].at(0)).
+            if v == UNSET {
+                v = UNDEFINED;
+                active = false;
             }
         }
         v
@@ -541,6 +563,20 @@ impl Engine {
             return self.fail(ERROR);
         }
         NODE + (event - EVENT)
+    }
+    fn method_call(&mut self) -> bool {
+        if self.tok != OPTIONAL {
+            return self.tok == 40;
+        }
+        let start = self.start;
+        self.next();
+        let call = self.tok == 40;
+        self.seek(start);
+        call
+    }
+    fn method_start(&mut self) {
+        self.eat(OPTIONAL);
+        self.need(40);
     }
     fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
         let method = if self.named(ptr!(b"map\0")) {
@@ -563,7 +599,7 @@ impl Engine {
             0
         };
         if method != 0 {
-            self.need(40);
+            self.method_start();
             let f = self.array_callback(depth, run);
             let initial = if method == REDUCE && self.eat(44) {
                 self.reduce_initial(f, depth, run)
@@ -586,7 +622,7 @@ impl Engine {
             return value;
         }
         if self.named(ptr!(b"join\0")) {
-            self.need(40);
+            self.method_start();
             let sep = if self.tok == 41 {
                 UNDEFINED
             } else {
@@ -601,17 +637,46 @@ impl Engine {
             }
             return self.array_join(v, sep);
         }
+        let slice = self.named(ptr!(b"slice\0"));
+        if slice || self.named(ptr!(b"split\0")) {
+            self.method_start();
+            let first = if self.tok == 41 {
+                UNDEFINED
+            } else {
+                self.expr(depth + 1, 1, run)
+            };
+            let last = if self.eat(44) {
+                self.expr(depth + 1, 1, run)
+            } else {
+                UNDEFINED
+            };
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            return if slice {
+                self.slice(v, first, last, false)
+            } else {
+                self.split(v, first, last)
+            };
+        }
         let at = self.named(ptr!(b"at\0"));
         let index = !at && self.named(ptr!(b"indexOf\0"));
         if at || index || self.named(ptr!(b"includes\0")) {
-            self.need(40);
+            self.method_start();
             let arg = self.expr(depth + 1, 1, run);
             self.need(41);
             if !run || self.err != 0 {
                 return ZERO;
             }
-            if v >= STR && !at && !index {
-                return self.matches(v, arg, false, false);
+            if v >= STR {
+                return if at {
+                    self.slice(v, arg, UNDEFINED, true)
+                } else if index {
+                    self.index_of(v, arg)
+                } else {
+                    self.matches(v, arg, false, false)
+                };
             }
             if !self.array_value(v) {
                 return self.fail(ERROR);
@@ -638,7 +703,7 @@ impl Engine {
         let trim = self.named(ptr!(b"trim\0"));
         let upper = !trim && self.named(ptr!(b"toUpperCase\0"));
         if trim || upper || self.named(ptr!(b"toLowerCase\0")) {
-            self.need(40);
+            self.method_start();
             self.need(41);
             if !run || self.err != 0 {
                 return ZERO;
@@ -652,9 +717,17 @@ impl Engine {
         let prefix = self.named(ptr!(b"startsWith\0"));
         let suffix = !prefix && self.named(ptr!(b"endsWith\0"));
         if !prefix && !suffix {
+            // A skipped chain still consumes arguments and validates syntax.
+            if self.eat(IDENT)
+                && (self.eat(OPTIONAL) || !run)
+                && (!run || v >= STR || self.array_value(v))
+            {
+                self.call(UNDEFINED, depth, false);
+                return UNSET;
+            }
             return self.fail(ERROR);
         }
-        self.need(40);
+        self.method_start();
         let needle = self.expr(depth + 1, 1, run);
         self.need(41);
         if run && self.err == 0 {
@@ -671,14 +744,31 @@ impl Engine {
             return self.fail(SPACE);
         }
         let mut v = self.atom(depth, run);
+        let mut logical = 0u64;
         while self.err == 0 && precedence(self.tok) >= min_prec {
             let op = self.tok;
+            // Mixing ?? with && or || requires explicit grouping. Both
+            // logical operators stay outside the right operand of ??.
+            if op == AND || op == OR || op == COALESCE {
+                if logical != 0
+                    && ((logical == COALESCE && op != COALESCE)
+                        || (logical != COALESCE && op == COALESCE))
+                {
+                    return self.fail(ERROR);
+                }
+                logical = op;
+            }
             self.next();
             let use_right = run
                 && !(op == AND && !truth(v))
                 && !(op == OR && truth(v))
-                && !(op == COALESCE && v != NULL && v != UNDEFINED);
-            let right = self.expr(depth + 1, precedence(op) + 1, use_right);
+                && !(op == COALESCE && !nullish(v));
+            let next_prec = if op == COALESCE {
+                3
+            } else {
+                precedence(op) + 1
+            };
+            let right = self.expr(depth + 1, next_prec, use_right);
             if op == COALESCE {
                 if use_right {
                     v = right;
@@ -827,8 +917,20 @@ impl Engine {
                 v = get(slot + 16);
             }
         }
+        let optional = self.eat(OPTIONAL);
         if self.tok == 40 {
-            return self.call(v, depth, run);
+            let active = run && !(optional && nullish(v));
+            let result = self.call(v, depth, active);
+            return if active { result } else { UNDEFINED };
+        }
+        if optional {
+            if !self.named(ptr!(b"addEventListener\0")) {
+                return self.fail(ERROR);
+            }
+            let active = run && !nullish(v);
+            let target = if active { self.node(v) } else { 0 };
+            self.callback(target, true, false, depth, active);
+            return UNDEFINED;
         }
         if self.eat(46) {
             if self.named(ptr!(b"target\0")) || self.named(ptr!(b"currentTarget\0")) {
@@ -855,7 +957,9 @@ impl Engine {
             if run && node != 0 && self.tok != 61 {
                 v = self.content(node);
             }
-        } else if run && (slot == 0 || get(slot + 24) != 0) {
+        } else if run
+            && (slot == 0 || (get(slot + 24) != 0 && !(self.tok == COALESCE_ASSIGN && !nullish(v))))
+        {
             self.fail(ERROR);
             return UNDEFINED;
         }
@@ -865,6 +969,10 @@ impl Engine {
             return UNDEFINED;
         }
         self.next();
+        if op == COALESCE_ASSIGN && !nullish(v) {
+            self.expr(depth + 1, 1, false);
+            return v;
+        }
         let mut rhs = if op == INC || op == DEC {
             ZERO + 1
         } else {
@@ -873,7 +981,7 @@ impl Engine {
         if !run || self.err != 0 {
             return UNDEFINED;
         }
-        if op != 61 {
+        if op != 61 && op != COALESCE_ASSIGN {
             if (op == INC || op == DEC) && v > 2 * ZERO {
                 self.fail(ERROR);
                 return UNDEFINED;

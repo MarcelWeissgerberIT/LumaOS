@@ -1,24 +1,26 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.9
+# LumaOS 0.10.10
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Zunder, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.9/LumaOS-0.10.9-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.10/LumaOS-0.10.10-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
-**New in 0.10.9** · Open [Zunder](Kernel/Browser.md#english) with **F9**. Press **F11** for a full-screen view. Zunder follows HTTPS redirects and aligns search forms and images with the page layout. Select **Passkeys** in the title bar to [change your PIN and remove individual credentials](Kernel/WebAuthn.md#english). The [JavaScript engine](Kernel/JavaScript.md#objekte-auswerten-und-zusammenführen) adds object and array operations.
+**New in 0.10.10** · [Zunder](Kernel/Browser.md#english) keeps navigation and footer links on the same line when space permits. Each link remains clickable after a resize. Fields and buttons pick up page widths, colors and corner radii. The screenshot shows a [local test page](Kernel/test_zunder_inline.py) running inside the ARM64 guest.
 
-Public Google and GitHub pages loaded in Zunder. Both [OAuth flows](Kernel/OAuth.md#english) were tested through sign-out with local providers. **Sign-in with real Google and GitHub accounts remains unverified.**
+![Navigation, search form and three destinations on the Seewind test page in Zunder](Desktop/Zunder-0.10.10.png)
 
-![Local passkey management in the ARM64 guest](Desktop/Zunder-0.10.9.png)
+Open Zunder with **F9** and switch to full screen with **F11**. **Ctrl+S** requests external [stylesheets](Kernel/CSS.md), **F8** loads images and **F7** enables [JavaScript](Kernel/JavaScript.md#english) for this document. The interpreter now supports optional calls, `??=`, `slice` and `split`. Complex web apps may still render or behave incorrectly.
+
+Zunder displayed the public Google and GitHub sign-in forms over HTTPS. Both [OAuth profiles](Kernel/OAuth.md#english) were tested with local providers through cancellation, retry, consent, profile retrieval and sign-out. **Sign-in with real Google and GitHub accounts remains unverified.**
 
 Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Create a project with `main.rs`, split the program into modules and run it using the [built-in Rust subset compiler](Kernel/Rust.md). Commit entire project trees and [transfer them to and from GitHub](Kernel/Code.md#github-transfer) with macOS Git while the VM is closed.
 
 ![Rust source in Luma Code](Desktop/LumaCode-Rust.png)
 
-Already running the 0.10.2 through 0.10.8 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
+Already running the 0.10.2 through 0.10.9 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
 
 ![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
 

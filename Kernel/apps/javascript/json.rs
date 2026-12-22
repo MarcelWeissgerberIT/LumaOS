@@ -447,11 +447,69 @@ impl Engine {
         }
         ZERO - 1
     }
+    pub(super) fn finish_list(&mut self, first: u64) -> u64 {
+        let value = if self.err == 0 {
+            self.aggregate(first, false)
+        } else {
+            ZERO
+        };
+        self.pairs = first;
+        value
+    }
+    // Decode only the requested entries into the bounded result stack.
+    pub(super) fn array_slice(&mut self, v: u64, from: u64, to: u64) -> u64 {
+        let mut r = self.container(v);
+        r.take(91);
+        r.skip();
+        let first = self.pairs;
+        let mut index = 0u64;
+        while index < to && r.p + 1 < r.end && self.err == 0 {
+            let item = r.read(1);
+            if item == REJECTED {
+                self.fail(ERROR);
+                break;
+            }
+            if index >= from {
+                let value = self.own(item);
+                self.push_pair(UNDEFINED, value);
+            }
+            index = index + 1;
+            r.skip();
+            if !r.take(44) {
+                break;
+            }
+            r.skip();
+        }
+        self.finish_list(first)
+    }
     pub(super) fn field(&mut self, v: u64, key: u64) -> u64 {
+        // Brackets accept canonical decimal index strings too. Unlike at(),
+        // a negative property key never counts from the end of a sequence.
+        let index = if key >= STR {
+            ZERO + collections::index(key)
+        } else {
+            key
+        };
+        if v >= STR {
+            if key >= STR && same(key & MASK, size(key), ptr!(b"length"), 6) {
+                return self.units(v);
+            }
+            if index < ZERO || index >= ZERO + size(v) {
+                return UNDEFINED;
+            }
+            return self.slice(v, index, UNDEFINED, true);
+        }
         if !self.valid(v) {
             return self.fail(ERROR);
         }
         let mut reader = self.container(v);
+        let key = if reader.peek() == 123 {
+            self.string(key)
+        } else if index <= 2 * ZERO {
+            index
+        } else {
+            key
+        };
         let value = reader.get(key);
         if value == REJECTED {
             return self.fail(ERROR);

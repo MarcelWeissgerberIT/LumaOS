@@ -44,7 +44,35 @@ fn display(d: u64, r: u64) -> u64 {
     }
     d + MASK
 }
-fn show_text(ui: &App, d: u64, r: u64, x: u64, y: u64, w: u64, focus: bool, required: bool) {
+// Capture non-inherited geometry now. The second button's cascade
+// overwrites CURRENT before its pending neighbour can be drawn.
+pub(super) fn metrics() -> u64 {
+    use css::geometry as g;
+    let width = g::value(g::CURRENT, g::WIDTH, g::AUTO);
+    let radius = g::value(g::CURRENT, g::RADIUS, g::AUTO);
+    let height = g::value(g::CURRENT, g::MIN_H, 0);
+    width | (radius << 16) | (height << 32)
+}
+fn radius(size: u64, fallback: u64) -> u64 {
+    let v = (size >> 16) & 65535;
+    if size == 0 || v == css::geometry::AUTO {
+        fallback
+    } else {
+        min(19, v)
+    }
+}
+fn show_text(
+    ui: &App,
+    d: u64,
+    r: u64,
+    x: u64,
+    y: u64,
+    w: u64,
+    focus: bool,
+    required: bool,
+    style: u64,
+    size: u64,
+) {
     let edge = if required {
         CAUTION
     } else if focus {
@@ -52,14 +80,29 @@ fn show_text(ui: &App, d: u64, r: u64, x: u64, y: u64, w: u64, focus: bool, requ
     } else {
         LINE
     };
-    ui.control(x, y, w, 38, 10, edge);
+    let styled = size != 0 && size & 65535 != css::geometry::AUTO;
+    let round = radius(
+        size,
+        if styled && css::alignment(style) == css::CENTER {
+            19
+        } else {
+            10
+        },
+    );
+    ui.control(x, y, w, 38, round, edge);
     ui.panel(
         x + 1,
         y + 1,
         w - 2,
         36,
-        9,
-        if focus { INK } else { 0xf6f9fa },
+        if round > 0 { round - 1 } else { 0 },
+        if style & css::BG != 0 {
+            (style >> 24) & css::RGB
+        } else if focus || styled {
+            INK
+        } else {
+            0xf6f9fa
+        },
     );
     let value = display(d, r);
     let n = get(r + LENGTH);
@@ -92,7 +135,11 @@ fn show_text(ui: &App, d: u64, r: u64, x: u64, y: u64, w: u64, focus: bool, requ
             CAPTION,
             x + 14,
             y + 11,
-            WHITE,
+            if style & css::FG != 0 {
+                style & css::RGB
+            } else {
+                WHITE
+            },
             text,
             fit(text, n - first, w - 30),
             0,
@@ -102,7 +149,35 @@ fn show_text(ui: &App, d: u64, r: u64, x: u64, y: u64, w: u64, focus: bool, requ
         ui.panel(x + 13 + measure(text, at - first), y + 9, 2, 20, 1, MINT);
     }
 }
-pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64, row: u64, align: u64, side: u64) {
+pub(super) fn width(size: u64, max_w: u64) -> u64 {
+    let specified = size != 0 && size & 65535 != css::geometry::AUTO;
+    if specified {
+        let v = size & 65535;
+        let width = if v & css::geometry::FR != 0 {
+            div((v & 32767) * max_w, 100)
+        } else {
+            v
+        };
+        if width < 64 {
+            64
+        } else {
+            min(max_w, width)
+        }
+    } else {
+        min(448, max_w)
+    }
+}
+pub(super) fn draw(
+    ui: &App,
+    line: &Layout,
+    d: u64,
+    i: u64,
+    row: u64,
+    style: u64,
+    size: u64,
+    side: u64,
+) {
+    let align = css::alignment(style);
     let r = slot(d, i);
     set(r + TOP_Y, 0);
     set(r + ROW, row);
@@ -114,7 +189,8 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64, row: u64, align: u64
     }
     let y = TOP + (row - line.skip) * STEP;
     let max_w = if side == 0 { ui.w - 60 } else { 218 };
-    let mut w = min(448, max_w);
+    let specified = size != 0 && size & 65535 != css::geometry::AUTO;
+    let mut w = width(size, max_w);
     let mut x = if side == 1 {
         (ui.w - 448) >> 1
     } else if side == 2 {
@@ -147,10 +223,14 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64, row: u64, align: u64
     } else {
         let focus = get(d + FOCUS) == i + 1;
         if text_field(kind) {
-            show_text(ui, d, r, x, y, w, focus, issue == 3);
+            show_text(ui, d, r, x, y, w, focus, issue == 3, style, size);
         } else {
             let p = caption(r, kind);
-            let len = fit(p, caption_size(r, p), max_w - 46);
+            let len = fit(
+                p,
+                caption_size(r, p),
+                if specified { w - 24 } else { max_w - 46 },
+            );
             let width = measure(p, len);
             if choice(kind) {
                 let on = get(r + CHECK) != 0;
@@ -179,20 +259,35 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64, row: u64, align: u64
                     0,
                 );
             } else {
-                if side == 0 {
+                let styled = specified || size >> 32 != 0 || style & css::BG != 0;
+                if !specified && (side == 0 || styled) {
                     w = if width < 78 { 120 } else { width + 42 };
-                    x = css::left(ui, align, w);
                 }
-                ui.control(x, y, w, 38, 11, if kind == SEND { PEACH } else { LIT });
-                ui.words(
-                    CENTER,
-                    x,
-                    y + 11,
-                    if kind == SEND { INK } else { WHITE },
-                    p,
-                    len,
-                    w,
-                );
+                x = if side == 0 {
+                    css::left(ui, align, w)
+                } else if side == 1 {
+                    (ui.w >> 1) - 6 - w
+                } else {
+                    (ui.w >> 1) + 6
+                };
+                let bg = if style & css::BG != 0 {
+                    (style >> 24) & css::RGB
+                } else if styled {
+                    0xf3f5f6
+                } else if kind == SEND {
+                    PEACH
+                } else {
+                    LIT
+                };
+                let fg = if style & css::FG != 0 {
+                    style & css::RGB
+                } else if styled || kind != SEND {
+                    WHITE
+                } else {
+                    INK
+                };
+                ui.control(x, y, w, 38, radius(size, if styled { 6 } else { 11 }), bg);
+                ui.words(CENTER, x, y + 11, fg, p, len, w);
             }
         }
     }

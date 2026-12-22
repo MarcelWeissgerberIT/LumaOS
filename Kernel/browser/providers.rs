@@ -213,7 +213,25 @@ pub(super) fn response(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u
         return 2;
     }
     if starts(key, k, b"error\0" as *const _ as u64, true) {
+        // RFC 6749 §4.1.2.1. Return a failure to the original client with
+        // matching state. Never retry a failed grant on the user's behalf.
         if starts(value, n, b"access_denied\0" as *const _ as u64, true)
+            || starts(value, n, b"invalid_request\0" as *const _ as u64, true)
+            || starts(value, n, b"unauthorized_client\0" as *const _ as u64, true)
+            || starts(
+                value,
+                n,
+                b"unsupported_response_type\0" as *const _ as u64,
+                true,
+            )
+            || starts(value, n, b"invalid_scope\0" as *const _ as u64, true)
+            || starts(value, n, b"server_error\0" as *const _ as u64, true)
+            || starts(
+                value,
+                n,
+                b"temporarily_unavailable\0" as *const _ as u64,
+                true,
+            )
             || (provider == GITHUB
                 && (starts(
                     value,

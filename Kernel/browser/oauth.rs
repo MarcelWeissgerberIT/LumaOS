@@ -15,13 +15,15 @@ const PROFILE: u64 = 48;
 const HOPS: u64 = 56;
 const CALLBACK: u64 = 64;
 const STATE: u64 = 576;
+const STATE_LIMIT: u64 = 1024;
 const REQUEST: u64 = 1024;
-// Each job and each document has 3072 bytes after FLOW. Reuse the
-// request buffer for the next private redirect once the GET has returned.
+// The 3072-byte record holds the full request during review. Once approved,
+// only the decoded state needs to survive across provider documents.
 pub(super) const BYTES: u64 = REQUEST + net::AUTH_URL;
-// Per-job scratch overlaps the POST page only after its payload was wiped.
-// It is never copied into the document record.
+// Reuse the job's POST page only after any payload was wiped. These two
+// disjoint buffers never enter the document record or the EL0 address bar.
 const DECODED: u64 = POST_BODY - FLOW;
+const REDIRECT: u64 = DECODED + net::AUTH_URL;
 #[path = "providers.rs"]
 mod providers;
 use self::providers::token;
@@ -53,7 +55,7 @@ fn hex(c: u64) -> u64 {
         256
     }
 }
-fn decode(mut p: u64, end: u64, dst: u64) -> u64 {
+fn decode(mut p: u64, end: u64, dst: u64, limit: u64) -> u64 {
     let mut i = 0u64;
     while p < end {
         let mut c = get(p);
@@ -66,7 +68,7 @@ fn decode(mut p: u64, end: u64, dst: u64) -> u64 {
         } else if c == 43 {
             c = 32;
         }
-        if c < 32 || c > 126 || i >= URL_LIMIT {
+        if c < 32 || c > 126 || i >= limit {
             return 0;
         }
         set(dst + i, c);
@@ -146,11 +148,11 @@ fn route(p: u64, n: u64) -> u64 {
         name = stop + 1;
     }
 }
-// Compare opaque state after form decoding. A literal '+' is a space,
-// so clients carrying standard Base64 must escape it as %2B. Keep
-// delimiters out and allow at most two trailing padding characters.
-fn state(value: u64, n: u64) -> bool {
-    if n < 16 || n > REQUEST - STATE {
+// A literal '+' is a space after form decoding, so clients carrying
+// standard Base64 must escape it as %2B. Keep delimiters out and allow
+// at most two trailing padding characters in a state or Google nonce.
+fn opaque(value: u64, n: u64) -> bool {
+    if n < 16 || n > STATE_LIMIT {
         return false;
     }
     let mut i = 0u64;
@@ -175,18 +177,22 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
         if eq == p || eq == stop || stop + 1 == end {
             return false;
         }
-        let n = decode(eq + 1, stop, value);
+        let k = eq - p;
+        let is_state = starts(p, k, b"state\0" as *const _ as u64, true);
+        let limit = if is_state { STATE_LIMIT } else { URL_LIMIT };
+        let n = decode(eq + 1, stop, value, limit);
         if n == 0 {
             return false;
         }
-        let k = eq - p;
-        let bit = if starts(p, k, b"state\0" as *const _ as u64, true) {
-            if !state(value, n) {
+        let bit = if is_state {
+            if !opaque(value, n) {
                 return false;
             }
             if request {
-                vault::copy(f + STATE, value, n);
-                save(f + STATE_LEN, n);
+                // The record can move while the user reviews the endpoints.
+                // Keep offsets into the immutable request, never pointers.
+                save(f + STATE, eq + 1 - (f + REQUEST));
+                save(f + STATE_LEN, stop - eq - 1);
             } else if n != at(f + STATE_LEN) || !same(value, f + STATE, n) {
                 return false;
             }
@@ -222,7 +228,10 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
             32
         } else if starts(p, k, b"scope\0" as *const _ as u64, true) {
             64
-        } else if starts(p, k, b"nonce\0" as *const _ as u64, true) && token(value, n, false) {
+        } else if starts(p, k, b"nonce\0" as *const _ as u64, true)
+            && (token(value, n, false)
+                || (at(f + PROFILE) == providers::GOOGLE && opaque(value, n)))
+        {
             128
         } else {
             providers::option(at(f + PROFILE), p, k, value, n)
@@ -333,8 +342,25 @@ pub(super) fn authorize(slot: u64) -> Page {
     if at(f + EXPIRES) <= net::time() {
         return blocked();
     }
-    let page = download(f + REQUEST, at(f + REQUEST_LEN), slot + BODY, true);
+    // Move the approved URL into this job's private redirect workspace.
+    // STATE can now replace part of the old request without modifying it.
+    let p = f + REDIRECT;
+    let size = at(f + REQUEST_LEN);
+    let start = at(f + STATE);
+    let len = at(f + STATE_LEN);
+    if size > net::AUTH_URL || start >= size || len > size - start {
+        return blocked();
+    }
+    vault::copy(p, f + REQUEST, size);
     vault::clear(f + REQUEST, net::AUTH_URL);
+    let n = decode(p + start, p + start + len, f + STATE, STATE_LIMIT);
+    if n < 16 {
+        vault::clear(p, net::AUTH_URL);
+        return blocked();
+    }
+    save(f + STATE_LEN, n);
+    let page = download(p, size, slot + BODY, true);
+    vault::clear(p, net::AUTH_URL);
     page
 }
 // A provider may use multiple pages before completing sign-in. A 302
@@ -342,7 +368,7 @@ pub(super) fn authorize(slot: u64) -> Page {
 // is the sole exception to the provider origin and is single-use.
 pub(super) fn finish(slot: u64) -> Page {
     let f = slot + FLOW;
-    let p = f + REQUEST;
+    let p = f + REDIRECT;
     let k = at(f + CALLBACK_LEN);
     let callback = f + CALLBACK;
     let visible = until(callback, callback + k, 63) - callback;
@@ -387,9 +413,9 @@ pub(super) fn finish(slot: u64) -> Page {
     save(slot + CROSS, 1);
     vault::copy(slot + URL, callback, visible);
     save(slot + SIZE, visible);
-    // Consume every authorization field before yielding. The current GET
-    // uses bytes in REQUEST and cannot be replayed via history or reload.
-    vault::clear(f, REQUEST);
+    // Drop the permit and decoded scratch before yielding. Only this
+    // callback GET needs the original encoded URL in REDIRECT.
+    vault::clear(f, REDIRECT);
     say!(b"ZUNDER OAUTH RETURN\r\n\0");
     // A framework may still have to establish the session and choose
     // a tenant or locale before serving the final document. This phase

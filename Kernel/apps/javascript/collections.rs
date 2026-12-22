@@ -4,7 +4,7 @@ use super::*;
 
 // Only canonical index keys sort before ordinary strings.
 const ORDINARY: u64 = 0xffff_ffff;
-fn index(key: u64) -> u64 {
+pub(super) fn index(key: u64) -> u64 {
     let n = size(key);
     let p = key & MASK;
     if n == 0 || n > 10 || (n > 1 && byte(p) == 48) {
@@ -171,12 +171,9 @@ impl Engine {
         }
         let array = self.container(v).peek() == 91;
         if method == HAS_OWN {
-            let mut name = self.string(key);
+            let name = self.string(key);
             if name < STR {
                 return self.fail(ERROR);
-            }
-            if array && index(name) < ORDINARY {
-                name = ZERO + index(name);
             }
             return if self.field(v, name) == UNDEFINED {
                 FALSE

@@ -1,4 +1,4 @@
-# WebAuthn in Zunder 0.10.9
+# WebAuthn in Zunder 0.10.10
 
 [English](#english) · [Browser](Browser.md) · [JavaScript-Beispiel](JavaScript.md#webauthn-aus-javascript) · [OAuth](OAuth.md)
 
@@ -73,7 +73,7 @@ Mit `--multi` prüft der Test zwei Benutzer beim gleichen Dienst. Eine zweite au
 
 Mit `--capacity` werden alle 16 Plätze belegt. Ein 17. Eintrag wird erst nach gezielter Entfernung eines Schlüssels angenommen. Nach dem Neustart prüft der Testdienst Signaturen für den ersten, einen verschobenen und die beiden letzten Schlüssel.
 
-Mit `--manage` prüft der Test die PIN-Änderung, selektives Löschen und die erneute Registrierung. Ergänze `--previous-kernel PFAD` mit dem ARM64-ELF aus 0.10.8, um ein altes Laufwerk im Test anzulegen und in 0.10.9 zu öffnen. `--pages` verwendet sechs Schlüssel, `--idle` wartet die Abschaltung der Löschbestätigung ab und `--languages` prüft die Dialoge in allen sechs Sprachen.
+Mit `--manage` prüft der Test die PIN-Änderung, selektives Löschen und die erneute Registrierung. Ergänze `--previous-kernel PFAD` mit dem ARM64-ELF aus 0.10.8, um ein altes Laufwerk im Test anzulegen und in 0.10.10 zu öffnen. `--pages` verwendet sechs Schlüssel, `--idle` wartet die Abschaltung der Löschbestätigung ab und `--languages` prüft die Dialoge in allen sechs Sprachen.
 
 ## English
 

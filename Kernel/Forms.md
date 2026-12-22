@@ -1,4 +1,4 @@
-# Formulare in Zunder 0.10.9
+# Formulare in Zunder 0.10.10
 
 [Zunder](Browser.md) unterstützt einfache Suchformulare und Anmeldungen. Bei **GET** stehen die Eingaben in der Adresse und können im Tabverlauf und im Serverprotokoll auftauchen. Gib hier keine vertraulichen Daten ein. Für **POST** prüft Zunder die HTTPS-Verbindung und zeigt vor dem Senden das Ziel an. Prüfe auch selbst, ob du der Website vertraust.
 
@@ -36,6 +36,8 @@ Der Server muss das Ziel bereitstellen und den CSRF-Wert selbst erzeugen und pr�
 ```
 
 Für den Begriff `Rust + Luma`, aktiviertes Archiv und die erste Sprachoption ergibt sich der Pfad `/suche?q=Rust+%2B+Luma&archiv=on&sprache=de`. **Enter** im Feld oder ein Klick auf **Suchen** zeigt die Zieladresse zur Prüfung. **Enter** oder **Los** ruft sie anschließend ab. Die **Rücktaste** verwirft die Vorschau. Die Suchbegriffe bleiben dabei und beim Tabwechsel erhalten. **Zurücksetzen** stellt die Vorgaben des Formulars wieder her.
+
+Zunder übernimmt für Eingabefelder und Schaltflächen `width`, `color`, `background-color` und `border-radius` aus dem [Seitenstil](CSS.md). Die Bedienelemente bleiben 38 Pixel hoch. Explizite Breiten werden auf mindestens 64 Pixel und höchstens den verfügbaren Platz begrenzt. Die Vorschau für POST bleibt ein eigener Systemdialog. Eine kurze Hilfe in einer nachfolgenden, prozentual bemaßten Tabellenzelle kann neben einem zentrierten Feld stehen. Bei wenig Platz folgt sie darunter. Komplexe Tabellen stellt Zunder weiterhin in Dokumentreihenfolge dar.
 
 Das Beispiel zentriert die Eingaben und stellt die beiden Schaltflächen nebeneinander. Ab 508 Pixel Fensterbreite teilt sich ein solches Paar die 448 Pixel breite Zeile des Suchfelds. Ein Abstand von zwölf Pixeln trennt die Klickflächen. Leerzeichen und `span`-Elemente dürfen zwischen den Schaltflächen stehen. Ein Zeilenumbruch mit `<br>` oder ein neues Formular beendet die Gruppe. Beim Ändern der Fenstergröße wandern die Felder und ihre Klickflächen mit.
 

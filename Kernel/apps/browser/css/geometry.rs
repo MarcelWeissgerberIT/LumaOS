@@ -18,6 +18,13 @@ pub(crate) const MIN_W: u64 = 12;
 pub(crate) const MIN_H: u64 = 13;
 pub(crate) const SPAN: u64 = 14;
 pub(crate) const TEMPLATE: u64 = 15;
+// Indices 16..23 hold grid track sizes and share the TEMPLATE bit.
+pub(crate) const MARGIN_LEFT: u64 = 24;
+pub(crate) const MARGIN_RIGHT: u64 = 25;
+pub(crate) const RADIUS: u64 = 26;
+pub(crate) const PAD_LEFT: u64 = 27;
+pub(crate) const PAD_RIGHT: u64 = 28;
+const MASK: u64 = 0xffffffff;
 pub(crate) const FR: u64 = 32768;
 pub(crate) const AUTO_FIT: u64 = 16384;
 pub(crate) const AUTO_FILL: u64 = 8192;
@@ -33,12 +40,42 @@ pub(super) fn clear(at: u64) {
     set(at, 0);
     set(at + 8, 0);
 }
+// The low halves of the first two words are masks. The high halves
+// hold two 16-bit margins, a 13-bit radius and two 9-bit paddings.
+fn offset(id: u64) -> u64 {
+    match id {
+        MARGIN_LEFT => 4,
+        MARGIN_RIGHT => 6,
+        _ => 16 + id * 2,
+    }
+}
+fn shift(id: u64) -> u64 {
+    if id == RADIUS {
+        32
+    } else if id == PAD_LEFT {
+        45
+    } else {
+        54
+    }
+}
 fn store(at: u64, id: u64, v: u64) {
-    put(at + 16 + id * 2, v);
-    put(at + 17 + id * 2, v >> 8);
+    if id >= RADIUS {
+        let bits = if id == RADIUS { 8191u64 } else { 511u64 };
+        let amount = shift(id);
+        set(at + 8, merge(get(at + 8), bits << amount, v << amount));
+        return;
+    }
+    let p = at + offset(id);
+    put(p, v);
+    put(p + 1, v >> 8);
 }
 pub(crate) fn read(at: u64, id: u64) -> u64 {
-    byte(at + 16 + id * 2) | (byte(at + 17 + id * 2) << 8)
+    if id >= RADIUS {
+        let bits = if id == RADIUS { 8191u64 } else { 511u64 };
+        return (get(at + 8) >> shift(id)) & bits;
+    }
+    let p = at + offset(id);
+    byte(p) | (byte(p + 1) << 8)
 }
 pub(crate) fn value(at: u64, id: u64, default: u64) -> u64 {
     if get(at) & (1u64 << id) == 0 {
@@ -64,12 +101,13 @@ pub(super) fn save(i: u64) {
 }
 pub(super) fn cascade(i: u64) {
     let source = RULE + i * STRIDE;
-    let mut mask = get(source) & ((ALL - get(CURRENT + 8)) | get(source + 8));
+    let priority = get(source + 8) & MASK;
+    let mut mask = get(source) & MASK & ((ALL - get(CURRENT + 8)) | priority);
     if mask == 0 {
         return;
     }
     set(CURRENT, get(CURRENT) | mask);
-    set(CURRENT + 8, get(CURRENT + 8) | get(source + 8));
+    set(CURRENT + 8, get(CURRENT + 8) | priority);
     if mask & (1u64 << TEMPLATE) != 0 {
         set(CURRENT + 48, get(source + 48));
         set(CURRENT + 56, get(source + 56));
@@ -104,13 +142,12 @@ fn number(p: u64, n: u64) -> u64 {
     }
 }
 fn px(p: u64, n: u64) -> u64 {
-    if n == 1 && byte(p) == 48 {
-        return 0;
+    let v = media::length(p, p + n);
+    if v > 4096000 {
+        INVALID
+    } else {
+        div(v + 500, 1000)
     }
-    if n <= 2 || !eq(p + n - 2, 2, ptr!(b"px\0")) {
-        return INVALID;
-    }
-    number(p, n - 2)
 }
 fn size(p: u64, n: u64) -> u64 {
     if eq(p, n, ptr!(b"auto\0")) {
@@ -143,6 +180,39 @@ fn pair(p: u64, n: u64, first: u64, second: u64, priority: bool) {
     if y <= 256 && x <= 256 {
         assign(TEMP, first, y, priority);
         assign(TEMP, second, x, priority);
+    }
+}
+fn spacing(mut p: u64, end: u64, priority: bool, padding: bool) {
+    let mut left = 0u64;
+    let mut right = 0u64;
+    let mut count = 0u64;
+    let mut top = 0u64;
+    while p < end {
+        let next = token(p, end);
+        let v = px(p, next - p);
+        if v == INVALID || count == 4 || (padding && v > 256) {
+            return;
+        }
+        if count == 0 {
+            top = v;
+        }
+        if count < 2 {
+            left = v;
+            right = v;
+        } else if count == 3 {
+            left = v;
+        }
+        count = count + 1;
+        p = skip(next, end);
+    }
+    if padding {
+        assign(TEMP, PAD_X, left, priority);
+        assign(TEMP, PAD_Y, top, priority);
+        assign(TEMP, PAD_LEFT, left, priority);
+        assign(TEMP, PAD_RIGHT, right, priority);
+    } else {
+        assign(TEMP, MARGIN_LEFT, left, priority);
+        assign(TEMP, MARGIN_RIGHT, right, priority);
     }
 }
 fn track(p: u64, n: u64) -> u64 {
@@ -288,7 +358,25 @@ pub(super) fn parse(key: u64, n: u64, p: u64, len: u64, priority: bool) {
     if eq(key, n, ptr!(b"gap\0")) || eq(key, n, ptr!(b"grid-gap\0")) {
         pair(p, len, Y_GAP, X_GAP, priority);
     } else if eq(key, n, ptr!(b"padding\0")) {
-        pair(p, len, PAD_Y, PAD_X, priority);
+        spacing(p, p + len, priority, true);
+    } else if eq(key, n, ptr!(b"padding-left\0")) || eq(key, n, ptr!(b"padding-right\0")) {
+        let v = px(p, len);
+        if v <= 256 {
+            assign(
+                TEMP,
+                if n == 12 { PAD_LEFT } else { PAD_RIGHT },
+                v,
+                priority,
+            );
+        }
+    } else if eq(key, n, ptr!(b"margin\0")) {
+        spacing(p, p + len, priority, false);
+    } else if eq(key, n, ptr!(b"margin-left\0")) {
+        assign(TEMP, MARGIN_LEFT, px(p, len), priority);
+    } else if eq(key, n, ptr!(b"margin-right\0")) {
+        assign(TEMP, MARGIN_RIGHT, px(p, len), priority);
+    } else if eq(key, n, ptr!(b"border-radius\0")) {
+        assign(TEMP, RADIUS, px(p, len), priority);
     } else if eq(key, n, ptr!(b"row-gap\0")) {
         assign(TEMP, Y_GAP, px(p, len), priority);
     } else if eq(key, n, ptr!(b"column-gap\0")) {

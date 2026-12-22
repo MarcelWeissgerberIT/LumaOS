@@ -2,7 +2,6 @@
 use super::*;
 
 const INVALID: u64 = RGB + 1;
-const COLORS: u64 = CACHE + 1536;
 
 fn hex(p: u64, n: u64) -> u64 {
     let short = n == 4 || n == 5;
@@ -149,60 +148,6 @@ fn color(p: u64, n: u64) -> u64 {
         INVALID
     }
 }
-// Up to 16 direct, case-sensitive :root color bindings, in source order.
-// No indirection or token substitution into selectors, URLs or functions.
-fn lookup(ui: &App, key: u64, n: u64) -> u64 {
-    let mut i = 0u64;
-    while i < get(ui.d + CACHE + 8) {
-        let at = ui.d + COLORS + i * 32;
-        if get(at + 8) == n && same(key, get(at), n, false) {
-            return at;
-        }
-        i = i + 1;
-    }
-    0
-}
-fn define(ui: &App, key: u64, n: u64, value: u64, priority: bool) {
-    if value > RGB || n > 64 {
-        return;
-    }
-    let mut at = lookup(ui, key, n);
-    if at == 0 {
-        let count = get(ui.d + CACHE + 8);
-        if count >= 16 {
-            return;
-        }
-        at = ui.d + COLORS + count * 32;
-        set(ui.d + CACHE + 8, count + 1);
-        set(at, key);
-        set(at + 8, n);
-    } else if !priority && get(at + 24) != 0 {
-        return;
-    }
-    set(at + 16, value);
-    set(at + 24, priority as u64);
-}
-fn resolve(ui: &App, p: u64, n: u64) -> u64 {
-    if n < 8 || !eq(p, 4, ptr!(b"var(\0")) || byte(p + n - 1) != 41 {
-        return color(p, n);
-    }
-    let end = p + n - 1;
-    let key = skip(p + 4, end);
-    let comma = scan(key, end, 44, 44);
-    let size = trim(key, comma) - key;
-    if size < 3 || byte(key) != 45 || byte(key + 1) != 45 {
-        return INVALID;
-    }
-    let at = lookup(ui, key, size);
-    if at != 0 {
-        return get(at + 16);
-    }
-    if comma == end {
-        return INVALID;
-    }
-    let start = skip(comma + 1, end);
-    color(start, trim(start, end) - start)
-}
 fn weight(p: u64, n: u64) -> u64 {
     if eq(p, n, ptr!(b"normal\0")) || eq(p, n, ptr!(b"lighter\0")) {
         return 0;
@@ -245,18 +190,27 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
         }
         let mut bits = 0u64;
         let mut val = 0u64;
-        if root && n >= 3 && byte(key) == 45 && byte(key + 1) == 45 {
-            define(ui, key, n, color(start, m), priority);
+        if root {
+            variables::define(ui, key, n, start, m, priority);
+            continue;
+        }
+        if n >= 2 && byte(key) == 45 && byte(key + 1) == 45 {
+            continue;
+        }
+        let value = variables::resolve(ui, start, m);
+        let start = value.p;
+        let m = value.n;
+        if m == 0 {
             continue;
         }
         if eq(key, n, ptr!(b"color\0")) {
-            let c = resolve(ui, start, m);
+            let c = color(start, m);
             if c <= RGB {
                 bits = FG | RGB;
                 val = FG | c;
             }
         } else if eq(key, n, ptr!(b"background-color\0")) || eq(key, n, ptr!(b"background\0")) {
-            let c = resolve(ui, start, m);
+            let c = color(start, m);
             if c <= RGB {
                 bits = BG | (RGB << 24);
                 val = BG | (c << 24);
@@ -295,18 +249,21 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             }
         } else if eq(key, n, ptr!(b"display\0")) {
             if eq(start, m, ptr!(b"none\0")) {
-                bits = HIDDEN | DISPLAY;
+                bits = HIDDEN | BOX;
                 val = HIDDEN;
-            } else if eq(start, m, ptr!(b"block\0"))
-                || eq(start, m, ptr!(b"inline\0"))
-                || eq(start, m, ptr!(b"inline-block\0"))
-            {
-                bits = HIDDEN | DISPLAY;
+            } else if eq(start, m, ptr!(b"inline\0")) {
+                bits = HIDDEN | BOX;
+            } else if eq(start, m, ptr!(b"block\0")) {
+                bits = HIDDEN | BOX;
+                val = BLOCK;
+            } else if eq(start, m, ptr!(b"inline-block\0")) {
+                bits = HIDDEN | BOX;
+                val = INLINE_BOX;
             } else if eq(start, m, ptr!(b"flex\0")) || eq(start, m, ptr!(b"inline-flex\0")) {
-                bits = HIDDEN | DISPLAY;
+                bits = HIDDEN | BOX;
                 val = FLEX;
             } else if eq(start, m, ptr!(b"grid\0")) || eq(start, m, ptr!(b"inline-grid\0")) {
-                bits = HIDDEN | DISPLAY;
+                bits = HIDDEN | BOX;
                 val = GRID;
             }
         } else {

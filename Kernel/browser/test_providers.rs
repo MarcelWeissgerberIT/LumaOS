@@ -325,9 +325,16 @@ fn routed(
         format!("{endpoint}\n{callback}")
     );
     assert!(oauth::ready(slot + FLOW));
+    // The production broker moves only the flow to a fresh job between
+    // review and approval. No pointer may outlive that first allocation.
+    vault::copy(next + FLOW, slot + FLOW, oauth::BYTES);
+    vault::clear(slot, 12288);
+    let (slot, next) = (next, slot);
     oauth::activate(slot);
     assert_eq!(oauth::authorize(slot).status, 200);
     assert_eq!(net::REQUESTS.with(|log| log.take()), [grant]);
+    assert_eq!(text(slot + URL, at(slot + SIZE)), endpoint);
+    assert!((POST_BODY..BODY).all(|offset| get(slot + offset) == 0));
     save(next + SIZE, choose.len() as u64);
     vault::copy(next + URL, choose.as_ptr() as u64, choose.len() as u64);
     oauth::resume_get(next, slot, next + URL, choose.len() as u64);
@@ -335,12 +342,19 @@ fn routed(
     assert!(oauth::provider(next + FLOW));
     // Each synthetic user interaction gets one redirect then a 200 page.
     // Navigation must preserve the cumulative limit and hide parameters.
+    // Exercise the last byte before the response body. The in-memory
+    // transport leaves that body untouched, even at the full URL limit.
+    set(next + BODY, 0xA5);
     for i in 0..16 {
-        let step = format!("{choose}?step={i}");
+        let mut step = format!("{choose}?step={i}");
+        if i == 0 {
+            step.push_str(&"A".repeat(net::AUTH_URL as usize - step.len()));
+        }
         net::redirect(&step);
         assert_eq!(oauth::finish(next).status, 200);
         assert_eq!(net::REQUESTS.with(|log| log.take()), [step]);
         assert_eq!(text(next + URL, at(next + SIZE)), choose);
+        assert_eq!(get(next + BODY), 0xA5);
     }
     if answer.is_empty() {
         net::redirect(choose);
@@ -364,6 +378,8 @@ fn routed(
         let last = expected.last().unwrap().split('?').next().unwrap();
         assert_eq!(text(next + URL, at(next + SIZE)), last);
         assert!(!oauth::provider(next + FLOW));
+        assert!((FLOW..BODY).all(|offset| get(next + offset) == 0));
+        assert_eq!(get(next + BODY), 0xA5);
         net::redirect(&target);
         assert_eq!(oauth::finish(next).status, 7);
         assert!(net::REQUESTS.with(|log| log.take()).is_empty());
@@ -402,6 +418,44 @@ fn google_authorization_code_and_errors() {
     );
 }
 #[test]
+fn google_nonce_accepts_escaped_base64_only_in_the_request() {
+    let app = "https://studio.example/start";
+    let base64 = "0123456789ABCDEF%2B%2F%3D%3D";
+    for (provider, expected) in [
+        ("https://accounts.google.com/o/oauth2/v2/auth", true),
+        ("https://github.com/login/oauth/authorize", false),
+        ("https://provider.example/authorize", false),
+    ] {
+        for (nonce, ok) in [
+            ("0123456789ABCDEF-_", true),
+            (base64, expected),
+            ("0123456789ABCDEF+%2F", false),
+            ("0123456789ABCDE%3DF", false),
+            ("0123456789ABCDEF%26code%3Dx", false),
+            ("0123456789ABCDEF&nonce=other", false),
+            (&"A".repeat(513), false),
+        ] {
+            let mut job = vec![0u64; 1536];
+            let slot = job.as_mut_ptr() as u64;
+            save(slot + SIZE, app.len() as u64);
+            vault::copy(slot + URL, app.as_ptr() as u64, app.len() as u64);
+            net::redirect(&format!(
+                "{provider}?client_id=client&response_type=code&state=opaque_test_state\
+                 &redirect_uri=https%3A%2F%2Fstudio.example%2Freturn&code_challenge={}\
+                 &code_challenge_method=S256&nonce={nonce}",
+                "Z".repeat(43)
+            ));
+            let page = oauth::review(slot, Page { status: 302, n: 0 });
+            assert_eq!(page.status, if ok { WEB_REVIEW_CODE } else { 7 });
+        }
+    }
+    ceremony(
+        GOOGLE,
+        &format!("state=opaque_test_state&code=ok&nonce={base64}"),
+        false,
+    );
+}
+#[test]
 fn github_authorization_code_and_errors() {
     ceremony(GITHUB, "code=test_code&state=opaque_test_state", true);
     ceremony(
@@ -421,7 +475,7 @@ fn github_authorization_code_and_errors() {
 #[test]
 fn opaque_state_retains_every_byte_across_documents() {
     for profile in [GOOGLE, GITHUB] {
-        let payload = "A".repeat(444);
+        let payload = "A".repeat(1020);
         let state = format!("{payload}%2B%2F%3D%3D");
         let answer = format!("state={payload}%2b/==&code=ok");
         flow(profile, &state, Some(&answer), true);
@@ -433,9 +487,26 @@ fn opaque_state_retains_every_byte_across_documents() {
             "opaque_test_state%3Dseparated",
             "opaque_test_state%3D%3D%3D",
             "opaque_test_state%",
-            &"A".repeat(449),
+            &"A".repeat(1025),
         ] {
             flow(profile, bad, None, false);
+        }
+    }
+}
+#[test]
+fn callback_matches_state_beyond_the_old_record_boundary() {
+    for profile in [GOOGLE, GITHUB] {
+        for size in [448, 449, 512, 513, 1024] {
+            let prefix = "A".repeat(size - 1);
+            let state = format!("{prefix}B");
+            let ok = format!("state={state}&code=ok");
+            flow(profile, &state, Some(&ok), true);
+            for other in [prefix.clone(), format!("{prefix}C"), format!("{state}B")] {
+                let wrong = format!("state={other}&code=ok");
+                flow(profile, &state, Some(&wrong), false);
+            }
+            let duplicate = format!("{ok}&state=opaque_test_state");
+            flow(profile, &state, Some(&duplicate), false);
         }
     }
 }
@@ -508,5 +579,32 @@ fn github_configuration_errors_are_exclusive_to_github() {
         ceremony(GITHUB, &format!("{reply}&code=unexpected"), false);
         ceremony(GOOGLE, &reply, false);
         assert_eq!(mask(GOOGLE, &[("error", name)], true), 0);
+    }
+}
+#[test]
+fn standard_authorization_errors_need_a_bound_callback() {
+    for profile in [GOOGLE, GITHUB] {
+        for error in [
+            "access_denied",
+            "invalid_request",
+            "unauthorized_client",
+            "unsupported_response_type",
+            "invalid_scope",
+            "server_error",
+            "temporarily_unavailable",
+        ] {
+            let reply = format!("state=opaque_test_state&error={error}");
+            ceremony(profile, &reply, true);
+            ceremony(profile, &format!("{reply}&code=unexpected"), false);
+            ceremony(profile, &format!("error={error}"), false);
+            ceremony(profile, &format!("{reply}&error={error}"), false);
+        }
+        for error in ["invalid_grant", "unknown", "server_error%26code%3Dok"] {
+            ceremony(
+                profile,
+                &format!("state=opaque_test_state&error={error}"),
+                false,
+            );
+        }
     }
 }

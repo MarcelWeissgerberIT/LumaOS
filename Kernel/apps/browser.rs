@@ -15,6 +15,8 @@ mod find;
 mod forms;
 #[path = "browser/image.rs"]
 mod image;
+#[path = "browser/inline.rs"]
+mod inline;
 #[path = "javascript.rs"]
 mod javascript;
 #[path = "browser/layout.rs"]
@@ -182,116 +184,31 @@ struct Layout {
     card: u64,
     origin: u64,
     shift: u64,
+    runs: u64,
+    extent: u64,
+    align: u64,
+    edges: u64,
+    inset: u64,
+    cell: u64,
+    form_row: u64,
+    resume: u64,
+    space_before: bool,
 }
 impl Layout {
     fn emit(&mut self, ui: &App, n: u64) {
-        if self.mode == 5 {
-            if n > 0 {
-                layout::natural(self, measure(ui.s + LINE_BUF, n));
-            }
-            return;
+        if n == 0 && self.runs == 0 {
+            self.row = self.row + 1;
+        } else {
+            self.fragment(ui, n);
+            self.commit(ui);
         }
-        let large = self.card == 0
-            && self.heading == 1
-            && self.link == 0
-            && n > 0
-            && n * 22 <= ui.w - 70
-            && self.style & (3u64 << 50) == 0;
-        if self.mode == 3 && n > 0 {
-            find::row(ui, self.row, n, self.card);
-        }
-        if n > 0
-            && self.row >= self.skip
-            && self.row - self.skip < self.rows
-            && (self.row - self.skip + 1) * STEP + self.shift <= self.rows * STEP
-        {
-            let line = self.row - self.skip;
-            let y = TOP + line * STEP + self.shift;
-            let fixed = self.style & css::PRE != 0;
-            let pixels = if fixed {
-                utf8::fixed_width(ui.s + LINE_BUF, n)
-            } else {
-                measure(ui.s + LINE_BUF, n)
-            };
-            let x = if self.card != 0 {
-                layout::text_x(self, pixels)
-            } else if self.margin > 30 {
-                self.margin
-            } else {
-                css::left(ui, self.style, pixels)
-            };
-            let big = large && line + 1 < self.rows;
-            let block_height = if big { 48u64 } else { 24 };
-            if self.card != 0 && self.style & css::BG != 0 {
-                layout::text_background(ui, self, y);
-            } else if self.style & css::BG != 0 {
-                ui.panel(
-                    20,
-                    y - 5,
-                    ui.w - 40,
-                    block_height,
-                    0,
-                    (self.style >> 24) & css::RGB,
-                );
-            } else if self.card == 0 && self.style & css::BAR != 0 {
-                ui.panel(30, y - 4, 3, 22, 0, MINT);
-            }
-            let found = find::mark(ui, self.row, x, y, fixed, self.card, n);
-            let ink = if found {
-                0x1e332e
-            } else if self.style & css::FG != 0 {
-                self.style & css::RGB
-            } else if self.link != 0 {
-                MINT
-            } else if self.margin > 30 {
-                WHITE
-            } else if self.heading == 1 {
-                PEACH
-            } else if self.heading == 2 {
-                SOFT
-            } else {
-                WHITE
-            };
-            let draws_text = get(ui.d + NPAINT) < ui.command_limit;
-            if big && !found {
-                ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
-            } else if !found
-                && ((self.margin > 30 && self.heading != 0)
-                    || (!fixed && self.style & css::BOLD != 0))
-            {
-                ui.words(STRONG, x, y, ink, ui.s + LINE_BUF, n, 0);
-            } else if fixed {
-                ui.text(x, y, ink, ui.s + LINE_BUF, n);
-            } else {
-                ui.words(CAPTION, x, y, ink, ui.s + LINE_BUF, n, 0);
-            }
-            if self.link != 0 && self.card != 0 && draws_text {
-                layout::remember(x, y, pixels, self.link);
-            } else if self.link != 0 && self.card == 0 && draws_text {
-                set(ui.s + ROWS + line * 8, self.link | (pixels << 32));
-                set(ui.s + ROW_X + line * 8, x);
-            }
-            if self.link != 0 || self.style & css::UNDER != 0 {
-                ui.panel(
-                    x,
-                    y + if big && !found { 35 } else { 17 },
-                    pixels,
-                    1,
-                    0,
-                    ink,
-                );
-            }
-        }
-        self.row = self.row + if large { 2 } else { 1 };
     }
     fn flush(&mut self, ui: &App) {
-        if self.n > 0 {
-            self.emit(ui, self.n);
-        }
-        self.n = 0;
-        self.used = 0;
-        self.word = 0;
+        self.split(ui);
+        self.commit(ui);
+        self.inset = 0;
         self.gap = false;
+        self.space_before = false;
     }
     fn push(&mut self, ui: &App, c: u64) {
         if self.style & css::HIDDEN != 0 {
@@ -325,8 +242,12 @@ impl Layout {
             return;
         }
         if space(c) {
-            self.gap = self.n > 0;
+            self.gap = self.n > 0 || self.runs > 0;
             return;
+        }
+        if self.gap && self.n == 0 {
+            self.space_before = self.runs != 0;
+            self.gap = false;
         }
         let visible = if c != 127 { c } else { 63 };
         let advance = widths::advance(visible);
@@ -491,6 +412,15 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
         card: 0,
         origin: 0,
         shift: 0,
+        runs: 0,
+        extent: 0,
+        align: 0,
+        edges: 0,
+        inset: 0,
+        cell: 0,
+        form_row: 0,
+        resume: 0,
+        space_before: false,
     };
     let mut i = 0u64;
     while i < rows {
@@ -621,6 +551,14 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             } else if hide != 0 {
                 continue;
             } else {
+                // Replaced elements never share the floated text column.
+                if line.cell != 0
+                    && !eq(start, n, ptr!(b"a\0"))
+                    && !eq(start, n, ptr!(b"span\0"))
+                    && !eq(start, n, ptr!(b"br\0"))
+                {
+                    line.end_cell(ui);
+                }
                 let after = form.tag(ui, &mut line, start, n, attrs, stop, close, p, end);
                 if after != 0 {
                     layout::unsupported(&line);
@@ -648,12 +586,16 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 if !close && (rule || newline) && forms::hidden_attribute(attrs, stop) {
                     continue;
                 }
-                let block = link
-                    || heading
+                let block = heading
                     || list
                     || pre
                     || blockquote
                     || rule
+                    || eq(start, n, ptr!(b"nav\0"))
+                    || eq(start, n, ptr!(b"main\0"))
+                    || eq(start, n, ptr!(b"aside\0"))
+                    || eq(start, n, ptr!(b"form\0"))
+                    || eq(start, n, ptr!(b"td\0"))
                     || eq(start, n, ptr!(b"p\0"))
                     || eq(start, n, ptr!(b"div\0"))
                     || eq(start, n, ptr!(b"center\0"))
@@ -693,11 +635,37 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                         next = next | css::BAR;
                     }
                 }
-                if block || next != line.style || layout::boundary(&line, old_depth, next) {
+                let node = if close { line.style } else { next };
+                let natural_block = block && node & css::INLINE_BOX == 0;
+                let boundary = layout::boundary(&line, old_depth, next);
+                if natural_block
+                    || node & css::BLOCK != 0
+                    || boundary
+                    || next & css::PRE != line.style & css::PRE
+                {
+                    let blank = line.n == 0 && line.runs == 0;
                     line.flush(ui);
+                    if !close && newline && blank && line.style & css::HIDDEN == 0 {
+                        line.row = line.row + 1;
+                    }
+                } else if link || next != line.style {
+                    line.split(ui);
+                }
+                if !close
+                    && line.depth > old_depth
+                    && !link
+                    && next & (css::INLINE_BOX | css::HIDDEN) == css::INLINE_BOX
+                {
+                    let e = inline::edges();
+                    line.inset = min(128, line.inset + (e & 255) + ((e >> 16) & 255));
                 }
                 layout::transition(ui, &mut line, old_depth, start, next);
                 line.style = next;
+                if eq(start, n, ptr!(b"tr\0")) || eq(start, n, ptr!(b"table\0")) {
+                    line.form_row = 0;
+                } else if !close && eq(start, n, ptr!(b"td\0")) && line.form_row != 0 {
+                    line.side_cell(ui, body, attrs, stop);
+                }
                 line.width = layout::width(ui, &line)
                     - if line.card == 0 && next & css::BAR != 0 {
                         18
@@ -705,6 +673,13 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                         0
                     };
                 if link {
+                    line.edges = if close || line.depth <= old_depth {
+                        0
+                    } else if layout::direct_item(&line, start) {
+                        inline::CARD_LINK
+                    } else {
+                        inline::edges()
+                    };
                     line.link = if close {
                         0
                     } else {
@@ -769,7 +744,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
         p = p + 1;
     }
     form.finish(ui, &line);
-    line.flush(ui);
+    line.end_cell(ui);
     line.row
 }
 fn address(ui: &App, p: u64, n: u64) {

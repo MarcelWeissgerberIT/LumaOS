@@ -391,6 +391,8 @@ pub(super) struct Scope {
     pub(super) option: u64, // Zero outside a select, one before its first option.
     pending_button: bool,
     pending_row: u64,
+    pending_style: u64,
+    pending_size: u64,
 }
 impl Scope {
     pub(super) fn new(ui: &App, mode: u64, rows: u64) -> Self {
@@ -413,6 +415,8 @@ impl Scope {
             option: 0,
             pending_button: false,
             pending_row: 0,
+            pending_style: 0,
+            pending_size: 0,
         }
     }
     pub(super) fn finish(&mut self, ui: &App, line: &Layout) {
@@ -423,7 +427,8 @@ impl Scope {
                 self.d,
                 self.count - 1,
                 self.pending_row,
-                css::CENTER,
+                self.pending_style,
+                self.pending_size,
                 0,
             );
         }
@@ -579,21 +584,32 @@ impl Scope {
             }
             return p;
         }
-        let mut align = 0u64;
+        let mut style = 0u64;
+        let mut size = 0u64;
         if !hidden {
-            let style = css::leaf(ui, line, start, n, attrs, stop);
+            style = css::leaf(ui, line, start, n, attrs, stop);
             if style & css::HIDDEN != 0 {
                 return p;
             }
-            align = css::alignment(style);
+            if line.depth < 24 {
+                size = fields::metrics();
+            }
         }
         // Only pair consecutive submit/reset controls separated by whitespace.
         // No lookahead into unparsed markup. Measurement and paint use the
         // same rule, even when a particular submitted value fails validation.
-        let candidate = align == css::CENTER && (kind == SEND || kind == RESET) && ui.w >= 508;
+        let candidate =
+            css::alignment(style) == css::CENTER && (kind == SEND || kind == RESET) && ui.w >= 508;
         let paired = candidate && self.pending_button && line.row == self.pending_row + 2;
         if !paired {
             self.finish(ui, line);
+            if !hidden && !candidate {
+                line.form_row = 0;
+                if text_field(kind) && css::alignment(style) == css::CENTER && line.card == 0 {
+                    let width = fields::width(size, ui.w - 60);
+                    line.form_row = (line.row + 1) | (width << 32);
+                }
+            }
         }
         if self.draw {
             let r = slot(self.d, self.count);
@@ -626,16 +642,36 @@ impl Scope {
         }
         if paired {
             if self.draw {
-                fields::draw(ui, line, self.d, self.count - 1, self.pending_row, align, 1);
-                fields::draw(ui, line, self.d, self.count, self.pending_row, align, 2);
+                fields::draw(
+                    ui,
+                    line,
+                    self.d,
+                    self.count - 1,
+                    self.pending_row,
+                    self.pending_style,
+                    self.pending_size,
+                    1,
+                );
+                fields::draw(
+                    ui,
+                    line,
+                    self.d,
+                    self.count,
+                    self.pending_row,
+                    style,
+                    size,
+                    2,
+                );
             }
             self.pending_button = false;
         } else if !hidden {
             if candidate {
                 self.pending_button = true;
                 self.pending_row = line.row;
+                self.pending_style = style;
+                self.pending_size = size;
             } else if self.draw {
-                fields::draw(ui, line, self.d, self.count, line.row, align, 0);
+                fields::draw(ui, line, self.d, self.count, line.row, style, size, 0);
             }
             line.row = line.row + 2;
         }

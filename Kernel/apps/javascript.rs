@@ -538,3 +538,4 @@ const ARROW: u64 = 271;
 const OPTIONAL: u64 = 272;
 const COALESCE: u64 = 273;
 const SPREAD: u64 = 274;
+const COALESCE_ASSIGN: u64 = 275;

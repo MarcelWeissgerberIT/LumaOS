@@ -1,4 +1,4 @@
-# LumaOS 0.10.9 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.10 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 

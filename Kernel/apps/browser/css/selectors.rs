@@ -5,7 +5,7 @@ use super::*;
 fn ident(c: u64) -> bool {
     (lower(c) >= 97 && lower(c) <= 122) || c == 95 || c == 45 || c >= 128
 }
-fn name(mut p: u64, end: u64) -> u64 {
+pub(super) fn name(mut p: u64, end: u64) -> u64 {
     while p < end && (ident(byte(p)) || (byte(p) >= 48 && byte(p) <= 57)) {
         p = p + 1;
     }
@@ -56,7 +56,50 @@ pub(super) fn index(body: u64, node: u64, attrs: u64, end: u64) -> u64 {
     }
     mask
 }
-// [attr] and [attr=value]. Return zero for malformed or unsupported tests.
+// Attribute operators compare byte spans. The i modifier folds ASCII only.
+fn test(start: u64, len: u64, key: u64, n: u64, op: u64, fold: bool) -> bool {
+    if len < n {
+        return false;
+    }
+    if op == 61 {
+        return len == n && same(start, key, n, fold);
+    }
+    if n == 0 {
+        return false;
+    }
+    if op == 94 {
+        return same(start, key, n, fold);
+    }
+    if op == 36 {
+        return same(start + len - n, key, n, fold);
+    }
+    if op == 124 {
+        return (len == n || byte(start + n) == 45) && same(start, key, n, fold);
+    }
+    let end = start + len;
+    let mut at = start;
+    if op == 126 {
+        while at < end {
+            let from = skip(at, end);
+            at = from;
+            while at < end && !space(byte(at)) {
+                at = at + 1;
+            }
+            if at - from == n && same(from, key, n, fold) {
+                return true;
+            }
+        }
+        return false;
+    }
+    while at + n <= end {
+        if same(at, key, n, fold) {
+            return true;
+        }
+        at = at + 1;
+    }
+    false
+}
+// Attribute presence, exact value, substring, word and language tests.
 // With a null node validate syntax only, otherwise match an open tag.
 fn attribute(mut p: u64, end: u64, node: u64) -> u64 {
     p = skip(p, end);
@@ -69,7 +112,19 @@ fn attribute(mut p: u64, end: u64, node: u64) -> u64 {
     p = skip(p, end);
     let mut value = 0u64;
     let mut size = 0u64;
-    if p < end && byte(p) == 61 {
+    let mut op = 61u64;
+    let mut fold = false;
+    if p < end && byte(p) != 93 {
+        op = byte(p);
+        if op != 61 {
+            if op != 94 && op != 36 && op != 42 && op != 126 && op != 124 {
+                return 0;
+            }
+            p = p + 1;
+            if p >= end || byte(p) != 61 {
+                return 0;
+            }
+        }
         p = skip(p + 1, end);
         if p == end {
             return 0;
@@ -98,6 +153,14 @@ fn attribute(mut p: u64, end: u64, node: u64) -> u64 {
             size = p - value;
         }
         p = skip(p, end);
+        if p < end && byte(p) != 93 {
+            let flag = lower(byte(p));
+            if flag != 105 && flag != 115 {
+                return 0;
+            }
+            fold = flag == 105;
+            p = skip(p + 1, end);
+        }
     }
     if p >= end || byte(p) != 93 {
         return 0;
@@ -143,7 +206,7 @@ fn attribute(mut p: u64, end: u64, node: u64) -> u64 {
             }
         }
         if hit {
-            if value == 0 || (len == size && same(start, value, len, false)) {
+            if value == 0 || test(start, len, value, size, op, fold) {
                 return p + 1;
             }
             return 0;

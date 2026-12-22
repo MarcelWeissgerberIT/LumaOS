@@ -247,6 +247,72 @@ CASES = {
             out.textContent = 'Wert ' + values.reduce((total,n) => total + n,extra);
         };
     </script>""",
+    '/optional': '<style>p#out {background:#bcffde}</style>' + BASE + """<script>
+        const out = document.querySelector('#out');
+        let calls = 0, missing = null, saved;
+        const effect = () => calls++;
+        const plus = (n, delta) => n + delta;
+        const data = JSON.parse('{"rows":[{"n":0},null],"callback":null}');
+        const zero = 0;
+        zero ??= effect();
+        zero ??= fetch('/never').then(effect);
+        missing?.(effect());
+        saved ??= data?.rows?.[0]?.n ?? effect();
+        saved ??= effect();
+        document.querySelector('#absent')?.addEventListener('click', unknown);
+        if (saved === 0 && zero === 0 && ('' ?? effect()) === ''
+            && (false ?? effect()) === false && (null ?? undefined ?? 42) === 42
+            && data.rows[1]?.name[effect()].trim().length === undefined
+            && data.callback?.(effect()).name === undefined
+            && data.unknown?.(effect()) === undefined
+            && missing?.unknown(effect()) === undefined
+            && missing?.map?.(x => effect()).join('') === undefined
+            && [].absent?.(effect()).name === undefined
+            && (true || false) === (null ?? (true && true))
+            && ((null ?? false) || 42) === 42 && calls === 0
+            && (missing ?? plus)?.(40,2) === 42
+            && [40]?.map?.(n => plus?.(n,2))?.at?.(0) === 42
+            && (null ?? effect()) === 0 && calls === 1) {
+            out.textContent = 'Wert 42';
+        }
+        document.querySelector('#inc')?.addEventListener('click', () => {
+            missing ??= plus;
+            missing?.(1,2);
+            out.textContent = 'Wert ' + missing?.(42, calls);
+        });
+    </script>""",
+    '/slices': BASE + """<script>
+        const out = document.querySelector('#out');
+        const path = 'é🙂中/a/b/';
+        const parts = path.split('/');
+        const rows = [{n:1}, {n:40}, {n:2}, {n:3}];
+        const middle = rows.slice(1,-1);
+        const glyph = path.slice(1,3);
+        if (path.indexOf('中') === 3 && path.indexOf('x') === -1
+            && path.indexOf('') === 0 && path.at(-2) === 'b'
+            && path.at(-100) === undefined && path.at(9) === undefined
+            && path.at(-9) === 'é' && glyph === '🙂'
+            && path?.[3] === '中' && path['length'] === 9 && path[-1] === undefined
+            && path['0'] === 'é' && path['01'] === undefined && parts?.['1'] === 'a'
+            && parts['01'] === undefined && ({"3":42})?.[3] === 42
+            && path.slice(-100,100) === path && path.slice(7,3) === ''
+            && path.slice(2,2) === '' && path.slice(-5,-1) === '/a/b'
+            && parts.length === 4 && parts.at(-1) === ''
+            && parts.slice(1,3).join('-') === 'a-b'
+            && 'é中'.split('').join('/') === 'é/中' && ''.split('').length === 0
+            && ''.split(',').length === 1 && 'ab'.split().length === 1
+            && 'a::b::::c'.split('::',3).join('-') === 'a-b-'
+            && 'a,b'.split(',',0).length === 0 && 'ab🙂c'.split('🙂').join() === 'ab,c'
+            && rows.slice(3,2).length === 0 && rows.slice().length === rows.length
+            && rows.slice(-500,2)[1].n === 40 && rows.length === 4) {
+            out.textContent = 'Wert ' + middle.reduce((s,item) => s + item.n,0);
+        }
+        document.querySelector('#inc').onclick = () => {
+            if (glyph === '🙂' && parts[0] === 'é🙂中') {
+                out.textContent = 'Wert ' + (middle[0].n + rows.at(-1).n);
+            }
+        };
+    </script>""",
     '/returns': BASE + """<script>
         const el = document.getElementById('out');
         const add = function(x, y) { return x + y; };
@@ -304,6 +370,21 @@ for path, code in {
     '/bad-entries': "const x=Object.fromEntries([['a',1],['key']]);",
     '/bad-keys': "const x=Object.keys(null);",
     '/noop-flatmap': "const x=[1].flatMap(n => {});",
+    '/mix-left': "const x = false && null ?? true;",
+    '/mix-right': "const x = 1 ?? false && true;",
+    '/mix-or': "const x = false || undefined ?? 1;",
+    '/call-value': "const x = 0; x?.();",
+    '/call-property': "const x = {cb:0}; const value = x.cb?.();",
+    '/chain-end': "const n = (null?.foo).bar;",
+    '/null-receiver': "const n = null.missing?.();",
+    '/chain-called': "const n = [].at?.(0).foo;",
+    '/chain-syntax': "const n = null?.fn(1 + );",
+    '/chain-write': "let x = null; x?.textContent = 1;",
+    '/const-null': "const x = null; x ??= 1;",
+    '/lone-surrogate': "const x = '🙂'.slice(0,1);",
+    '/bad-split': "const x = '🙂'.split('');",
+    '/split-limit': "const x = '" + "x" * 257 + "'.split('');",
+    '/skipped-depth': "const x = 42 ?? " + '(' * 30 + '1' + ')' * 30 + ';',
     '/bad-map': "const rows=[1, 2]; const bad=rows.map(7);",
     '/async-map': "async function send(){const r=await fetch('/never');} const bad=[1].map(send);",
     '/bad-join': "const bad=[{}, 1].join();",
@@ -463,6 +544,16 @@ def run(vm, http):
         click('Wert 43')
     print('JS COLLECTIONS PASS | own keys, entries, overwrite order, spread, flatMap, reduce and nested seed')
     print('JS VALUES PASS | literals, JSON roundtrip, optional chaining, nullish fallback, retained objects')
+    for path in ('/optional', '/slices'):
+        load(path)
+        toggle('Wert 42')
+        click('Wert 43')
+        click('Wert 43')
+        if path == '/optional':
+            require(desktop.crop(desktop.capture(vm), 790, 254, 1, 1).hex() == 'bcffde',
+                    'CSS background missing after optional listener updated the DOM')
+            print('JS CSS PASS | styled paragraph retains its background after two clicks')
+    print('JS CHAINS PASS | optional calls and listeners, lazy ??=, UTF-16 offsets, split, slice and retained values')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/insecure', 'JS blockiert'),
@@ -476,6 +567,14 @@ def run(vm, http):
                         ('/no-seed', 'JS blockiert'), ('/bad-spread', 'JS blockiert'),
                         ('/spread-limit', 'JS Grenze'), ('/bad-entries', 'JS blockiert'),
                         ('/bad-keys', 'JS blockiert'), ('/noop-flatmap', 'JS blockiert'),
+                        ('/mix-left', 'JS blockiert'), ('/mix-right', 'JS blockiert'),
+                        ('/mix-or', 'JS blockiert'), ('/call-value', 'JS blockiert'),
+                        ('/call-property', 'JS blockiert'), ('/chain-end', 'JS blockiert'),
+                        ('/null-receiver', 'JS blockiert'), ('/chain-called', 'JS blockiert'),
+                        ('/chain-syntax', 'JS blockiert'), ('/chain-write', 'JS blockiert'),
+                        ('/const-null', 'JS blockiert'), ('/lone-surrogate', 'JS blockiert'),
+                        ('/bad-split', 'JS blockiert'), ('/split-limit', 'JS Grenze'),
+                        ('/skipped-depth', 'JS Grenze'),
                         ('/bad-map', 'JS blockiert'), ('/bad-join', 'JS blockiert'),
                         ('/async-map', 'JS blockiert'), ('/deep-map', 'JS Grenze'),
                         ('/large-join', 'JS Grenze'), ('/map-budget', 'JS Zeitlimit'),

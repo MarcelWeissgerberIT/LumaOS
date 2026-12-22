@@ -82,7 +82,68 @@ CHOICE = (b'<style>' + b'.absent {color:#333}' * 100 +
 <select><option disabled>Skip<option label="Second">Wrong</select>
 <p class=visible tabindex=-1 aria-hidden=true>Visible sibling</p>""")
 LABELS = b"""<p style="background:#5adcea">A &amp; B</p><p>Second</p><p>Visible sibling</p>"""
+# Declarations precede definitions. The second branch enters at the
+# exact default width, leaves on resize and returns without a new GET.
+RESPONSIVE = b"""<style>
+p {background:#121314}
+.alias {background:var(--alias)}
+.nested {background:var(--absent, var(--unknown, rgb(5 42 100)))}
+.loop {background:var(--cycle, var(--safe))}
+.priority {background:var(--locked)}
+.external {background:var(--source, #637281)}
+@media print, only screen and (53.5em < width <= 64rem) {
+    @media (orientation:landscape) { .range {background:#281947} }
+}
+@media (width:862px) and (height = 36em) { .exact {background:#6191c4} }
+@media (width < 862px) { .exact {background:#561922} }
+@media (width > 862px) and (height >= 700px) { .exact {background:#291456} }
+@media (width = abc), (min-width: 700qu), print { p {display:none!important} }
+</style>
+<style>
+:root { --alias:var(--tone); --tone:#24584d; --Tone:#456789;
+        --cycle:var(--other, red); --other:var(--cycle); --safe:#6a18ca;
+        --locked:#884477 !important; }
+:root { --locked:red }
+@media (min-width:53.875rem) { :root { --tone:#8a7603 } }
+@media (1200px <= width) { :root { --tone:#147b9a } }
+</style>
+<link rel=stylesheet href="/theme.css">
+<p class=alias>Variable</p><p class=nested>Nested</p><p class=loop>Cycle</p>
+<p class=priority>Priority</p><p style="background:var(--Tone)">Case</p>
+<p class=external>From sheet</p><p class=range>Range</p><p class=exact>Exact</p>"""
+BASE = ['8a7603', '052a64', '6a18ca', '884477', '456789', '637281', '281947', '6191c4']
+THEME = BASE[:5] + ['053f70'] + BASE[6:]
+NARROW = ['24584d'] + THEME[1:6] + ['121314', '561922']
+WIDE = ['147b9a'] + THEME[1:6] + ['121314', '291456']
+ATTRIBUTES = b"""<style>
+p {background:#412378}
+[lang|=en i][class~=tag] {background:#145fc7}
+[data-path^="main/" i][data-path*="mid" i][data-path$=".md" i] {background:#321fa5}
+[data-path$=".md" s] {background:#274886}
+[data-path^=""] {display:none!important}
+</style>
+<p lang="EN-us" class="demo tag">Language</p><p lang=eng class=tag>Wrong language</p>
+<p data-path="Main/MID/path.MD">Mixed</p><p data-path="main/other/file.md">Lower</p>
+<p class=tagged lang=en>Whole word</p>"""
+SIZING = b"""<style>
+main {grid-template-columns:var(--cols); gap:var(--gap)}
+:root {--cols:7.5rem 1fr; --flow:grid; --gap:1em}
+</style><main style="display:var(--flow)"><p style="background:#5adcea">Left</p><p style="background:#391296">Right</p></main>"""
+# Fill the transient source list and make the last live block define a
+# full chain of forward references. The 17th name and 513th block lose.
+BOUNDS = (b'<style>/*empty*/</style>' * 511 + b'<style>:root{' +
+          b''.join(b'--c%d:var(--c%d);' % (i, i + 1) for i in range(1, 16)) +
+          b"""--c16:red; --overflow:blue; --c16:#123456}
+          .chain {background:var(--c1)}
+          .extra {background:var(--overflow, #316dab)}
+          </style><style>p {display:none!important}</style>
+          <p class=chain>Last definition</p><p class=extra>Fallback</p>""")
 REPLIES = {
+    '/bounds': ('text/html', BOUNDS),
+    '/responsive': ('text/html', RESPONSIVE),
+    '/theme.css': ('text/css', b':root {--source:var(--remote); --remote:#053f70}'),
+    '/attrs': ('text/html', ATTRIBUTES),
+    '/sizes': ('text/html', SIZING),
     '/choice': ('text/html', CHOICE),
     '/labels': ('text/html', LABELS),
     '/hidden': ('text/html', HIDDEN),
@@ -110,20 +171,61 @@ class Page(BaseHTTPRequestHandler):
         self.wfile.write(data)
 
 
-def rows(vm, expected):
+def colors(vm, expected, y=254):
     until = time.monotonic() + 4
     while time.monotonic() < until:
         frame = desktop.capture(vm)
-        got = [desktop.crop(frame, 790, 254 + 24 * i, 1, 1).hex()
+        got = [desktop.crop(frame, 790, y + 24 * i, 1, 1).hex()
                for i in range(len(expected))]
         if got == expected:
-            samples = [desktop.crop(frame, 395, 254 + 24*i, 115, 17) for i in (9, 10)]
-            ink = bytes.fromhex('143142')
-            require(0 < samples[0].count(ink) < samples[1].count(ink),
-                    'Expected more foreground pixels for bold than regular text')
-            return
+            return frame
         time.sleep(.025)
     raise RuntimeError(f'CSS rows {got} expected {expected}\n{vm.log()[-900:]}')
+
+
+def rows(vm, expected):
+    frame = colors(vm, expected)
+    samples = [desktop.crop(frame, 395, 254 + 24*i, 115, 17) for i in (9, 10)]
+    ink = bytes.fromhex('143142')
+    require(0 < samples[0].count(ink) < samples[1].count(ink),
+            'Expected more foreground pixels for bold than regular text')
+
+
+def responsive(vm, server, origin):
+    start = len(server.paths)
+    ok = 'BROWSER HTTP status=0xc8 '
+    load(vm, origin + '/attrs', ok)
+    colors(vm, ['145fc7', '412378', '321fa5', '274886', '412378'])
+    print('ZUNDER CSS PASS | word, language, prefix, suffix, substring, case modifiers')
+    load(vm, origin + '/bounds', ok)
+    colors(vm, ['123456', '316dab'])
+    print('ZUNDER CSS PASS | 512 style blocks and 16 linked root properties')
+    load(vm, origin + '/sizes', ok)
+    pixel(vm, '391296')
+    frame = desktop.capture(vm)
+    tracks = [desktop.crop(frame, x, 250, 1, 1).hex() for x in (513, 514, 529, 530)]
+    require(tracks == ['5adcea', 'ffffff', 'ffffff', '391296'],
+            f'Incorrect rem track width or em gap {tracks}')
+    load(vm, origin + '/responsive', ok)
+    colors(vm, BASE)
+    vm.key('s', 'ctrl')
+    colors(vm, THEME)
+    vm.key('t', 'ctrl')
+    load(vm, origin + '/full', ok)
+    pixel(vm, '632eab')
+    vm.key('w', 'ctrl')
+    colors(vm, THEME)
+    desktop.expect_event(vm, lambda: vm.drag(1214, 667, 962, 667), 'WM RESIZE w=')
+    colors(vm, NARROW)
+    desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB FULL')
+    colors(vm, WIDE, y=155)
+    desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB WINDOW')
+    colors(vm, NARROW)
+    desktop.expect_event(vm, lambda: vm.drag(962, 667, 1214, 667), 'WM RESIZE w=')
+    colors(vm, THEME)
+    require(server.paths[start:] == ['/attrs', '/bounds', '/sizes', '/responsive', '/theme.css', '/full'],
+            'Unexpected requests after resize or tab restore')
+    print('ZUNDER CSS PASS | aliases, fallback, cycles, units, responsive rules, full screen and restore')
 
 
 def check(vm, server):
@@ -156,6 +258,7 @@ def check(vm, server):
     require(desktop.crop(desktop.capture(vm), 390, 249, 235, 96) == expected,
             'Wrong select label or visibility')
     print('ZUNDER CSS PASS | late display rule, aria-hidden, read-only select labels')
+    responsive(vm, server, origin)
 
 
 if __name__ == '__main__':

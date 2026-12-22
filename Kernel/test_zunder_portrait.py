@@ -44,14 +44,20 @@ class Site(BaseHTTPRequestHandler):
 
 def marker(vm, color):
     until = time.monotonic() + 6
-    offset = ((LAST + 3) * W + 600) * 3
+    # Inline backgrounds end with the actual link. Probe inside its
+    # left edge and make sure it does not fill the rest of the pane.
+    offset = (LAST * W + 30) * 3
     while time.monotonic() < until:
         pixels = raster(vm, W, H)
-        actual = pixels[offset:offset+3].hex()
-        if actual == color:
+        area = b''.join(pixels[offset+dy*W*3:offset+(dy*W+48)*3] for dy in range(16))
+        actual = area.count(bytes.fromhex(color))
+        if actual >= 300:
+            outside = ((LAST + 1) * W + 600) * 3
+            expected = 'ffffff' if color == 'a5efd9' else color
+            require(pixels[outside:outside+3].hex() == expected, 'Unexpected row background extent')
             return
         time.sleep(.04)
-    raise RuntimeError(f'Last visible row {ROWS} is #{actual}, expected #{color}\n{vm.log()[-500:]}')
+    raise RuntimeError(f'Last visible row {ROWS} contains {actual} pixels of #{color}\n{vm.log()[-500:]}')
 
 
 def portrait(tmp, original=launch.graphics):

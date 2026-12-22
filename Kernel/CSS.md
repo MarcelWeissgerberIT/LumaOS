@@ -1,4 +1,4 @@
-# CSS in Zunder 0.10.9
+# CSS in Zunder 0.10.10
 
 Mit Flexbox und Grid lassen sich Textkarten und Links nebeneinander anordnen. Zunder misst die Textbreite, bricht den Inhalt in den zugeteilten Spalten um und berechnet daraus die Höhe jeder Reihe. Schon ein lokales HTML-Dokument kann eingebettete Regeln und Inline-Stile verwenden.
 
@@ -32,6 +32,20 @@ Mit Flexbox und Grid lassen sich Textkarten und Links nebeneinander anordnen. Zu
 
 Bei 802 Pixeln Platz für das Raster stehen drei Karten nebeneinander, bei 550 Pixeln zwei. Die dritte Karte rückt in die nächste Reihe. Zunder berechnet die Anordnung bei einer Größenänderung ohne neuen Netzabruf. Ab einer Fensterbreite von 720 Pixeln steht die Statusmeldung mittig.
 
+## Anpassung an die Fenstergröße
+
+~~~css
+.status { background: var(--surface, var(--default, #eef)); }
+:root { --surface: var(--accent); --accent: #dce5ec; }
+@media print, only screen and (40rem <= width < 68rem) {
+  :root { --accent: #acf; }
+}
+~~~
+
+Das Beispiel ändert die Hintergrundfarbe bei einer Breite ab 640 und unter 1088 Pixeln. Zunder prüft die Maße des Browserfensters auch nach dem Wechsel in den Vollbildmodus und zurück. Die Angaben für `width` und `height` beziehen sich auf das gesamte Fenster einschließlich der Browserleisten. Der Ausdruck `orientation: landscape` trifft bei größerer Breite als Höhe zu. Sonst gilt `portrait`.
+
+Eine Variable kann später im Dokument, in einem geladenen Stylesheet oder in einer aktiven Medienabfrage definiert sein. Zunder sammelt zuerst die Werte aus eigenständigen `:root`-Regeln. Bei gleichem Vorrang gilt die letzte Definition. Groß- und Kleinschreibung sind wichtig. Unbekannte oder zyklische Verweise können auf den Ersatzwert in `var()` zurückgreifen. Die Ersetzung muss den gesamten Eigenschaftswert umfassen. So funktioniert `gap: var(--distance)` auch für eine Variable mit zwei Abständen. Eine Ersetzung innerhalb von `calc()` oder `rgb()` ist nicht möglich.
+
 ## Flexbox und Grid
 
 ~~~html
@@ -51,12 +65,18 @@ Für jede Zeile verteilt Zunder den freien Platz auf die Links. Jeder gezeichnet
 | Eigenschaft | Umgesetzter Umfang |
 | --- | --- |
 | `display: flex` | Horizontale Anordnung, umgekehrte Reihenfolge oder Spalte über `flex-direction`. Zeilenumbruch mit `flex-wrap: wrap`. Breiten über `width`, `min-width`, `flex-basis`, ganzzahlige `flex-grow`- und `flex-shrink`-Faktoren sowie die Kurzform `flex`. |
-| `display: grid` | Automatische Platzierung in Dokumentreihenfolge. Bis zu acht Spalten mit Pixelbreiten und ganzzahligen `fr`-Anteilen. Beispiele sind `120px 1fr 2fr`, `repeat(3, 1fr)` und `repeat(auto-fit, minmax(195px, 1fr))`. Auch `auto-fill` und `grid-column: span 2` sind möglich. |
-| Abstände | `gap`, `row-gap`, `column-gap` und `padding` in ganzen Pixeln. Bei zwei Werten gilt der erste vertikal und der zweite horizontal. |
+| `display: grid` | Automatische Platzierung in Dokumentreihenfolge. Bis zu acht Spalten mit festen Breiten und ganzzahligen `fr`-Anteilen. Beispiele sind `120px 1fr 2fr`, `repeat(3, 1fr)` und `repeat(auto-fit, minmax(195px, 1fr))`. Auch `auto-fill` und `grid-column: span 2` sind möglich. |
+| Abstände | `gap`, `row-gap`, `column-gap` und `padding` mit festen Längen. Bei zwei Werten gilt der erste vertikal und der zweite horizontal. |
 | Ausrichtung | `justify-content` verteilt freien Platz am Anfang, in der Mitte, am Ende oder mit `space-between`, `space-around` und `space-evenly`. `align-items` unterstützt Anfang, Mitte, Ende und Strecken. |
-| Abmessungen | Breiten in ganzen Pixeln oder Prozent, einschließlich Innenabstand. `height` und `min-height` wirken als Mindesthöhe der Karte. Die höchste Karte bestimmt die Höhe der Reihe. |
+| Abmessungen | Feste Breiten oder ganze Prozentsätze, einschließlich Innenabstand. `height` und `min-height` wirken als Mindesthöhe der Karte. Die höchste Karte bestimmt die Höhe der Reihe. |
+
+Für feste Längen unterstützt Zunder nichtnegative Zahlen mit bis zu drei Nachkommastellen in `px`, `em` oder `rem`. Beide relativen Einheiten verwenden derzeit einen festen Bezug von 16 Pixeln. Die Darstellung rundet auf ganze Pixel. Die Kurzformen `padding` und `margin` lassen ein bis vier Angaben zu. Bei Links können `margin-left`, `margin-right`, `padding-left` und `padding-right` die seitlichen Abstände einzeln setzen. `border-radius` versteht einen gemeinsamen Radius. Karten verwenden für beide Seiten jeweils den linken und für beide vertikalen Abstände den oberen Innenabstand.
 
 Die Anordnung gilt für direkte Kindelemente einer Layoutgruppe. Darin kann Text mehrere Absätze, Links und durch JavaScript aktualisierte Inhalte enthalten. Ein weiteres Raster innerhalb einer Karte bleibt im normalen Textfluss. Gruppen mit direktem Text außerhalb der Karten, Bildern, nativen Formularfeldern oder horizontalen Trennlinien wechseln zur bisherigen Zeilendarstellung. Dadurch behalten native Eingaben und Bilder ihre gewohnten Klickbereiche. Bei zu schmalen Spalten reduziert Zunder die Spaltenzahl oder verwendet den Textfluss. Eine Flex-Spalte ordnet ihre Elemente untereinander an, ohne einen vertikalen Restplatz zu verteilen.
+
+## Text und Links in einer Zeile
+
+Text und Links teilen sich eine Zeile, solange die Fragmente hineinpassen. `display: block` beginnt eine eigene Zeile. Mit `display: inline-block` kann auch ein sonst blockweises Element im Textfluss bleiben. Beide Angaben gelten nur für das Element selbst. Für Links begrenzt Zunder jeden seitlichen Außenabstand auf 96 Pixel, den Innenabstand seitlich auf 64 und vertikal auf 12 Pixel sowie den Radius auf 24 Pixel. Für beide vertikalen Richtungen dient der obere Abstand als Vorgabe.
 
 ## Externe Stile laden
 
@@ -72,16 +92,17 @@ Ein Klick auf den Bildplatzhalter oder **F8** fordert die zugelassenen Bilder de
 
 | Bereich | Unterstützt |
 | --- | --- |
-| Selektoren | Tag, Stern, ID, mehrere Klassen, Attributpräsenz, exakte Attributwerte, explizite HTML-Wurzel, Nachfahren, direkte Kinder und durch Kommas getrennte Alternativen |
+| Selektoren | Tag, Stern, ID, mehrere Klassen, Attributpräsenz, Attributvergleiche, explizite HTML-Wurzel, Nachfahren, direkte Kinder und durch Kommas getrennte Alternativen |
+| Attributwerte | Exakte Werte, Wörter wie `[class~=tag]`, Sprachgruppen wie `[lang\|=en]`, Präfixe (`^=`), Endungen (`$=`) und Teilzeichenfolgen (`*=`). Der Zusatz `i` ignoriert Großschreibung im ASCII-Bereich, `s` vergleicht exakt. |
 | Kaskade | Vorrang je Eigenschaft durch `!important`, danach Inline-Stil, Spezifität und Reihenfolge im Dokument. Eine verborgene Elternzeile verbirgt auch ihren Textinhalt einschließlich untergeordneter Textzeilen. |
 | Farben | Vorder- und Hintergrund als drei oder sechs Hexziffern, ganzzahlige RGB-Kanäle oder Prozente, Komma- und Leerzeichensyntax, gebräuchliche Farbnamen. Zusätzliche Alpha-Werte nur bei voller Deckkraft. |
-| Farbvariablen | Bis zu 16 direkt gesetzte Farben in einem eigenständigen `:root`-Block auf oberster Ebene. Eine Regel sieht die zuvor definierten Werte. `var(--name, #abc)` kann auf eine feste Farbe zurückfallen. |
-| Text | Links, mittig oder rechts, Unterstreichung, normale oder fette Schrift ab Gewicht 600, normaler oder vorformatierter Leerraum. `b`, `strong`, `u` und `pre` erhalten passende Vorgaben. |
-| Medien | `screen`, `all`, `min-width` und `max-width` mit ganzen Pixelzahlen, verknüpft durch `and`. Bis zu drei verschachtelte Medienblöcke. |
+| Variablen | Die ersten 16 verschiedenen Namen in aktiven `:root`-Regeln, je bis zu 64 Byte für den Namen und 512 Byte für den Wert. Verkettung, verschachtelte Ersatzwerte und `!important`. |
+| Text | Links, mittig oder rechts, Unterstreichung, normale oder fette Schrift ab Gewicht 600, normaler oder vorformatierter Leerraum. `b`, `strong`, `u` und `pre` erhalten passende Vorgaben. Links mit Ziel sind standardmäßig unterstrichen. `text-decoration: none` entfernt die Linie. |
+| Medien | `screen`, `all`, `only screen`, Orientierung, Breite und Höhe mit `min-` und `max-`, exakten Werten oder Bereichsvergleichen. Kommas trennen Alternativen, `and` verknüpft Bedingungen. Bis zu drei verschachtelte Medienblöcke. |
 
-Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Ein Vorlauf markiert verwendete Klassen in 16 KiB des vorübergehend freien Layoutspeichers. Regeln für eindeutig fehlende Klassen belegen keinen Platz im Index. Bei einer Hash-Kollision prüft Zunder den vollständigen Selektor. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
+Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Ein Vorlauf markiert verwendete Klassen in 16 KiB des vorübergehend freien Layoutspeichers. Weitere 8 KiB darin verweisen während des Einlesens auf bis zu 512 nichtleere Stilblöcke und geladene Stylesheets zusammen. Regeln für eindeutig fehlende Klassen belegen keinen Platz im Index. Bei einer Hash-Kollision prüft Zunder den vollständigen Selektor. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
 
-Zunder implementiert einen Ausschnitt von CSS. Unterschiedlich gestaltete Textteile können einen Zeilenwechsel auslösen. `display: none` blendet Text aus. Ein vollständiges Boxmodell, frei positionierbare Rasterzellen, dynamische Pseudoklassen, Geschwisterselektoren, allgemeine Variablenvererbung, Transparenz und Animationen fehlen. Formularfelder, Bilder und große Überschriften haben eigene Zeichenwege. Das Verbergen von Text ist keine Zugriffskontrolle.
+Zunder implementiert einen Ausschnitt von CSS. Pro Zeile ist Platz für bis zu zehn unterschiedlich gestaltete Textteile. Danach folgt ein Zeilenwechsel. `display: none` blendet Text aus. Ein vollständiges Boxmodell, frei positionierbare Rasterzellen, dynamische Pseudoklassen, Geschwisterselektoren, allgemeine Variablenvererbung, Transparenz und Animationen fehlen. Formularfelder, Bilder und große Überschriften haben eigene Zeichenwege. Das Verbergen von Text ist keine Zugriffskontrolle.
 
 ## Test
 
@@ -93,6 +114,6 @@ python3 -Bu test_layout.py
 python3 -Bu test_forms.py
 ~~~
 
-Die drei Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, das Regellimit, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
+Die drei Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, die Grenzen für Selektoren, Stilblöcke und Variablen, Attributvergleiche, zyklische Variablen, Medienabfragen nach einem Wechsel in den Vollbildmodus, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
 
-Zur Einordnung dienen die W3C-Spezifikationen zu [Selektoren](https://www.w3.org/TR/selectors-4/), [Kaskade](https://www.w3.org/TR/css-cascade-5/), [Farben](https://www.w3.org/TR/css-color-4/) und [Medienabfragen](https://www.w3.org/TR/mediaqueries-4/).
+Zur Einordnung dienen die W3C-Spezifikationen zu [Selektoren](https://www.w3.org/TR/selectors-4/), [Kaskade](https://www.w3.org/TR/css-cascade-5/), [Farben](https://www.w3.org/TR/css-color-4/), [Variablen](https://www.w3.org/TR/css-variables-1/) und [Medienabfragen](https://www.w3.org/TR/mediaqueries-4/).

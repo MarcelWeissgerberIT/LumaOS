@@ -30,6 +30,19 @@ fn signed(v: u64, negative: bool) -> u64 {
         ZERO + v
     }
 }
+fn bound(index: u64, length: u64) -> u64 {
+    if index < ZERO {
+        if ZERO - index > length {
+            0
+        } else {
+            length - (ZERO - index)
+        }
+    } else if index > ZERO + length {
+        length
+    } else {
+        index - ZERO
+    }
+}
 impl Engine {
     pub(super) fn alloc(&mut self, n: u64) -> u64 {
         if self.err != 0 {
@@ -179,6 +192,23 @@ impl Engine {
         }
         text(first, last - first)
     }
+    // Locate complete UTF-8 strings. Callers convert to UTF-16 indices only
+    // when an offset becomes visible to a script.
+    fn locate(&mut self, v: u64, needle: u64, mut i: u64, prefix: bool) -> u64 {
+        while i + size(needle) <= size(v) {
+            if !self.tick(1 + size(needle)) {
+                break;
+            }
+            if same((v & MASK) + i, size(needle), needle & MASK, size(needle)) {
+                return i;
+            }
+            if prefix {
+                break;
+            }
+            i = i + 1;
+        }
+        UNSET
+    }
     pub(super) fn matches(&mut self, v: u64, needle: u64, prefix: bool, suffix: bool) -> u64 {
         if v < STR || needle < STR {
             return self.fail(ERROR);
@@ -186,21 +216,114 @@ impl Engine {
         if size(needle) > size(v) {
             return FALSE;
         }
-        let last = size(v) - size(needle);
-        let mut i = if suffix { last } else { 0 };
-        while i <= last {
-            if !self.tick(1 + size(needle)) {
-                return ZERO;
+        let start = if suffix { size(v) - size(needle) } else { 0 };
+        boolean(self.locate(v, needle, start, prefix) != UNSET)
+    }
+    pub(super) fn index_of(&mut self, v: u64, needle: u64) -> u64 {
+        if needle < STR {
+            return self.fail(ERROR);
+        }
+        let pos = self.locate(v, needle, 0, false);
+        if pos == UNSET {
+            ZERO - 1
+        } else {
+            self.units(text(v & MASK, pos))
+        }
+    }
+    pub(super) fn slice(&mut self, v: u64, start: u64, end: u64, at: bool) -> u64 {
+        let start = if start == UNDEFINED && !at {
+            ZERO
+        } else {
+            start
+        };
+        if start > 2 * ZERO || (end != UNDEFINED && end > 2 * ZERO) {
+            return self.fail(ERROR);
+        }
+        let len = if v >= STR {
+            self.units(v) - ZERO
+        } else if self.array_value(v) {
+            self.field(v, text(ptr!(b"length"), 6)) - ZERO
+        } else {
+            return self.fail(ERROR);
+        };
+        if self.err != 0 {
+            return ZERO;
+        }
+        let from = bound(start, len);
+        let to = if at {
+            if from == len || start + len < ZERO {
+                return UNDEFINED;
             }
-            if same((v & MASK) + i, size(needle), needle & MASK, size(needle)) {
-                return TRUE;
+            from + 1
+        } else if end == UNDEFINED {
+            len
+        } else {
+            bound(end, len)
+        };
+        if v < STR {
+            return self.array_slice(v, from, to);
+        }
+        let p = v & MASK;
+        if from >= to {
+            return text(p, 0);
+        }
+        // A lone surrogate cannot be represented in the UTF-8 value store.
+        let mut i = 0u64;
+        let mut units = 0u64;
+        let mut first = 0u64;
+        while units < to && i < size(v) {
+            if units == from {
+                first = i;
             }
-            if prefix {
+            let ch = utf8::decode(p + i, size(v) - i);
+            if ch.code > 65535 {
+                if units + 1 == from || units + 1 == to {
+                    return self.fail(ERROR);
+                }
+                units = units + 1;
+            }
+            units = units + 1;
+            i = i + ch.len;
+        }
+        text(p + first, i - first)
+    }
+    pub(super) fn split(&mut self, v: u64, sep: u64, limit: u64) -> u64 {
+        if v < STR
+            || (sep != UNDEFINED && sep < STR)
+            || (limit != UNDEFINED && (limit < ZERO || limit > 2 * ZERO))
+        {
+            return self.fail(ERROR);
+        }
+        let first = self.pairs;
+        let mut start = 0u64;
+        while self.err == 0 && (limit == UNDEFINED || ZERO + self.pairs - first < limit) {
+            if sep == UNDEFINED {
+                self.push_pair(UNDEFINED, v);
                 break;
             }
-            i = i + 1;
+            let p = (v & MASK) + start;
+            if size(sep) == 0 {
+                if start == size(v) || !self.tick(1) {
+                    break;
+                }
+                let ch = utf8::decode(p, size(v) - start);
+                if ch.code > 65535 {
+                    self.fail(ERROR);
+                    break;
+                }
+                self.push_pair(UNDEFINED, text(p, ch.len));
+                start = start + ch.len;
+            } else {
+                let pos = self.locate(v, sep, start, false);
+                if pos == UNSET {
+                    self.push_pair(UNDEFINED, text(p, size(v) - start));
+                    break;
+                }
+                self.push_pair(UNDEFINED, text(p, pos - start));
+                start = pos + size(sep);
+            }
         }
-        FALSE
+        self.finish_list(first)
     }
     pub(super) fn string(&mut self, v: u64) -> u64 {
         if v >= STR {

@@ -47,6 +47,17 @@ fn put(a: u64, v: u64) {
         asm!("strb {0:w}, [{1}]",in(reg)v,in(reg)a,options(nostack));
     }
 }
+// LLVM may lower initialization of large local structs to a block fill.
+// Keep the freestanding EL0 binary independent of a platform C runtime.
+#[no_mangle]
+pub extern "C" fn memset(dest: u64, byte: u64, count: u64) -> u64 {
+    let mut i = 0u64;
+    while i < count {
+        put(dest + i, byte);
+        i = i + 1;
+    }
+    dest
+}
 fn div(a: u64, b: u64) -> u64 {
     let v: u64;
     unsafe {

@@ -1,4 +1,4 @@
-# Zunder · Der Browser in LumaOS 0.10.9
+# Zunder · Der Browser in LumaOS 0.10.10
 
 [Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
@@ -6,7 +6,7 @@
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.9** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.10** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -57,7 +57,7 @@ Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel we
 | Scrollen | Mausrad über der Seite, Pfeiltasten oder Klick auf die gewünschte Stelle am rechten Scrollbalken. Ein Radschritt bewegt drei Zeilen. Trackpads funktionieren, wenn QEMU vertikale Radimpulse überträgt. |
 | Im Dokument suchen | **Suche** oder **Strg+F**. Enter und Pfeil nach unten zeigen die nächste passende Zeile, Pfeil nach oben die vorherige. Mit **x** oder erneutem **Strg+F** die Suche schließen. |
 
-Die [Textsuche](apps/browser/find.rs) vergleicht bis zu 48 ASCII-Zeichen ohne Beachtung der Großschreibung. Sie durchsucht auch dynamisch eingefügten Text. Sie zählt treffende Zeilen und hebt jeweils das erste Vorkommen pro Zeile hervor. Über Zeilenumbrüche hinweg findet sie keine Treffer. Beim Vergrößern des Fensters berechnet Zunder den Umbruch neu.
+Die [Textsuche](apps/browser/find.rs) vergleicht bis zu 48 ASCII-Zeichen ohne Beachtung der Großschreibung. Sie durchsucht auch dynamisch eingefügten Text und findet Wörter über einen Wechsel der Textformatierung hinweg. Sie zählt treffende Zeilen und hebt jeweils das erste Vorkommen pro Zeile hervor. Über Zeilenumbrüche hinweg findet sie keine Treffer. Beim Vergrößern des Fensters berechnet Zunder den Umbruch neu.
 
 Auf einem Mac kann `python3 desktop.py --mac-wifi` vor dem Start prüfen, ob die IPv4-Route über das aktive WLAN führt. Der Gast nutzt anschließend das virtuelle Ethernet von QEMU und folgt späteren Routenwechseln des Macs. Davon unabhängig bietet `--wifi-serial` HTTP über ein externes ESP-AT-Modul. Dieser Anschluss unterstützt kein HTTPS.
 
@@ -84,11 +84,15 @@ Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifika
 
 ## HTML und CSS
 
+Die [Zeilenberechnung](apps/browser/inline.rs) hält bis zu zehn Textabschnitte mit eigener Formatierung oder Linkadresse in einer Zeile. Bei Platzmangel oder einem elften Abschnitt beginnt eine neue Zeile. So stehen Links in Kopf- und Fußzeilen nebeneinander und der Zwischenraum bleibt inaktiv. Eine Flex- oder Grid-Karte mit eigenem Link reagiert auch im Innenabstand. Neben den primären Zeilenzielen gibt es bis zu 96 zusätzliche Klickflächen pro Ansicht.
+
+![Lokale Beispielseite Seewind in Zunder](../Desktop/Zunder-0.10.10.png)
+
 Der [HTML-Parser](apps/browser.rs) unterstützt Überschriften, Absätze, einfache Listen, Zitate, vorformatierten Text, Trennlinien, ausgewählte HTML-Zeichenreferenzen und Links. Zunder liest UTF-8 und wandelt als ISO-8859-1 oder Latin1 ausgewiesenes HTML vor dem Anzeigen in UTF-8 um. Das Ergebnis muss in den 1-MiB-Dokumentpuffer passen. Die Schrift zeigt die im Desktop enthaltenen lateinischen und [chinesischen Zeichen](../Desktop/fonts/README.md) an. Bei fehlenden Zeichen erscheint ein Fragezeichen. Gibt die Verbindung einen HTTP-Status ohne darstellbaren Inhalt zurück, unterscheidet Zunder unter anderem leere Antworten, erforderliche Anmeldung, verweigerten Zugriff, zu viele Anfragen und Serverfehler.
 
 Zunder setzt Fließtext in einer Proportionalschrift. Zeilenumbruch, anklickbare Links und markierte Suchtreffer verwenden dieselben [Zeichenbreiten](apps/widths.rs). In `<pre>` bleibt die Breite jedes Zeichens gleich, damit Spalten ausgerichtet bleiben.
 
-Die [CSS-Auswertung](CSS.md) berücksichtigt bis zu **96 Selektoren** aus eingebetteten und nachgeladenen Stylesheets. Unterstützt sind unter anderem Kombinationen aus Elementen, Klassen, IDs und einfachen Attributen, direkte Kinder mit `>` sowie Nachfahren mit Leerzeichen. Zunder berücksichtigt die Spezifität, die Reihenfolge im Dokument und `!important`. Zusätzlich lassen sich Farben über `:root` und `var()` wiederverwenden. Eine einfache Breitenabfrage reagiert auf die Fenstergröße.
+Die [CSS-Auswertung](CSS.md) berücksichtigt bis zu **96 Selektoren** aus eingebetteten und nachgeladenen Stylesheets. Unterstützt sind unter anderem Kombinationen aus Elementen, Klassen, IDs und einfachen Attributen, direkte Kinder mit `>` sowie Nachfahren mit Leerzeichen. Zunder berücksichtigt die Spezifität, die Reihenfolge im Dokument und `!important`. Zusätzlich lassen sich Farben über `:root` und `var()` wiederverwenden. Bei einer Größenänderung wertet Zunder Medienabfragen erneut aus. Bereits heruntergeladene Stile bleiben dabei im Tab.
 
 ```html
 <style>
@@ -187,6 +191,7 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_webauthn.py`](test_webauthn.py) | Registrierung, Anmeldung nach Neustart, Signaturprüfung, anderer Host, abgelaufene Anfrage und zweites Laufwerk. |
 | [`python3 test_zunder_oauth.py`](test_zunder_oauth.py) | Zwei HTTPS-Dienste, Anmeldung, Rücksprung, PKCE und geschützter Bereich. |
 | [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
+| [`python3 test_zunder_inline.py`](test_zunder_inline.py) | Lokale Navigation, Textsuche über mehrere Formatierungen, getrennte Linkziele, Formularbreiten, Umbruch und Klicks nach dem Verkleinern. Mit `--screen seewind.ppm` wird der Gastbildschirm gespeichert. |
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
 | [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
 | [`python3 test_javascript.py`](test_javascript.py) | JSON-Listen, Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
@@ -198,6 +203,8 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_https.py`](test_https.py) | Zwei lokale TLS-Server, Tabwechsel, Zertifikatsprüfung sowie eingebettetes und externes JavaScript über HTTPS. Auf dem Host werden zusätzlich Node.js und OpenSSL benötigt. |
 
 ## English
+
+Version 0.10.10 keeps inline content together across link and font changes. Search can span multiple fragments on the same line. A line holds up to ten fragments. When a navigation bar wraps, click targets follow the text. Text fields and buttons support CSS widths, colors and corner radii. A short help link in a percentage column can sit beside a centered field. More complex tables still use a linear layout. See [the guest test](test_zunder_inline.py), [responsive CSS](CSS.md) and [JavaScript](JavaScript.md#english).
 
 **Full screen** or **F11** lets Zunder use the complete guest framebuffer. **Window** or **F11** restores the previous size and position. Scroll the active page with the wheel or arrow keys. Trackpad scrolling requires QEMU to pass through vertical wheel events. **Passkeys** or **Ctrl+Shift+P** opens [local key management](WebAuthn.md#english) even when offline.
 

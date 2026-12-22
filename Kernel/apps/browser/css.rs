@@ -4,10 +4,14 @@ use super::*;
 
 #[path = "css/geometry.rs"]
 pub(super) mod geometry;
+#[path = "css/media.rs"]
+mod media;
 #[path = "css/selectors.rs"]
 mod selectors;
 #[path = "css/values.rs"]
 mod values;
+#[path = "css/variables.rs"]
+mod variables;
 
 // Two non-contiguous pages. Page 28 holds a header, 24 open elements,
 // a sorted index, then the first 32 records. The other 64 occupy page 31.
@@ -18,8 +22,12 @@ const STACK: u64 = CACHE + 64;
 const NODE: u64 = 56;
 const ORDER: u64 = STACK + 24 * NODE;
 const COUNT: u64 = 96;
+const VIEWPORT: u64 = CACHE + 48;
 const ALL: u64 = 0xffffffffffffffff;
-const VIEW: u64 = 0xffffffff00000000;
+const SHEETS: u64 = CACHE + 40;
+// The last two layout pages are available only during preparation. The
+// class prefilter uses the preceding 16 KiB, so they never overlap.
+const SOURCES: u64 = WEB_BASE + (WEB_LAYOUT - WEB_EXTRA) * 4096 + 24576;
 pub(super) const FG: u64 = 1u64 << 48;
 pub(super) const BG: u64 = 1u64 << 49;
 const ALIGN: u64 = 3u64 << 50;
@@ -33,6 +41,9 @@ pub(super) const BOLD: u64 = 1u64 << 56;
 pub(super) const FLEX: u64 = 1u64 << 57;
 pub(super) const GRID: u64 = 1u64 << 58;
 pub(super) const DISPLAY: u64 = FLEX | GRID;
+pub(super) const INLINE_BOX: u64 = 1u64 << 59;
+pub(super) const BLOCK: u64 = 1u64 << 60;
+const BOX: u64 = DISPLAY | INLINE_BOX | BLOCK;
 pub(super) const RGB: u64 = 0xffffff;
 
 fn record(ui: &App, i: u64) -> u64 {
@@ -139,93 +150,49 @@ fn merge(old: u64, mask: u64, value: u64) -> u64 {
     (old & (ALL - mask)) | (value & mask)
 }
 
-// Supported media queries are conjunctions of screen/all and px width bounds.
-// Store their intersection. Window resizes need no stylesheet reparse.
-fn media(mut p: u64, end: u64, view: u64) -> u64 {
-    let mut lo = view & 0xffffffff;
-    let mut hi = view >> 32;
-    let mut terms = 0u64;
-    p = trivia(p, end);
-    while p < end {
-        if terms != 0 {
-            if p + 3 >= end || !eq(p, 3, ptr!(b"and\0")) {
-                return 0;
-            }
-            p = trivia(p + 3, end);
-        }
-        if p < end && byte(p) == 40 {
-            let start = trivia(p + 1, end);
-            p = start;
-            while p < end && byte(p) != 58 {
-                p = p + 1;
-            }
-            if p >= end {
-                return 0;
-            }
-            let n = trim(start, p) - start;
-            let number = trivia(p + 1, end);
-            p = number;
-            let mut size = 0u64;
-            while p < end && byte(p) >= 48 && byte(p) <= 57 {
-                size = size * 10 + byte(p) - 48;
-                if size > 1000000 {
-                    return 0;
-                }
-                p = p + 1;
-            }
-            if p == number || p + 2 >= end || !eq(p, 2, ptr!(b"px\0")) {
-                return 0;
-            }
-            p = trivia(p + 2, end);
-            if p >= end || byte(p) != 41 {
-                return 0;
-            }
-            p = p + 1;
-            if eq(start, n, ptr!(b"min-width\0")) {
-                if size > lo {
-                    lo = size;
-                }
-            } else if eq(start, n, ptr!(b"max-width\0")) {
-                hi = min(hi, size);
-            } else {
-                return 0;
-            }
-        } else if terms == 0 {
-            let first = p;
-            while p < end && !space(byte(p)) {
-                p = p + 1;
-            }
-            if !eq(first, p - first, ptr!(b"screen\0")) && !eq(first, p - first, ptr!(b"all\0")) {
-                return 0;
-            }
-        } else {
-            return 0;
-        }
-        terms = terms + 1;
-        p = trivia(p, end);
-    }
-    if terms == 0 || lo > hi {
-        0
-    } else {
-        lo | (hi << 32)
-    }
+fn dimensions(ui: &App) -> u64 {
+    ui.w | (ui.h << 32)
+}
+pub(super) fn viewport_changed(ui: &App) -> bool {
+    let view = get(ui.d + VIEWPORT);
+    view != 0 && view != dimensions(ui)
 }
 pub(super) fn prepare(ui: &App) {
     set(ui.d + CACHE, 0);
     set(ui.d + CACHE + 8, 0);
+    set(ui.d + VIEWPORT, 0);
+    set(ui.d + SHEETS, 0);
     layout::reset(ui);
     tabs::reset_title(ui);
     // Discard impossible class selectors before spending the 96-rule budget.
     walk(ui, 0, 0, 7);
     layout(ui, 0, 0, 2);
+    // Gather all definitions before resolving any consumer, including
+    // earlier style blocks whose variables appear in a later stylesheet.
+    variables::finish(ui);
+    let count = get(ui.d + SHEETS);
+    let mut i = 0u64;
+    while i < count && get(ui.d + CACHE) < COUNT {
+        let at = SOURCES + i * 16;
+        rules(ui, get(at), get(at + 8), 0, false);
+        i = i + 1;
+    }
+    tabs::erase(SOURCES, count * 16);
 }
 pub(super) fn classes(body: u64, attrs: u64, end: u64) {
     selectors::index(body, 0, attrs, end);
 }
 pub(super) fn sheet(ui: &App, p: u64, end: u64) {
-    rules(ui, p, end, VIEW, 0);
+    let count = get(ui.d + SHEETS);
+    if p < end && count < 512 {
+        let at = SOURCES + count * 16;
+        set(at, p);
+        set(at + 8, end);
+        set(ui.d + SHEETS, count + 1);
+        rules(ui, p, end, 0, true);
+    }
 }
-fn rules(ui: &App, mut p: u64, end: u64, view: u64, level: u64) {
+fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
     let temp = ui.d + TEMP;
     while p < end && get(ui.d + CACHE) < COUNT {
         let start = trivia(p, end);
@@ -244,15 +211,19 @@ fn rules(ui: &App, mut p: u64, end: u64, view: u64, level: u64) {
         p = close + 1;
         if byte(start) == 64 {
             if level < 3 && start + 6 < open && eq(start, 6, ptr!(b"@media\0")) {
-                let range = media(start + 6, open, view);
-                if range != 0 {
-                    rules(ui, open + 1, close, range, level + 1);
+                if media::matches(ui, start + 6, open) {
+                    rules(ui, open + 1, close, level + 1, variables);
                 }
             }
             continue;
         }
-        let root = level == 0 && eq(start, tail(start, open) - start, ptr!(b":root\0"));
-        values::properties(ui, temp, open + 1, close, root);
+        if variables {
+            if eq(start, tail(start, open) - start, ptr!(b":root\0")) {
+                values::properties(ui, temp, open + 1, close, true);
+            }
+            continue;
+        }
+        values::properties(ui, temp, open + 1, close, false);
         if get(temp) == 0 && get(geometry::TEMP) == 0 {
             continue;
         }
@@ -262,7 +233,7 @@ fn rules(ui: &App, mut p: u64, end: u64, view: u64, level: u64) {
             let next = scan(key, open, 44, 44);
             let finish = tail(key, next);
             if finish > key && finish - key <= 160 {
-                insert(ui, key, finish, view);
+                insert(ui, key, finish);
             }
             key = next + 1;
         }
@@ -270,7 +241,7 @@ fn rules(ui: &App, mut p: u64, end: u64, view: u64, level: u64) {
 }
 // Insertion sort the small byte index once. Later rules of equal specificity
 // win. An important property is protected independently from the other bits.
-fn insert(ui: &App, key: u64, end: u64, view: u64) {
+fn insert(ui: &App, key: u64, end: u64) {
     let count = get(ui.d + CACHE);
     let at = record(ui, count);
     if !selectors::compile(at, key, end) {
@@ -283,7 +254,6 @@ fn insert(ui: &App, key: u64, end: u64, view: u64) {
     set(at + 16, get(ui.d + TEMP));
     set(at + 24, get(ui.d + TEMP + 8));
     set(at + 32, get(ui.d + TEMP + 16));
-    set(at + 40, view);
     let rank = get(at + 8) >> 8;
     let order = ui.d + ORDER;
     let mut j = count;
@@ -327,11 +297,8 @@ pub(super) fn apply(
     depth: u64,
 ) -> u64 {
     let inherited = style;
-    style = style & (ALL - DISPLAY);
-    let collecting = layout::collecting();
-    if collecting {
-        geometry::clear(geometry::CURRENT);
-    }
+    style = style & (ALL - BOX);
+    geometry::clear(geometry::CURRENT);
     if eq(tag, n, ptr!(b"pre\0")) {
         style = style | PRE;
     }
@@ -342,6 +309,9 @@ pub(super) fn apply(
         style = style | UNDER;
     }
     let body = ui.d + BODY;
+    if eq(tag, n, ptr!(b"a\0")) && attr(body, attrs, end, ptr!(b"href\0")) != 0 {
+        style = style | UNDER;
+    }
     // HTML presentational hints precede author rules, including inline styles.
     // The presence of hidden counts even without a value. A descendant
     // cannot undo the display state inherited from a hidden ancestor.
@@ -379,14 +349,8 @@ pub(super) fn apply(
             if filter & need != need {
                 continue;
             }
-            let view = get(rec + 40);
-            if ui.w < (view & 0xffffffff) || ui.w > (view >> 32) {
-                continue;
-            }
             if selectors::matches(ui, depth, rec) {
-                if collecting {
-                    geometry::cascade(index);
-                }
+                geometry::cascade(index);
                 let priority = get(rec + 32);
                 let mask = get(rec + 16) & ((ALL - important) | priority);
                 style = merge(style, mask, get(rec + 24));
@@ -399,9 +363,7 @@ pub(super) fn apply(
         let p = body + (inline & 0xfffff);
         let dst = ui.d + TEMP;
         values::properties(ui, dst, p, p + (inline >> 20), false);
-        if collecting {
-            geometry::cascade(COUNT);
-        }
+        geometry::cascade(COUNT);
         let mask = get(dst) & ((ALL - important) | get(dst + 16));
         style = merge(style, mask, get(dst + 8));
     }

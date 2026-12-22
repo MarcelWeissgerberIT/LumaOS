@@ -186,7 +186,7 @@ def errors(vm, server):
     print('ZUNDER STATUS PASS | unsupported layout, empty body, redirect, access and service errors')
 
 
-def form_pixels(vm, area, previous):
+def form_pixels(vm, area, previous, *, search=False, identifier=False):
     # The HTTP event precedes decoding and painting. A 200 response may
     # still turn into an empty or unsupported page. Sample the reading
     # pane only, excluding Zunder's own text field and navigation button.
@@ -194,8 +194,15 @@ def form_pixels(vm, area, previous):
     last = previous
     while time.monotonic() < deadline:
         pane = desktop.crop(desktop.capture(vm), *area)
-        if (pane != previous and pane == last and pane.count(bytes.fromhex('f6f9fa')) > 1500
-                and pane.count(bytes.fromhex('006e65')) > 600):
+        # Author-styled fields now have a white fill. Verify their outline
+        # and both shaded buttons separately from the native fallback.
+        native = pane.count(bytes.fromhex('f6f9fa')) > 1500 and pane.count(bytes.fromhex('006e65')) > 600
+        styled = (pane.count(bytes.fromhex('d3e0e5')) > 740 and
+                  pane.count(bytes.fromhex('f3f5f6')) > 6000)
+        login = (pane.count(bytes.fromhex('d3e0e5')) > 900 and
+                 pane.count(bytes.fromhex('1a73e8')) > 2000)
+        expected = styled if search else login if identifier else native
+        if pane != previous and pane == last and expected:
             return
         last = pane
         time.sleep(.1)
@@ -219,7 +226,7 @@ def public(vm, output):
         require(int(size, 16) > 0, 'Empty public page')
         print('ZUNDER PUBLIC PASS |', address, report.strip().splitlines()[-1])
         if address == 'https://google.de':
-            form_pixels(vm, area, previous)
+            form_pixels(vm, area, previous, search=True)
             print('ZUNDER NAVIGATION PASS |', redirects, 'HTTPS redirects, search controls painted')
         if output and address != 'https://www.rfc-editor.org/robots.txt':
             time.sleep(.75)
@@ -241,7 +248,7 @@ def provider_pages(vm):
         require('BROWSER TLS1.3 CA PASS' in report, 'Provider TLS validation failed')
         code = int(report.split('BROWSER HTTP status=')[1].split()[0], 16)
         require(code == 200, f'Unexpected HTTP status {code}')
-        form_pixels(vm, area, previous)
+        form_pixels(vm, area, previous, identifier=address == "https://accounts.google.com/")
         print(f'ZUNDER PROVIDER PAGE PASS | {address} HTTP {code}, TLS verified, form painted, no account')
         desktop.expect_event(vm, lambda: vm.key('k', 'ctrl'), 'ZUNDER COOKIES CLEARED')
     desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB WINDOW')

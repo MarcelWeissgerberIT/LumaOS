@@ -177,7 +177,17 @@ def check(vm, server, screens):
 
     for path in ('/link', '/last'):
         load(vm, origin + path, ok)
-        pixels(vm, 700, 254, '9cd5fa')
+        # A link's own background stops at the end of the label.
+        until = time.monotonic() + 4
+        while time.monotonic() < until:
+            frame = desktop.capture(vm)
+            patch = desktop.crop(frame, 394, 253, 36, 16)
+            if patch.count(bytes.fromhex('9cd5fa')) > 180:
+                break
+            time.sleep(.025)
+        else:
+            raise RuntimeError('Missing inline style at a late source offset')
+        require(desktop.crop(frame, 700, 254, 1, 1).hex() == 'ffffff', 'Overwide link')
         vm.click(407, 260)
         event(lambda: vm.key('ret'), ok)
         require(server.urls[-1] == '/finish', 'Late link offset')

@@ -1,18 +1,20 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.9
+# LumaOS 0.10.10
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.9/LumaOS-0.10.9-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.10/LumaOS-0.10.10-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.9** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. **F11** nutzt die gesamte Anzeige. Zunder folgt HTTPS-Weiterleitungen und richtet Suchformulare und Bilder am Seitenlayout aus. In der Titelleiste öffnet **Passkeys** die [lokale Verwaltung](Kernel/WebAuthn.md). Dort kannst du deine PIN ändern und einzelne Schlüssel entfernen. Die [JavaScript-Engine](Kernel/JavaScript.md#objekte-auswerten-und-zusammenführen) unterstützt weitere Objekt- und Listenfunktionen.
+**Neu in 0.10.10** · [Zunder](Kernel/Browser.md) zeigt Navigation und Fußzeilen mit mehreren Links pro Zeile. Beim Verkleinern des Fensters brechen die Links um und bleiben einzeln anklickbar. Formulare übernehmen Breiten, Farben und Rundungen der Seite. Das Bild zeigt eine [lokale Testseite](Kernel/test_zunder_inline.py) im ARM64-Gast.
 
-Die öffentlichen Startseiten von Google und GitHub sind erreichbar. Beide [OAuth-Abläufe](Kernel/OAuth.md) wurden mit lokalen Testdiensten bis zur Abmeldung geprüft. **Anmeldungen mit echten Google- und GitHub-Konten bleiben offen.**
+![Zunder zeigt Navigation, Suchformular und drei Reiseziele auf der Testseite Seewind](Desktop/Zunder-0.10.10.png)
 
-![Lokale Passkeys im geschützten Systemdialog des ARM64-Gasts](Desktop/Zunder-0.10.9.png)
+**F9** öffnet Zunder. **F11** wechselt ins Vollbild. Mit **Strg+S** holst du externe [Stylesheets](Kernel/CSS.md), mit **F8** Bilder und mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md#optionale-aufrufe-und-ersatzwerte) für das aktuelle Dokument. Zunder unterstützt jetzt unter anderem optionale Aufrufe, `??=`, `slice` und `split`. Komplexe Web-Apps können weiterhin unvollständig erscheinen.
+
+Zunder zeigte die öffentlichen Anmeldeformulare von Google und GitHub über HTTPS. Zwei lokale [OAuth-Testdienste](Kernel/OAuth.md) prüften Abbruch, erneute Anmeldung, Zustimmung, Profilabruf und Abmeldung. **Echte Google- und GitHub-Konten wurden nicht getestet.**
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
