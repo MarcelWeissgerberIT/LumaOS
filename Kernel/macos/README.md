@@ -4,7 +4,7 @@
 
 **[Zunder](../Browser.md)** · Der Finder-Start entspricht `--zunder`. Der Gast kann erst nach **F9 → Internet aktivieren** auf das Netz zugreifen. Gib eine Domain wie `example.org` ein und drücke **Enter**. **Internet trennen** verwirft alle offenen Abrufe. Mit `--offline` entfällt der Gastadapter, mit `--network` ist er sofort aktiv. Der Mac nutzt für Updates und GitHub eigene Freigaben. Der signierte Starter vergleicht die [Stammzertifikate](../net/Roots.md) mit seiner eingebetteten Kopie. Nur die vollständige App liefert dem Gast diese Daten.
 
-Für die [GitHub-Befehle von Luma Code](../Code.md#github) die vollständige App 0.10.6 installieren. Die optionale Übertragung benötigt Git auf dem Mac und für Schreibzugriffe einen passenden GitHub-Zugang im Schlüsselbund.
+Für die [GitHub-Befehle von Luma Code](../Code.md#github) die vollständige App 0.10.7 installieren. Die optionale Übertragung benötigt Git auf dem Mac und für Schreibzugriffe einen passenden GitHub-Zugang im Schlüsselbund.
 
 **Vollbild ab 0.10.0** · Beim Start liest der Rust-Starter die Maße des aktuellen Bildschirms über NSScreen und zieht die geschützten Ränder ab. LumaOS zentriert die 1360 × 768 große Arbeitsfläche, erweitert den Hintergrund und rechnet Mauspositionen um. QEMU benötigt Cocoa und `zoom-to-fit`. Nach Wechsel oder Drehen eines Monitors die Sitzung neu starten. Die zusätzlichen Flächen sind Hintergrund. Sie bieten keinen Platz für weitere Fenster. Im Quellstand unterstützt `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` eine feste Vorgabe. Mit `--windowed` öffnet sich ein Fenster.
 
@@ -22,7 +22,7 @@ Die App startet den LumaOS-Desktop als virtuelle Maschine im Vollbild. Beim erst
 
 **[Zunder](../Browser.md)** · Finder starts in `--zunder` mode. Press **F9 → Enable internet**, type `example.org` and press **Enter**. Disconnecting cancels all pending requests. Use `--offline` to omit the guest adapter or `--network` to activate it on boot. Host updates and GitHub transfers are independent. The signed launcher checks the [CA table](../net/Roots.md) against its embedded copy. Install the entire app to supply those data to the guest.
 
-Install the complete 0.10.6 app for [GitHub transfer](../Code.md#github-transfer). This optional feature requires macOS Git and, for pushes, a matching GitHub credential in Keychain.
+Install the complete 0.10.7 app for [GitHub transfer](../Code.md#github-transfer). This optional feature requires macOS Git and, for pushes, a matching GitHub credential in Keychain.
 
 **Full screen in 0.10.0** · The Rust launcher reads [NSScreen](https://developer.apple.com/documentation/appkit/nsscreen/frame) and subtracts the [safe area insets](https://developer.apple.com/documentation/appkit/nsscreen/safeareainsets) at launch. The guest centers the 1360 × 768 workspace, extends the wallpaper and maps tablet coordinates. Extra wallpaper is outside the draggable area. Relaunch after changing displays. Use QEMU with Cocoa and `zoom-to-fit`. In a checkout, use `LUMA_VIEWPORT=2560x1600 python3 -B desktop.py` to override detection or `--windowed` for a window. An optional Rust helper detects the Mac screen when built with host std. On Linux a source launch can use an existing `/usr/bin/xrandr` or the explicit hint.
 

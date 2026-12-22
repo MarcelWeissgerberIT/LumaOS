@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "Daten",
   "FETCH_EMPTY": "Keine Daten",
   "FETCH_PAGING": "Mit Pfeiltasten blättern. Esc bricht ab.",
-  "FETCH_SEND_HINT": "Eingabe sendet. Esc bricht ab."
+  "FETCH_SEND_HINT": "Eingabe sendet. Esc bricht ab.",
+  "AUTH_NEW": "Anmeldeschlüssel erstellen",
+  "AUTH_USE": "Mit Schlüssel anmelden",
+  "AUTH_SITE": "Für diese Website",
+  "AUTH_SCOPE": "An das LumaOS-Laufwerk gebunden. Ohne PIN oder Biometrie.",
+  "AUTH_HINT": "Leertaste bestätigt. Esc bricht ab.",
+  "AUTH_CREATE": "Erstellen",
+  "AUTH_SIGN_IN": "Anmelden"
 }

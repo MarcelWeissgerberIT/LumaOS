@@ -67,8 +67,28 @@ PAGES = {
     } load();"""),
     '/async-invalid': page("""async function load() {
         const r = await fetch('/never');
-        const next = await fetch('/never');
+        if (r.ok) { const next = await fetch('/never'); }
     } load();"""),
+    '/sequence': page("""async function load() {
+        try {
+            const endpoint = '/items?limit=2';
+            const prefs = {label:'Wert'};
+            const r = await fetch(endpoint);
+            const data = await r.json();
+            const count = data.items[1].number + 2;
+            const label = data.label;
+            const next = await fetch('/plain');
+            const text = await next.text();
+            if (text.startsWith('<a>') && data.label === label && data.offset === -2
+                && prefs.label === label && endpoint.startsWith('/items')
+                && Array.isArray(data.items) && data.items.at(-1).number === 40) {
+                out.textContent = label + ' ' + count;
+            }
+        } catch (e) { out.textContent = e === 'TypeError' ? 'Wert 43' : 'Error'; }
+    } load();"""),
+    '/chained': page("""fetch('/items?limit=2')
+        .then(r => r.json()).then(data => fetch('/plain'))
+        .then(r => r.text()).then(s => out.textContent=s);"""),
     '/home': page(r"""
         let current;
         function read(r) {
@@ -126,6 +146,28 @@ PAGES = {
         fetch('/plain').then(r => { response = r; return r.text(); })
         .then(s => response.text()).catch(() => out.textContent = 'Wert 43');"""),
 }
+
+# Each request below must fail before the browser or authenticator is contacted.
+CREATE = dict(
+    challenge='AAAAAAAAAAAAAAAAAAAAAA',
+    rp={'name': 'Atelier'},
+    user={'name': 'demo', 'displayName': 'User', 'id': 'AQIDBA'},
+    pubKeyCredParams=[{'type': 'public-key', 'alg': -8}],
+)
+for key, extra in {
+    'uv': dict(authenticatorSelection={'userVerification': 'required'}),
+    'resident': dict(authenticatorSelection={'residentKey': 'required'}),
+    'padding': dict(challenge=CREATE['challenge'] + '=='),
+    'tail': dict(challenge=CREATE['challenge'][:-1] + 'B'),
+    'short': dict(challenge='AA'),
+    'algorithm': dict(pubKeyCredParams=[{'type': 'public-key', 'alg': -7}]),
+    'extensions': dict(extensions={'unknown': True}),
+    'excluded': dict(excludeCredentials=[{'type': 'public-key', 'id': 'AA'}]),
+}.items():
+    options = json.dumps({**CREATE, **extra}, separators=(',', ':'))
+    PAGES['/key-' + key] = page(
+        'navigator.credentials.create({publicKey:PublicKeyCredential.parseCreationOptionsFromJSON('
+        + options + ')}).then(c => out.textContent=c.id);')
 
 SERVER = r"""
 const https=require('node:https'), fs=require('node:fs'), zlib=require('node:zlib');
@@ -235,6 +277,27 @@ def exercise(vm, root, origin):
         check(vm, expected, 'Wert 43', 'F7 JS an')
         verify()
     print('FETCH ASYNC PASS | suspended functions, click, JSON, catch and cancellation')
+    for path, cancel in [('/sequence', False), ('/sequence', True), ('/chained', False)]:
+        visit(path)
+        review()
+        sent.append('/items?limit=2')
+        desktop.expect_event(vm, lambda: vm.key('ret'), 'ZUNDER FETCH REVIEW')
+        wait_color(vm, 390, 185, 'e3f6f1')
+        verify()
+        if cancel:
+            vm.key('esc')
+            check(vm, expected, 'Wert 43', 'F7 JS an')
+            verify()
+        else:
+            confirm('/plain', '<a>Text</a>' if path == '/chained' else 'Wert 42')
+    print('FETCH SEQUENCE PASS | approval per step, async locals, returned requests, cancel')
+    for path in PAGES:
+        if path.startswith('/key-'):
+            visit(path)
+            vm.key('f7')
+            check(vm, expected, 'Statisch', 'JS blockiert')
+            verify()
+    print('WEBAUTHN JS PASS | malformed IDs, noncanonical challenges, unsupported requirements')
     for path, body in [('/foreign', 'F7 JS an'), ('/options', 'JS blockiert'),
                        ('/async-invalid', 'JS blockiert'),
                        ('/twice', 'JS blockiert'), ('/steps', 'JS Grenze')]:

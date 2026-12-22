@@ -196,6 +196,9 @@ impl Engine {
             && !self.word(ptr!(b"await\0"))
             && !self.word(ptr!(b"fetch\0"))
             && !self.word(ptr!(b"JSON\0"))
+            && !self.word(ptr!(b"Array\0"))
+            && !self.word(ptr!(b"navigator\0"))
+            && !self.word(ptr!(b"PublicKeyCredential\0"))
             && !self.word(ptr!(b"return\0"))
     }
     fn binding(&mut self, run: bool) -> u64 {
@@ -337,6 +340,32 @@ impl Engine {
             v = self.template(depth, run);
         } else if t == 123 || t == 91 {
             v = self.literal_group(depth, run, t == 123);
+        } else if self.named(ptr!(b"PublicKeyCredential\0")) {
+            self.need(46);
+            let op = if self.named(ptr!(b"parseCreationOptionsFromJSON\0")) {
+                1u64
+            } else if self.named(ptr!(b"parseRequestOptionsFromJSON\0")) {
+                2
+            } else {
+                return self.fail(ERROR);
+            };
+            self.need(40);
+            v = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if run && self.err == 0 && !self.credential_options(v, op, 0) {
+                return self.fail(ERROR);
+            }
+        } else if self.named(ptr!(b"Array\0")) {
+            self.need(46);
+            if !self.named(ptr!(b"isArray\0")) {
+                return self.fail(ERROR);
+            }
+            self.need(40);
+            let arg = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if run && self.err == 0 {
+                v = if self.array_value(arg) { TRUE } else { FALSE };
+            }
         } else if self.named(ptr!(b"JSON\0")) {
             self.need(46);
             let parse = self.named(ptr!(b"parse\0"));
@@ -361,7 +390,7 @@ impl Engine {
             v = TRUE;
         } else if self.named(ptr!(b"false\0")) {
             v = FALSE;
-        } else if self.named(ptr!(b"fetch\0")) {
+        } else if self.request_start() {
             return self.chain(depth, run);
         } else if self.named(ptr!(b"document\0")) {
             v = self.reference(depth, run);
@@ -393,9 +422,21 @@ impl Engine {
             if !optional && !self.eat(46) {
                 break;
             }
-            if run && v >= JSON && v < RESPONSE && self.tok == IDENT {
-                v = self.field(v, text(self.start, self.p - self.start));
+            if self.word(ptr!(b"toJSON\0")) && (!run || (v >= JSON && self.credential_result == v))
+            {
                 self.next();
+                self.need(40);
+                self.need(41);
+            } else if run && v >= JSON && v < RESPONSE && self.tok == IDENT {
+                let name = self.start;
+                let key = text(name, self.p - name);
+                self.next();
+                if self.tok == 40 {
+                    self.seek(name);
+                    v = self.sequence_method(v, depth, run);
+                } else {
+                    v = self.field(v, key);
+                }
             } else if self.word(ptr!(b"status\0")) || self.word(ptr!(b"ok\0")) {
                 if run {
                     v = self.status(v, self.word(ptr!(b"ok\0")));
@@ -447,10 +488,10 @@ impl Engine {
                 self.next();
                 if self.tok == 40 {
                     self.seek(name);
-                    self.string_method(v, depth, false);
+                    self.sequence_method(v, depth, false);
                 }
             } else {
-                v = self.string_method(v, depth, run);
+                v = self.sequence_method(v, depth, run);
             }
         }
         v
@@ -461,7 +502,41 @@ impl Engine {
         }
         NODE + (event - EVENT)
     }
-    fn string_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
+    fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
+        let at = self.named(ptr!(b"at\0"));
+        let index = !at && self.named(ptr!(b"indexOf\0"));
+        if at || index || self.named(ptr!(b"includes\0")) {
+            self.need(40);
+            let arg = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            if v >= STR && !at && !index {
+                return self.matches(v, arg, false, false);
+            }
+            if !self.array_value(v) {
+                return self.fail(ERROR);
+            }
+            if at {
+                if arg > 2 * ZERO {
+                    return self.fail(ERROR);
+                }
+                let mut key = arg;
+                if key < ZERO {
+                    key = key + self.field(v, text(ptr!(b"length"), 6)) - ZERO;
+                }
+                return self.field(v, key);
+            }
+            let pos = self.array_index(v, arg);
+            return if index {
+                pos
+            } else if pos == ZERO - 1 {
+                FALSE
+            } else {
+                TRUE
+            };
+        }
         let trim = self.named(ptr!(b"trim\0"));
         let upper = !trim && self.named(ptr!(b"toUpperCase\0"));
         if trim || upper || self.named(ptr!(b"toLowerCase\0")) {
@@ -478,7 +553,7 @@ impl Engine {
         }
         let prefix = self.named(ptr!(b"startsWith\0"));
         let suffix = !prefix && self.named(ptr!(b"endsWith\0"));
-        if !prefix && !suffix && !self.named(ptr!(b"includes\0")) {
+        if !prefix && !suffix {
             return self.fail(ERROR);
         }
         self.need(40);
@@ -595,6 +670,14 @@ impl Engine {
                         self.fail(ERROR);
                         return;
                     }
+                    if self.request_start() {
+                        if !constant {
+                            self.fail(ERROR);
+                            return;
+                        }
+                        self.suspend(name, n, depth, run);
+                        return;
+                    }
                     let value = self.expr(depth + 1, 1, run);
                     if run && self.err == 0 {
                         if value != PROMISED {
@@ -627,7 +710,7 @@ impl Engine {
         }
     }
     fn action(&mut self, depth: u64, run: bool) -> u64 {
-        if self.named(ptr!(b"fetch\0")) {
+        if self.request_start() {
             return self.chain(depth, run);
         }
         let mut slot = 0u64;

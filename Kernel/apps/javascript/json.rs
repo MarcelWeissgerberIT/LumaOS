@@ -1,6 +1,8 @@
 //! Read-only JSON values. Generation zero points at immutable local values.
 //! Other generations refer to the current validated Fetch response.
 use super::*;
+#[path = "credentials.rs"]
+mod credentials;
 #[path = "serialize.rs"]
 mod serialize;
 
@@ -301,6 +303,35 @@ impl Engine {
     fn container(&self, v: u64) -> Reader {
         self.reader(v & 65535, (v >> 16) & 65535, (v - JSON) >> 32)
     }
+    pub(super) fn array_value(&mut self, v: u64) -> bool {
+        self.valid(v) && self.container(v).peek() == 91
+    }
+    // Scan once. A string element is compared before the next value
+    // reuses the decoder scratch area, without retaining its bytes.
+    pub(super) fn array_index(&mut self, v: u64, needle: u64) -> u64 {
+        let mut r = self.container(v);
+        if !r.take(91) {
+            return self.fail(ERROR);
+        }
+        let mut index = ZERO;
+        r.skip();
+        while r.p + 1 < r.end {
+            let item = r.read(1);
+            if item == REJECTED {
+                return self.fail(ERROR);
+            }
+            if self.calc(item, STRICT_EQ, needle) == TRUE {
+                return index;
+            }
+            index = index + 1;
+            r.skip();
+            if !r.take(44) {
+                break;
+            }
+            r.skip();
+        }
+        ZERO - 1
+    }
     pub(super) fn field(&mut self, v: u64, key: u64) -> u64 {
         if !self.valid(v) {
             return self.fail(ERROR);
@@ -311,6 +342,42 @@ impl Engine {
             return self.fail(ERROR);
         }
         self.own(value)
+    }
+    // A subsequent reply replaces the active response page. Persist only
+    // JSON spans reachable through globals or the one suspended frame.
+    pub(super) fn preserve_json(&mut self) {
+        let first = self.d + VAR + 16;
+        let last = first + get(self.d + VARS) * 32;
+        let generation = get(self.fetch + fetch::GENERATION);
+        let mut slot = first;
+        while generation != 0 && slot < last {
+            let v = get(slot);
+            if v >= JSON && v < RESPONSE && (v - JSON) >> 32 == generation {
+                if !self.valid(v) {
+                    self.fail(ERROR);
+                    return;
+                }
+                let from = v & 65535;
+                let n = ((v >> 16) & 65535) - from;
+                let write = get(self.values);
+                if write < 8 || write + n > 4096 {
+                    self.fail(SPACE);
+                    return;
+                }
+                copy(self.values + write, self.fetch + fetch::BODY + from, n);
+                set(self.values, write + n);
+                let mut other = slot;
+                while other < last {
+                    if get(other) == v {
+                        set(other, JSON | ((write + n) << 16) | write);
+                    }
+                    other = other + 32;
+                }
+            }
+            slot = slot + 32;
+        }
+        wipe(self.fetch + fetch::BODY, self.fetch + fetch::BODY + 4096);
+        set(self.fetch + fetch::SIZE, 0);
     }
     pub(super) fn parse_json(&mut self, v: u64) -> u64 {
         if v < STR || !self.tick(size(v)) {

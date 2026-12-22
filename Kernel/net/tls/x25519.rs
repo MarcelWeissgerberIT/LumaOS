@@ -35,7 +35,7 @@ fn reduce(x: u64, out: u64) {
         i = i + 1;
     }
 }
-fn mul(out: u64, a: u64, c: u64) {
+pub(super) fn mul(out: u64, a: u64, c: u64) {
     let mut i = 0u64;
     while i < 17 {
         let mut s = 0u64;
@@ -53,7 +53,7 @@ fn mul(out: u64, a: u64, c: u64) {
     }
     reduce(TMP, out);
 }
-fn sum(out: u64, a: u64, c: u64, subtract: bool) {
+pub(super) fn sum(out: u64, a: u64, c: u64, subtract: bool) {
     let mut i = 0u64;
     while i < 17 {
         let v = at(c + 8 * i);

@@ -5,6 +5,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
 import socket
+import struct
 import tempfile
 import threading
 import time
@@ -43,14 +44,27 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def guest(tmp, pins=None):
+def guest(tmp, pins=None, *, test_drive=None):
     # Same gate and roots as the Finder launcher. Use only a temporary disk.
-    with launch.volume(tmp / 'test.img', lambda _: secrets.token_hex(16)) as (disk, key, _, _):
+    path, password = test_drive or (tmp / 'test.img', secrets.token_hex(16))
+    with launch.volume(path, lambda _: password) as (disk, key, _, publish):
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
         args = (boot.machine(network=True, language='de') + launch.drive(disk)
                 + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp)
                 + (launch.pinned_servers(tmp, pins) if pins else launch.public_roots(tmp))
                 + boot.flag(0xc300d098, 1))
+        if test_drive:
+            # DNS-only WebAuthn RP IDs, routed to the loopback fixture.
+            # Only explicit .test pins support this optional record field.
+            assert len(pins) >= 2
+            with (tmp / 'tls-pins.bin').open('r+b') as f:
+                for i, (host, _) in enumerate(pins):
+                    assert host.partition(':')[0].endswith('.test')
+                    f.seek(16 + i * 0x3000 + 48)
+                    f.write(struct.pack('<Q', 0x0a000202))
+            entropy = tmp / 'app.random'
+            entropy.write_bytes(struct.pack('<Q', 65536) + secrets.token_bytes(65536))
+            args += boot.blob(0xcf01fff8, entropy)
         vm = Guest(args, tmp)
         pos = vm.args.index('-serial')
         vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',
@@ -63,6 +77,8 @@ def guest(tmp, pins=None):
             desktop.expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
             yield vm
             require('APP STOP' not in vm.log() and 'FAIL ' not in vm.log(), 'Guest error')
+        if test_drive:
+            publish()
 
 
 def load(vm, address, marker):

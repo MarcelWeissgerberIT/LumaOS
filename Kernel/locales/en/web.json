@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "Data",
   "FETCH_EMPTY": "Empty body",
   "FETCH_PAGING": "Use arrow keys to review. Esc cancels.",
-  "FETCH_SEND_HINT": "Enter sends. Esc cancels."
+  "FETCH_SEND_HINT": "Enter sends. Esc cancels.",
+  "AUTH_NEW": "Create a sign-in key",
+  "AUTH_USE": "Sign in with a key",
+  "AUTH_SITE": "For this site",
+  "AUTH_SCOPE": "Bound to this LumaOS drive. No PIN or biometrics.",
+  "AUTH_HINT": "Space to confirm. Esc to cancel.",
+  "AUTH_CREATE": "Create key",
+  "AUTH_SIGN_IN": "Sign in"
 }

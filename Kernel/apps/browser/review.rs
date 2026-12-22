@@ -51,6 +51,44 @@ pub(super) fn prepare(ui: &App) {
     }
     let a = state(ui);
     let p = a + SECOND;
+    let packet = javascript::credential(ui, p);
+    if packet != 0 {
+        let kind = packet >> 32;
+        let url = ui.d + FIELD + URL_LIMIT;
+        let len = get(ui.s + CURRENT);
+        if (packet & 0xffffffff) != WEB_AUTH_BYTES
+            || (kind != 1 && kind != 2)
+            || !matches_network(ui)
+            || get(ui.d + TLS_OK) != 1
+            || get(ui.d + IS_SEALED) != 1
+            || get(assets::document(ui)) == 0
+            || len < 9
+            || len > URL_LIMIT
+            || !exact(url, 8, ptr!(b"https://\0"))
+        {
+            reset(tabs::index(ui));
+            reject(ui);
+            return;
+        }
+        let mut size = 8u64;
+        while size < len
+            && byte(url + size) != 47
+            && byte(url + size) != 63
+            && byte(url + size) != 35
+        {
+            size = size + 1;
+        }
+        copy(a + FIRST, url, size);
+        copy(ui.d + WEB_URL_PAGE * 4096, url, size);
+        copy(ui.d + WEB_POST_PAGE * 4096, p, WEB_AUTH_BYTES);
+        tabs::erase(p, WEB_AUTH_BYTES);
+        set(a + LENGTH, size);
+        set(a + POST_META, kind);
+        set(a, WEB_AUTH_PROMPT);
+        set(ui.d + WEB_PROOF, get(assets::document(ui)));
+        ui.request(WEB_AUTH_PROMPT, kind, size);
+        return;
+    }
     let len = javascript::target(ui, p);
     let n = if len > 0
         && len <= URL_LIMIT
@@ -352,12 +390,76 @@ fn turn_page(ui: &App, a: u64) -> bool {
     true
 }
 
+// This sheet is outside the HTML viewport. It has a dedicated key and
+// hit target so neither Enter nor the POST review button can sign.
+fn auth_review(ui: &App, a: u64) {
+    let create = get(a + POST_META) == 1;
+    ui.panel(18, 62, ui.w - 36, ui.h - 80, 14, INK);
+    ui.panel(18, 62, ui.w - 36, 56, 12, 0xe3f6f1);
+    ui.strong(38, 82, MINT, ptr!(b"WebAuthn\0"));
+    ui.button(ui.w - 160, 70, 140, web::POST_CANCEL.addr(), false);
+    if ui.w < 536 || ui.h < 430 || get(ui.d + NPAINT) + 32 > MAX_CMDS {
+        ui.small(34, ui.h - 48, SOFT, web::ENLARGE_TO_VERIFY.addr());
+        return;
+    }
+    ui.title(
+        40,
+        142,
+        WHITE,
+        if create {
+            web::AUTH_NEW.addr()
+        } else {
+            web::AUTH_USE.addr()
+        },
+    );
+    let count = rows(ui, a + FIRST, get(a + LENGTH), 0, 0, 0);
+    let bottom = 242 + count * 22;
+    if count == 0 || bottom + 42 > ui.h - 116 {
+        ui.small(34, ui.h - 48, SOFT, web::ENLARGE_TO_VERIFY.addr());
+        return;
+    }
+    ui.panel(34, 190, ui.w - 68, 46 + count * 22, 10, 0xf0f8f6);
+    ui.strong(48, 200, MINT, web::AUTH_SITE.addr());
+    rows(ui, a + FIRST, get(a + LENGTH), 0, count, 225);
+    ui.small(40, bottom + 8, SOFT, web::AUTH_SCOPE.addr());
+    ui.button(
+        ui.w - 184,
+        ui.h - 116,
+        144,
+        if create {
+            web::AUTH_CREATE.addr()
+        } else {
+            web::AUTH_SIGN_IN.addr()
+        },
+        true,
+    );
+    ui.small(40, ui.h - 48, MINT, web::AUTH_HINT.addr());
+    set(a + VIEW, dimensions(ui));
+    set(a + SHOWN, 1);
+}
+
+pub(super) fn auth_result(ui: &App) {
+    let p = ui.d + WEB_POST_PAGE * 4096;
+    reset(tabs::index(ui));
+    if ui.a > 0 && ui.a <= 4096 {
+        javascript::respond(ui, 200, p, ui.a);
+    } else {
+        reject(ui);
+    }
+    tabs::erase(p, 4096);
+    set(ui.s + 128, 0);
+}
+
 pub(super) fn draw(ui: &App) -> bool {
     let a = state(ui);
     if get(a) == 0 {
         return false;
     }
     set(a + SHOWN, 0);
+    if get(a) == WEB_AUTH_PROMPT {
+        auth_review(ui, a);
+        return true;
+    }
     let oauth = get(a) == WEB_AUTHORIZE;
     let post = !oauth && get(a + POST_META) != 0;
     ui.panel(18, 62, ui.w - 36, ui.h - 80, 14, INK);
@@ -412,6 +514,27 @@ pub(super) fn handle(ui: &App) {
     let op = get(a);
     let meta = get(a + POST_META);
     let post = op == WEB_FETCH_API && meta != 0;
+    if op == WEB_AUTH_PROMPT {
+        if get(a + SHOWN) == 1
+            && get(a + VIEW) == dimensions(ui)
+            && (ui.key(32) || ui.hit(ui.w - 184, ui.h - 116, 144, 40))
+        {
+            set(ui.d + WEB_PROOF, get(assets::document(ui)));
+            set(a + SHOWN, 0);
+            ui.request(WEB_AUTH_CONFIRM, 0, 0);
+        } else if ui.key(8)
+            || ui.key(27)
+            || ui.key(20)
+            || ui.key(23)
+            || ui.key(12)
+            || ui.hit(ui.w - 160, 70, 140, 40)
+        {
+            set(ui.d + WEB_PROOF, get(assets::document(ui)));
+            cancel(ui);
+            ui.request(WEB_AUTH_CANCEL, 0, 0);
+        }
+        return;
+    }
     if post && turn_page(ui, a) {
         return;
     }

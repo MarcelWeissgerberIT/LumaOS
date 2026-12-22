@@ -151,6 +151,22 @@ CASES = {
             document.querySelector('#out').textContent = data.text + ' ' + data.n;
         }
     </script>""",
+    '/arrays': BASE + """<script>
+        const data = {a:['Studio','Review','Studio'], indexOf:7, at:5, includes:1};
+        const items = data.a;
+        const values = [null, true, '42', 42, false];
+        const out = document.querySelector('#out');
+        if (Array.isArray(items) && !Array.isArray(data) && !Array.isArray(null)
+            && !Array.isArray("text") && items.at(-2) === 'Review'
+            && items?.at(-4) === undefined && items.at(4) === undefined
+            && data.indexOf + data.at + data.includes === 13
+            && items.indexOf('Studio') === 0 && items.indexOf('absent') === -1
+            && items.includes('Review') && !items.includes('review')
+            && values.includes(null) && values.includes(false)
+            && values.indexOf(42) === 3 && values.indexOf('42') === 2) {
+            out.textContent = "Wert " + values.at(-2);
+        }
+    </script>""",
     '/returns': BASE + """<script>
         const el = document.getElementById('out');
         const add = function(x, y) { return x + y; };
@@ -340,6 +356,9 @@ def run(vm, http):
     click('Wert 44')
     load('/encoding')
     toggle('Wert 42')
+    load('/arrays')
+    toggle('Wert 42')
+    print('JS ARRAY PASS | JSON type check, negative indexes, lookup, property names')
     print('JS VALUES PASS | literals, JSON roundtrip, optional chaining, nullish fallback, retained objects')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),

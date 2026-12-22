@@ -3,8 +3,7 @@
 use super::{error, events, get, runtime, session, set, tty, vault};
 use crate::memory::{read, write};
 
-const RANDOM: u64 = 0xcf020000;
-const LEFT: u64 = RANDOM - 8;
+use crate::vault::{ENTROPY as RANDOM, ENTROPY_LEFT as LEFT};
 const SEED: u64 = 0xcf00a000;
 const STATE: u64 = 0xcf040000;
 const BRK: u64 = STATE + 8;

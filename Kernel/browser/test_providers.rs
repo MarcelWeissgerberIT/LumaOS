@@ -11,10 +11,13 @@ fn get(p: u64) -> u64 {
     unsafe { *(p as *const u8) as u64 }
 }
 fn starts(p: u64, n: u64, word: u64, exact: bool) -> bool {
-    assert!(exact);
     let bytes = unsafe { std::slice::from_raw_parts(p as *const u8, n as usize) };
     let literal = unsafe { CStr::from_ptr(word as *const _) };
-    bytes == literal.to_bytes()
+    if exact {
+        bytes == literal.to_bytes()
+    } else {
+        bytes.starts_with(literal.to_bytes())
+    }
 }
 fn identify(url: &str) -> u64 {
     profiles::identify(url.as_ptr() as u64, url.len() as u64)
@@ -62,6 +65,7 @@ fn separate_authorization_options() {
         ("prompt", "consent select_account"),
         ("login_hint", "person@example.invalid"),
         ("hd", "example.invalid"),
+        ("hl", "zh-Hans"),
     ];
     let github = [
         ("allow_signup", "false"),
@@ -72,6 +76,14 @@ fn separate_authorization_options() {
     assert_ne!(mask(GITHUB, &github, false), 0);
     assert_eq!(mask(GITHUB, &google, false), 0);
     assert_eq!(mask(GOOGLE, &github, false), 0);
+    for locale in ["it", "fr-CA", "zh-Hant-HK", "es-419"] {
+        assert_ne!(mask(GOOGLE, &[("hl", locale)], false), 0);
+    }
+    for locale in ["", "-en", "en-", "en--US", "0a", "de_DE", "en-abcdefghij"] {
+        assert_eq!(mask(GOOGLE, &[("hl", locale)], false), 0);
+    }
+    assert_ne!(mask(GOOGLE, &[("hd", "*")], false), 0);
+    assert_eq!(mask(GOOGLE, &[("hd", "*")], true), 0);
     for issuer in [GOOGLE, GITHUB, 0] {
         assert_eq!(
             mask(issuer, &[("client_secret", "not-a-request-field")], false),
@@ -79,6 +91,31 @@ fn separate_authorization_options() {
         );
         assert_eq!(mask(issuer, &[("prompt", "consent consent")], false), 0);
     }
+}
+#[test]
+fn callback_distinguishes_denial_from_success() {
+    let fields = [
+        ("error_uri", "https://docs.github.com/en/apps/oauth-apps"),
+        ("error_description", "You declined."),
+        ("error", "access_denied"),
+    ];
+    let denial = mask(GITHUB, &fields, true);
+    assert!(profiles::complete(denial | 1));
+    assert!(!profiles::complete(denial));
+    assert!(!profiles::complete(denial | 1 | 2));
+    assert_eq!(mask(GOOGLE, &fields, true), 0);
+    assert_eq!(mask(GITHUB, &[("error_uri", "//bad.invalid")], true), 0);
+    assert_eq!(mask(GITHUB, &[("error_description", "bad\n")], true), 0);
+    assert!(profiles::complete(
+        mask(GOOGLE, &[("error", "login_required")], true) | 1
+    ));
+    assert_eq!(mask(GITHUB, &[("error", "login_required")], true), 0);
+    let mixed = mask(GITHUB, &[("code", "a"), ("error_description", "no")], true);
+    assert!(!profiles::complete(mixed | 1));
+    assert!(!profiles::complete(1));
+    assert!(profiles::complete(
+        mask(GITHUB, &[("code", "ok")], true) | 1
+    ));
 }
 #[test]
 fn decoded_callback_fields_are_bound_to_issuer() {
@@ -108,4 +145,218 @@ fn decoded_callback_fields_are_bound_to_issuer() {
         assert_eq!(mask(issuer, &[("code", "a"), ("code", "b")], true), 0);
         assert_eq!(mask(issuer, &[("access_token", "not-a-code")], true), 0);
     }
+}
+
+// Run the actual guest state machine with an in-memory transport. This
+// checks complete, provider-specific URLs without DNS, public requests,
+// trust overrides or any production special case for loopback.
+macro_rules! say {
+    ($message:literal) => {};
+}
+#[path = "oauth.rs"]
+mod oauth;
+
+const SIZE: u64 = 16;
+const METHOD: u64 = 88;
+const CROSS: u64 = 104;
+const URL: u64 = 128;
+const URL_LIMIT: u64 = 512;
+const FLOW: u64 = 1024;
+const POST_BODY: u64 = 4096;
+const BODY: u64 = 8192;
+const WEB_POST: u64 = 1;
+const WEB_REVIEW_CODE: u64 = 600;
+const CANCEL: u64 = 0;
+struct Page {
+    n: u64,
+    status: u64,
+}
+
+fn set(p: u64, c: u64) {
+    unsafe {
+        *(p as *mut u8) = c as u8;
+    }
+}
+fn at(p: u64) -> u64 {
+    if p == CANCEL {
+        return 0;
+    }
+    unsafe { *(p as *const u64) }
+}
+fn save(p: u64, value: u64) {
+    unsafe {
+        *(p as *mut u64) = value;
+    }
+}
+fn text(p: u64, n: u64) -> String {
+    let bytes = unsafe { std::slice::from_raw_parts(p as *const u8, n as usize) };
+    std::str::from_utf8(bytes).unwrap().to_owned()
+}
+fn valid(p: u64, n: u64) -> bool {
+    n > 0 && n <= URL_LIMIT && text(p, n).bytes().all(|c| c.is_ascii_graphic())
+}
+mod vault {
+    pub fn copy(dst: u64, src: u64, n: u64) {
+        unsafe {
+            std::ptr::copy(src as *const u8, dst as *mut u8, n as usize);
+        }
+    }
+    pub fn clear(p: u64, n: u64) {
+        unsafe {
+            std::ptr::write_bytes(p as *mut u8, 0, n as usize);
+        }
+    }
+}
+mod net {
+    use super::*;
+    use std::cell::RefCell;
+    pub const AUTH_URL: u64 = 2048;
+    thread_local! {
+        static NEXT: RefCell<String> = RefCell::default();
+        pub static REQUESTS: RefCell<Vec<String>> = RefCell::default();
+    }
+    pub fn time() -> u64 {
+        1000
+    }
+    pub fn redirect(url: &str) {
+        assert!(url.len() <= AUTH_URL as usize);
+        NEXT.with(|slot| *slot.borrow_mut() = url.into());
+    }
+    pub fn location(dst: u64) -> u64 {
+        NEXT.with(|slot| {
+            let url = slot.take();
+            let n = url.len() as u64;
+            vault::copy(dst, url.as_ptr() as u64, n);
+            n
+        })
+    }
+    // Only canonical HTTPS fixture URLs on default ports in this unit
+    // test. Actual host/port checks run via test_zunder_oauth.py in QEMU.
+    pub fn same_origin(a: u64, na: u64, b: u64, nb: u64) -> bool {
+        let a = text(a, na);
+        let b = text(b, nb);
+        a.starts_with("https://")
+            && b.starts_with("https://")
+            && a[8..].split('/').next() == b[8..].split('/').next()
+    }
+}
+fn download(url: u64, n: u64, _destination: u64, secure: bool) -> Page {
+    assert!(secure);
+    net::REQUESTS.with(|requests| requests.borrow_mut().push(text(url, n)));
+    Page { status: 200, n: 0 }
+}
+fn ceremony(provider: u64, answer: &str, accept: bool) {
+    // All guest reads/writes land in two aligned, zeroed 12 KiB slots.
+    let mut memory = vec![0u64; 3072];
+    let slot = memory.as_mut_ptr() as u64;
+    let next = slot + 12288;
+    let app = "https://studio.example/start";
+    let callback = "https://studio.example/return";
+    let (endpoint, extra, choose) = match provider {
+        GOOGLE => (
+            "https://accounts.google.com/o/oauth2/v2/auth",
+            "response_type=code&prompt=select_account&hl=zh-Hans&scope=openid+profile",
+            "https://accounts.google.com/signin/chooser",
+        ),
+        GITHUB => (
+            "https://github.com/login/oauth/authorize",
+            "allow_signup=false&scope=read%3Auser&prompt=select_account",
+            "https://github.com/login",
+        ),
+        _ => unreachable!(),
+    };
+    let grant = format!(
+        "{endpoint}?client_id=client&{extra}&state=opaque_test_state\
+         &redirect_uri=https%3A%2F%2Fstudio.example%2Freturn\
+         &code_challenge={}&code_challenge_method=S256",
+        "Z".repeat(43)
+    );
+    save(slot + SIZE, app.len() as u64);
+    vault::copy(slot + URL, app.as_ptr() as u64, app.len() as u64);
+    net::redirect(&grant);
+    let dialog = oauth::review(slot, Page { status: 302, n: 0 });
+    assert_eq!(dialog.status, WEB_REVIEW_CODE);
+    assert_eq!(
+        text(slot + BODY, dialog.n),
+        format!("{endpoint}\n{callback}")
+    );
+    assert!(oauth::ready(slot + FLOW));
+    oauth::activate(slot);
+    assert_eq!(oauth::authorize(slot).status, 200);
+    assert_eq!(net::REQUESTS.with(|log| log.take()), [grant]);
+    save(next + SIZE, choose.len() as u64);
+    vault::copy(next + URL, choose.as_ptr() as u64, choose.len() as u64);
+    oauth::resume_get(next, slot, next + URL, choose.len() as u64);
+    assert!(!oauth::provider(slot + FLOW));
+    assert!(oauth::provider(next + FLOW));
+    // Each synthetic user interaction gets one redirect then a 200 page.
+    // Navigation must preserve the cumulative limit and hide parameters.
+    for i in 0..16 {
+        let step = format!("{choose}?step={i}");
+        net::redirect(&step);
+        assert_eq!(oauth::finish(next).status, 200);
+        assert_eq!(net::REQUESTS.with(|log| log.take()), [step]);
+        assert_eq!(text(next + URL, at(next + SIZE)), choose);
+    }
+    if answer.is_empty() {
+        net::redirect(choose);
+        assert_eq!(oauth::finish(next).status, 7);
+        assert!(net::REQUESTS.with(|log| log.take()).is_empty());
+        return;
+    }
+    let target = format!("{callback}?{answer}");
+    net::redirect(&target);
+    let page = oauth::finish(next);
+    let requests = net::REQUESTS.with(|log| log.take());
+    if accept {
+        assert_eq!(page.status, 200);
+        assert_eq!(requests, [target.as_str()]);
+        assert_eq!(text(next + URL, at(next + SIZE)), callback);
+        assert!(!oauth::provider(next + FLOW));
+        net::redirect(&target);
+        assert_eq!(oauth::finish(next).status, 7);
+        assert!(net::REQUESTS.with(|log| log.take()).is_empty());
+    } else {
+        assert_eq!(page.status, 7);
+        assert!(requests.is_empty());
+    }
+}
+#[test]
+fn total_redirect_budget_is_preserved() {
+    ceremony(GITHUB, "", false);
+}
+#[test]
+fn google_authorization_code_and_errors() {
+    ceremony(
+        GOOGLE,
+        "state=opaque_test_state&code=4%2F0_code&scope=openid+profile\
+         &iss=https%3A%2F%2Faccounts.google.com&authuser=0&prompt=consent",
+        true,
+    );
+    ceremony(
+        GOOGLE,
+        "error=interaction_required&state=opaque_test_state",
+        true,
+    );
+    ceremony(
+        GOOGLE,
+        "code=4%2F0_code&state=opaque_test_state&iss=https%3A%2F%2Fother.example",
+        false,
+    );
+}
+#[test]
+fn github_authorization_code_and_errors() {
+    ceremony(GITHUB, "code=test_code&state=opaque_test_state", true);
+    ceremony(
+        GITHUB,
+        "error=access_denied&error_uri=%2Fapps%2Fhelp%2F%23access-denied\
+         &error_description=Declined.&state=opaque_test_state",
+        true,
+    );
+    ceremony(
+        GITHUB,
+        "code=test_code&state=opaque_test_state&error=access_denied",
+        false,
+    );
+    ceremony(GITHUB, "code=4%2F0_code&state=opaque_test_state", false);
 }

@@ -23,6 +23,7 @@ SERVER = r"""
 const https=require('node:https'), crypto=require('node:crypto'), fs=require('node:fs');
 const input=require('node:readline').createInterface({input:process.stdin});
 const client='nordlicht', badStateClient='nordlicht-negative', duplicateClient='nordlicht-duplicate';
+const pickerClient='nordlicht-picker', denyClient='nordlicht-denied', mixedClient='nordlicht-mixed';
 const formType='application/x-www-form-urlencoded';
 const loopback='127.0.0.1';
 const tls={
@@ -103,7 +104,7 @@ function provider(account){
         return json(res,200,{name:'Nordlicht',projects:2,aurora:'Freigabe erteilt',fjord:'2 neue Skizzen'});
       }
       check(req.method==='POST' && exact(body,['grant_type','code','client_id','redirect_uri','code_verifier']));
-      check(body.get('grant_type')==='authorization_code' && body.get('client_id')===client);
+      check(body.get('grant_type')==='authorization_code' && [client,pickerClient].includes(body.get('client_id')));
       const code=body.get('code'), grant=codes.get(code);
       // Consume in the same event-loop turn, including on rejected requests.
       codes.delete(code);
@@ -127,7 +128,8 @@ function provider(account){
       const q=url.searchParams;
       check(!req.headers.cookie && exact(q,['response_type','client_id','redirect_uri','scope',
                                           'state','code_challenge','code_challenge_method']));
-      check(q.get('response_type')==='code' && [client,badStateClient,duplicateClient].includes(q.get('client_id')) &&
+      check(q.get('response_type')==='code' &&
+            [client,badStateClient,duplicateClient,pickerClient,denyClient,mixedClient].includes(q.get('client_id')) &&
             q.get('redirect_uri')===callback && q.get('scope')==='profile' &&
             q.get('code_challenge_method')==='S256' && /^[A-Za-z0-9_-]{43}$/.test(q.get('code_challenge')) &&
             /^[A-Za-z0-9_-]{32}$/.test(q.get('state')));
@@ -138,6 +140,19 @@ function provider(account){
       forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
                     client:q.get('client_id'),redirect:q.get('redirect_uri')});
       event('authorize');
+      if(q.get('client_id')===pickerClient){
+        // Simulate an existing provider session with an account chooser.
+        // This form cannot submit credentials or the app's initial POST.
+        return send(res,200,'<title>Nordlicht ID</title><form method="get" action="/accounts/select">'+
+            '<button name="account" value="studio">Studio</button></form>',
+            {'Set-Cookie':cookie('__Host-provider',id,'Strict')});
+      }
+      if([denyClient,mixedClient].includes(q.get('client_id'))){
+        const answer=new URLSearchParams({error_description:'The user denied access.',state});
+        if(q.get('client_id')===denyClient)answer.set('error','access_denied');
+        else answer.set('code',random());
+        return send(res,302,'',{Location:callback+'?'+answer});
+      }
       // Keep the entire private continuation out of EL0. It is longer
       // than the public 512-byte address bar and needs an origin cookie.
       return send(res,302,'',{Location:'/signin?continue='+random(480),
@@ -155,11 +170,33 @@ function provider(account){
           '<button>Anmelden</button></form>';
       return send(res,200,html,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
     }
-    check(req.method==='POST' && req.url==='/login' && req.headers.origin===providerOrigin);
+    if(req.method==='GET' && req.url==='/accounts/select?account=studio'){
+      const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
+      check(pending && pending.client===pickerClient && !pending.selected);
+      event('select');
+      pending.selected=random(480);
+      return send(res,302,'',{Location:'/consent?continue='+pending.selected});
+    }
+    if(req.method==='GET' && url.pathname==='/consent'){
+      const pending=forms.get(cookieId(req,'__Host-provider'));
+      check(pending && pending.selected && pending.selected===url.searchParams.get('continue'));
+      event('consent');
+      return send(res,200,'<title>Nordlicht ID</title><form method="post" action="/login/oauth/authorize">'+
+        '<input type="hidden" name="authenticity_token" value="'+pending.csrf+'">'+
+        '<button name="decision" value="allow">Profil freigeben</button></form>');
+    }
+    check(req.method==='POST' && req.headers.origin===providerOrigin);
     const id=cookieId(req,'__Host-provider'), form=forms.get(id);
     forms.delete(id);
-    check(form && exact(body,['csrf','user','password']) && body.get('csrf')===form.csrf &&
-          body.get('user')===account.user && body.get('password')===account.password);
+    if(req.url==='/login/oauth/authorize'){
+      check(form && form.client===pickerClient && form.selected &&
+            exact(body,['authenticity_token','decision']) && body.get('authenticity_token')===form.csrf &&
+            body.get('decision')==='allow');
+    }else{
+      check(req.url==='/login' && form && form.client!==pickerClient &&
+            exact(body,['csrf','user','password']) && body.get('csrf')===form.csrf &&
+            body.get('user')===account.user && body.get('password')===account.password);
+    }
     const code=random();
     codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
                     until:Date.now()+60000});
@@ -221,16 +258,27 @@ function dashboard(data,filled){
 }
 function application(){
   const flows=new Map(), sessions=new Map();
-  return peer(appKeys,async(req,res,url)=>{
-    check(url.origin===appOrigin && req.method==='GET' && !req.headers.authorization);
+  return peer(appKeys,async(req,res,url,fields)=>{
+    check(url.origin===appOrigin && !req.headers.authorization);
+    if(req.url==='/connect'){
+      check(req.method==='GET' && !req.headers.cookie);
+      event('connect');
+      return send(res,200,'<title>Nordlicht</title><form action="/start-post" method="post">'+
+        '<button name="provider" value="id">Mit Nordlicht ID anmelden</button></form>');
+    }
+    if(req.url==='/start-post'){
+      check(req.method==='POST' && req.headers.origin===appOrigin && exact(fields,['provider']) &&
+            fields.get('provider')==='id');
+    }else check(req.method==='GET');
     if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
-        '/google','/github','/bad-option','/wrong-endpoint','/cycle'].includes(req.url)){
+        '/google','/github','/bad-option','/wrong-endpoint','/cycle','/start-post','/deny','/mixed'].includes(req.url)){
       check(!req.headers.cookie);
       const id=random(), state=random(24), verifier=random();
       // One negative trial loses the verifier on the application side.
-      flows.set(id,{state,verifier:req.url==='/invalid-verifier'?random():verifier,
+      const client_id=({'/invalid-state':badStateClient,'/duplicate':duplicateClient,
+                        '/start-post':pickerClient,'/deny':denyClient,'/mixed':mixedClient})[req.url]||client;
+      flows.set(id,{state,client_id,verifier:req.url==='/invalid-verifier'?random():verifier,
                     until:Date.now()+120000});
-      const client_id=req.url==='/invalid-state'?badStateClient:req.url==='/duplicate'?duplicateClient:client;
       const query=new URLSearchParams({response_type:'code',client_id,
           redirect_uri:req.url==='/wrong-port'?providerOrigin+'/callback':callback,
           scope:'profile',state,code_challenge:s256(verifier),
@@ -248,6 +296,8 @@ function application(){
         query.set('include_granted_scopes','true');
         query.set('access_type','online');
         query.set('login_hint','user@example.invalid');
+        query.set('hl','de-DE');
+        query.set('hd','*');
       }else if(req.url==='/github' || req.url==='/bad-option'){
         target='https://github.com/login/oauth/authorize';
         query.delete('response_type');
@@ -258,12 +308,11 @@ function application(){
         target=providerOrigin+'/cycle';
       }
       event('start');
-      return send(res,302,'',{Location:target+'?'+query,
+      return send(res,req.method==='POST'?303:302,'',{Location:target+'?'+query,
                               'Set-Cookie':cookie('__Host-flow',id)});
     }
     if(url.pathname==='/callback'){
       const q=url.searchParams;
-      check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
       const id=cookieId(req,'__Host-flow'), flow=flows.get(id);
       flows.delete(id);
       check(flow && Date.now()<flow.until);
@@ -271,9 +320,16 @@ function application(){
         event('state rejected');
         return send(res,400);
       }
+      if(flow.client_id===denyClient){
+        check(exact(q,['state','error','error_description']) && q.get('error')==='access_denied' &&
+              q.get('error_description')==='The user denied access.');
+        event('denied');
+        return send(res,200,'<p>Freigabe abgelehnt</p>',{'Set-Cookie':cookie('__Host-flow','')});
+      }
+      check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
       event('callback');
       const body=new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),
-          client_id:client,redirect_uri:callback,code_verifier:flow.verifier}).toString();
+          client_id:flow.client_id,redirect_uri:callback,code_verifier:flow.verifier}).toString();
       const reply=await backchannel('/token',body,{'Content-Type':formType,'Content-Length':body.length});
       if(reply.status===400 && reply.data.error==='invalid_grant')return send(res,400);
       check(reply.status===200 && reply.data.token_type==='Bearer' && reply.data.scope==='profile');
@@ -429,6 +485,47 @@ def exercise(tmp, vm, origin, account, screens):
     clear()
     require(events() == ['start'], 'Cancellation contacted the provider')
     print('OAUTH CANCEL PASS | declined before provider navigation')
+
+    start = len(events())
+    visit('/connect', status(200))
+
+    def button():
+        # The pointer may hover here after the previous submission.
+        wait(lambda: color(406, 264, '006e65') or color(406, 264, '026b65'), 'Missing form button')
+        vm.click(428, 270)
+
+    button()
+    wait(review, 'Missing initial POST review')
+    require(events()[start:] == ['connect'], 'Initial POST was not confirmed')
+    expect(lambda: vm.key('ret'), 'ZUNDER OAUTH REVIEW')
+    wait(review, 'Missing authorization review after POST')
+    require(events()[start:] == ['connect', 'start'], 'POST followed to another origin')
+    expect(lambda: vm.key('ret'), status(200))
+    button()
+    require(events()[start:] == ['connect', 'start', 'authorize'], 'Premature account choice')
+    selection = expect(lambda: vm.key('ret'), status(200))
+    require('ZUNDER OAUTH CONTINUE' in selection, 'Provider GET lost the authorization')
+    button()
+    wait(review, 'Missing consent review')
+    picker = ['connect', 'start', 'authorize', 'select', 'consent']
+    require(events()[start:] == picker, 'Unexpected traffic before consent')
+    # Keep the pointer above the review panel used in pixel comparisons.
+    result = expect(lambda: vm.click(1160, 190), status(200))
+    require('ZUNDER OAUTH RETURN' in result, 'Missing return after consent')
+    require(events()[start:] == picker + ['approved', 'callback', 'exchanged', 'session', 'profile', 'dashboard'],
+            'Incomplete sign-in after account choice')
+    clear()
+    print('OAUTH PICKER PASS | app POST, review, account GET, consent POST, PKCE and profile')
+
+    start = begin('/deny')
+    expect(lambda: vm.key('ret'), status(200))
+    require(events()[start:] == ['start', 'authorize', 'denied'], 'Denial did not end authorization')
+    clear()
+    start = begin('/mixed')
+    expect(lambda: vm.key('ret'), 'ZUNDER OAUTH BLOCKED')
+    require(events()[start:] == ['start', 'authorize'], 'Mixed code and error reached callback')
+    clear()
+    print('OAUTH DENIAL PASS | explicit error returned, code with error details blocked')
 
     for path in ('/google', '/github'):
         start = begin(path)

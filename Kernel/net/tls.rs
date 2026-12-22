@@ -227,7 +227,7 @@ fn matches_target(p: u64, t: &http::Target) -> bool {
     }
     true
 }
-pub(super) fn authorize(t: &http::Target) -> u64 {
+pub(super) fn authorize(t: &mut http::Target) -> u64 {
     if at(TRUST) != 1 {
         return 0;
     }
@@ -258,7 +258,18 @@ pub(super) fn authorize(t: &http::Target) -> u64 {
     let p = pin(i);
     copy(TRUST + 8, p + 8, 512 - 8 + at(p + 8));
     save(TRUST + 40, t.ip);
-    cert::pinned(now())
+    let modulus = cert::pinned(now());
+    // An explicit launcher pin may supply the route to a reserved .test
+    // service on QEMU's loopback gateway. The name, port, leaf and TLS
+    // handshake are still checked. Public roots never use this field.
+    if modulus != 0
+        && at(p + 48) == 0x0a00_0202
+        && t.name_len > 5
+        && text_eq(t.host + t.name_len - 5, 5, b".test\0" as *const _ as u64)
+    {
+        t.ip = 0x0a00_0202;
+    }
+    modulus
 }
 macro_rules! label_key {
     ($secret:expr,$name:literal,$context:expr,$size:expr,$out:expr) => {
@@ -624,7 +635,7 @@ impl Session {
     }
 }
 
-// Reuse the SHA-256 implementation for local ELF admission checks.
+// Reuse SHA-256 for local ELF admission checks and WebAuthn.
 pub(super) fn digest(p: u64, n: u64, out: u64) {
     // A browser connection may be suspended during this syscall.
     const EXTERNAL: u64 = ROOTS + ROOT_LIMIT;

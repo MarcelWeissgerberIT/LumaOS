@@ -968,7 +968,9 @@ fn draw(ui: &App, rows: u64) {
 }
 pub fn update(ui: &App) {
     event(ui);
-    if ui.ev == KEY || ui.ev == CLICK || ui.ev == WEB_ARRIVED {
+    if (ui.ev == KEY || ui.ev == CLICK || ui.ev == WEB_ARRIVED || ui.ev == WEB_AUTH_RESULT)
+        && get(ui.d + OP) == 0
+    {
         review::prepare(ui);
     }
 }
@@ -1003,6 +1005,8 @@ fn event(ui: &App) {
         if ui.ev == REPLY && ui.b == WEB_REVIEW_CODE {
             review::oauth(ui);
         }
+    } else if ui.ev == WEB_AUTH_RESULT {
+        review::auth_result(ui);
     } else if ui.ev == WEB_ARRIVED {
         if get(ui.d + WEB_KIND) == WEB_FETCH_KIND {
             review::arrived(ui);

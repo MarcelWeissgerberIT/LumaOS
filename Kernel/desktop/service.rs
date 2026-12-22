@@ -668,6 +668,19 @@ impl Desktop {
         }
         1
     }
+    fn auth_review(&mut self, free: u64) {
+        let d = self.web.proc.page(0);
+        let ok = crate::browser::auth_prompt(&self.web.proc, val(d + ARG), val(d + LEN));
+        crate::vault::clear(self.web.proc.page(WEB_POST_PAGE), 4096);
+        set(d + WEB_PROOF, 0);
+        if ok {
+            say!(b"ZUNDER WEBAUTHN REVIEW\r\n\0");
+        } else {
+            self.web.send(WEB_AUTH_RESULT, 0, 0, false, free);
+            say!(b"ZUNDER WEBAUTHN REFUSED\r\n\0");
+        }
+    }
+
     pub(super) fn browser_reply(&mut self, n: u64, status: u64, free: u64) {
         let d = self.web.proc.page(0);
         let kind = val(d + WEB_KIND);
@@ -682,7 +695,9 @@ impl Desktop {
         let left = val(d + WEB_LEFT);
         set(d + WEB_RESULT, 0);
         let op = self.web.send(WEB_ARRIVED, n, status, focus, free);
-        if op == WEB_FETCH_PROMPT {
+        if op == WEB_AUTH_PROMPT {
+            self.auth_review(free);
+        } else if op == WEB_FETCH_PROMPT {
             say!(b"ZUNDER FETCH REVIEW\r\n\0");
         } else if kind == WEB_FETCH_KIND {
             return;
@@ -847,6 +862,37 @@ impl Desktop {
         {
             crate::browser::stop(&self.web.proc);
             say!(b"ZUNDER COOKIES CLEARED\r\n\0");
+            return;
+        } else if id == WEB && op == WEB_AUTH_PROMPT {
+            self.auth_review(frames.free);
+            return;
+        } else if id == WEB && (op == WEB_AUTH_CONFIRM || op == WEB_AUTH_CANCEL) {
+            // Space is separate from the Enter key that submits a POST.
+            let approved = op == WEB_AUTH_CONFIRM
+                && self.front() == WEB
+                && ((ev == KEY && a == 32)
+                    || (ev == CLICK
+                        && a >= self.web.w - 184
+                        && a < self.web.w - 40
+                        && b >= self.web.h - 116
+                        && b < self.web.h - 76));
+            let size = crate::browser::auth_finish(&self.web.proc, approved);
+            set(d + WEB_PROOF, 0);
+            if op == WEB_AUTH_CONFIRM {
+                if size != 0 {
+                    say!(b"ZUNDER WEBAUTHN COMPLETE\r\n\0");
+                } else {
+                    say!(b"ZUNDER WEBAUTHN REFUSED\r\n\0");
+                }
+                let next = self.web.send(WEB_AUTH_RESULT, size, 0, true, frames.free);
+                if next == WEB_FETCH_PROMPT {
+                    say!(b"ZUNDER FETCH REVIEW\r\n\0");
+                } else if next == WEB_AUTH_PROMPT {
+                    self.auth_review(frames.free);
+                }
+            } else {
+                say!(b"ZUNDER WEBAUTHN CANCEL\r\n\0");
+            }
             return;
         } else if id == WEB && op == WEB_FETCH_PROMPT {
             say!(b"ZUNDER FETCH REVIEW\r\n\0");

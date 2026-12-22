@@ -178,8 +178,7 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
         };
         seen & required == required
     } else {
-        // Exactly one code or an explicit denial. Never both.
-        seen & 7 == 3 || seen & 7 == 5
+        providers::complete(seen)
     }
 }
 
@@ -188,6 +187,22 @@ pub(super) fn ready(f: u64) -> bool {
 }
 pub(super) fn provider(f: u64) -> bool {
     at(f + STAGE_ID) == PROVIDER
+}
+// A provider can offer a link to select an account or a GET form before
+// the consent screen. The broker has checked the old document's token and
+// HTTPS origin. Never duplicate a permit, extend its lifetime or transfer
+// it on a subresource request. A pending review cannot be resumed here.
+pub(super) fn resume_get(slot: u64, source: u64, url: u64, n: u64) {
+    let f = source + FLOW;
+    if provider(f)
+        && at(f + EXPIRES) > net::time()
+        && until(url, url + n, 35) == url + n
+        && endpoint(url, until(url, url + n, 63) - url)
+    {
+        vault::copy(slot + FLOW, f, BYTES);
+        vault::clear(f, BYTES);
+        say!(b"ZUNDER OAUTH CONTINUE\r\n\0");
+    }
 }
 pub(super) fn activate(slot: u64) {
     let f = slot + FLOW;
@@ -208,6 +223,10 @@ pub(super) fn review(slot: u64, page: Page) -> Page {
         return page;
     }
     let q = until(p, p + n, 63);
+    if q == p + n && at(slot + METHOD) == WEB_POST {
+        // An ordinary form redirect to another origin remains inert.
+        return page;
+    }
     let profile = providers::identify(p, q - p);
     save(f + PROFILE, profile);
     if q == p + n
@@ -259,6 +278,7 @@ pub(super) fn finish(slot: u64) -> Page {
     let p = f + REQUEST;
     let k = at(f + CALLBACK_LEN);
     let mut n: u64;
+    let mut automatic = 0u64;
     loop {
         if at(f + EXPIRES) <= net::time() || at(CANCEL) != 0 {
             return blocked();
@@ -271,7 +291,8 @@ pub(super) fn finish(slot: u64) -> Page {
             break;
         }
         let path = until(p, p + n, 63) - p;
-        if at(f + HOPS) >= 4
+        if automatic >= 4
+            || at(f + HOPS) >= 16
             || !endpoint(p, path)
             || !net::same_origin(slot + URL, at(slot + SIZE), p, n)
         {
@@ -280,6 +301,7 @@ pub(super) fn finish(slot: u64) -> Page {
         // Only the path is visible to the document and history. Keep
         // encoded return paths and provider continuation values private.
         save(f + HOPS, at(f + HOPS) + 1);
+        automatic = automatic + 1;
         vault::copy(slot + URL, p, path);
         save(slot + SIZE, path);
         say!(b"ZUNDER OAUTH STEP\r\n\0");

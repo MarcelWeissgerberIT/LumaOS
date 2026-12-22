@@ -282,7 +282,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
         return error(2);
     }
     let modulus = if target.secure {
-        let key = tls::authorize(&target);
+        let key = tls::authorize(&mut target);
         if key == 0 {
             return error(10);
         }
@@ -327,8 +327,8 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
 
 pub(crate) use tcp::wire;
 
-/// Only on CPU 0 outside browser fetches. ELF callers must keep n below
-/// 512 MiB. The destination holds 32 bytes of private kernel memory.
+/// CPU 0 only, including while a network job is suspended. Uses the
+/// dedicated external SHA-256 workspace. n < 512 MiB, 32 output bytes.
 pub(crate) fn digest(p: u64, n: u64, out: u64) {
     tls::digest(p, n, out);
 }

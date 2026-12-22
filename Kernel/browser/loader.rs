@@ -42,8 +42,11 @@ pub fn api_type() -> u64 {
 const RECORDS: u64 = DESKTOP + 4096;
 const RECORD_END: u64 = RECORDS + 4 * 4096;
 const FLOW: u64 = 1024;
+#[path = "credentials.rs"]
+mod credentials;
 #[path = "oauth.rs"]
 mod oauth;
+pub use self::credentials::{auth_finish, auth_prompt};
 pub fn api_active() -> bool {
     let slot = at(ACTIVE);
     slot != 0 && at(slot + KIND) == WEB_FETCH_KIND
@@ -72,10 +75,11 @@ pub fn busy() -> bool {
 }
 
 pub fn ram_bytes() -> u64 {
-    (RECORD_END - DESKTOP) + (END - FIRST) + (TOP - STACK)
+    (RECORD_END - DESKTOP) + (END - FIRST) + (TOP - STACK) + credentials::BYTES
 }
 
 pub fn init() {
+    credentials::purge();
     net::clear_cookies();
     vault::clear(DESKTOP, RECORD_END - DESKTOP);
     vault::clear(FIRST, END - FIRST);
@@ -150,7 +154,9 @@ extern "C" fn work() -> ! {
     {
         if provider {
             page = oauth::finish(slot);
-        } else if at(slot + METHOD) == 0 {
+        } else if at(slot + METHOD) == 0 || at(slot + METHOD) == WEB_POST {
+            // A confirmed form submission may begin sign-in. Fetch and
+            // subresources never enter this document-only branch.
             page = oauth::review(slot, page);
         }
     }
@@ -237,6 +243,9 @@ fn bind(slot: u64) -> u64 {
     token
 }
 fn prune(d: u64, all: bool) {
+    if all {
+        credentials::purge();
+    }
     let mut ptr = RECORDS;
     while ptr < RECORD_END {
         let t = at(ptr);
@@ -249,6 +258,7 @@ fn prune(d: u64, all: bool) {
                     && at(d + WEB_DOCS + 8) != t
                     && at(d + WEB_DOCS + 16) != t))
         {
+            credentials::clear(ptr);
             vault::clear(ptr, 4096);
         }
         ptr = ptr + 4096;
@@ -395,6 +405,8 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
         let source = record(prior);
         if prior != 0 && (source == 0 || !net::same_origin(source + 16, at(source + 8), url, n)) {
             save(free + CROSS, 1);
+        } else if prior != 0 && secure {
+            oauth::resume_get(free, source, url, n);
         }
     }
     if posting || content_type != 0 {

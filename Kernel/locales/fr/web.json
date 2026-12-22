@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "Données",
   "FETCH_EMPTY": "Contenu vide",
   "FETCH_PAGING": "Flèches pour lire. Échap pour annuler.",
-  "FETCH_SEND_HINT": "Entrée pour envoyer. Échap pour annuler."
+  "FETCH_SEND_HINT": "Entrée pour envoyer. Échap pour annuler.",
+  "AUTH_NEW": "Créer une clé de connexion",
+  "AUTH_USE": "Connexion avec une clé",
+  "AUTH_SITE": "Pour ce site",
+  "AUTH_SCOPE": "Liée au disque LumaOS. Sans code PIN ni biométrie.",
+  "AUTH_HINT": "Espace pour confirmer. Échap pour annuler.",
+  "AUTH_CREATE": "Créer",
+  "AUTH_SIGN_IN": "Connexion"
 }

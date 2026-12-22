@@ -1,4 +1,4 @@
-# HTTPS mit Zunder · LumaOS 0.10.6
+# HTTPS mit Zunder · LumaOS 0.10.7
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [Netzwerk](Netzwerk.md) · [Sitzungen](Sessions.md)
 

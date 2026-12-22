@@ -48,6 +48,7 @@ const JSON: u64 = 1u64 << 55;
 const RESPONSE: u64 = 1u64 << 56;
 const PROMISED: u64 = 1u64 << 57;
 const REJECTED: u64 = PROMISED + 1;
+const SUSPENDED: u64 = PROMISED + 2;
 const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
 const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
@@ -84,6 +85,9 @@ pub(super) fn on(ui: &App) -> bool {
 }
 pub(super) fn pending(ui: &App) -> bool {
     fetch::pending(ui)
+}
+pub(super) fn credential(ui: &App, dst: u64) -> u64 {
+    fetch::credential(ui, dst)
 }
 pub(super) fn target(ui: &App, dst: u64) -> u64 {
     fetch::target(ui, dst)
@@ -308,6 +312,9 @@ struct Engine {
     parsing_chain: bool,
     settling: bool,
     awaiting: bool,
+    resume: u64,
+    paused: bool,
+    credential_result: u64,
     resolved: u64,
     reason: u64,
 }
@@ -423,6 +430,9 @@ fn engine(ui: &App) -> Engine {
         parsing_chain: false,
         settling: false,
         awaiting: false,
+        resume: 0,
+        paused: false,
+        credential_result: 0,
         resolved: UNDEFINED,
         reason: UNDEFINED,
     }
@@ -448,7 +458,7 @@ pub(super) fn run(ui: &App, button: u64) {
             js.dispatch(get(d + READY), EVENT + 16);
         }
     } else {
-        if get(d + STATE) != ON || button > get(d + NODES) {
+        if get(d + STATE) != ON || button > get(d + NODES) || pending(ui) {
             return;
         }
         let node = d + DOM + (button - 1) * 64;
@@ -470,8 +480,17 @@ pub(super) fn run(ui: &App, button: u64) {
 fn finish(ui: &App, js: &mut Engine) {
     let d = ui.d;
     if js.err == 0 {
-        js.compact_values();
-        js.commit();
+        let vars = get(d + VARS);
+        js.restore_locals();
+        if js.err == 0 {
+            js.compact_values();
+            if js.new_request() {
+                js.preserve_json();
+            }
+            js.commit();
+            js.save_locals(vars);
+        }
+        set(d + VARS, vars);
     }
     if js.err != 0 {
         reset(ui);

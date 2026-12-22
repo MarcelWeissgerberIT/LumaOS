@@ -226,12 +226,17 @@ impl Engine {
         self.floor = vars;
         self.level = self.level + 1;
         self.result = UNDEFINED;
-        self.bind_parameter(get(f + 24), a);
-        self.bind_parameter(get(f + 32), b);
         let mode = get(f + 16);
         self.awaiting = mode == RESUME;
+        if mode == RESUME {
+            self.restore_locals();
+            self.resume = f;
+        }
+        let bound = get(self.d + VARS);
+        self.bind_parameter(get(f + 24), a);
+        self.bind_parameter(get(f + 32), b);
         if mode == RESUME && self.err == 0 {
-            set(self.d + VAR + vars * 32 + 24, 1);
+            set(self.d + VAR + bound * 32 + 24, 1);
         }
         let result = if mode == ASYNC {
             self.end = end;
@@ -254,6 +259,9 @@ impl Engine {
             }
             result
         };
+        if mode == RESUME && self.paused && result == SUSPENDED {
+            self.save_locals(vars);
+        }
         set(self.d + VARS, vars);
         self.level = self.level - 1;
         self.floor = previous_floor;
@@ -287,7 +295,38 @@ impl Engine {
         }
     }
 
-    fn fetch_arguments(&mut self, depth: u64, run: bool) {
+    pub(super) fn request_start(&self) -> bool {
+        self.word(ptr!(b"fetch\0")) || self.word(ptr!(b"navigator\0"))
+    }
+
+    fn request_arguments(&mut self, depth: u64, run: bool) {
+        if self.named(ptr!(b"navigator\0")) {
+            self.need(46);
+            if !self.named(ptr!(b"credentials\0")) {
+                self.fail(ERROR);
+                return;
+            }
+            self.need(46);
+            let op = if self.named(ptr!(b"create\0")) {
+                1u64
+            } else if self.named(ptr!(b"get\0")) {
+                2
+            } else {
+                self.fail(ERROR);
+                return;
+            };
+            self.need(40);
+            let options = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if run && self.err == 0 {
+                self.auth_proposal(op, options);
+            }
+            return;
+        }
+        if !self.named(ptr!(b"fetch\0")) {
+            self.fail(ERROR);
+            return;
+        }
         self.need(40);
         let url = self.expr(depth + 1, 1, run);
         let options = if self.eat(44) {
@@ -315,9 +354,31 @@ impl Engine {
         value
     }
 
-    // Suspending a function keeps only its validated continuation spans.
-    // The first statement must await Fetch, so no local stack survives.
-    // Each continuation gets its own parameter once the broker replies.
+    // Resume at the statement after the new await. Only a top-level
+    // const declaration can suspend a second time. No loop or call stack
+    // is persisted, and each operation requires a fresh browser decision.
+    pub(super) fn suspend(&mut self, name: u64, n: u64, depth: u64, run: bool) {
+        if (run && (depth != 0 || self.level != 1 || self.resume == 0)) || (!run && depth > 1) {
+            self.fail(ERROR);
+            return;
+        }
+        self.request_arguments(depth, run);
+        if self.tok != 59 {
+            self.fail(ERROR);
+            return;
+        }
+        if run && self.err == 0 {
+            set(self.resume, self.keep(self.p));
+            set(self.resume + 24, self.keep(name) | (n << 40));
+            self.returned = true;
+            self.paused = true;
+            self.result = SUSPENDED;
+        }
+    }
+
+    // Initial const bindings let a handler normalize and validate its
+    // options before the first await. Subsequent awaits reuse the same
+    // continuation while the optional catch remains on the chain.
     fn async_body(&mut self, run: bool) {
         if self.parsing_chain || self.settling {
             self.fail(ERROR);
@@ -329,17 +390,25 @@ impl Engine {
         if guarded {
             self.need(123);
         }
-        if !self.named(ptr!(b"const\0")) {
-            self.fail(ERROR);
-            return;
+        let mut name;
+        loop {
+            if !self.named(ptr!(b"const\0")) {
+                self.fail(ERROR);
+                return;
+            }
+            name = self.parameter();
+            self.need(61);
+            if self.named(ptr!(b"await\0")) {
+                break;
+            }
+            let value = self.expr(1, 1, run);
+            self.need(59);
+            if run && self.err == 0 {
+                let p = self.restore(name & 0x1ffffffff);
+                self.declare(p, name >> 40, value, true);
+            }
         }
-        let name = self.parameter();
-        self.need(61);
-        if !self.named(ptr!(b"await\0")) || !self.named(ptr!(b"fetch\0")) {
-            self.fail(ERROR);
-            return;
-        }
-        self.fetch_arguments(1, run);
+        self.request_arguments(1, run);
         self.need(59);
         let start = self.start;
         self.awaiting = true;
@@ -352,6 +421,7 @@ impl Engine {
         if run && self.err == 0 {
             let success = self.continuation_span(start, end, name, RESUME);
             self.step(success, 0);
+            self.save_locals(self.floor);
         }
         if guarded {
             if !self.named(ptr!(b"catch\0")) {
@@ -375,11 +445,17 @@ impl Engine {
     // The entire chain must parse before the page can request a review.
     // Unknown options are rejected before exposing a pending request.
     pub(super) fn chain(&mut self, depth: u64, run: bool) -> u64 {
-        if self.parsing_chain || self.settling {
+        if (self.parsing_chain && self.parsing_body && !run) || self.settling {
+            // A callback may return a request to the existing chain. This
+            // does not allow detached requests or nested promise handlers.
+            self.request_arguments(depth, run);
+            return SUSPENDED;
+        }
+        if self.parsing_chain {
             return self.fail(ERROR);
         }
         self.parsing_chain = true;
-        self.fetch_arguments(depth, run);
+        self.request_arguments(depth, run);
         let mut steps = 0u64;
         while self.eat(46) {
             let then = self.named(ptr!(b"then\0"));

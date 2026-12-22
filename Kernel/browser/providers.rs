@@ -58,6 +58,35 @@ fn digits(value: u64, n: u64) -> bool {
     }
     n > 0
 }
+// A subset of BCP 47 for Google's sign-in language hint. The primary
+// language must use letters, the remaining subtags may include digits.
+fn language(value: u64, n: u64) -> bool {
+    let mut p = value;
+    let end = value + n;
+    if n < 2 || n > 63 {
+        return false;
+    }
+    let mut first = true;
+    loop {
+        let start = p;
+        while p < end && get(p) != 45 {
+            let c = get(p);
+            if !(c >= 65 && c <= 90 || c >= 97 && c <= 122 || (!first && c >= 48 && c <= 57)) {
+                return false;
+            }
+            p = p + 1;
+        }
+        let length = p - start;
+        if length == 0 || length > 8 || (first && length < 2) {
+            return false;
+        }
+        if p == end {
+            return true;
+        }
+        first = false;
+        p = p + 1;
+    }
+}
 fn prompt(value: u64, n: u64) -> bool {
     if starts(value, n, b"none\0" as *const _ as u64, true) {
         return true;
@@ -106,11 +135,16 @@ pub(super) fn option(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u64
         if starts(key, k, b"prompt\0" as *const _ as u64, true) && prompt(value, n) {
             return 1024;
         }
-        if starts(key, k, b"hd\0" as *const _ as u64, true) && token(value, n, false) {
+        if starts(key, k, b"hd\0" as *const _ as u64, true)
+            && (token(value, n, false) || (n == 1 && get(value) == 42))
+        {
             return 2048;
         }
         if starts(key, k, b"login_hint\0" as *const _ as u64, true) && n <= 254 {
             return 4096;
+        }
+        if starts(key, k, b"hl\0" as *const _ as u64, true) && language(value, n) {
+            return 8192;
         }
     } else if provider == GITHUB {
         if starts(key, k, b"allow_signup\0" as *const _ as u64, true) && boolean(value, n) {
@@ -127,7 +161,22 @@ pub(super) fn option(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u64
     }
     0
 }
+const DESCRIPTION: u64 = 256;
+const ERROR_URI: u64 = 512;
+
+// Require the original state plus exactly one result, irrespective of
+// field order. Error metadata is never part of a successful response.
+pub(super) fn complete(seen: u64) -> bool {
+    if seen & 7 == 3 {
+        return seen & (DESCRIPTION | ERROR_URI) == 0;
+    }
+    // An issuer may identify itself even on an error.
+    seen & 7 == 5 && seen & (16 | 32 | 64 | 128) == 0
+}
 pub(super) fn response(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u64 {
+    if n == 0 {
+        return 0;
+    }
     if starts(key, k, b"code\0" as *const _ as u64, true) {
         // Google authorization codes may contain a slash. No decoded
         // value is reconstructed as a URL or rendered in the browser.
@@ -144,10 +193,47 @@ pub(super) fn response(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u
         }
         return 2;
     }
-    if starts(key, k, b"error\0" as *const _ as u64, true)
-        && starts(value, n, b"access_denied\0" as *const _ as u64, true)
+    if starts(key, k, b"error\0" as *const _ as u64, true) {
+        if starts(value, n, b"access_denied\0" as *const _ as u64, true)
+            || (provider == GOOGLE
+                && (starts(value, n, b"login_required\0" as *const _ as u64, true)
+                    || starts(value, n, b"interaction_required\0" as *const _ as u64, true)
+                    || starts(
+                        value,
+                        n,
+                        b"account_selection_required\0" as *const _ as u64,
+                        true,
+                    )
+                    || starts(value, n, b"consent_required\0" as *const _ as u64, true)))
+        {
+            return 4;
+        }
+        return 0;
+    }
+    if starts(key, k, b"error_description\0" as *const _ as u64, true) {
+        let mut i = 0u64;
+        while i < n {
+            let c = get(value + i);
+            if c < 32 || c > 126 || c == 34 || c == 92 {
+                return 0;
+            }
+            i = i + 1;
+        }
+        return DESCRIPTION;
+    }
+    // This is opaque error metadata passed to the verified callback.
+    // Never open the help link or substitute it for a redirect target.
+    if provider == GITHUB
+        && starts(key, k, b"error_uri\0" as *const _ as u64, true)
+        && (starts(value, n, b"/apps/\0" as *const _ as u64, false)
+            || starts(
+                value,
+                n,
+                b"https://docs.github.com/\0" as *const _ as u64,
+                false,
+            ))
     {
-        return 4;
+        return ERROR_URI;
     }
     if provider == GOOGLE {
         if starts(key, k, b"iss\0" as *const _ as u64, true)

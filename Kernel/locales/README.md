@@ -114,4 +114,4 @@ The [export tool](package.py) writes four reproducible source archives to the ch
 python3 -B locales/package.py --out build/language-packs
 ```
 
-Each archive, such as `LumaOS-zh.zip`, includes the LumaOS and [console lab](../../Labor/Konsole/README.md) catalogs, license and instructions. To apply a translation, review the extracted files, merge them into a checkout of LumaOS 0.10.6 with six-language support and rebuild. Selecting an existing language requires no download.
+Each archive, such as `LumaOS-zh.zip`, includes the LumaOS and [console lab](../../Labor/Konsole/README.md) catalogs, license and instructions. To apply a translation, review the extracted files, merge them into a checkout of LumaOS 0.10.7 with six-language support and rebuild. Selecting an existing language requires no download.

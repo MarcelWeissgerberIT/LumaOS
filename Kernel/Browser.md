@@ -1,12 +1,12 @@
-# Zunder · Der Browser in LumaOS 0.10.6
+# Zunder · Der Browser in LumaOS 0.10.7
 
-[Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [JavaScript](JavaScript.md)
+[Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
 ## Deutsch
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.6** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.7** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -110,6 +110,8 @@ Auf einer erfolgreich geladenen Webseite müssen Stylesheets, Bildquellen, exter
 
 ## Anmeldung und Sitzungen
 
+Bei [WebAuthn](WebAuthn.md) zeigt der Browser die Website, die einen lokalen Schlüssel anlegen oder verwenden möchte. Prüfe den Host und gegebenenfalls den Port. **Leertaste** oder der grüne Knopf bestätigt den Vorgang. **Esc** bricht ab. Die danach angeforderte Übertragung der Antwort per Fetch braucht eine eigene Freigabe.
+
 Für die [Anmeldung über einen zweiten HTTPS-Dienst](OAuth.md) öffnest du die Startadresse der Web-App und prüfst den angezeigten Anbieter und die Rücksprungadresse. **Enter** öffnet die Anmeldeseite. **Esc** bricht ab. Die Web-App muss den Autorisierungscode mit PKCE auf ihrem eigenen Server einlösen. Zunder erkennt die Autorisierungsadressen von Google und GitHub. Die Anmeldung mit echten Konten bei diesen Anbietern bleibt ungeprüft. Alle Schritte laufen im Gast.
 
 1. Öffne eine Testseite mit [geprüftem HTTPS](HTTPS.md). Fülle die Felder des [POST-Formulars](Forms.md) aus. Das Passwortfeld zeigt Sternchen.
@@ -164,6 +166,7 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_layout.py`](test_layout.py) | Flexbox, Grid, Abstände und Klickflächen im Gastfenster. |
 | [`python3 test_fetch.py`](test_fetch.py) | Bestätigte HTTPS-Abrufe, JSON, Text, abgelehnte Ziele und Fehler. |
 | [`python3 test_fetch_post.py`](test_fetch_post.py) | Bestätigtes Speichern, Sitzungscookie, sichtbare Antwort, Seitenwechsel, Abbruch, abgelehnte Ziele. |
+| [`python3 test_webauthn.py`](test_webauthn.py) | Registrierung, Anmeldung nach Neustart, Signaturprüfung, anderer Host, abgelaufene Anfrage und zweites Laufwerk. |
 | [`python3 test_zunder_oauth.py`](test_zunder_oauth.py) | Zwei HTTPS-Dienste, Anmeldung, Rücksprung, PKCE und geschützter Bereich. |
 | [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
@@ -187,6 +190,7 @@ Each of the three tabs retains its own document, stylesheets, images, GET entrie
 - **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Fetch supports a limited form of async functions with await, JSON conversion and optional chaining. Scripts cannot read cookies or form values. Local files support inline scripts only.
 - Flexbox and Grid support navigation rows and text cards. See the [layout tests](test_layout.py) for working examples.
 - Each `fetch` requires approval for a same-origin HTTPS GET or POST. Review the full POST body (up to 1,024 bytes) before confirming. Redirects are blocked. The response can contain up to 1,024 bytes of plain text or 4 KiB of JSON. Matching cookies are sent.
+- For [WebAuthn](WebAuthn.md#english), check the site and press **Space** to create or use a key. The server needs Ed25519 and a non-discoverable credential. A separate POST review follows when the site sends the response.
 - For [OAuth](OAuth.md#english), check the provider and callback before pressing **Enter**. The app server redeems the code with PKCE. The Google and GitHub profiles were tested without signing in to a public account.
 - For a [GET form](Forms.md), **Enter** previews the URL. **Enter** or **Go** confirms it. Keep private information out of query strings.
 - For a POST form over verified HTTPS, check the destination and press **Enter** to confirm. **Backspace** cancels the preview and discards input. Ordinary POST requests permit one same-origin GET after a 302 or 303.

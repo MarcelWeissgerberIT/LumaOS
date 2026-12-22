@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "Tiedot",
   "FETCH_EMPTY": "Ei tietoja",
   "FETCH_PAGING": "Selaa nuolinäppäimillä. Esc peruu.",
-  "FETCH_SEND_HINT": "Enter lähettää. Esc peruu."
+  "FETCH_SEND_HINT": "Enter lähettää. Esc peruu.",
+  "AUTH_NEW": "Luo kirjautumisavain",
+  "AUTH_USE": "Kirjaudu avaimella",
+  "AUTH_SITE": "Tälle sivustolle",
+  "AUTH_SCOPE": "Sidottu LumaOS-levyyn. Ei PIN-koodia tai biometriaa.",
+  "AUTH_HINT": "Välilyönti vahvistaa. Esc peruuttaa.",
+  "AUTH_CREATE": "Luo avain",
+  "AUTH_SIGN_IN": "Kirjaudu"
 }

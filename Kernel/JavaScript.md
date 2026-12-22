@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.6
+# JavaScript in Zunder · LumaOS 0.10.7
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Neu in 0.10.6 sind [POST mit Fetch](#daten-mit-post-senden), schreibgeschützte Objekte und Arrays, `JSON.parse`, `JSON.stringify` und ein begrenztes `async`/`await` für Fetch. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Neu in 0.10.7 sind [WebAuthn aus JavaScript](#webauthn-aus-javascript), aufeinanderfolgende Anfragen mit `await` oder `.then()` und neue Methoden für Arrays. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -78,6 +78,7 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 |---|---|
 | Werte | Ganze Zahlen von −1.000.000.000 bis 1.000.000.000, `true`, `false`, `null`, `undefined`, UTF-8-Strings sowie Verweise auf Textknoten, Ereignisse und Funktionen |
 | Daten | Objekte und Arrays wie `{titel, tags: ["A", "B"]}`, Zugriff über Namen, Schlüssel oder Index, `.length` bei Arrays und die Umwandlung mit `JSON.parse(text)` und `JSON.stringify(wert)` |
+| Arrays | `Array.isArray(wert)`, `.at(index)` mit ganzzahligem Index, `.includes(wert)` und `.indexOf(wert)` mit einem Argument. `liste.at(-1)` ergibt das letzte Element oder `undefined` bei einer leeren Liste. |
 | Variablen | `let`, `const` und auf oberster Ebene `var`. Mehrere Namen pro Deklaration sind möglich. `const` braucht einen Anfangswert. |
 | Ausdrücke | Klammern, `+`, `-`, `*`, ganzzahlig aufgehende Division, Rest mit `%`, numerische Vergleiche, `===`, `!==`, `==` und `!=` bei gleichem Typ, `!`, `&&`, `\|\|` und `Bedingung ? a : b` |
 | Fehlende Werte | `daten?.projekte?.[0]?.titel ?? "Ohne Titel"` verwendet den Ersatzwert nur bei `null` oder `undefined`. Der Wert `0` bleibt erhalten. |
@@ -178,13 +179,49 @@ Der zweite Parameter von `fetch` ist optional. Ohne `method` gilt GET. GET akzep
 ### Wie die Antwort verarbeitet wird
 
 - Der [Interpreter](apps/javascript/fetch.rs) unterstützt eine direkte Kette aus `fetch(url)`, `.then(erfolg)`, `.then(erfolg, fehler)` und `.catch(fehler)`. Funktionen dürfen benannt oder direkt im Aufruf angegeben werden. Ein zurückgegebener Wert geht zur nächsten Erfolgsfunktion. Eine Ablehnung überspringt Erfolgsfunktionen bis zum nächsten Fehlerhandler. Gibt dieser einen Wert zurück, läuft die Erfolgskette weiter.
-- Alternativ darf eine parameterlose `async function laden() { … }` oder `async () => { … }` mit `const antwort = await fetch(…);` beginnen. Ein optionaler äußerer `try { … } catch (fehler) { … }` wie im POST-Beispiel verarbeitet Ablehnungen. Bis zur Antwort speichert der Interpreter die Stellen im Quelltext, an denen er fortsetzen soll. Im fortgesetzten Block darf eine Variablendeklaration den Antwortkörper mit `await antwort.json()` oder `await antwort.text()` lesen. Es gibt kein allgemeines `await`, keine frei erzeugten Promises und keine allgemeine Microtask-Warteschlange.
+- Eine parameterlose `async function laden() { … }` oder `async () => { … }` beginnt mit optionalen einzelnen `const`-Deklarationen und dann beispielsweise `const antwort = await fetch(…);`. Ein optionaler äußerer Block `try { … } catch (fehler) { … }` verarbeitet Ablehnungen. Die Antwort kann mit `await antwort.json()` oder `await antwort.text()` gelesen werden.
+- Ein weiteres `const ergebnis = await fetch(…);` oder `const schluessel = await navigator.credentials.get(…);` setzt die Funktion nach einer weiteren Freigabe fort. Schreibe solche Deklarationen direkt in den Funktionskörper oder den äußeren `try`-Block. Innerhalb von Schleifen, Bedingungen oder Unterfunktionen lässt sich die Ausführung an dieser Stelle nicht anhalten. Die Funktion behält ihre lokalen Bindungen, bis sie endet oder abgebrochen wird. Allgemeines `await`, selbst erzeugte Promises und eine Microtask-Warteschlange fehlen.
 - Die Antwort stellt `.ok` und `.status` bereit. Status 200, 201, 202 und 204 gelten als Erfolg. Bei 400, 401, 403, 404, 409, 422 und 500 erhält das Skript ebenfalls eine Antwort mit `.ok === false`. Im Beispiel weist `throw` mit einem String diese Antwort ausdrücklich zurück. Die übrigen Statuscodes, abgelehnte Ziele und Verbindungsfehler führen zur Ablehnung. Es gibt keine automatische Weiterleitung für Fetch.
 - Ein Handler kann `return antwort.text();` oder `return antwort.json();` verwenden. Der nächste Handler erhält den Text bzw. den gelesenen JSON-Wert. Der Antwortkörper lässt sich nur einmal lesen. Als Antwortformate unterstützt der Browser `text/plain` und `application/json`. Ein Fehlerstatus mit anderem Medientyp liefert keinen Inhalt an das Skript.
-- Der [JSON-Leser](apps/javascript/json.rs) versteht Objekte, Arrays, Strings, ganze Zahlen im Bereich des Interpreters, `true`, `false` und `null`. Unterstützt sind etwa `daten.name`, `daten["titel"]`, `daten.liste[0]` und `daten.liste.length`. Fehlende Eigenschaften ergeben `undefined`. Objekte und Arrays sind schreibgeschützt und beziehen sich auf die letzte Antwort des Tabs. Übernimm benötigte Einzelwerte vor der nächsten Antwort in Variablen.
+- Der [JSON-Leser](apps/javascript/json.rs) versteht Objekte, Arrays, Strings, ganze Zahlen im Bereich des Interpreters, `true`, `false` und `null`. Unterstützt sind etwa `daten.name`, `daten["titel"]`, `daten.liste[0]` und `daten.liste.length`. Fehlende Eigenschaften ergeben `undefined`. Objekte und Arrays sind schreibgeschützt. Vor einer weiteren Anfrage kopiert der Interpreter die noch referenzierten JSON-Werte in den lokalen Datenspeicher. Lies den Antwortkörper vor der nächsten Anfrage aus.
 - Unlesbares JSON weist die Kette mit dem String `SyntaxError` zurück. Bei abgelehnter Anfrage oder erneutem Lesen des Körpers lautet der Fehlerwert `TypeError`. Ohne passenden Fehlerhandler beendet Zunder die Skriptausführung und verwirft die Änderungen.
 
-Fetch ist auf eine ausstehende Anfrage pro Tab beschränkt. Bis zu acht Anfragen einschließlich Ablehnungen sind pro Aktivierung möglich. Eine laufende Antwortfunktion darf keinen weiteren Fetch starten. Die Funktionen der Kette sehen ihre Parameter und globale Namen. Lokale Variablen des auslösenden Klickhandlers und die Antwortheader bleiben für sie unzugänglich.
+Pro Tab darf nur eine Anfrage ausstehen. Das Gesamtlimit von acht Anfragen je Aktivierung umfasst Fetch, WebAuthn und abgelehnte Anfragen. Ein Handler kann mit `return fetch("/weiter");` eine weitere Anfrage an die laufende Kette übergeben. Im nächsten Schritt erhält die Erfolgsfunktion die neue Antwort. Parallel gestartete Anfragen und verschachtelte Ketten sind gesperrt. Die Funktionen der Kette sehen ihre Parameter und globale Namen. Lokale Variablen des auslösenden Klickhandlers und die Antwortheader bleiben für sie unzugänglich.
+
+## WebAuthn aus JavaScript
+
+Die [native Anbindung](apps/javascript/credentials.rs) verarbeitet die JSON-Formate aus [WebAuthn Level 3](https://www.w3.org/TR/webauthn-3/#sctn-parseCreationOptionsFromJSON). Verwende zum Testen eine HTTPS-Web-App mit einem eigenen Testkonto und aktivierter LumaFS-Verschlüsselung. Der Server stellt für jeden Versuch eine neue Challenge bereit. Das folgende Beispiel erwartet am ersten Endpunkt die Anmeldeoptionen als JSON. Der zweite Endpunkt muss die signierte Antwort prüfen und bei Erfolg mit Status 200 antworten.
+
+```html
+<button id="anmelden">Anmelden</button>
+<p id="stand">Bereit</p>
+<script>
+  const stand = document.querySelector("#stand");
+  document.querySelector("#anmelden").onclick = async () => {
+    try {
+      const anfrage = await fetch("/anmeldung/optionen");
+      if (!anfrage.ok) { throw "Keine Optionen"; }
+      const daten = await anfrage.json();
+      const publicKey = PublicKeyCredential.parseRequestOptionsFromJSON(daten);
+      const antwort = await navigator.credentials.get({publicKey});
+      const pruefung = await fetch("/anmeldung/pruefen", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify(antwort.toJSON())
+      });
+      stand.textContent = pruefung.ok ? "Angemeldet" : "Abgelehnt";
+    } catch (fehler) { stand.textContent = "Abgebrochen"; }
+  };
+</script>
+```
+
+Der Ablauf braucht drei Freigaben. Der erste GET holt die Optionen, die zweite Freigabe bestätigt die Verwendung des lokalen Schlüssels und der letzte POST übermittelt die Antwort an die Web-App. Bei der Registrierung lauten die Methoden entsprechend `PublicKeyCredential.parseCreationOptionsFromJSON(daten)` und `navigator.credentials.create({publicKey})`. Die bloße Rückgabe einer signierten Antwort bestätigt keine erfolgreiche Anmeldung am Server.
+
+- Die beiden Parser prüfen die Optionen. Bis zur Übergabe an den Browser bleiben die Binärfelder als Base64url-Strings ohne Füllzeichen gespeichert. Der Interpreter stellt keine allgemeinen `ArrayBuffer`- oder `Uint8Array`-Objekte bereit. `antwort.toJSON()` ist während der zugehörigen Fortsetzung verfügbar. Die Antwort lässt sich auch direkt mit `JSON.stringify(antwort)` kodieren.
+- Eine Challenge umfasst 16 bis 128 Byte. Für die Registrierung benötigt die App `rp.name`, `user.name`, `user.displayName`, eine binäre `user.id` von 1 bis 64 Byte und unter `pubKeyCredParams` mindestens einen Eintrag mit `type: "public-key"` und `alg: -8`. Bis zu 16 Algorithmen können angeboten werden. Zunder unterstützt Ed25519 und das Attestierungsformat `none`.
+- Die Anmeldung verlangt unter `allowCredentials` genau eine lokale Kennung mit 32 Byte. Bei der Registrierung darf `excludeCredentials` leer sein oder eine einzelne solche Kennung enthalten. Sofern gesetzt, muss die RP-ID dem HTTPS-Host entsprechen. Ein positiver `timeout` gilt in Millisekunden. Der Kernel begrenzt die Wartezeit auf 90 Sekunden.
+- Zunder unterstützt die Bestätigung der Anwesenheit des Benutzers. Zusätzliche Benutzerverifikation, auffindbare Schlüssel und nichtleere Erweiterungen werden nicht unterstützt. Anforderungen wie `userVerification: "required"` oder `residentKey: "required"` blockieren die Ausführung vor der Vorschau. Bei einer abgelehnten Schlüsselanfrage erhält der Fehlerhandler den String `NotAllowedError`.
+- Beachte die Grenze von 1.024 Byte für den gesamten JSON-POST. Insbesondere Registrierungsantworten können bei langen Herkunftsadressen oder Challenges größer ausfallen.
 
 ## Isolation und Grenzen
 
@@ -199,7 +236,7 @@ Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen D
 | Funktionen und anonyme Handler | 16 pro Dokument, jeweils bis zu 2 Parameter. Fetch hat eigene temporäre Handler. |
 | Gleichzeitig aktive Aufrufe einschließlich Ereignishandler | 4 |
 | Ereignisbindungen | 2 pro Schaltfläche und 1 für `DOMContentLoaded` |
-| Fetch je Aktivierung | 8 einzelne Anfragen mit jeweils bis zu 8 Schritten in der Kette |
+| Fetch und WebAuthn je Aktivierung | 8 einzelne Anfragen mit jeweils bis zu 8 Schritten in der Kette |
 | POST-Daten | 1.024 Byte einschließlich der JSON- oder Formularkodierung |
 | Fetch-Antwort | 4.096 Byte nach dem Entpacken, für `.text()` höchstens 1.024 Byte |
 | JSON | Bis zu 12 Verschachtelungsebenen, bis zu 1.024 UTF-8-Byte je String oder Schlüssel |
@@ -219,8 +256,8 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 
 Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, klassische und verzögerte externe Dateien, gzip, UTF-8, vier Skriptdateien, das Ablehnen einer fünften Datei, einen erneuten Abruf nach falschem Medientyp, Klicks nach dem Schließen eines anderen Tabs, einen Knoten am Ende eines 256-KiB-Dokuments, blockierte Operationen und den Abbruch von Endlosschleifen ab. Der Test prüft außerdem Funktionsaufrufe und Rückgabewerte, verschachtelte Textvorlagen, Ereignisreihenfolge, doppelte Klickbindungen, Textmethoden und Abbrüche bei zu tiefer Rekursion. Er prüft keine externen Websites.
 
-Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks und die Ablehnung ungültiger Daten.
+Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks, Typprüfung und Suche in Arrays, negative Indizes und die Ablehnung ungültiger Daten.
 
-[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404.
+[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404. Weitere Fälle prüfen die Übergabe lokaler Variablen zwischen Anfragen, die separate Freigabe für jede Stufe einer Kette und das Blockieren ungültiger WebAuthn-Optionen.
 
 [`python3 -B test_fetch_post.py`](test_fetch_post.py) vergleicht die tatsächlich übertragenen Daten mit der erwarteten Aufgabe und prüft das Ergebnis im Gast. Weitere Fälle decken die drei Medientypen, leere und mehrseitige Anfragen, die Bytegrenze, den Abbruch, fehlende Berechtigungen und die Ablehnung von Weiterleitungen ab. Alle Gegenstellen laufen lokal. Es werden keine echten Benutzerkonten benötigt.

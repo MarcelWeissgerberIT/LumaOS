@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "请求数据",
   "FETCH_EMPTY": "内容为空",
   "FETCH_PAGING": "按方向键查看，按 Esc 取消。",
-  "FETCH_SEND_HINT": "按回车键发送，按 Esc 取消。"
+  "FETCH_SEND_HINT": "按回车键发送，按 Esc 取消。",
+  "AUTH_NEW": "创建登录密钥",
+  "AUTH_USE": "使用密钥登录",
+  "AUTH_SITE": "此网站",
+  "AUTH_SCOPE": "仅限此 LumaOS 磁盘。无需 PIN 或生物识别。",
+  "AUTH_HINT": "按空格键确认，按 Esc 取消。",
+  "AUTH_CREATE": "创建",
+  "AUTH_SIGN_IN": "登录"
 }

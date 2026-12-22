@@ -114,15 +114,20 @@ pub(super) fn sha(p: u64, n: u64, out: u64) {
     digest(0, p, n, out);
 }
 pub(super) fn mac(key: u64, p: u64, n: u64, out: u64) {
+    mac_at(key, p, n, out, H, PAD);
+}
+// The authenticator can run while a TLS connection is suspended.
+// Its caller supplies independent scratch for the hash and both pads.
+pub(crate) fn mac_at(key: u64, p: u64, n: u64, out: u64, state: u64, pad: u64) {
     let mut i = 0u64;
     while i < 64 {
         let c = if i < 32 { b(key + i) } else { 0u64 };
-        set(PAD + i, c ^ 0x36);
-        set(PAD + 64 + i, c ^ 0x5c);
+        set(pad + i, c ^ 0x36);
+        set(pad + 64 + i, c ^ 0x5c);
         i = i + 1;
     }
-    digest(PAD, p, n, PAD + 128);
-    digest(PAD + 64, PAD + 128, 32, out);
+    digest_at(pad, p, n, pad + 128, state);
+    digest_at(pad + 64, pad + 128, 32, out, state);
 }
 pub(super) fn expand(key: u64, label: u64, context: u64, len: u64, out: u64) {
     put16(INFO, len);

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""LumaOS 0.10.6 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
+"""LumaOS 0.10.7 mit Tastatur, Maus, RAM-Framebuffer und privatem LumaFS starten."""
 import launch
 import json
 import os

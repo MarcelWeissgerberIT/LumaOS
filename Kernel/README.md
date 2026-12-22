@@ -1,10 +1,10 @@
-# LumaOS 0.10.6 · ARM64-Kernel
+# LumaOS 0.10.7 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
-## Desktop 0.10.6
+## Desktop 0.10.7
 
-**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 256 KiB HTML. **F8** lädt Bilder und **F7** aktiviert JavaScript. **Strg+S** lädt [Stylesheets](CSS.md). [Formulare](Forms.md) zeigen vor dem Versand die Zieladresse. Für Web-Apps gibt es Flexbox, Grid, bestätigte `fetch`-Anfragen per GET oder POST, [Sitzungscookies](Sessions.md) und einen [OAuth-Ablauf mit PKCE](OAuth.md). **Strg+K** löscht die Cookies aller Tabs.
+**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 256 KiB HTML. **F8** lädt Bilder und **F7** aktiviert JavaScript. **Strg+S** lädt [Stylesheets](CSS.md). [Formulare](Forms.md) zeigen vor dem Versand die Zieladresse. Für Web-Apps gibt es Flexbox, Grid, bestätigte `fetch`-Anfragen per GET oder POST, [Sitzungscookies](Sessions.md) sowie [OAuth mit PKCE](OAuth.md) und einen [lokalen WebAuthn-Authentifikator](WebAuthn.md). **Strg+K** löscht die Cookies aller Tabs.
 
 Der [Update-Dienst](update/README.md#deutsch) prüft signierte ARM64-Gastabbilder und startet einen Kandidaten auf einer Kopie des Laufwerks. [Luma Code](Code.md#deutsch) bietet Markdown, LumaScript, [Rust](Rust.md) und lokale Git-Historien für Projekte mit mehreren Dateien. GitHub-Transfers laufen über Git auf dem Mac. Der [Mac-Starter](macos/README.md) übergibt das nutzbare Seitenverhältnis beim Start. Der frühere Apple-Testpfad bleibt separat.
 

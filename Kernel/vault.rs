@@ -17,6 +17,10 @@ const SECTOR: u64 = 512;
 const HEADER: u64 = 0xd000_0000;
 const KEY: u64 = HEADER + 0x1000;
 const RANDOM: u64 = KEY + 32;
+// CPU 0 consumes the boot entropy pool from the end. Separate from
+// the volume key and the TLS seed, shared with the getrandom syscall.
+pub(crate) const ENTROPY: u64 = 0xcf02_0000;
+pub(crate) const ENTROPY_LEFT: u64 = ENTROPY - 8;
 const SEQ: u64 = KEY + 48;
 const BUF: u64 = HEADER + 0x20000;
 const BUFFER_SIZE: u64 = 0x20000;
@@ -491,6 +495,10 @@ pub fn mount(dev: u64, template: u64) -> bool {
     }
     true
 }
+
+#[path = "vault/credential.rs"]
+mod credential;
+pub(crate) use self::credential::webauthn_key;
 
 #[path = "vault/blocks.rs"]
 mod blocks;

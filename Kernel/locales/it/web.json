@@ -113,5 +113,12 @@
   "FETCH_PAYLOAD": "Dati",
   "FETCH_EMPTY": "Nessun dato",
   "FETCH_PAGING": "Scorri con le frecce. Esc per annullare.",
-  "FETCH_SEND_HINT": "Invio per inviare. Esc per annullare."
+  "FETCH_SEND_HINT": "Invio per inviare. Esc per annullare.",
+  "AUTH_NEW": "Crea una chiave di accesso",
+  "AUTH_USE": "Accedi con una chiave",
+  "AUTH_SITE": "Per questo sito",
+  "AUTH_SCOPE": "Legata al disco LumaOS. Senza PIN o dati biometrici.",
+  "AUTH_HINT": "Spazio per confermare. Esc per annullare.",
+  "AUTH_CREATE": "Crea",
+  "AUTH_SIGN_IN": "Accedi"
 }

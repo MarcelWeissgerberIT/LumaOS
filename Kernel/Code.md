@@ -1,4 +1,4 @@
-# Luma Code · 0.10.6
+# Luma Code · 0.10.7
 
 [Deutsch](#deutsch) · [English](#english) · [Rust](Rust.md) · [LumaScript](LumaScript.md) · [Git](git_bundle.rs)
 
