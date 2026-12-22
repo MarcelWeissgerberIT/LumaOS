@@ -4,17 +4,17 @@
 use super::*;
 use crate::{pulse, pulse_resources, vault};
 
-const DESKTOP: u64 = 0xcd02_0000;
+const DESKTOP: u64 = 0xcd05_0000;
 const WORKER: u64 = DESKTOP + 8;
 const ACTIVE: u64 = DESKTOP + 16;
 const RUNNING: u64 = DESKTOP + 24;
 const CANCEL: u64 = DESKTOP + 32;
 const DEADLINE: u64 = DESKTOP + 40;
 const SERIAL: u64 = DESKTOP + 48;
-const FIRST: u64 = 0xcd03_0000;
-const STRIDE: u64 = 0x11000;
+const FIRST: u64 = 0xcd06_0000;
+const STRIDE: u64 = BODY_LIMIT + 4096;
 const END: u64 = FIRST + 3 * STRIDE;
-const STACK: u64 = 0xcd10_0000;
+const STACK: u64 = 0xcd14_0000;
 const TOP: u64 = STACK + 0x40000;
 
 // A zero ticket marks an empty slot. ORDER is a monotonic FIFO sequence.
@@ -24,7 +24,15 @@ const HTTPS: u64 = 24;
 const DONE: u64 = 32;
 const STATUS: u64 = 40;
 const COUNT: u64 = 48;
-const URL: u64 = 64;
+const KIND: u64 = 56;
+const ORIGIN: u64 = 64;
+const REMAIN: u64 = 72;
+const GZIP: u64 = 80;
+const URL: u64 = 128;
+// Four records let one tab replace its current document atomically.
+// URLs here were authorized by a real foreground navigation.
+const RECORDS: u64 = DESKTOP + 4096;
+const RECORD_END: u64 = RECORDS + 4096;
 const BODY: u64 = 4096;
 
 fn at(p: u64) -> u64 {
@@ -41,11 +49,11 @@ pub fn busy() -> bool {
 }
 
 pub fn ram_bytes() -> u64 {
-    4096 + (END - FIRST) + (TOP - STACK)
+    8192 + (END - FIRST) + (TOP - STACK)
 }
 
 pub fn init() {
-    vault::clear(DESKTOP, 64);
+    vault::clear(DESKTOP, 8192);
     vault::clear(FIRST, END - FIRST);
     vault::clear(STACK, TOP - STACK);
 }
@@ -91,8 +99,21 @@ extern "C" fn work() -> ! {
         slot + BODY,
         at(slot + HTTPS) != 0,
     );
-    save(slot + COUNT, page.n);
-    save(slot + STATUS, page.status);
+    let kind = at(slot + KIND);
+    let ok = kind == 0 || (page.status == 200 && net::mime() == kind && page.n > 0);
+    save(slot + COUNT, if ok { page.n } else { 0 });
+    save(
+        slot + STATUS,
+        if ok || page.status != 200 {
+            page.status
+        } else {
+            7
+        },
+    );
+    save(
+        slot + GZIP,
+        if net::online() && net::gzip() { 1 } else { 0 },
+    );
     save(slot + DONE, 1);
     unsafe {
         switch(WORKER, DESKTOP);
@@ -123,11 +144,46 @@ fn step(slot: u64) {
 fn live(d: u64, t: u64) -> bool {
     d != 0 && (at(d + WEB_LIVE) == t || at(d + WEB_LIVE + 8) == t || at(d + WEB_LIVE + 16) == t)
 }
-fn prune(d: u64) {
+fn record(token: u64) -> u64 {
+    let mut ptr = RECORDS;
+    while ptr < RECORD_END {
+        if at(ptr) == token {
+            return ptr;
+        }
+        ptr = ptr + 1024;
+    }
+    0
+}
+fn bind(slot: u64) -> u64 {
+    let ptr = record(0);
+    let token = at(slot + ORDER);
+    if ptr == 0 || token == 0 {
+        return 0;
+    }
+    let n = at(slot + SIZE);
+    save(ptr, token);
+    save(ptr + 8, n);
+    vault::copy(ptr + 16, slot + URL, n);
+    token
+}
+fn prune(d: u64, all: bool) {
+    let mut ptr = RECORDS;
+    while ptr < RECORD_END {
+        let t = at(ptr);
+        if t != 0
+            && (d == 0
+                || (at(d + WEB_DOCS) != t
+                    && at(d + WEB_DOCS + 8) != t
+                    && at(d + WEB_DOCS + 16) != t))
+        {
+            vault::clear(ptr, 1024);
+        }
+        ptr = ptr + 1024;
+    }
     let mut slot = FIRST;
     while slot < END {
         let t = at(slot);
-        if t != 0 && !live(d, t) {
+        if t != 0 && (all || !live(d, t)) {
             if at(ACTIVE) == slot {
                 // Resume once for transport cleanup (including any pending
                 // TX completion). While cancelled cooperate never suspends.
@@ -142,12 +198,38 @@ fn prune(d: u64) {
     }
 }
 pub fn cancel() {
-    prune(0);
+    prune(0, true);
+}
+// Closing a window and disconnecting cancel jobs but preserve already
+// committed page origins for explicit reactivation on the same document.
+pub fn stop(proc: &Program) {
+    if proc.page(0) == 0 {
+        cancel();
+        return;
+    }
+    let d = proc.page(0);
+    prune(d, true);
 }
 
 pub fn enqueue(proc: &Program, t: u64, n: u64) -> u64 {
+    queue(proc, t, n, 0, 0, 0)
+}
+pub fn asset(proc: &Program, kind: u64, token: u64, budget: u64) -> u64 {
     let d = proc.page(0);
-    let url = proc.page(2);
+    if !(kind == 1 || kind == 2)
+        || token == 0
+        || budget == 0
+        || !net::online()
+        || at(d + WEB_KIND) != kind
+        || at(d + WEB_PROOF) != token
+    {
+        return 7;
+    }
+    queue(proc, at(d + ARG), at(d + LEN), kind, token, budget - 1)
+}
+fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u64 {
+    let d = proc.page(0);
+    let url = proc.page(if kind == 0 { 2 } else { WEB_URL_PAGE });
     if t == 0 || at(d + WEB_PENDING) != t || !live(d, t) || !valid(url, n) {
         return 2;
     }
@@ -155,7 +237,13 @@ pub fn enqueue(proc: &Program, t: u64, n: u64) -> u64 {
     if !secure && !starts(url, n, b"http://\0" as *const _ as u64, false) {
         return 2;
     }
-    prune(d);
+    prune(d, false);
+    if kind != 0 {
+        let ptr = record(token);
+        if ptr == 0 || !net::same_origin(ptr + 16, at(ptr + 8), url, n) {
+            return 7;
+        }
+    }
     let mut free = 0u64;
     let mut slot = FIRST;
     while slot < END {
@@ -173,6 +261,9 @@ pub fn enqueue(proc: &Program, t: u64, n: u64) -> u64 {
     save(SERIAL, at(SERIAL) + 1);
     save(free, t);
     save(free + ORDER, at(SERIAL));
+    save(free + KIND, kind);
+    save(free + ORIGIN, token);
+    save(free + REMAIN, left);
     save(free + SIZE, n);
     save(free + HTTPS, if secure { 1 } else { 0 });
     vault::copy(free + URL, url, n);
@@ -183,7 +274,7 @@ pub fn enqueue(proc: &Program, t: u64, n: u64) -> u64 {
 // Status zero is private to the broker and never sent to the app.
 pub fn poll(proc: &Program) -> Page {
     let d = proc.page(0);
-    prune(d);
+    prune(d, false);
     let mut next = at(ACTIVE);
     if next == 0 {
         let mut slot = FIRST;
@@ -210,6 +301,33 @@ pub fn poll(proc: &Program) -> Page {
                 n: at(slot + COUNT),
                 status: if status == 0 { 4 } else { status },
             };
+            let kind = at(slot + KIND);
+            save(d + WEB_GZIP, at(slot + GZIP));
+            save(d + WEB_KIND, kind);
+            if kind != 0 {
+                save(d + WEB_PROOF, at(slot + ORIGIN));
+                save(d + WEB_LEFT, at(slot + REMAIN));
+                transfer(proc, slot + BODY, page.n, WEB_BUFFER);
+                if page.status == 200 {
+                    if kind == 1 {
+                        say!(b"ZUNDER IMAGE RECEIVED\r\n\0");
+                    } else {
+                        say!(b"ZUNDER SCRIPT RECEIVED\r\n\0");
+                    }
+                } else {
+                    say!(b"ZUNDER ASSET REFUSED\r\n\0");
+                }
+                vault::clear(slot, STRIDE);
+                return page;
+            }
+            save(
+                d + WEB_PROOF,
+                if page.status == 200 && net::online() {
+                    bind(slot)
+                } else {
+                    0
+                },
+            );
             vault::copy(proc.page(2), slot + URL, at(slot + SIZE));
             save(d + LEN, at(slot + SIZE));
             save(d + TLS_OK, if secure { 1 } else { 0 });

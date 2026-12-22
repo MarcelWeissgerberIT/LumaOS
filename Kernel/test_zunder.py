@@ -17,8 +17,8 @@ from test_system import require
 
 
 SMALL = b'<p style="background:#147def">Second tab</p>'
-TAIL = b'<p style="background:#ab3456">End of 64 KiB</p>'
-BIG = b'<!--' + b'x' * (65536 - 7 - len(TAIL)) + b'-->' + TAIL
+TAIL = b'<p style="background:#ab3456">End of 256 KiB</p>'
+BIG = b'<!--' + b'x' * (262144 - 7 - len(TAIL)) + b'-->' + TAIL
 
 
 class Site(BaseHTTPRequestHandler):
@@ -109,10 +109,10 @@ def check(vm, server):
     desktop.expect_event(vm, server.release.set, f'BROWSER HTTP status=0xc8 bytes={len(SMALL):#x}')
     pixel(vm, '147def')
     require(server.paths == ['/wait', '/next'], 'Lost queued request')
-    desktop.expect_event(vm, lambda: vm.click(420, 230), 'BROWSER HTTP status=0xc8 bytes=0x10000')
+    desktop.expect_event(vm, lambda: vm.click(420, 230), 'BROWSER HTTP status=0xc8 bytes=0x40000')
     pixel(vm, 'ab3456')
     print(f'ZUNDER ASYNC PASS | Notes opened in {elapsed:.3f}s during a held HTTP reply, '
-          'queued tab and 64 KiB tail rendered independently')
+          'queued tab and 256 KiB tail rendered independently')
 
     for action, suffix in [(lambda: vm.key('esc'), 'esc'),
                            (lambda: vm.key('w', 'ctrl'), 'tab'),

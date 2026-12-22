@@ -2,7 +2,7 @@
 //! space, private data pages and a 64 KiB stack with a guard page.
 //! Calls are synchronous. Only svc #0 with x8=0 returns normally.
 //! EL1 never dereferences guest paths or guest addresses.
-use crate::app_abi::{SCRIPT_A_PROCESS, SCRIPT_B_PROCESS};
+use crate::app_abi::{SCRIPT_A_PROCESS, SCRIPT_B_PROCESS, WEB_BASE, WEB_EXTRA};
 use crate::ensure;
 use crate::memory::{read, write, Frames, PAGE};
 use crate::mmu::{self, CODE, USER_RW, USER_RX};
@@ -392,7 +392,7 @@ impl Program {
                 _ => 0u64,
             }
         };
-        let extra = if model && weights & (BLOCK - 1) != 0 {
+        let extra = if mode == BROWSER || (model && weights & (BLOCK - 1) != 0) {
             1u64
         } else {
             0
@@ -433,12 +433,23 @@ impl Program {
                 offset = offset + 8;
             }
             write(l2, l3 | TABLE);
+            if mode == BROWSER {
+                ensure(
+                    WEB_BASE == TOP
+                        && DATA + (WEB_EXTRA + 1 + STACK) * PAGE <= TOP
+                        && count - WEB_EXTRA <= 512,
+                    0xb49,
+                );
+                write(l2 + 8, tail | TABLE);
+            }
             let mut i = 0u64;
             while i < count {
-                write(
-                    l3 + (((DATA - CODE) >> 12) + i) * 8,
-                    frames.need(asid) | USER_RW,
-                );
+                let entry = if i < WEB_EXTRA {
+                    l3 + (((DATA - CODE) >> 12) + i) * 8
+                } else {
+                    tail + (i - WEB_EXTRA) * 8
+                };
+                write(entry, frames.need(asid) | USER_RW);
                 i = i + 1;
             }
             let mut cpu = 0u64;
@@ -511,6 +522,9 @@ impl Program {
     pub fn page(&self, n: u64) -> u64 {
         if self.ctx == 0 || n >= pages(self.mode()) {
             return 0;
+        }
+        if n >= WEB_EXTRA {
+            return unsafe { read(self.tail() + (n - WEB_EXTRA) * 8) & MASK };
         }
         unsafe { read(self.l3() + (((DATA - CODE) >> 12) + n) * 8) & MASK }
     }

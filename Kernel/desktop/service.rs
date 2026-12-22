@@ -144,6 +144,25 @@ impl Window {
                             styled(left, top, at + 24, n, c, style);
                         }
                     }
+                    WEB_BITMAP => {
+                        let w = arg & 65535;
+                        let h = (arg >> 16) & 65535;
+                        let offset = arg >> 32;
+                        // Only the three bounded, private bitmap areas are
+                        // readable. No guest address reaches the compositor.
+                        if self.proc.mode() == WEB_PROCESS
+                            && c < 3
+                            && w > 0
+                            && w <= avail
+                            && h > 0
+                            && y >= 149
+                            && y + h <= self.h - 60
+                            && offset + w * h <= 65536
+                        {
+                            let page = WEB_EXTRA + c * WEB_SLOT + WEB_PIXELS;
+                            crate::paint::bitmap(&self.proc, page, offset, left, top, w, h);
+                        }
+                    }
                     PULSE_CHART => {
                         let w = arg & 65535;
                         let h = (arg >> 16) & 65535;
@@ -646,6 +665,35 @@ impl Desktop {
         }
         1
     }
+    pub(super) fn browser_reply(&mut self, n: u64, status: u64, free: u64) {
+        let d = self.web.proc.page(0);
+        let kind = val(d + WEB_KIND);
+        let focus = self.front() == WEB;
+        if kind == 0 {
+            self.web.send(REPLY, n, status, focus, free);
+            return;
+        }
+        // Snapshot the permit before entering EL0. A response can request
+        // another asset in this exact batch, never a new page or origin.
+        let token = val(d + WEB_PROOF);
+        let left = val(d + WEB_LEFT);
+        set(d + WEB_RESULT, 0);
+        let op = self.web.send(WEB_ARRIVED, n, status, focus, free);
+        if op == WEB_ASSET {
+            let code = crate::browser::asset(&self.web.proc, kind, token, left);
+            if code != 0 {
+                set(d + WEB_LEFT, 0);
+                self.web.send(WEB_ARRIVED, 0, code, focus, free);
+            }
+        } else if val(d + WEB_RESULT) == 1 {
+            say!(b"ZUNDER IMAGE PASS\r\n\0");
+        } else if val(d + WEB_RESULT) == 2 {
+            say!(b"ZUNDER SCRIPT PASS\r\n\0");
+        } else {
+            say!(b"ZUNDER ASSET BLOCKED\r\n\0");
+        }
+    }
+
     pub(super) fn dispatch(
         &mut self,
         id: u64,
@@ -777,6 +825,22 @@ impl Desktop {
             say!(b" status=\0");
             crate::hex(reply);
             crate::newline();
+        } else if id == WEB && op == WEB_ASSET && self.front() == WEB {
+            // New optional network access requires a foreground gesture.
+            let kind = if ev == KEY && a == 134 {
+                2
+            } else if (ev == KEY && a == 135) || (ev == CLICK && b >= 154 && b < self.web.h - 60) {
+                1
+            } else {
+                0
+            };
+            let code = crate::browser::asset(&self.web.proc, kind, val(d + WEB_PROOF), 4);
+            if code != 0 {
+                set(d + WEB_LEFT, 0);
+                self.web.send(WEB_ARRIVED, 0, code, true, frames.free);
+                say!(b"ZUNDER ASSET BLOCKED\r\n\0");
+            }
+            return;
         } else if id == WEB
             && self.front() == WEB
             && op == WEB_CONNECT
@@ -790,7 +854,7 @@ impl Desktop {
                 || (arg == 0 && crate::browser::network() == 1))
         {
             if arg == 0 {
-                crate::browser::cancel();
+                crate::browser::stop(&self.web.proc);
                 say!(b"ZUNDER OFFLINE\r\n\0");
             } else {
                 say!(b"ZUNDER ONLINE\r\n\0");
@@ -801,6 +865,7 @@ impl Desktop {
             && op == FETCH
             && (ev == CLICK || (ev == KEY && (a == 13 || a == 140 || a == 142)))
         {
+            set(d + WEB_PROOF, 0);
             if arg == 0 {
                 let page = crate::browser::fetch(&self.web.proc, n, false);
                 reply = page.n;

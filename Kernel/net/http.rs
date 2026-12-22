@@ -1,7 +1,7 @@
 //! HTTP/1.1 uses explicit Connection: close and RFC 9112 message framing.
-//! No cookies, redirects, authentication or subresources.
+//! No cookies, authentication or automatic redirects.
 use super::*;
-const BODY: u64 = BASE + 0x50000;
+const BODY: u64 = RESPONSE + WINDOW;
 const HEAD_MAX: u64 = 8192;
 
 pub(super) struct Target {
@@ -159,7 +159,12 @@ impl Target {
             b" HTTP/1.1\r\nHost: \0" as *const _ as u64,
         );
         copy(p, self.host, self.authority);
-        p=append(p+self.authority,b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64);
+        let accept = if crate::browser::busy() {
+            b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: gzip, identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
+        } else {
+            b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
+        };
+        p = append(p + self.authority, accept);
         p - REQUEST
     }
 }
@@ -268,7 +273,34 @@ impl Reader {
             while last > start && space(b(last - 1)) {
                 last = last - 1;
             }
-            if text_eq(p, sep - p, b"content-length\0" as *const _ as u64) {
+            if text_eq(p, sep - p, b"content-type\0" as *const _ as u64) {
+                if at(MIME) != 0 {
+                    return 5;
+                }
+                let mut e = start;
+                while e < last && b(e) != 59 {
+                    e = e + 1;
+                }
+                while e > start && space(b(e - 1)) {
+                    e = e - 1;
+                }
+                let size = e - start;
+                let kind = if text_eq(start, size, b"image/png\0" as *const _ as u64)
+                    || text_eq(start, size, b"image/bmp\0" as *const _ as u64)
+                    || text_eq(start, size, b"image/x-ms-bmp\0" as *const _ as u64)
+                    || text_eq(start, size, b"image/gif\0" as *const _ as u64)
+                    || text_eq(start, size, b"image/jpeg\0" as *const _ as u64)
+                {
+                    1
+                } else if text_eq(start, size, b"text/javascript\0" as *const _ as u64)
+                    || text_eq(start, size, b"application/javascript\0" as *const _ as u64)
+                {
+                    2
+                } else {
+                    3
+                };
+                save(MIME, kind);
+            } else if text_eq(p, sep - p, b"content-length\0" as *const _ as u64) {
                 if self.len != LIMIT {
                     return 5;
                 }
@@ -281,10 +313,19 @@ impl Reader {
                     return 7;
                 }
                 self.chunked = true;
-            } else if text_eq(p, sep - p, b"content-encoding\0" as *const _ as u64)
-                && !text_eq(start, last - start, b"identity\0" as *const _ as u64)
-            {
-                return 7;
+            } else if text_eq(p, sep - p, b"content-encoding\0" as *const _ as u64) {
+                if at(ENCODING) != 0 {
+                    return 7;
+                }
+                if text_eq(start, last - start, b"identity\0" as *const _ as u64) {
+                    save(ENCODING, 1);
+                } else if crate::browser::busy()
+                    && text_eq(start, last - start, b"gzip\0" as *const _ as u64)
+                {
+                    save(ENCODING, 2);
+                } else {
+                    return 7;
+                }
             }
             p = stop + 2;
         }

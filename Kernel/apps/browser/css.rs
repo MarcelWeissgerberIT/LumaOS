@@ -212,8 +212,8 @@ fn same(p: u64, k: u64, n: u64, fold: bool) -> bool {
     true
 }
 fn hit(base: u64, k: u64, n: u64, meta: u64) -> bool {
-    let mut p = base + (meta & 65535);
-    let end = p + (meta >> 16);
+    let mut p = base + (meta & 0xfffff);
+    let end = p + (meta >> 20);
     while p < end {
         let start = skip(p, end);
         p = start;
@@ -247,8 +247,8 @@ pub(super) fn apply(ui: &App, tag: u64, n: u64, attrs: u64, end: u64, mut style:
             let len = get(rec + 8);
             let test = if byte(key) == 35 {
                 level == 2
-                    && (id >> 16) == len - 1
-                    && same(key + 1, body + (id & 65535), len - 1, false)
+                    && (id >> 20) == len - 1
+                    && same(key + 1, body + (id & 0xfffff), len - 1, false)
             } else if byte(key) == 46 {
                 level == 1 && len > 1 && hit(body, key + 1, len - 1, class)
             } else {
@@ -263,8 +263,8 @@ pub(super) fn apply(ui: &App, tag: u64, n: u64, attrs: u64, end: u64, mut style:
     }
     let inline = attr(body, attrs, end, ptr!(b"style\0"));
     if inline != 0 {
-        let p = body + (inline & 65535);
-        properties(ui.d + CACHE + 16, p, p + (inline >> 16));
+        let p = body + (inline & 0xfffff);
+        properties(ui.d + CACHE + 16, p, p + (inline >> 20));
         style = merge(style, get(ui.d + CACHE + 16), get(ui.d + CACHE + 24));
     }
     style

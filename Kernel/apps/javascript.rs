@@ -4,6 +4,8 @@
 use super::*;
 #[path = "javascript/parser.rs"]
 mod parser;
+#[path = "javascript/source.rs"]
+mod source;
 #[path = "javascript/values.rs"]
 mod values;
 
@@ -62,6 +64,9 @@ fn wipe(mut p: u64, end: u64) {
         p = p + 8;
     }
 }
+pub(super) fn on(ui: &App) -> bool {
+    get(ui.d + STATE) == ON
+}
 pub(super) fn reset(ui: &App) {
     wipe(ui.d + STATE, ui.d + 4096);
     wipe(ui.d + LIVE, ui.d + FIELD);
@@ -89,13 +94,17 @@ pub(super) fn badge(ui: &App) {
         return;
     }
     let state = get(ui.d + STATE);
-    let label = match state {
-        IDLE => web::JS_DISABLED.addr(),
-        ON => web::JS_ENABLED.addr(),
-        BUDGET => web::JS_TIME_LIMIT.addr(),
-        SPACE => web::JS_MEMORY_LIMIT.addr(),
-        EMPTY => web::NO_INLINE_JS.addr(),
-        _ => web::JS_BLOCKED.addr(),
+    let label = if assets::js_failed(ui) {
+        web::JS_REMOTE_FAILED.addr()
+    } else {
+        match state {
+            IDLE => web::JS_DISABLED.addr(),
+            ON => web::JS_ENABLED.addr(),
+            BUDGET => web::JS_TIME_LIMIT.addr(),
+            SPACE => web::JS_MEMORY_LIMIT.addr(),
+            EMPTY => web::NO_INLINE_JS.addr(),
+            _ => web::JS_BLOCKED.addr(),
+        }
     };
     let width = if ui.w < 700 { 149u64 } else { 205u64 };
     let x = ui.w - width - 211;
@@ -138,26 +147,11 @@ pub(super) fn close(mut p: u64, end: u64, name: u64, n: u64) -> u64 {
     }
     end
 }
-pub(super) fn script(ui: &App, mut at: u64, stop: u64, start: u64, end: u64) {
-    while at < stop && space(byte(at)) {
-        at = at + 1;
-    }
-    // Allow only a bare script tag or a single classic MIME type.
-    // Any additional attribute (including src) excludes the block.
-    if at != stop
-        && !eq(at, stop - at, ptr!(b"type=\"text/javascript\"\0"))
-        && !eq(at, stop - at, ptr!(b"type='text/javascript'\0"))
-    {
-        return;
-    }
-    let i = get(ui.d + SCRIPTS);
-    if i >= 16 {
-        set(ui.d + STATE, SPACE);
-        return;
-    }
-    set(ui.d + SCRIPT + i * 16, start);
-    set(ui.d + SCRIPT + i * 16 + 8, end);
-    set(ui.d + SCRIPTS, i + 1);
+pub(super) fn external(ui: &App, attrs: u64, stop: u64) -> u64 {
+    source::external(ui, attrs, stop)
+}
+pub(super) fn script(ui: &App, attrs: u64, stop: u64, start: u64, end: u64) {
+    source::register(ui, attrs, stop, start, end);
 }
 
 // Allow only leaf elements with an explicit id. Link targets, metadata
@@ -175,7 +169,7 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
         return;
     }
     let id = attr(ui.d + BODY, attrs, stop, ptr!(b"id\0"));
-    if id == 0 || id >> 16 > 64 {
+    if id == 0 || id >> 20 > 64 {
         return;
     }
     let mut last = start;
@@ -209,7 +203,7 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
 // Pass only data to line wrapping. New '<' and '&' characters never
 // reach the HTML parser. A binding is a small index, never a URL.
 pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
-    if get(ui.d + STATE) != ON {
+    if !on(ui) {
         return p;
     }
     let mut i = 0u64;
@@ -258,6 +252,9 @@ pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
 
 struct Engine {
     d: u64,
+    html_end: u64,
+    scripts: u64,
+    scripts_end: u64,
     p: u64,
     start: u64,
     end: u64,
@@ -282,13 +279,43 @@ impl Engine {
         self.fuel = self.fuel - n;
         self.err == 0
     }
+    // Inline source always lives in the active HTML slot. External source
+    // moves when closing a lower numbered tab, so retain relative offsets.
+    fn keep(&self, p: u64) -> u64 {
+        if self.scripts != 0 && p >= self.scripts && p <= self.scripts_end {
+            (1u64 << 32) | (p - self.scripts)
+        } else {
+            p
+        }
+    }
+    fn restore(&self, reference: u64) -> u64 {
+        if reference > MASK {
+            self.scripts + (reference & MASK)
+        } else {
+            reference
+        }
+    }
+    fn valid_span(&self, start: u64, end: u64) -> bool {
+        let inline = start >= self.d + BODY && end <= self.html_end;
+        let external = self.scripts != 0 && start >= self.scripts && end <= self.scripts_end;
+        start <= end && (inline || external)
+    }
     fn range(&mut self, start: u64, end: u64) {
-        if start < self.d + BODY || start > end || end > self.d + BODY + BODY_LIMIT {
+        if !self.valid_span(start, end) {
             self.fail(ERROR);
             return;
         }
         self.end = end;
-        self.seek(start);
+        // A UTF-8 BOM is valid at the start of a classic script.
+        if end - start >= 3
+            && byte(start) == 0xef
+            && byte(start + 1) == 0xbb
+            && byte(start + 2) == 0xbf
+        {
+            self.seek(start + 3);
+        } else {
+            self.seek(start);
+        }
         while self.err == 0 && self.tok != 0 {
             self.statement(0, true);
         }
@@ -329,6 +356,9 @@ pub(super) fn run(ui: &App, button: u64) {
     let d = ui.d;
     let mut js = Engine {
         d,
+        html_end: d + BODY + min(get(ui.s + SIZE), BODY_LIMIT),
+        scripts: assets::script_base(ui),
+        scripts_end: assets::script_end(ui),
         p: 0,
         start: 0,
         end: 0,
@@ -347,15 +377,7 @@ pub(super) fn run(ui: &App, button: u64) {
         if get(d + STATE) != 0 {
             js.fail(get(d + STATE));
         }
-        let count = get(d + SCRIPTS);
-        if count == 0 {
-            js.fail(EMPTY);
-        }
-        let mut i = 0u64;
-        while i < count && js.err == 0 {
-            js.range(get(d + SCRIPT + 16 * i), get(d + SCRIPT + 16 * i + 8));
-            i = i + 1;
-        }
+        js.execute();
     } else {
         if get(d + STATE) != ON || button > get(d + NODES) {
             return;
@@ -365,7 +387,7 @@ pub(super) fn run(ui: &App, button: u64) {
             return;
         }
         let globals = get(d + VARS);
-        js.range(get(node + 40), get(node + 48));
+        js.range(js.restore(get(node + 40)), js.restore(get(node + 48)));
         set(d + VARS, globals);
         // A click may shorten the page. Clamp the scroll position to the new
         // line count before the next draw.

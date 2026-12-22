@@ -281,7 +281,7 @@ impl Desktop {
     }
     fn close(&mut self, id: u64, frames: &mut Frames) {
         if id == WEB {
-            crate::browser::cancel();
+            crate::browser::stop(&self.web.proc);
             self.web.send(WEB_CANCEL, 0, 0, false, frames.free);
         }
         if is_script(id) {
@@ -361,7 +361,7 @@ impl Desktop {
             137 => crate::agent::stop(),
             139 => {
                 if crate::wifi::online() {
-                    crate::browser::cancel();
+                    crate::browser::stop(&self.web.proc);
                     self.web.send(WEB_CANCEL, 0, 0, false, frames.free);
                 }
                 crate::wifi::disconnect();
@@ -895,8 +895,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         } else {
             let page = crate::browser::poll(&ui.web.proc);
             if page.status != 0 {
-                let focus = ui.front() == WEB;
-                ui.web.send(REPLY, page.n, page.status, focus, frames.free);
+                ui.browser_reply(page.n, page.status, frames.free);
                 dirty = true;
             }
         }

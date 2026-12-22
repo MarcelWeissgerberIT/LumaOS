@@ -1,6 +1,6 @@
 //! Three documents share one EL0 process. Pages 0 to 2 hold active state,
 //! page 8 tracks tabs and page 9 holds forward history. Each tab has a
-//! private copy including JS bindings from page 10 and HTML from page 48.
+//! private copy including JS bindings from page 10 and HTML from page 96.
 //! Kernel events and drawing commands stay in place during tab switches.
 use super::*;
 const INDEX: u64 = 8 * 4096;
@@ -15,6 +15,9 @@ const TITLE_LEN: u64 = 224;
 const TAB_Y: u64 = 116;
 const MAX_TABS: u64 = 3;
 pub(super) const FORWARD: u64 = 9 * 4096;
+pub(super) fn index(ui: &App) -> u64 {
+    get(ui.d + INDEX)
+}
 fn addr(ui: &App, i: u64) -> u64 {
     ui.d + FIRST + i * SPAN
 }
@@ -50,6 +53,7 @@ pub(super) fn cancel_all(ui: &App) {
             } else {
                 addr(ui, i)
             };
+            assets::cancel(i);
             cancel_address(d);
             set(ticket(ui, i), 0);
         }
@@ -57,14 +61,14 @@ pub(super) fn cancel_all(ui: &App) {
     }
     set(ui.d + WEB_PENDING, 0);
 }
-fn move64(dst: u64, src: u64, n: u64) {
+pub(super) fn move64(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
     while i < n {
         set(dst + i, get(src + i));
         i = i + 8;
     }
 }
-fn erase(dst: u64, n: u64) {
+pub(super) fn erase(dst: u64, n: u64) {
     let mut i = 0u64;
     while i < n {
         set(dst + i, 0);
@@ -123,6 +127,8 @@ fn close(ui: &App, idx: u64) {
     if idx >= count {
         return;
     }
+    forms::close(ui, idx, count);
+    assets::close(ui, idx, count);
     if active != idx {
         save(ui);
     }

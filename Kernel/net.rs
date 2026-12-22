@@ -29,7 +29,9 @@ const OUT: u64 = BASE + 0x20000 + 12;
 const IN: u64 = BASE + 0x21000;
 const REQUEST: u64 = BASE + 0x22000;
 const RESPONSE: u64 = BASE + 0x30000;
-const WINDOW: u64 = 131072;
+const WINDOW: u64 = 524288;
+const MIME: u64 = STATE + 48;
+const ENCODING: u64 = STATE + 56;
 const OUR_IP: u64 = 0x0a00_020f;
 const GATEWAY: u64 = 0x0a00_0202;
 const DNS: u64 = 0x0a00_0203;
@@ -175,7 +177,7 @@ pub fn ram_bytes() -> u64 {
     }
     // Two queues and 32 receive buffers, then TX, input, request,
     // DNS, decoded body and encoded response buffer.
-    state + 6 * 4096 + 65536 + 4 * 4096 + 65536 + WINDOW
+    state + 6 * 4096 + 65536 + 4 * 4096 + crate::app_abi::BODY_LIMIT + WINDOW
 }
 pub fn status() -> u64 {
     at(STATUS)
@@ -191,6 +193,8 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     if crate::smp::id() != 0 {
         return 0;
     }
+    save(MIME, 0);
+    save(ENCODING, 0);
     let n = fetch(url, len, dst, cap);
     tls::wipe();
     // Clear only the private working copies. The device still owns the
@@ -201,7 +205,7 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
         p = p + 8;
     }
     p = RESPONSE;
-    while p < BASE + 0x60000 {
+    while p < BASE + 0xf0000 {
         save(p, 0);
         p = p + 8;
     }
@@ -245,7 +249,8 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
         return error(4);
     }
     let size = target.request();
-    let limit = if cap > 65536 { 65536 } else { cap };
+    let max = crate::app_abi::BODY_LIMIT;
+    let limit = if cap > max { max } else { cap };
     tcp::fetch(&target, size, dst, limit, modulus)
 }
 
@@ -255,4 +260,35 @@ pub(crate) use tcp::wire;
 /// 512 MiB. The destination holds 32 bytes of private kernel memory.
 pub(crate) fn digest(p: u64, n: u64, out: u64) {
     tls::digest(p, n, out);
+}
+
+// Validate the origin independently of both the EL0 URL resolver and
+// the mutable address bar. host is a bounded ASCII DNS name or IPv4.
+pub fn same_origin(a: u64, na: u64, b0: u64, nb: u64) -> bool {
+    let mut origin = http::Target::new();
+    let mut target = http::Target::new();
+    if !origin.parse(a, na)
+        || !target.parse(b0, nb)
+        || (origin.secure && !target.secure)
+        || (!origin.secure && target.secure)
+        || origin.port != target.port
+        || origin.name_len != target.name_len
+    {
+        return false;
+    }
+    let mut i = 0u64;
+    while i < origin.name_len {
+        if fold(b(origin.host + i)) != fold(b(target.host + i)) {
+            return false;
+        }
+        i = i + 1;
+    }
+    true
+}
+pub fn mime() -> u64 {
+    at(MIME)
+}
+
+pub fn gzip() -> bool {
+    at(ENCODING) == 2
 }

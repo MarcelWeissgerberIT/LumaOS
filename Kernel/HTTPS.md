@@ -1,6 +1,10 @@
-# HTTPS mit Zunder
+# HTTPS mit Zunder · LumaOS 0.10.3
 
-Ab LumaOS 0.10.2 prüft Zunder Zertifikatsketten im ARM64-Gast. Für unterstützte Webseiten genügen ein Netzwerkzugang und die [14 mitgelieferten Stammzertifikate](net/Roots.md). Der [TCP-Treiber](net/tcp.rs), der [TLS-Client](net/tls.rs) und der [HTTP-Parser](net/http.rs) laufen in LumaOS. Der Host stellt die Netzwerkverbindung bereit. Er terminiert die TLS-Verbindung nicht.
+[Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [Netzwerk](Netzwerk.md)
+
+## Deutsch
+
+Zunder prüft Zertifikatsketten im ARM64-Gast. Für unterstützte Webseiten genügen ein Netzwerkzugang und die [14 mitgelieferten Stammzertifikate](net/Roots.md). Der [TCP-Treiber](net/tcp.rs), der [TLS-Client](net/tls.rs) und der [HTTP-Parser](net/http.rs) laufen in LumaOS. Der Host stellt die Netzwerkverbindung bereit. Er terminiert die TLS-Verbindung nicht.
 
 **Experimenteller Stand.** Verwende nur Testdaten. Die Implementierung hat keine unabhängige Sicherheitsprüfung durchlaufen. Sie prüft weder Widerrufe über CRL oder OCSP noch Certificate Transparency. Die begrenzte Auswahl an Stammzertifikaten, Signaturverfahren und Verschlüsselungsverfahren schließt einen Teil der Webseiten aus.
 
@@ -19,7 +23,17 @@ python3 -B desktop.py --network
 
 Für den Kernelmonitor `python3 -B launch.py --monitor --network` aufrufen, **f** drücken und die vollständige Adresse `https://example.org/` eingeben. Die Meldung `BROWSER TLS1.3 CA PASS` bestätigt den TLS-Aufbau über ein Stammzertifikat. Der HTTP-Status folgt separat. Beispielsweise bedeutet `0xc8` HTTP 200. Auch ein Server mit gültigem Zertifikat kann eine Umleitung oder einen Fehler liefern. Zunder folgt Umleitungen nicht automatisch.
 
-**Datenschutz.** DNS-Abfrage, Zieladresse und Servername im TLS-Verbindungsaufbau bleiben sichtbar. Zunder wechselt bei einem TLS-Fehler nicht selbstständig auf HTTP. Eine ausdrücklich eingegebene `http://`-Adresse ist unverschlüsselt. [JavaScript](JavaScript.md) bleibt bis zur Freigabe mit **F7** deaktiviert.
+**Datenschutz.** DNS-Abfrage, Zieladresse und Servername im TLS-Verbindungsaufbau bleiben sichtbar. Zunder wechselt bei einem TLS-Fehler nicht selbstständig auf HTTP. Eine ausdrücklich eingegebene `http://`-Adresse ist unverschlüsselt.
+
+## Nachgeladene Inhalte und Suchanfragen
+
+Eine geprüfte HTTPS-Seite öffnet zunächst nur das Dokument. Im Desktop entscheidest du getrennt über weitere Anfragen.
+
+- Mit **F8** oder einem Klick auf einen aktiven Bildplatzhalter lädt Zunder bis zu vier [Bilder](Image.md) der Seite.
+- **F7** erlaubt [JavaScript](JavaScript.md) für dieses Dokument. Bis zu vier externe klassische Skripte mit insgesamt höchstens 64 KiB nach dem Entpacken können geladen werden. Der Interpreter hat keine Schnittstelle für eigene Netzabrufe.
+- Bei [GET-Formularen](Forms.md) zeigt der Browser vor dem Absenden die Zieladresse. Erst nach der Bestätigung über **Enter** oder **Los** geht die Anfrage an den Server. Auch bei HTTPS bleiben Suchbegriffe Teil der URL. Sie können im Verlauf und in Serverprotokollen auftauchen. Keine persönlichen Daten eingeben.
+
+Für diese Anfragen müssen HTTPS, Hostname und effektiver Port mit der Seite übereinstimmen. Ein zweiter freigegebener Dienst mit einem anderen Port zählt als andere Herkunft. Der [Ladedienst](browser/loader.rs) vergleicht Bild- und Skriptziele mit der gespeicherten Dokumentadresse. Jede HTTPS-Anfrage durchläuft einen neuen TLS-Verbindungsaufbau mit derselben Zertifikatsprüfung. Status 200 und ein unterstützter Medientyp sind für Bilder und externe Skripte erforderlich. Die HTTPS-Anzeige sagt nichts über die Vertrauenswürdigkeit des Seiteninhalts aus.
 
 ## Einen Dienst festlegen
 
@@ -66,7 +80,9 @@ Diese Tests benötigen keinen Internetzugang. Sie erstellen einen temporären Da
 - Im Kernelmonitor lädt der Gast die Ziele an Position eins und acht, lehnt einen unbekannten Port ab und wechselt zurück zum ersten Ziel. Ein weiterer Start vertauscht beide Zertifikate. Die Serverprotokolle dürfen nur die drei freigegebenen GET-Anfragen enthalten.
 - Zwei Abrufe mit einem einzelnen Pin prüfen getrennte Sitzungen. Die Antwortteile kommen in mehreren Schreibvorgängen. Die zweite Seite hat kein Längenfeld und erfordert ein authentifiziertes `close_notify`.
 - Ein abweichender Port, ein falscher SAN, ein anderes Zertifikat und Testzeiten vor oder nach der Gültigkeit dürfen keinen HTTP-Aufruf beim Server auslösen. Die Hostuhr bleibt unverändert.
-- Auf dem Desktop lädt der Browser eine Vergleichsseite, prüft einen zweiten Dienst in einem neuen Tab, lehnt einen unbekannten Port ab und lädt nach dem Tabwechsel die interaktive Seite vom ersten Dienst. Der Test vergleicht nach F7 und einem Mausklick den Bildschirminhalt mit den erwarteten Textzeilen. Beide Serverprotokolle werden auf die erwarteten GET-Anfragen geprüft.
+- Auf dem Desktop lädt der Browser eine Vergleichsseite, prüft einen zweiten Dienst in einem neuen Tab, lehnt einen unbekannten Port ab und lädt nach dem Tabwechsel die interaktive Seite vom ersten Dienst. Der Test vergleicht nach F7 und einem Mausklick den Bildschirminhalt mit den erwarteten Textzeilen. Anschließend lädt der Gast eine weitere HTTPS-Seite. Erst nach **F7** fordert er die externe Datei `/code.js` über TLS an. Der Test vergleicht die neue Textausgabe und prüft beide Serverprotokolle auf die erwarteten GET-Anfragen.
+
+Der [kombinierte Seitentest](test_zunder_assets.py) prüft Bilder, externe Skripte, gzip, Formularbestätigung und Abbruch getrennt davon über lokales HTTP.
 
 Für einen zusätzlichen [Desktop-Test mit Internetzugriff](test_zunder.py) `python3 -B test_zunder.py --public` ausführen. Er ruft `https://example.org/` und `https://www.rfc-editor.org/robots.txt` ab und erwartet in beiden Fällen die Prüfung per Stammzertifikat und HTTP 200. Die Erreichbarkeit und die Zertifikatsketten der Gegenstellen können sich ändern.
 
@@ -74,7 +90,7 @@ Für einen zusätzlichen [Desktop-Test mit Internetzugriff](test_zunder.py) `pyt
 
 | Bereich | Umfang |
 |---|---|
-| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 64 KiB Dokumentinhalt |
+| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 256 KiB Dokumentinhalt. Der Desktop akzeptiert ein einzelnes gzip-Element mit je maximal 256 KiB vor und nach dem Entpacken. Die Textkonsole fordert unkomprimierte Daten an. |
 | Protokoll | [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) mit `TLS_CHACHA20_POLY1305_SHA256`, ohne Sitzungswiederaufnahme, 0-RTT oder Protokollwechsel |
 | Schlüssel | [X25519](net/tls/x25519.rs) nach [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748.html), [HMAC und HKDF](net/tls/hash.rs) nach [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869.html), [ChaCha20-Poly1305](crypto.rs) nach [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439.html) |
 | Servernachweis | [CertificateVerify](net/tls/rsa.rs) mit [RSA-PSS](https://www.rfc-editor.org/rfc/rfc8017.html) und SHA-256 sowie ein gültiges Finished sind vor dem GET erforderlich. |
@@ -92,3 +108,11 @@ Die TLS-Daten beginnen im privaten Kernelbereich bei `0xc9000000`. Die Pin-Tabel
 | `0xa` | TLS ist nicht aktiv oder Ziel, Port, Zertifikatsprofil oder Zeit passen nicht zum Pin. |
 | `0xb` | Der TLS-Aufbau, die Zertifikatskette oder die Prüfung der Datensätze ist fehlgeschlagen. |
 | `0xc` | Der serielle WLAN-Pfad unterstützt in diesem Stand nur HTTP. |
+
+## English
+
+Start the desktop with `python3 -B desktop.py --network` in `Kernel`. Press **F9**, enter `example.org` and press **Enter**. The guest verifies TLS 1.3 using the [bundled roots](net/Roots.md) and a limited RSA certificate profile. A configured `--tls-pin HOST[:PORT]=FILE` switches the entire session to an exclusive list of up to eight pinned HTTPS targets. Pins do not restrict plain HTTP. Failed HTTPS requests never fall back to HTTP automatically.
+
+Every HTTPS request opens a fresh TLS connection, including [images](Image.md) requested with **F8**, external [scripts](JavaScript.md) requested with **F7** and confirmed [GET forms](Forms.md). These targets must use the page's scheme, host and effective port. Documents can be up to 256 KiB before and after gzip decompression on the desktop. URLs can remain in history and on the server. DNS and the TLS server name remain visible. Use test data only. The client lacks revocation checks and independent review.
+
+After building, `python3 -B test_zunder_tls.py` checks certificate chains and `python3 -B test_https.py` checks pins and guest rendering of inline and external JavaScript over TLS. Both run against local test servers. The separate `test_zunder_assets.py` fixture uses HTTP.

@@ -1,10 +1,10 @@
-# LumaOS 0.10.2 · ARM64-Kernel
+# LumaOS 0.10.3 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
-## Desktop 0.10.2
+## Desktop 0.10.3
 
-**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 64 KiB HTML.
+**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 256 KiB HTML. **F8** lädt Bilder und **F7** aktiviert JavaScript. [GET-Formulare](Forms.md) zeigen vor dem Versand die Zieladresse.
 
 Der [Update-Dienst](update/README.md#deutsch) prüft signierte ARM64-Gastabbilder und startet einen Kandidaten auf einer Kopie des Laufwerks. [Luma Code](Code.md#deutsch) bietet Markdown, LumaScript, [Rust](Rust.md) und lokale Git-Historien für Projekte mit mehreren Dateien. GitHub-Transfers laufen über Git auf dem Mac. Der [Mac-Starter](macos/README.md) übergibt das nutzbare Seitenverhältnis beim Start. Der frühere Apple-Testpfad bleibt separat.
 
@@ -142,7 +142,7 @@ Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite
 
 ## Apps, Systemagent und Decoder
 
-Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält für drei Tabs und die Seitensuche 384 KiB. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
+Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält 764 private Datenseiten (3.056 KiB) für drei Tabs, Formulare, Skripte und Bilddaten. 224 dieser Seiten dienen als temporärer Speicher zum Laden und Dekodieren. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
 
 Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
 
@@ -155,7 +155,7 @@ Für Bedienelemente mit dem Zeichenauftrag `CONTROL` prüft der Dienst, ob der M
 | Hilfe | Luma öffnen |
 | Dateien | Einträge im aktuellen Ordner verwalten und Dokumente zum Bearbeiten öffnen |
 | Luma | Den Systemagenten aufrufen, einen App-Vorschlag anfordern oder eine der übrigen Apps öffnen |
-| Zunder | Interne Seiten laden, HTML der Datei-App lesen und auf Eingabe HTTP oder [HTTPS](HTTPS.md) abrufen und [Inline-JavaScript](JavaScript.md) nach F7 ausführen |
+| Zunder | Interne Seiten und HTML der Datei-App lesen, HTTP und [HTTPS](HTTPS.md) abrufen, [Bilder](Image.md) mit F8 laden, [Skripte](JavaScript.md) mit F7 aktivieren und [GET-Formulare](Forms.md) nach Bestätigung absenden |
 
 Der [Agentendienst](agent.rs) prüft direkte Eingaben zuerst auf [LumaFLY-Befehle](agent/lumafly.rs). Gedächtnis und [Zeitplan](agent/fly_plan.rs) liegen auf dem verschlüsselten LumaFS. Die Desktop-App erhält nur die Daten für die Anzeige. Die [lokale Erkennung](agent/fly_learn.rs) prüft Vorlieben und Routinen mit einem eigenen [Sprachmodell](llm/README.md#local-relevance-model-for-LumaFLY). Der Zeitplan unterstützt bis zu acht Aufgaben und führt keine Shell-Befehle aus. Der [Ablaufplaner](agent/fly_flow.rs) verbindet Dateien, Notizen und Web über geprüfte lokale Ergebnisse.
 

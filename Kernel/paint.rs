@@ -806,3 +806,37 @@ macro_rules! label {
         crate::paint::text($x, $y, $msg as *const _ as u64, $color, 2)
     };
 }
+
+// Display precomposited RGB from bounded Zunder frames, even if an image
+// row crosses into a non-contiguous page. The caller validates the range.
+pub fn bitmap(
+    proc: &crate::program::Program,
+    first: u64,
+    offset: u64,
+    x: u64,
+    y: u64,
+    w: u64,
+    h: u64,
+) {
+    if x + w > WIDTH || y + h > HEIGHT {
+        return;
+    }
+    let mut at = offset;
+    let mut base = proc.page(first + (at >> 10));
+    let mut j = 0u64;
+    while j < h {
+        let mut dst = BACK + pix(x, y + j);
+        let mut i = 0u64;
+        while i < w {
+            if at & 1023 == 0 {
+                base = proc.page(first + (at >> 10));
+            }
+            let pair = unsafe { crate::memory::read(base + ((at & 1022) << 2)) };
+            set(dst, (pair >> ((at & 1) << 5)) & 0xffffff);
+            dst = dst + 4;
+            i = i + 1;
+            at = at + 1;
+        }
+        j = j + 1;
+    }
+}

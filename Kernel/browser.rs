@@ -11,7 +11,7 @@ use crate::{
 };
 
 mod loader;
-pub use self::loader::{busy, cancel, cooperate, enqueue, init, poll, ram_bytes};
+pub use self::loader::{asset, busy, cancel, cooperate, enqueue, init, poll, ram_bytes, stop};
 
 const STAGE: u64 = 0xcd00_0000;
 const TMP: u64 = STAGE + BODY_LIMIT;
@@ -54,9 +54,12 @@ fn starts(src: u64, n: u64, word: u64, exact: bool) -> bool {
     !exact || i == n
 }
 fn deliver(proc: &Program, src: u64, n: u64) {
+    transfer(proc, src, n, WEB_BODY_PAGE);
+}
+fn transfer(proc: &Program, src: u64, n: u64, first: u64) {
     let mut i = 0u64;
     while i < BODY_LIMIT {
-        let dst = proc.page(WEB_BODY_PAGE + (i >> 12));
+        let dst = proc.page(first + (i >> 12));
         let size = if n <= i {
             0
         } else if n >= i + 4096 {

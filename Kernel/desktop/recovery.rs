@@ -5,17 +5,19 @@ use super::*;
 use crate::memory::{read, write, PAGE};
 use crate::{pulse_watch as watch, vault};
 
-// 0xce10_0000..0xce16_0000. Only Web has pages after the drawing queue.
+// 0xcd40_0000..0xcd61_c000. Zunder keeps its documents, form fields,
+// script text and rendered images. Resource input and decode scratch
+// are disposable and must never be treated as live state on restart.
 // The request slot is empty when captured. Registers, stacks and page
 // tables belong to a single incarnation and never enter this buffer.
-const CHECKPOINT: u64 = 0xce10_0000;
+const CHECKPOINT: u64 = 0xcd40_0000;
 
 impl Window {
     // Keep edits across a user-requested replacement but discard pending
     // operations. No key, click, reply, fetch or file write is redelivered.
     pub(super) fn replace(&mut self, free: u64) -> bool {
         let pages = if self.proc.mode() == WEB_PROCESS {
-            WEB_PAGES
+            WEB_BUFFER
         } else {
             5
         };
@@ -55,6 +57,12 @@ impl Window {
         // must update the dirty bit. Only redeliver passive notifications.
         // Never repeat a key, click, script action or request to EL1.
         let d = self.proc.page(0);
+        if ev == WEB_ARRIVED {
+            write_cancel(d);
+            if self.proc.run() != 0 {
+                return false;
+            }
+        }
         if (ev == LOAD || ev == REPLY || ev == SHOW_INFO) && self.proc.run() != 0 {
             return false;
         }
@@ -98,7 +106,7 @@ impl Window {
 
     pub(super) fn run_event(&mut self, ev: u64) -> u64 {
         let id = self.proc.mode();
-        let pages = if id == WEB_PROCESS { WEB_PAGES } else { 5 };
+        let pages = if id == WEB_PROCESS { WEB_BUFFER } else { 5 };
         self.transfer_state(pages, false);
         let op = if self.proc.run() == 0 {
             unsafe { read(self.proc.page(0) + OP) }
@@ -113,4 +121,12 @@ impl Window {
 
 fn wipe_checkpoint(pages: u64) {
     vault::clear(CHECKPOINT, pages * PAGE);
+}
+
+// A failed decoder may have consumed part of an untrusted resource.
+// Drop the transfer rather than replaying that input on restart.
+fn write_cancel(d: u64) {
+    unsafe {
+        write(d + EVENT, WEB_CANCEL);
+    }
 }

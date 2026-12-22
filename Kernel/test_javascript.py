@@ -3,6 +3,7 @@
 Die einzige HTTP-Gegenstelle ist ein kurzlebiger lokaler Python-Server.
 Weder JavaScript-Hostbibliothek noch Zugriff auf den Browser-Speicher.
 """
+import gzip
 from html import escape
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -21,7 +22,8 @@ from test_system import require
 # Die Referenzzeilen werden als statisches HTML gerendert. Das Ergebnis
 # des dynamischen Knotens muss danach pixelgenau dieselbe Schrift zeigen.
 MARKS = ['Statisch', 'Wert 42', 'Wert 43', 'Wert 44', '<a>Text</a>', 'F7 JS aus',
-         'F7 JS an', 'JS blockiert', 'JS Grenze', 'JS Zeitlimit', 'Kein Inline-JS']
+         'F7 JS an', 'JS blockiert', 'JS Grenze', 'JS Zeitlimit', 'Kein Skript',
+         'JS nicht geladen']
 BASE = '<p id="out">Statisch</p><button id="inc">Plus</button>'
 JS = """<head><script>
     // Im Kopf, noch vor der Ausgabe
@@ -32,7 +34,7 @@ JS = """<head><script>
     var name = "Wert ";
 </script></head>""" + BASE + """
 <!-- <script>bad()</script> -->
-<script src="/extern.js">bad()</script>
+<script src="https://invalid.invalid/extern.js">bad()</script>
 <script type="application/json">bad()</script>
 <style>hidden</style>
 <script type="text/javascript">
@@ -51,8 +53,32 @@ WRITE = "document.getElementById('out').textContent="
 REF = ''.join(f'<p>{escape(s)}</p>' for s in MARKS)
 CASES = {
     '/ref': REF, '/ok': JS,
-    '/source': BASE + '<script src="/nie.js">' + WRITE + '7</script>'
-               '<!-- <script>bad()</script> --><script type="module">bad()</script>',
+    '/source': BASE + '<script src="https://invalid.invalid/never.js">' + WRITE + '7</script>'
+               '<!-- <script src="/comment.js">bad()</script> -->'
+               '<script type="module" src="/module.js">bad()</script>'
+               '<script src="/a.js" src="/b.js">bad()</script>'
+               '<script integrity="sha256-dummy" src="/untrusted.js">bad()</script>'
+               '<script async src="/async.js">bad()</script>',
+    '/bundle': BASE + '<script defer src="/later.js">bad()</script>'
+               '<script src=/early.js type="application/javascript" charset="UTF-8"></script>'
+               '<script>score++;</script>',
+    '/early.js': '\ufeffconst el = document.querySelector("#out"); let score=40;',
+    '/later.js': """score++;el.textContent="Wert "+score;
+        document.querySelector("#inc").onclick=()=>{
+            score++;
+            el.textContent="Wert "+score;
+        };""",
+    '/retry': BASE + '<script>' + WRITE + '"Wert 43";</script><script src="/retry.js"></script>',
+    '/retry.js': WRITE + '"Wert 42";',
+    '/rollback': BASE + '<script>' + WRITE + '"Wert 42";</script><script src="/blocked.js"></script>',
+    '/blocked.js': WRITE + '"Wert 43";fetch("/never");',
+    '/huge': BASE + '<script src="/big.js"></script>',
+    '/big.js': WRITE + '"Wert 42";' + ' ' * 65536,
+    '/unicode': BASE + """<script>
+        if ("é中🙂".length === 4) {
+            document.querySelector("#out").textContent="Wert 42";
+        }
+    </script>""",
     '/click': BASE + """<script>
         document.getElementById("inc").onclick = function() {
             document.getElementById("out").textContent = '<a>Text</a>';
@@ -63,6 +89,12 @@ CASES = {
         document.getElementById("inc").onclick = () => {for (;;) {}};
     </script>""",
 }
+# Four files use a single binding, a fifth must abort before any GET.
+for i, script in enumerate(['let sum=39;', 'sum++;', 'sum++;', WRITE + '"Wert " + (sum + 1);']):
+    CASES[f'/part{i}.js'] = script
+for n in (4, 5):
+    CASES[f'/parts{n}'] = BASE + ''.join(f'<script src="part{i}.js"></script>' for i in range(n))
+
 for path, code in {
     '/net': WRITE + "42; fetch('/never');",
     '/file': "document.location='file:///NOTE.MD';",
@@ -76,8 +108,9 @@ for path, code in {
     '/range': "let x=1000000000+1;",
 }.items():
     CASES[path] = BASE + '<script>' + code + '</script>'
-edge = '<script>' + WRITE + "'Wert 42';</script>"
-CASES['/edge'] = BASE.ljust(65536-len(edge)) + edge
+# Deliberately place the id as well as the script above the old 16-bit boundary.
+edge = BASE + '<script>' + WRITE + "'Wert 42';</script>"
+CASES['/edge'] = '<!--' + 'x' * (262144 - 7 - len(edge)) + '-->' + edge
 
 
 class Page(BaseHTTPRequestHandler):
@@ -86,9 +119,15 @@ class Page(BaseHTTPRequestHandler):
 
     def do_GET(self):
         self.server.urls.append(self.path)
-        body = CASES.get(self.path, 'Fehler').encode('ascii')
+        body = CASES.get(self.path, 'Fehler').encode('utf-8')
         self.send_response(200)
-        self.send_header('Content-Type', 'text/html')
+        kind = 'text/javascript; charset=UTF-8' if self.path.endswith('.js') else 'text/html'
+        if self.path == '/retry.js':
+            kind = 'text/plain' if self.server.urls.count(self.path) == 1 else 'application/javascript'
+        if self.path == '/later.js':
+            body = gzip.compress(body, mtime=0)
+            self.send_header('Content-Encoding', 'gzip')
+        self.send_header('Content-Type', kind)
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -179,11 +218,13 @@ def run(vm, http):
     load('/click')
     toggle()
     click('<a>Text</a>')
+    load('/unicode')
+    toggle('Wert 42')
     load('/edge')
     toggle('Wert 42')
     print('JS HTTP PASS | explicit opt-in, no state transfer, plain text, document boundary')
 
-    for path, state in [('/source', 'Kein Inline-JS'), ('/net', 'JS blockiert'),
+    for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
                         ('/html', 'JS blockiert'), ('/const', 'JS blockiert'),
                         ('/bad', 'JS blockiert'), ('/deep', 'JS Grenze'),
@@ -197,7 +238,43 @@ def run(vm, http):
     click('Statisch', 'JS Zeitlimit')
     load('/ok')
     toggle('Wert 42')
-    print('JS LIMITS PASS | no fetch, files, eval, innerHTML or external scripts, time and space bounds')
+    print('JS LIMITS PASS | no fetch, files, eval, innerHTML or cross-origin scripts, time and space bounds')
+
+    def scripts(paths, body='Wert 42', state='F7 JS an'):
+        sent.extend(paths)
+        marker = 'ZUNDER SCRIPT PASS' if state == 'F7 JS an' else 'ZUNDER ASSET BLOCKED'
+        desktop.expect_event(vm, lambda: vm.key('f7'), marker)
+        test(body, state)
+
+    load('/parts4')
+    test()
+    scripts([f'/part{i}.js' for i in range(4)])
+    load('/parts5')
+    toggle(state='JS nicht geladen')
+    load('/huge')
+    scripts(['/big.js'], 'Statisch', 'JS nicht geladen')
+    load('/rollback')
+    scripts(['/blocked.js'], 'Statisch', 'JS blockiert')
+    load('/retry')
+    test()
+    scripts(['/retry.js'], 'Statisch', 'JS nicht geladen')
+    scripts(['/retry.js'])
+    print('JS POLICY PASS | four files, fifth denied, size limit, atomic rollback, MIME rejection and retry')
+
+    vm.key('t', 'ctrl')
+    load('/bundle')
+    test()
+    scripts(['/later.js', '/early.js'])
+    click('Wert 43')
+    # Closing tab 1 shifts the active script's backing store into a new slot.
+    # Its event handler and identifiers must continue to refer to its own bytes.
+    vm.click(420, 230)
+    vm.key('w', 'ctrl')
+    test('Wert 43', 'F7 JS an')
+    click('Wert 44')
+    toggle(state='F7 JS aus')
+    click('Statisch', 'F7 JS aus')
+    print('JS EXTERNAL PASS | explicit F7, source order, defer, UTF-8, gzip, callbacks survive tab compaction')
 
 
 def main():

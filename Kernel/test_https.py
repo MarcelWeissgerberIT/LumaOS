@@ -27,11 +27,13 @@ const server=tls.createServer({
     if(!input.includes('\r\n\r\n')) return;
     const target=input.split(' ')[1];
     fs.appendFileSync('log',JSON.stringify([s.getProtocol(),s.getCipher().name,target])+'\n');
-    const page=target==='/ref' ? fs.readFileSync('ref.html','ascii') :
+    const page=target==='/remote' ? fs.readFileSync('remote.html','ascii') :
+        target==='/code.js' ? fs.readFileSync('code.js','ascii') :
+        target==='/ref' ? fs.readFileSync('ref.html','ascii') :
         target==='/js' ? fs.readFileSync('js.html','ascii') : '<h1>Privat &amp; Lokal</h1><p>TLS13 erfolgreich</p>';
     const hdr='HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nConnection: close\r\n';
     const length=target==='/again' ? '' : 'Content-Length: '+page.length+'\r\n';
-    const response=hdr+length+'\r\n'+page;
+    const response=(target==='/code.js'?hdr.replace('text/html','application/javascript'):hdr)+length+'\r\n'+page;
     s.write(response.slice(0,27));
     setTimeout(()=>s.end(response.slice(27)),10);
   });
@@ -78,6 +80,8 @@ def desktop_check(tmp, authority, cert, password):
     import test_javascript as js
     (tmp / 'ref.html').write_text(js.REF, encoding='ascii')
     (tmp / 'js.html').write_text(js.JS, encoding='ascii')
+    (tmp / 'remote.html').write_text(js.BASE + '<script src="/code.js">bad()</script>', encoding='ascii')
+    (tmp / 'code.js').write_text('document.getElementById("out").textContent="Wert 42";', encoding='ascii')
     peer = tmp / 'peer'
     peer.mkdir()
     alternate = certificate(peer, 'cert.pem')
@@ -119,9 +123,14 @@ def desktop_check(tmp, authority, cert, password):
             js.check(vm, ref, 'Wert 43', 'F7 JS an')
             if [json.loads(row)[2] for row in (peer / 'log').read_text().splitlines()] != ['/tab']:
                 raise RuntimeError('Unerwarteter GET im zweiten Tab')
-            if vm.log().count('BROWSER TLS1.3 PIN PASS') != 3:
+            vm.key('l', 'ctrl')
+            load('/remote')
+            js.check(vm, ref, 'Statisch', 'F7 JS aus')
+            desktop.expect_event(vm, lambda: vm.key('f7'), 'ZUNDER SCRIPT PASS')
+            js.check(vm, ref, 'Wert 42', 'F7 JS an')
+            if vm.log().count('BROWSER TLS1.3 PIN PASS') != 4:
                 raise RuntimeError('Authentifizierte Verbindungen fehlen')
-    print('HTTPS GUI PASS | F9, two pinned tabs, encrypted JS page, F7, button and pixel comparison')
+    print('HTTPS GUI PASS | F9, two pinned tabs, encrypted inline and external JS, F7, button and pixel comparison')
 
 
 def multiple(tmp, password):
@@ -209,7 +218,7 @@ def main():
                         uart.until(b'FREE FRAMES=0x7dfc', 5)
             desktop_check(tmp, authority, valid, password)
             log = [json.loads(row) for row in (tmp/'log').read_text().splitlines()]
-            expected = [['TLSv1.3', 'TLS_CHACHA20_POLY1305_SHA256', p] for p in ('/test','/again','/ref','/js')]
+            expected = [['TLSv1.3', 'TLS_CHACHA20_POLY1305_SHA256', p] for p in ('/test','/again','/ref','/js','/remote','/code.js')]
             if log != expected:
                 raise RuntimeError(f'Unerwarteter HTTPS-Verkehr {log!r}')
     print('HTTPS PASS | TLS 1.3, X25519, RSA-PSS, ChaCha20-Poly1305, SAN, pin, port, time, close_notify, reconnect')

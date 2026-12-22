@@ -1,22 +1,22 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.2
+# LumaOS 0.10.3
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Zunder, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.2/LumaOS-0.10.2-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.3/LumaOS-0.10.3-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
-**New in 0.10.2** · Press **F9** to open [Zunder](Kernel/Browser.md). Choose **Enable internet**, enter `example.org` and press **Enter**. Zunder uses HTTPS by default for domains. Switch to Notes or another tab while a page loads. Press **Esc** to stop the active request.
+**New in 0.10.3** · Press **F9** to open [Zunder](Kernel/Browser.md). Choose **Enable internet**, enter a domain and press **Enter**. Pages can now contain up to 256 KiB of HTML. **F8** loads [images](Kernel/Image.md) and **F7** enables [JavaScript](Kernel/JavaScript.md), including external files. Both commands keep requests on the page’s origin. [GET forms](Kernel/Forms.md) show the destination with your input before you confirm.
 
-![Zunder waiting for permission to go online](Desktop/Zunder-start.png)
+![Zunder showing a test page with a PNG chart, a scripted weather report and a search form](Desktop/Zunder-0.10.3.png)
 
 Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Create a project with `main.rs`, split the program into modules and run it using the [built-in Rust subset compiler](Kernel/Rust.md). Commit entire project trees and [transfer them to and from GitHub](Kernel/Code.md#github-transfer) with macOS Git while the VM is closed.
 
 ![Rust source in Luma Code](Desktop/LumaCode-Rust.png)
 
-[System → Updates](Kernel/update/README.md#english) delivers the signed guest kernel. Install the **full 0.10.2 Mac app** for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
+Already running the 0.10.2 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
 
 ![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
 
@@ -106,7 +106,7 @@ The [two built-in question-answering models](Kernel/llm/README.md) answer a smal
 
 - The [kernel](Kernel/README.md) schedules work on four virtual CPUs. The six built-in desktop apps run in separate unprivileged address spaces. The kernel mediates drawing, file access and agent actions.
 - [LumaFS](Kernel/LumaFS.md) stores the local disk. The editor supports 4 KiB of text and offers paged previews for larger files. The [desktop guide](Desktop/README.md) covers workspaces, tiling and keyboard shortcuts.
-- [Zunder](Kernel/Browser.md) runs its own Rust page renderer and [TLS 1.3 client](Kernel/HTTPS.md) inside LumaOS. The three tabs share one browser process and queue explicit requests on one connection at a time. Documents are limited to 64 KiB. Only a subset of RSA certificate chains, HTML, CSS and inline JavaScript is supported. There is no media loading, external JavaScript or form submission. Use test data only. The VM uses the host's network through QEMU after opt-in.
+- [Zunder](Kernel/Browser.md) runs its own Rust renderer, image decoders, gzip reader and [TLS 1.3 client](Kernel/HTTPS.md) inside LumaOS. Three tabs share one browser process and queue explicit requests. Support covers basic HTML, CSS, GET forms, up to four images and four classic script files per page. Complex web applications, sign-ins, POST and JavaScript modules remain unsupported. Only selected RSA certificate chains work. Use test data only.
 - The [Linux ABI](Kernel/linux/README.md) supports selected static ARM64 programs. The [Codex CLI](Kernel/linux/Codex.md) is a separate, optional download. The built-in project shell can run offline against a previewed folder with `python3 -B codex.py shell --project /absolute/path --git`. Git access is read-only. Some host-side diagnostics, approval dialogs and technical guides are still in German.
 - The [Apple Silicon boot target](Kernel/apple/README.md) has a separate firmware handoff test. Physical boot, native N1 Wi-Fi and the desktop on that target remain unverified.
 - The [agent console lab](Labor/Konsole/README.md) is a standalone offline demo for the host browser or terminal.

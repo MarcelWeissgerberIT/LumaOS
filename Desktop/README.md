@@ -106,9 +106,13 @@ Mit `fly script new Karte form` öffnest du ein Formular in einem eigenen Fenste
 
 Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.md Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
-**F9** öffnet [Zunder](../Kernel/Browser.md). Die Anleitungen und lokale HTML-Dateien bis 64 KiB kannst du offline lesen. Wähle **Internet aktivieren**, gib eine Domain ein und bestätige mit **Enter**. Zunder ergänzt [HTTPS](../Kernel/HTTPS.md) und lädt die Seite im Hintergrund. Mit **Strg+T** öffnest du einen weiteren Tab und mit **Strg+F** die Seitensuche. **Esc** stoppt einen laufenden Abruf. **F7** schaltet die [JavaScript-Teilmenge](../Kernel/JavaScript.md) für das aktuelle Dokument ein oder aus. Die virtuelle Netzwerkkarte nutzt die Verbindung des Macs, einschließlich [WLAN](../Kernel/Mac-WLAN.md).
+**F9** öffnet [Zunder](../Kernel/Browser.md). Die Anleitungen und lokale HTML-Dateien bis 256 KiB kannst du offline lesen. Wähle **Internet aktivieren**, gib eine Domain ein und bestätige mit **Enter**. Zunder ergänzt [HTTPS](../Kernel/HTTPS.md) und lädt die Seite im Hintergrund. Mit **Strg+T** öffnest du einen weiteren Tab und mit **Strg+F** die Seitensuche. **Esc** stoppt einen laufenden Abruf. **F7** schaltet die [JavaScript-Teilmenge](../Kernel/JavaScript.md) für das aktuelle Dokument ein oder aus. Die virtuelle Netzwerkkarte nutzt die Verbindung des Macs, einschließlich [WLAN](../Kernel/Mac-WLAN.md).
 
-![Zunder mit geprüfter HTTPS-Verbindung](Zunder-https.png)
+Auf einer Webseite lädt **F8** bis zu vier [Bilder](../Kernel/Image.md). **F7** kann auch externe klassische Skripte abrufen. Zunder beschränkt beide Abrufe auf dasselbe Protokoll, denselben Host und denselben Port wie die Seite. Bei einem [Suchformular](../Kernel/Forms.md) zeigt der erste Druck auf **Enter** die Adresse. Erst der zweite sendet die Suche. Verwende nur Testdaten.
+
+![Testseite mit Diagramm, Wetterbericht und Suchfeld in Zunder](Zunder-0.10.3.png)
+
+[Beispiel einer geprüften HTTPS-Verbindung](Zunder-https.png)
 
 ## Fenster
 

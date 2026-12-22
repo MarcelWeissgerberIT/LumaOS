@@ -80,8 +80,16 @@ pub(super) fn receive(ui: &App) {
     let n = get(s + EDIT_LEN);
     copy(d + 512, d, n);
     set(s + CURRENT, n);
-    set(s + SIZE, min(ui.a, BODY_LIMIT));
-    set(s + STATUS_CODE, ui.b);
+    let size = assets::unpack(ui, ui.d + BODY);
+    set(s + SIZE, min(size, BODY_LIMIT));
+    set(
+        s + STATUS_CODE,
+        if ui.b == 200 && ui.a > 0 && size == 0 {
+            7
+        } else {
+            ui.b
+        },
+    );
     set(s + SCROLL, 0);
     set(s + LAST, 0);
     set(s + EDIT, 0);
@@ -186,6 +194,7 @@ pub(super) fn cancel_address(d: u64) {
 pub(super) fn loading_input(ui: &App) {
     let home = ui.hit(110, 70, 78, 40);
     if home || ui.hit(ui.w - 100, 70, 80, 40) || ui.key(27) || ui.key(12) {
+        assets::cancel(tabs::index(ui));
         tabs::finish(ui);
         cancel_address(ui.d);
         if home || ui.key(12) {
@@ -371,6 +380,9 @@ pub(super) fn toolbar(ui: &App, rows: u64) -> bool {
         ui.control(ui.w - 100, 70, 80, 40, 12, 0xffe6db);
         ui.center(ui.w - 100, 83, 80, 0x993615, web::STOP.addr());
         tabs::draw(ui);
+        if assets::pending(ui) {
+            return false;
+        }
         ui.panel(18, 149, ui.w - 36, ui.h - 215, 8, INK);
         let y = (ui.h >> 1) + 35;
         ui.panel((ui.w >> 1) - 23, y - 25, 10, 10, 5, MINT);
@@ -447,7 +459,11 @@ pub(super) fn footer(ui: &App, rows: u64) {
         } else if net == 4 && !(n >= 7 && eq(ui.d + FIELD, 7, ptr!(b"luma://\0"))) {
             ui.small(30, y + 1, MINT, web::ENABLE_HINT.addr());
         } else if n >= 7 && eq(ui.d + FIELD, 7, ptr!(b"http://\0")) {
-            ui.label(30, y, 0xa54a21, web::HTTP_WARNING.addr());
+            if preview(ui) {
+                ui.small(30, y + 1, 0xa54a21, web::HTTP_CONFIRM.addr());
+            } else {
+                ui.label(30, y, 0xa54a21, web::HTTP_WARNING.addr());
+            }
         } else if preview(ui) {
             ui.small(30, y + 1, MINT, web::CONFIRM_DESTINATION.addr());
         } else {

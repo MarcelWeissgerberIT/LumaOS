@@ -1,4 +1,8 @@
-# LumaOS 0.10.2 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.3 · VirtIO-Netz, HTTP und HTTPS
+
+[Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md)
+
+## Deutsch
 
 Die Mac-App stellt im Finder ein virtuelles Netzwerkgerät bereit. Erst **F9 → Internet aktivieren** erlaubt Anfragen für die aktuelle Sitzung. Beim Quellstart ohne Optionen fehlt der Adapter. Die internen Seiten von [Zunder](Browser.md) und lokale HTML-Dateien aus [LumaFS](LumaFS.md) bleiben nutzbar. Die folgenden Befehle gelten im Verzeichnis `Kernel`.
 
@@ -11,7 +15,7 @@ Die Mac-App stellt im Finder ein virtuelles Netzwerkgerät bereit. Erst **F9 →
 | `python3 desktop.py --network --tls-host 10.0.2.2:8443 --tls-cert ./server.pem` | HTTP sowie HTTPS für genau das vorgegebene Ziel über VirtIO-Ethernet |
 | `python3 desktop.py --wifi-serial /dev/cu.usbserial-ESP32` | HTTP über ein externes ESP32-Modul mit ESP-AT. Den Gerätepfad anpassen. |
 
-**F9** öffnet Web. Die vollständige Adresse eingeben und mit **Enter** oder **Los** bestätigen. Für den Kernelmonitor `python3 launch.py --monitor` mit denselben Netzwerkoptionen starten. Dort **f** drücken und nach `URL>` die Adresse mit Enter bestätigen.
+**F9** öffnet Zunder. Die vollständige Adresse eingeben und mit **Enter** oder **Los** bestätigen. Für den Kernelmonitor `python3 launch.py --monitor` mit denselben Netzwerkoptionen starten. Dort **f** drücken und nach `URL>` die Adresse mit Enter bestätigen.
 
 `--zunder`, `--network`, `--mac-wifi` und `--wifi-serial` schließen sich aus. Auch der Dateiimport und -export über den Starter erfordern einen getrennten Start ohne Netzwerk. Um wieder offline zu arbeiten, die Netzwerkoptionen beim nächsten Start weglassen.
 
@@ -23,7 +27,7 @@ Die Mac-App stellt im Finder ein virtuelles Netzwerkgerät bereit. Erst **F9 →
 
 Der Zertifikatseintrag gilt nur für HTTPS. Er beschränkt HTTP-Abrufe nicht auf diesen Host. Ein HTTPS-Fehler führt zum Abbruch. Ein ausdrücklich bestätigter HTTP-Link wird weiterhin im Klartext geladen. Die Namensauflösung über DNS bleibt auch bei HTTPS unverschlüsselt.
 
-**WLAN** nutzt den zweiten seriellen Anschluss und ein [ESP-AT-Modul](wifi/README.md). Der Starter fragt Netzname und Kennwort verdeckt ab. Das Modul übernimmt Funk, WLAN-Anmeldung, DHCP, DNS und TCP. Der [WLAN-Client](wifi/http.rs) sendet HTTP/1.0 und unterstützt weder TLS noch Chunk-Kodierung. Ein HTTPS-Ziel wird bei bestehender WLAN-Verbindung mit Status 12 abgelehnt. Mit **F12** im Desktop oder **0** im Monitor die Verbindung vor dem Beenden trennen. Die interne WLAN-Hardware des Hostrechners wird über diesen Anschluss nicht angesteuert.
+**WLAN** nutzt den zweiten seriellen Anschluss und ein [ESP-AT-Modul](wifi/README.md). Der Starter fragt Netzname und Kennwort verdeckt ab. Das Modul übernimmt Funk, WLAN-Anmeldung, DHCP, DNS und TCP. Der [WLAN-Client](wifi/http.rs) sendet HTTP/1.0 und verarbeitet höchstens 64 KiB einschließlich des Antwortkopfs. TLS, Chunk-Kodierung, gzip und das Nachladen von Bildern und Skriptdateien stehen hier nicht zur Verfügung. Ein HTTPS-Ziel wird bei bestehender WLAN-Verbindung mit Status 12 abgelehnt. Mit **F12** im Desktop oder **0** im Monitor die Verbindung vor dem Beenden trennen. Die interne WLAN-Hardware des Hostrechners wird über diesen Anschluss nicht angesteuert.
 
 ## Lokalen Abruf ausprobieren
 
@@ -49,7 +53,7 @@ with HTTPServer(("127.0.0.1", 8080), Seite) as server:
 PY
 ```
 
-Im zweiten Terminal `python3 desktop.py --network` starten und in **Web** die Adresse `http://10.0.2.2:8080/` aufrufen. Alternativ `python3 launch.py --network --monitor` verwenden. Der Monitor gibt Status und Nutzlänge hexadezimal aus. `0xc8` entspricht HTTP 200.
+Im zweiten Terminal `python3 desktop.py --network` starten und in **Zunder** die Adresse `http://10.0.2.2:8080/` aufrufen. Alternativ `python3 launch.py --network --monitor` verwenden. Der Monitor gibt Status und Nutzlänge hexadezimal aus. `0xc8` entspricht HTTP 200.
 
 ## Wie der Gast eine Seite über VirtIO abruft
 
@@ -59,8 +63,8 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 2. Der Gast verwendet die [Standardadressen des QEMU-User-Netzes](https://www.qemu.org/docs/master/system/devices/net.html). Seine IPv4-Adresse ist `10.0.2.15/24`, das Gateway `10.0.2.2` und der DNS-Server `10.0.2.3`. ARP ermittelt die Adresse des nächsten Geräts. Es gibt keinen DHCP-Client.
 3. Bei einem Hostnamen stellt der [DNS-Client](net/dns.rs) eine IPv4-Anfrage über UDP. Er prüft Absender, Port, Anfragekennung und Frage. Komprimierte Namen folgen [RFC 1035, Abschnitt 4.1.4](https://www.rfc-editor.org/rfc/rfc1035.html#section-4.1.4). Höchstens 32 Rückverweise je Name und acht Alias-Schritte sind zulässig. Die Zieladresse muss in derselben Antwort enthalten sein.
 4. Der [TCP-Client](net/tcp.rs) übernimmt Verbindungsaufbau, Segmentgrenzen, Bestätigungen, begrenzte Wiederholungen und Verbindungsabbau. Er prüft Sequenznummern und Prüfsummen. Eine Lücke bestätigt er bis zum letzten zusammenhängenden Byte. Der Client beschränkt sich auf einen synchronen Abruf und implementiert eine Teilmenge von [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293.html).
-5. Bei HTTPS baut der [TLS-Client](net/tls.rs) für den einzelnen Abruf eine neue TLS-1.3-Verbindung auf. Er gleicht das Blattzertifikat mit der Vorgabe ab und prüft die Signatur des Servers. Erst nach erfolgreichem Verbindungsaufbau wird der HTTP-Abruf übertragen.
-6. Der [HTTP-Client](net/http.rs) sendet einen GET mit `Connection: close` und `Accept-Encoding: identity`. Er verarbeitet Antworten mit Längenfeld, begrenzter Chunk-Kodierung oder einem Verbindungsende als Abschluss. Im letzten Fall verlangt TLS eine authentifizierte Abschlussmeldung `close_notify`. Die Regeln für die Nachrichtenlänge stehen in [RFC 9112, Abschnitte 6 und 7](https://www.rfc-editor.org/rfc/rfc9112.html#section-6). Erst nach einer vollständigen Antwort mit Status 200 übergibt dieser Client den Inhalt an Web.
+5. Bei HTTPS baut der [TLS-Client](net/tls.rs) für den einzelnen Abruf eine neue TLS-1.3-Verbindung auf. Er prüft die Zertifikatskette oder das vorgegebene Blattzertifikat sowie die Signatur des Servers. Erst nach erfolgreichem Verbindungsaufbau wird der HTTP-Abruf übertragen.
+6. Der [HTTP-Client](net/http.rs) sendet einen GET mit `Connection: close`. Der Desktop bietet `Accept-Encoding: gzip, identity` an, der Kernelmonitor nur `identity`. Er verarbeitet Antworten mit Längenfeld, begrenzter Chunk-Kodierung oder einem Verbindungsende als Abschluss. Im letzten Fall verlangt TLS eine authentifizierte Abschlussmeldung `close_notify`. Die Regeln für die Nachrichtenlänge stehen in [RFC 9112, Abschnitte 6 und 7](https://www.rfc-editor.org/rfc/rfc9112.html#section-6). Nach einer vollständigen Antwort mit Status 200 übergibt der Client den Inhalt an Zunder. Der Browserprozess entpackt [gzip-Daten](Image.md#komprimierte-daten) im eigenen Adressraum. Fehlerhafte Prüfsummen oder übergroße Ausgaben führen zur Ablehnung des Inhalts, auch wenn der Server Status 200 geliefert hat.
 
 ## Umfang und Grenzen
 
@@ -69,13 +73,25 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 | URL | `http://` und `https://`, bis 512 Byte, druckbares ASCII ohne Leerzeichen und Benutzerinformationen |
 | Ziel | DNS-Name oder IPv4-Adresse, optionaler Port von 1 bis 65.535. Pfad und Suchparameter werden übertragen. Der Teil ab `#` bleibt lokal. |
 | HTTP-Kopf | Bis 8.192 Byte |
-| Dokument | Bis 65.536 Byte nach Entfernen der Chunk-Kodierung |
-| Empfangspuffer | Bis 131.072 Byte für die HTTP-Nachricht einschließlich Kopf und Chunk-Rahmen. Bei HTTPS zählen die entschlüsselten HTTP-Daten. |
+| Dokument | Bis 262.144 Byte nach Entfernen der Chunk-Kodierung und höchstens 262.144 Byte nach dem Entpacken von gzip |
+| Empfangspuffer | Bis 524.288 Byte für die HTTP-Nachricht einschließlich Kopf und Chunk-Rahmen. Bei HTTPS zählen die entschlüsselten HTTP-Daten. |
 | Netzwerk | Ein VirtIO-Netzgerät, IPv4, Ethernet ohne VLAN, keine IP-Fragmentierung |
-| Abrufe | Ein aktiver GET, drei Auftragsplätze, keine automatischen Weiterleitungen oder Unteranfragen |
-| Nicht unterstützt | IPv6, Cookies, HTTP-Authentifizierung, komprimierte Antworten und Nachladen von Medien |
+| Abrufe | Ein aktiver GET, drei Auftragsplätze, keine automatischen Weiterleitungen. Bilder und externe Skripte nur nach Freigabe. |
+| Nicht unterstützt | IPv6, Cookies, HTTP-Authentifizierung, POST, Brotli und mehrere verkettete gzip-Elemente |
 
-Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Die Anzeige einer Seite aktiviert keine Skripte. **F7** gibt im Desktop den [JavaScript-Interpreter](JavaScript.md) nur für das aktuelle Dokument frei. Skripte haben keinen Netzwerkzugriff. Beim Neuladen und beim Wechsel zu einer anderen Seite ist die Freigabe wieder aus.
+Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Mit **Esc** oder **Stopp** brichst du im Desktop den aktuellen Auftrag ab. Der Server kann bereits gesendete Anfragen trotzdem erhalten haben.
+
+## Welche Anfragen eine Seite auslöst
+
+Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die folgenden Aktionen betreffen das aktuelle Dokument und erlauben nur Ziele mit gleichem Protokoll, Host und effektivem Port. Der [Browser](apps/browser/assets/url.rs) löst relative Pfade gegen die geladene Adresse auf. Der Kernel prüft bei Bild- und Skriptabrufen zusätzlich die gespeicherte Herkunft.
+
+| Aktion | Zusätzliche GET-Anfragen |
+|---|---|
+| **F8** oder Klick auf einen aktiven Bildplatzhalter | Die ersten vier zulässigen [Bildquellen](Image.md) der Seite. Erneutes **F8** startet einen neuen Abruf. |
+| **F7** | Bis zu vier externe [JavaScript-Dateien](JavaScript.md) mit insgesamt bis zu 64 KiB nach dem Entpacken. Die Skriptausführung beginnt erst nach erfolgreichem Abruf. Skripte können selbst keine Netzwerkanfragen auslösen. |
+| [GET-Formular](Forms.md) | Erst **Enter** oder **Los** in der Vorschau löst die Anfrage aus. Die Werte werden Teil der URL. Keine vertraulichen Angaben eingeben. |
+
+Der [HTTP-Parser](net/http.rs) prüft für Bild- und Skriptanfragen den Medientyp. Bilder benötigen `image/png`, `image/jpeg`, `image/gif`, `image/bmp` oder `image/x-ms-bmp`. Für externe Skripte sind `text/javascript` und `application/javascript` vorgesehen. Zunder verarbeitet nur nicht leere Antworten mit Status 200 für diese Abrufe. Beim Neuladen oder Öffnen einer anderen Seite endet die Freigabe.
 
 ## Status im Kernelmonitor
 
@@ -98,8 +114,20 @@ Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage im
 
 ## Prüfungen
 
-Der [Netzwerktest](test_network.py) prüft den Offline-Start, einen normalen Aufruf, die Trennung von Anfrage und Fragment, Chunk-Kodierung mit Zusatzfeldern, einen Abschluss durch Verbindungsende, eine leere Seite und eine Seite mit genau 65.536 Byte. Zu große, fehlerhafte, unvollständige und komprimierte Antworten werden abgewiesen. Auf eine Weiterleitung folgt keine zweite Anfrage.
+Der [Netzwerktest](test_network.py) prüft den Offline-Start, einen normalen Aufruf, die Trennung von Anfrage und Fragment, Chunk-Kodierung mit Zusatzfeldern, einen Abschluss durch Verbindungsende, eine leere Seite und eine Seite mit genau 262.144 Byte. Der Kernelmonitor weist zu große, fehlerhafte, unvollständige und gzip-kodierte Antworten ab. Auf eine Weiterleitung folgt keine zweite Anfrage.
 
 Ein zweiter Teil verbindet QEMU über ein lokales Socketpaar mit einer synthetischen Gegenstelle. Dafür gibt es keinen Weg zum öffentlichen Netz. Er prüft eine komprimierte DNS-Antwort mit Alias, eine unzulässige Rückreferenz, das Routing zu einer Adresse außerhalb des Gastsubnetzes, einen abgewiesenen Verbindungsaufbau, ein verlorenes erstes SYN, eine kleine maximale Segmentgröße, eine fehlerhafte Prüfsumme, doppelte, überlappende und vertauschte Segmente sowie den Überlauf einer 32-Bit-Sequenznummer.
 
+Auf dem Desktop prüft [`test_zunder_assets.py`](test_zunder_assets.py) eine lokale Wetterseite mit gzip-kodiertem HTML, PNG und externem Skript. Der Test vergleicht Pixel im Gast sowie die angeforderten Pfade und prüft Formularbestätigung, JPEG, Transparenz, Herkunft, Medientyp, Abbruch, fehlerhafte gzip-Prüfsummen und Größenlimits. Nach dem Trennen und erneuten Freigeben des Internets prüft er auch den wiederholten Bildabruf. Weitere Tests prüfen [GET-Formulare](test_forms.py), [Skripte](test_javascript.py) und [Tabwechsel mit einem 256-KiB-Dokument](test_zunder.py).
+
 Der [HTTPS-Test](test_https.py) verwendet lokale TLS-Server mit temporären Zertifikaten und prüft unter anderem die Bindung an Host, Port, Zertifikat und Gültigkeitszeitraum. Der [WLAN-Test](test_wlan.py) nutzt ein simuliertes ESP-AT-Modul am virtuellen seriellen Anschluss. Diese Tests benötigen weder eine öffentliche Website noch ein physisches Funknetz.
+
+## English
+
+From `Kernel`, use `python3 -B desktop.py --zunder` for a guest network adapter that stays offline until you select **F9 → Enable internet**. The `--network` option enables VirtIO networking at startup. A source launch without network options stays offline. The guest handles IPv4, DNS, TCP, HTTP and [TLS](HTTPS.md). QEMU provides the virtual network. Its host gateway is `10.0.2.2`.
+
+Zunder sends one HTTP/1.1 GET per connection. Three tab slots share one active transfer. The desktop supports up to 256 KiB per document before and after gzip decompression. The kernel monitor accepts uncompressed responses only. The separate ESP-AT path uses HTTP/1.0 and allows up to 64 KiB including headers.
+
+**F8** requests up to four [images](Image.md). **F7** enables [scripts](JavaScript.md) for the page and can request up to four external files totaling 64 KiB after decompression. [GET forms](Forms.md) require confirmation in the address preview. These targets must match the document's scheme, host and effective port. Avoid private information in query strings. **Esc** stops a pending transfer. Zunder does not follow redirects automatically.
+
+After building, run `python3 -B test_network.py` for the monitor and transport tests, then `python3 -B test_zunder_assets.py` for the desktop page, image, script, form and cancellation checks. Neither requires public internet access.

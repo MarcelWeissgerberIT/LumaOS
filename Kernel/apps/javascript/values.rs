@@ -74,7 +74,17 @@ impl Engine {
                     _ => return self.fail(ERROR),
                 };
             }
-            if c >= 127 || (c < 32 && c != 9 && c != 10 && c != 13) {
+            if c >= 128 {
+                let scalar = utf8::decode(p, end - p);
+                if scalar.len == 1 {
+                    return self.fail(ERROR);
+                }
+                copy(buf + n, p, scalar.len);
+                n = n + scalar.len;
+                p = p + scalar.len;
+                continue;
+            }
+            if c == 127 || (c < 32 && c != 9 && c != 10 && c != 13) {
                 return self.fail(ERROR);
             }
             put(buf + n, c);
@@ -83,6 +93,24 @@ impl Engine {
         }
         self.mem = self.mem - (end - start - n);
         text(buf, n)
+    }
+    // JavaScript measures string length in UTF-16 code units even though
+    // both the source and our string storage are UTF-8.
+    pub(super) fn units(&mut self, v: u64) -> u64 {
+        if v < STR {
+            return self.fail(ERROR);
+        }
+        if !self.tick(size(v)) {
+            return ZERO;
+        }
+        let mut i = 0u64;
+        let mut n = 0u64;
+        while i < size(v) {
+            let ch = utf8::decode((v & MASK) + i, size(v) - i);
+            n = n + if ch.code > 65535 { 2 } else { 1 };
+            i = i + ch.len;
+        }
+        ZERO + n
     }
     pub(super) fn string(&mut self, v: u64) -> u64 {
         if v >= STR {
@@ -195,7 +223,13 @@ impl Engine {
         while i > 0 {
             i = i - 1;
             let at = self.d + VAR + i * 32;
-            if same(p, n, get(at), get(at + 8)) {
+            let name = self.restore(get(at));
+            let bytes = get(at + 8);
+            if bytes > 64 || !self.valid_span(name, name + bytes) {
+                self.fail(ERROR);
+                return 0;
+            }
+            if same(p, n, name, bytes) {
                 return at;
             }
         }
@@ -212,11 +246,33 @@ impl Engine {
             return;
         }
         let at = self.d + VAR + i * 32;
-        set(at, p);
+        set(at, self.keep(p));
         set(at + 8, n);
         set(at + 16, v);
         set(at + 24, if constant { 1 } else { 0 });
         set(self.d + VARS, i + 1);
+    }
+    // Deliberately support only a simple #identifier. Complex selectors
+    // cannot select controls, the address field or browser chrome.
+    pub(super) fn select_id(&mut self, v: u64) -> u64 {
+        let p = v & MASK;
+        if v < STR || size(v) < 2 || byte(p) != 35 {
+            return self.fail(ERROR);
+        }
+        let mut i = 1u64;
+        while i < size(v) {
+            let c = byte(p + i);
+            if !(c == 95
+                || c == 45
+                || (c >= 65 && c <= 90)
+                || (c >= 97 && c <= 122)
+                || (i > 1 && c >= 48 && c <= 57))
+            {
+                return self.fail(ERROR);
+            }
+            i = i + 1;
+        }
+        self.lookup(text(p + 1, size(v) - 1))
     }
     pub(super) fn lookup(&mut self, v: u64) -> u64 {
         if v < STR {
@@ -225,7 +281,7 @@ impl Engine {
         let mut i = 0u64;
         while i < get(self.d + NODES) {
             let id = get(self.d + DOM + i * 64);
-            if same(v & MASK, size(v), self.d + BODY + (id & 65535), id >> 16) {
+            if same(v & MASK, size(v), self.d + BODY + (id & 0xfffff), id >> 20) {
                 return NODE + i;
             }
             i = i + 1;

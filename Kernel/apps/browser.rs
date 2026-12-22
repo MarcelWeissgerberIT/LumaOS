@@ -1,14 +1,20 @@
-//! Zunder runs in EL0. Pages 32 through 47 hold the active document.
+//! Zunder runs in EL0. Pages 32 through 95 hold the active document.
 //! Visible lines store only offsets into that document.
-//! F7 enables inline scripts. Additional resources require user action.
+//! F7 enables classic scripts. F8 requests images on the same origin.
 use super::*;
 use crate::text::web;
+#[path = "browser/assets.rs"]
+mod assets;
 #[path = "browser/controls.rs"]
 mod controls;
 #[path = "browser/css.rs"]
 mod css;
 #[path = "browser/find.rs"]
 mod find;
+#[path = "browser/forms.rs"]
+mod forms;
+#[path = "browser/image.rs"]
+mod image;
 #[path = "javascript.rs"]
 mod javascript;
 #[path = "browser/start.rs"]
@@ -95,7 +101,7 @@ fn attr(body: u64, mut p: u64, end: u64, name: u64) -> u64 {
                 p = p + 1;
             }
             if link && p > start && p - start <= URL_LIMIT && (q == 0 || p < end) {
-                return ((p - start) << 16) | (start - body);
+                return ((p - start) << 20) | (start - body);
             }
             if q != 0 && p < end {
                 p = p + 1;
@@ -412,6 +418,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     } else {
         30u64
     };
+    let mut form = forms::Scope::new(ui, mode, rows);
     let mut line = Layout {
         row: 0,
         margin,
@@ -516,6 +523,9 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                             css::sheet(ui, p, last);
                         }
                     }
+                    if mode == 4 && script {
+                        assets::discover(ui, 2, attrs, stop);
+                    }
                     if mode == 1 && script {
                         javascript::script(ui, attrs, stop, p, last);
                     }
@@ -527,6 +537,12 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     continue;
                 }
             }
+            if mode == 4 {
+                if !close && eq(start, n, ptr!(b"img\0")) {
+                    assets::discover(ui, 1, attrs, stop);
+                }
+                continue;
+            }
             if mode == 2 {
                 continue;
             }
@@ -535,6 +551,15 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             } else if hide != 0 {
                 continue;
             } else {
+                let after = form.tag(ui, &mut line, start, n, attrs, stop, close, p, end);
+                if after != 0 {
+                    p = after;
+                    continue;
+                }
+                if !close && eq(start, n, ptr!(b"img\0")) {
+                    assets::paint(ui, &mut line, attrs, stop);
+                    continue;
+                }
                 let link = eq(start, n, ptr!(b"a\0"));
                 let heading = n == 2
                     && (byte(start) | 32) == 104
@@ -642,7 +667,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             }
             continue;
         }
-        if hide == 0 && mode != 2 {
+        if hide == 0 && mode != 2 && mode != 4 {
             let ch = next_text(p, end);
             c = ch.code;
             p = p + ch.len - 1;
@@ -670,8 +695,8 @@ fn request(ui: &App, n: u64) {
     ui.request(FETCH, ticket, n);
 }
 fn link(ui: &App, meta: u64) {
-    let n = (meta >> 16) & 65535;
-    let offset = meta & 65535;
+    let n = (meta >> 20) & 4095;
+    let offset = meta & 0xfffff;
     if n == 0 || n > URL_LIMIT || n + offset > get(ui.s + SIZE) || n + offset > BODY_LIMIT {
         return;
     }
@@ -856,7 +881,11 @@ pub fn update(ui: &App) {
     let off = get(s + SCROLL);
     let home_click = ui.ev == CLICK && start::visible(ui);
     if ui.ev == REPLY || ui.ev == LOAD {
+        assets::reset(ui);
+        forms::reset(ui);
         receive(ui);
+    } else if ui.ev == WEB_ARRIVED {
+        assets::arrived(ui);
     } else if ui.ev == DRAW {
         draw(ui, rows);
     } else if network_click(ui) {
@@ -865,10 +894,16 @@ pub fn update(ui: &App) {
         if !tabs::handle(ui) {
             loading_input(ui);
         }
-    } else if find::handle(ui, rows) || tabs::handle(ui) || navigation(ui, rows) {
+    } else if forms::handle(ui, rows)
+        || find::handle(ui, rows)
+        || tabs::handle(ui)
+        || navigation(ui, rows)
+    {
         return;
+    } else if ui.key(135) {
+        assets::begin(ui, 1);
     } else if ui.key(134) {
-        javascript::run(ui, 0);
+        assets::begin(ui, 2);
         set(s + SCROLL, 0);
     } else if ui.key(141) && off > 0 {
         set(s + SCROLL, off - 1);
@@ -888,6 +923,9 @@ pub fn update(ui: &App) {
         let meta = get(s + ROWS + line * 8);
         let x = get(s + ROW_X + line * 8);
         if meta != 0 && ui.a >= x && ui.a < x + (meta >> 32) {
+            if assets::click(ui, meta) {
+                return;
+            }
             if (meta & 0xffffffff) < 65536 {
                 javascript::run(ui, meta & 65535);
             } else {

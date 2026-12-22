@@ -87,11 +87,20 @@ impl Engine {
                     if k == 92 {
                         self.p = self.p + 1;
                     }
-                    if self.p >= self.end || byte(self.p) < 32 || byte(self.p) > 126 {
+                    if self.p >= self.end || byte(self.p) < 32 || byte(self.p) == 127 {
                         self.fail(ERROR);
                         return;
                     }
-                    self.p = self.p + 1;
+                    if byte(self.p) >= 128 {
+                        let scalar = utf8::decode(self.p, self.end - self.p);
+                        if scalar.len == 1 || k == 92 {
+                            self.fail(ERROR);
+                            return;
+                        }
+                        self.p = self.p + scalar.len;
+                    } else {
+                        self.p = self.p + 1;
+                    }
                 }
                 if self.p == self.end {
                     self.fail(ERROR);
@@ -184,14 +193,19 @@ impl Engine {
     }
     fn reference(&mut self, depth: u64, run: bool) -> u64 {
         self.need(46);
-        if !self.named(ptr!(b"getElementById\0")) {
+        let selector = self.named(ptr!(b"querySelector\0"));
+        if !selector && !self.named(ptr!(b"getElementById\0")) {
             return self.fail(ERROR);
         }
         self.need(40);
         let id = self.expr(depth + 1, 1, run);
         self.need(41);
         if run && self.err == 0 {
-            self.lookup(id)
+            if selector {
+                self.select_id(id)
+            } else {
+                self.lookup(id)
+            }
         } else {
             ZERO
         }
@@ -253,10 +267,7 @@ impl Engine {
                 }
             } else if self.named(ptr!(b"length\0")) {
                 if run {
-                    if v < STR {
-                        return self.fail(ERROR);
-                    }
-                    v = ZERO + size(v);
+                    v = self.units(v);
                 }
             } else {
                 return self.fail(ERROR);
@@ -345,8 +356,8 @@ impl Engine {
                 self.fail(ERROR);
                 return;
             }
-            set(node + 40, start);
-            set(node + 48, end);
+            set(node + 40, self.keep(start));
+            set(node + 48, self.keep(end));
         }
     }
     fn action(&mut self, depth: u64, run: bool) {
