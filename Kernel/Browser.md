@@ -1,21 +1,24 @@
-# Zunder · Der Browser in LumaOS 0.10.3
+# Zunder · Der Browser in LumaOS 0.10.4
 
-[Deutsch](#deutsch) · [English](#english) · [Bilder](Image.md) · [Formulare](Forms.md) · [JavaScript](JavaScript.md)
+[Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [JavaScript](JavaScript.md)
 
 ## Deutsch
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.3** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.4** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
-Zunder öffnet zunächst nur die angeforderte Seite. Für weitere Inhalte entscheidest du bei jedem neuen Dokument selbst.
+Zunder lädt zunächst das Dokument und verwendet dessen eingebettete Stile. **Strg+S** holt bei Bedarf die externen Stylesheets. Bilder und Skripte gibst du getrennt frei. Bei HTTPS kann die Seite bereits beim Öffnen [Cookies](Sessions.md) setzen. Verwende für die experimentelle Anmeldung nur Testdaten.
 
 | Auf der Webseite | Bedienung |
 |---|---|
+| Gestaltung | **Strg+S** oder die CSS-Schaltfläche unten lädt die Stylesheets der aktuellen Seite. |
 | Bilder | **F8** oder ein Klick auf einen aktiven Bildplatzhalter lädt bis zu vier Bilder der Seite. |
 | Suchformular | Klicke ins Feld, gib einen Suchbegriff ein und drücke **Enter**. Prüfe die Zieladresse. Erst ein weiteres **Enter** oder **Los** sendet die Anfrage. |
+| Anmeldung | Fülle das POST-Formular einer geprüften HTTPS-Seite aus. **Enter** öffnet die Vorschau. Prüfe das Ziel und bestätige mit **Senden** oder **Enter**. |
+| Cookies löschen | **Strg+K** löscht die Cookies aller Tabs und stoppt laufende Anfragen. |
 | Skripte | **F7** erlaubt eingebettete Skripte und lädt unterstützte externe Skriptdateien. Erneutes **F7** setzt die ausgeführten Skripte zurück. |
 | Laufenden Abruf abbrechen | **Esc** oder **Stopp**. Schon gesendete Anfragen bleiben beim Server. |
 
@@ -36,7 +39,7 @@ Auch die Tastenkürzel unter den Karten lassen sich anklicken. Mit **Strg+L** ma
 
 ## Tabs, Eingabe und Suche
 
-Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel wechselt zwischen ihnen. Jeder Tab behält sein Dokument, geladene Bilder, Formulareingaben, Skriptzustand, Scrollposition und Verlauf. Beim Wechsel wird keine Seite erneut abgerufen.
+Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel wechselt zwischen ihnen. Jeder Tab behält sein Dokument, Stylesheets, Bilder, GET-Eingaben, Skriptzustand, Scrollposition und Verlauf. Beim Tabwechsel löscht Zunder die POST-Eingaben. Alle Tabs teilen sich den Cookie-Speicher. Beim Wechsel wird keine Seite erneut abgerufen.
 
 | Aufgabe | Bedienung |
 |---|---|
@@ -67,7 +70,7 @@ Unter [Netzwerk](Netzwerk.md) stehen die Startbefehle und ein Beispielserver fü
 Ein Klick auf einen internen Link öffnet die Anleitung sofort. Ein externes Ziel erscheint zunächst zur Prüfung. Ein Klick in die Adresszeile oder die Rücktaste verwirft die Vorschau. Lange Ziele zeigt Zunder über dem Dokument an. Falls das Ziel nicht vollständig in die Vorschau passt, vor dem Bestätigen das Fenster vergrößern. Auch ein Link in einer lokalen Datei löst erst mit **Enter** oder **Los** einen Netzabruf aus.
 
 - Einfache relative Weblinks behalten Protokoll, Host und Port der geladenen Seite bei. Unterstützt sind Pfade ab dem aktuellen Verzeichnis und ab dem Serverstamm. Ein Link aus einer lokalen Datei ins Netz braucht eine vollständige Adresse.
-- Bei einer absoluten Adresse vor dem Bestätigen das Protokoll prüfen. Ein ausdrücklich gewählter `http://`-Link bleibt auch nach einer HTTPS-Seite unverschlüsselt. Bei einem TLS-Fehler gibt es keinen automatischen Wechsel auf HTTP. Zunder folgt Weiterleitungen ebenfalls nicht automatisch.
+- Bei einer absoluten Adresse vor dem Bestätigen das Protokoll prüfen. Ein ausdrücklich gewählter `http://`-Link bleibt auch nach einer HTTPS-Seite unverschlüsselt. Bei einem TLS-Fehler gibt es keinen automatischen Wechsel auf HTTP. Bei GET folgt Zunder keiner Weiterleitung. Für einen bestätigten HTTPS-POST gibt es eine [eng begrenzte Ausnahme](#anmeldung-und-sitzungen).
 - **<** und **>** führen zurück und vor. Außerhalb der Adresseingabe und der Suche funktionieren dafür auch die Pfeiltasten nach links und rechts. Für HTTP und HTTPS ist wieder eine Bestätigung erforderlich. Der [Verlauf](apps/browser/controls.rs) speichert im Arbeitsspeicher bis zu fünf Adressen pro Richtung und Tab. Lokale Dateien erneut über **F4** öffnen.
 
 Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifikat geprüft** bestätigt eine vom Kernel über eine unterstützte Zertifikatskette oder ein vorgegebenes Serverzertifikat geprüfte Verbindung. Eine eingetippte HTTPS-Adresse allein bestätigt noch keine Verbindung. Die Prüfung gilt für den Transport. Der Inhalt kann trotzdem irreführend sein.
@@ -78,27 +81,41 @@ Der [HTML-Parser](apps/browser.rs) unterstützt Überschriften, Absätze, einfac
 
 Zunder setzt Fließtext in einer Proportionalschrift. Zeilenumbruch, anklickbare Links und markierte Suchtreffer verwenden dieselben [Zeichenbreiten](apps/widths.rs). In `<pre>` bleibt die Breite jedes Zeichens gleich, damit Spalten ausgerichtet bleiben.
 
-Die [CSS-Auswertung](apps/browser/css.rs) berücksichtigt bis zu 32 einfache Selektoren aus eingebetteten `<style>`-Blöcken. Regeln für Elemente, Klassen und IDs werden in dieser Reihenfolge angewendet. Angaben direkt am Element haben Vorrang. Unterstützt sind `color`, einfarbiges `background` oder `background-color`, `text-align` mit linksbündiger, zentrierter oder rechtsbündiger Ausrichtung, `text-decoration: underline` und `display: none`. Farben lassen sich etwa als `#164` oder `#116c5c` angeben.
+Die [CSS-Auswertung](CSS.md) berücksichtigt bis zu **96 Selektoren** aus eingebetteten und nachgeladenen Stylesheets. Unterstützt sind unter anderem Kombinationen aus Elementen, Klassen, IDs und einfachen Attributen, direkte Kinder mit `>` sowie Nachfahren mit Leerzeichen. Zunder berücksichtigt die Spezifität, die Reihenfolge im Dokument und `!important`. Zusätzlich lassen sich Farben über `:root` und `var()` wiederverwenden. Eine einfache Breitenabfrage reagiert auf die Fenstergröße.
 
 ```html
-<title>Meine Liste</title>
 <style>
-  .hinweis { background: #e6efeb; color: #116c5c; text-align: center; }
+  :root { --akzent: #116c5c; }
+  main > p.hinweis { color: var(--akzent); font-weight: 700; }
+  @media screen and (min-width: 700px) {
+    .hinweis { text-align: center; background: #e6efeb; }
+  }
 </style>
-<h1>Einkauf</h1>
-<p class="hinweis">Für Samstag</p>
-<ul><li>Äpfel</li><li>Brötchen</li></ul>
+<main><p class="hinweis">Für Samstag</p></main>
 ```
 
-Die Darstellung ist zeilenorientiert. Stilwechsel können eine neue Zeile beginnen. Die Verschachtelung ist auf 24 Ebenen begrenzt. Komplexe Selektoren, freie Positionierung und externe Stylesheets sind nicht verfügbar.
+**Strg+S** lädt die ersten vier zulässigen `<link rel="stylesheet">`-Quellen mit zusammen höchstens 32 KiB nach dem Entpacken. Bei breitem Fenster erscheint dafür eine Schaltfläche in der Fußzeile. Die Dateien müssen als `text/css` ankommen. Bei einem Tabwechsel bleiben die geladenen Stile erhalten. Zunder ruft weder `@import` noch in CSS verlinkte Bilder oder Schriften ab.
+
+Die Darstellung bleibt zeilenorientiert. Stilwechsel können eine neue Zeile beginnen. Die Verschachtelung ist auf 24 Ebenen begrenzt. Freie Positionierung, Flexbox und Grid-Layout fehlen.
 
 ## Bilder und Formulare
 
-Auf einer erfolgreich geladenen Webseite müssen Bildquellen, externe Skripte und Formularziele dieselbe Herkunft wie das Dokument haben. Das bedeutet gleiches Protokoll, gleicher Host und gleicher effektiver Port. So darf eine Seite unter `https://example.org` Daten von `https://example.org:443` laden. Eine andere Subdomain oder ein Wechsel zu HTTP ist dafür gesperrt. Externe Bilder und Skriptdateien erfordern VirtIO. Während eines Abrufs, der Suche, einer Adresseingabe oder einer Linkvorschau sind **F8** und **F7** gesperrt.
+Auf einer erfolgreich geladenen Webseite müssen Stylesheets, Bildquellen, externe Skripte und Formularziele dieselbe Herkunft wie das Dokument haben. Das bedeutet gleiches Protokoll, gleicher Host und gleicher effektiver Port. So darf eine Seite unter `https://example.org` Daten von `https://example.org:443` laden. Eine andere Subdomain oder ein Wechsel zu HTTP ist dafür gesperrt. Externe Stylesheets, Bilder und Skriptdateien erfordern VirtIO. Während eines Abrufs, der Suche, einer Adresseingabe oder einer Linkvorschau sind **Strg+S**, **F8** und **F7** gesperrt.
 
 **Bilder.** Ein Platzhalter zeigt den Alternativtext des Bildes, sofern vorhanden. **F8** oder ein Klick auf einen aktiven Platzhalter lädt die ersten vier zulässigen `img`-Quellen des Dokuments gemeinsam. Erneutes **F8** lädt sie neu. Bei einem Fehler bleibt ein Platzhalter stehen. Der [Bilddecoder](Image.md) verarbeitet PNG, Baseline-JPEG, ein Einzelbild im GIF-Format und unkomprimierte BMP-Dateien. Die Quelle darf höchstens 256 KiB und 65.536 Pixel bei maximal 1.024 Pixeln pro Achse umfassen. Für die Anzeige stehen pro Tab insgesamt 65.536 Pixel zur Verfügung. Zunder skaliert auf höchstens 420 × 192 Pixel je Bild.
 
-**Formulare.** Zunder unterstützt [GET-Formulare](Forms.md) mit Text- und Suchfeldern, Kontrollkästchen, Optionsgruppen und Schaltflächen zum Absenden oder Zurücksetzen. Die Vorschau lässt sich mit der **Rücktaste** verwerfen. Deine Eingaben bleiben dabei erhalten. Pro Dokument stehen bis zu 16 sichtbare Bedienelemente zur Verfügung. POST, Passwortfelder und Datei-Uploads fehlen. **Gib keine vertraulichen Daten ein.** Bei GET stehen die Angaben auch bei HTTPS in der Adresse und können im Verlauf sowie in Serverprotokollen auftauchen.
+**Suche per GET.** Die [Formularansicht](Forms.md) bietet Text- und Suchfelder, Kontrollkästchen, Optionsgruppen und Schaltflächen zum Absenden oder Zurücksetzen. Die Rücktaste verwirft die Vorschau und erhält die Suchbegriffe. **Gib bei GET keine vertraulichen Daten ein.** Die Angaben stehen auch bei HTTPS in der Adresse und können im Verlauf sowie in Serverprotokollen auftauchen.
+
+## Anmeldung und Sitzungen
+
+1. Öffne eine Testseite mit [geprüftem HTTPS](HTTPS.md). Fülle die Felder des [POST-Formulars](Forms.md) aus. Das Passwortfeld zeigt Sternchen.
+2. Drücke **Enter** oder klicke auf die Schaltfläche im Formular. Prüfe in der Vorschau das Ziel. Die eingegebenen Werte bleiben ausgeblendet. **Abbrechen** oder die **Rücktaste** verwirft die Eingaben.
+3. **Senden** oder **Enter** überträgt die Daten im Anfragekörper. Ein Server kann anschließend mit Status 302 oder 303 einmal zu einem GET derselben Herkunft führen. Zunder sendet dabei die Formulardaten kein zweites Mal.
+4. Zum Abmelden verwende zuerst die Abmeldefunktion der Website. Anschließend löscht **Strg+K** sämtliche lokalen Cookies und stoppt laufende Anfragen. Bereits angezeigte Seiten können weiterhin sichtbar sein. Schließe diese Tabs einzeln.
+
+Zunder hält bis zu 24 [Cookies](Sessions.md) für alle Tabs im Arbeitsspeicher. Er sendet passende Cookies nur über HTTPS an denselben Host und Port und berücksichtigt den Pfad. Auch nachgeladene Stylesheets, Bilder und Skriptdateien können sie bei HTTPS-Anfragen mitführen. Das Trennen des Gastnetzes oder Schließen des Browserfensters löscht die Cookies ebenfalls. Eine serverseitige Sitzung kann dabei bestehen bleiben.
+
+Über alle Formulare eines Dokuments hinweg sind bis zu 16 Bedienelemente einschließlich versteckter POST-Felder möglich. Der kodierte POST-Inhalt ist auf 4.096 Byte begrenzt. Datei-Uploads und mehrzeilige Eingaben fehlen.
 
 ## JavaScript pro Dokument
 
@@ -106,28 +123,30 @@ Auf einer erfolgreich geladenen Webseite müssen Bildquellen, externe Skripte un
 
 Auf Webseiten lädt Zunder nach **F7** bis zu vier klassische externe Skriptdateien mit insgesamt höchstens 64 KiB nach dem Entpacken. Eine fünfte zulässige Quelle sperrt den gesamten Skriptabruf. Eingebettete und externe Skripte laufen in Dokumentreihenfolge, externe Skripte mit `defer` anschließend. Bei lokalen Dateien bleiben nur eingebettete Skripte verfügbar.
 
-Der Interpreter kann Text ändern und Klicks auf Schaltflächen verarbeiten. Er kann keine Formularwerte lesen und keine Netzabrufe, Dateizugriffe oder Agentenbefehle auslösen. Erneutes **F7** zeigt die ursprüngliche Seite. Beim Aktualisieren oder Laden eines anderen Dokuments werden Variablen und Schaltflächenbindungen gelöscht. Auch auf demselben Server muss die nächste Seite neu freigegeben werden. Interne Seiten und die Textkonsole bleiben ohne Skriptausführung.
+Mit benannten Funktionen, Pfeilfunktionen, Textvorlagen und Bedingungen können Seiten ihren Text ändern. Der Interpreter unterstützt `DOMContentLoaded` und bis zu zwei Klickhandler je Schaltfläche. Skripte können weder Formularwerte noch Cookies lesen und keine eigenen Netzabrufe, Dateizugriffe oder Agentenbefehle auslösen. Erneutes **F7** zeigt die ursprüngliche Seite. Beim Aktualisieren oder Laden eines anderen Dokuments werden Variablen und Schaltflächenbindungen gelöscht. Auch auf demselben Server muss die nächste Seite neu freigegeben werden. Interne Seiten und die Textkonsole bleiben ohne Skriptausführung.
 
 ## Textkonsole und Grenzen
 
 Im Agenten `ende` eingeben oder den [Kernelmonitor](Netzwerk.md) direkt starten. Im Monitor **f** drücken und bei `URL>` eine Adresse mit Enter bestätigen. Die Konsole zeigt den Status und den ersten Bildschirmausschnitt als Text. Im Verlauf des Host-Terminals können auch bei HTTPS die eingegebene Adresse und der angezeigte Inhalt sichtbar bleiben. Keine Zugangsdaten oder vertraulichen URLs eingeben.
 
-Die Adresse fasst bis zu 512 Byte. Lokale HTML-Dateien und Dokumente über VirtIO dürfen einschließlich eingebetteter Stile und Skripte **256 KiB** umfassen. Im Desktop unterstützt Zunder über VirtIO auch ein einzelnes gzip-Element mit höchstens 256 KiB vor und nach dem Entpacken. Die Textkonsole fordert unkomprimierte Antworten an und bietet keine interaktiven Formulare oder Abrufe von Bildern und Skripten. Beim ESP-AT-Modul ist der Empfang auf 64 KiB begrenzt.
+Die Adresse fasst bis zu 512 Byte. Lokale HTML-Dateien und Dokumente über VirtIO dürfen einschließlich eingebetteter Stile und Skripte **256 KiB** umfassen. Im Desktop unterstützt Zunder über VirtIO auch ein einzelnes gzip-Element mit höchstens 256 KiB vor und nach dem Entpacken. Die Textkonsole fordert unkomprimierte Antworten an. Sie bietet keine interaktiven Formulare und lädt keine externen Stylesheets, Bilder oder Skripte. Beim ESP-AT-Modul ist der Empfang auf 64 KiB begrenzt.
 
-Zunder unterstützt weder Cookies noch Video, Audio oder eine vollständige JavaScript- und CSS-Umgebung. Komplexe Seiten können unvollständig erscheinen. Anwendungen mit Login oder großen JavaScript-Paketen funktionieren häufig nicht.
+Zunder unterstützt keine Audio- oder Videowiedergabe. Die JavaScript- und CSS-Teilmenge reicht für einfache interaktive Seiten. Große Webanwendungen und Anmeldungen über Drittanbieter können scheitern.
 
 ## Ausführung und Tests
 
-Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 764 private Datenseiten zu je 4 KiB. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Ab Seite 32 verwendet die [Tabverwaltung](apps/browser/tabs.rs) vier Bereiche zu je 64 Seiten für das aktive Dokument und die drei Tab-Speicherplätze. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 84 Seiten für Metadaten, Skriptquellen und Bildpixel sowie drei temporäre Puffer mit zusammen 224 Seiten. Diese Puffer werden nach jedem Abruf wiederverwendet.
+Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 788 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 809 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Ab Seite 32 verwendet die [Tabverwaltung](apps/browser/tabs.rs) vier Bereiche zu je 64 Seiten für das aktive Dokument und die drei Tab-Speicherplätze. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 92 Seiten für Metadaten, Skriptquellen, Bildpixel und Stylesheets sowie drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) sichert 564 Seiten. Die temporären Puffer bleiben außerhalb dieser Sicherung.
 
-Der [Fensterdienst](desktop/service.rs) prüft Absender und Eingabeereignis. Der [Browserdienst](browser.rs) prüft die Adresse und kopiert das Dokument seitenweise. Bei Bild- und Skriptabrufen vergleicht der Kernel die Herkunft mit der gespeicherten Adresse des bestätigten Dokuments und prüft die Gruppe des Medientyps. Nur die Dateien-App kann ein lokales Dokument zum Lesen auswählen. Alle Seiten derselben Browsersitzung teilen sich eine Browserinstanz. Eine eigene Isolation je Website und eine unabhängige Sicherheitsprüfung stehen aus.
+Der [Fensterdienst](desktop/service.rs) prüft Absender und Eingabeereignis. Der [Browserdienst](browser.rs) prüft die Adresse und kopiert das Dokument seitenweise. Bei POST und beim Nachladen von CSS, Bildern und Skripten vergleicht der Kernel die Herkunft mit der gespeicherten Dokumentadresse. Für nachgeladene Dateien prüft er zusätzlich den Medientyp. Nur die Dateien-App kann ein lokales Dokument zum Lesen auswählen. Alle Seiten derselben Browsersitzung teilen sich eine Browserinstanz. Eine eigene Isolation je Website und eine unabhängige Sicherheitsprüfung stehen aus.
 
 Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfungen ausgeführt werden.
 
 | Befehl | Gegenstand |
 |---|---|
+| [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
+| [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
 | [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
-| [`python3 test_javascript.py`](test_javascript.py) | F7, eingebettete und externe Skripte, Reihenfolge, gzip, Wiederholen nach Fehlern, Tabwechsel und Ausführungsgrenzen |
+| [`python3 test_javascript.py`](test_javascript.py) | Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
 | [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--public` zusätzlich zwei echte HTTPS-Abrufe an `example.org` und `www.rfc-editor.org`. |
 | [`python3 test_zunder_assets.py`](test_zunder_assets.py) | Lokale Wetterseite mit gzip, PNG, externem JavaScript und GET-Formular. Prüft auch JPEG, statisches GIF, BMP, Transparenz, späte CSS-Regeln und Links, Herkunft, Medientyp, Abbruch, erneute Freigabe nach Netztrennung und ungültige gzip-Daten. |
 | [`python3 test_forms.py`](test_forms.py) | Eingaben, Auswahl, Vorschau, Bestätigung und beim Server eingegangene Adressen im ARM64-Gast. |
@@ -139,10 +158,14 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 
 Open Zunder with **F9**. In the Mac app, choose **Enable internet**, enter a domain such as `example.org` and press **Enter**. From the `Kernel` directory, `python3 -B desktop.py --zunder` offers the same switch. **Ctrl+L** selects the address, **Ctrl+T** opens a tab, **Ctrl+W** closes one and **Ctrl+F** searches the page. **Esc** stops a pending request.
 
-Each of the three tabs retains its own document, images, form entries and script state. Local HTML files and web documents over VirtIO can be up to **256 KiB**. The desktop accepts a single gzip member with that limit on both input and output. A page does not trigger image or script downloads on its own.
+Each of the three tabs retains its own document, stylesheets, images, GET entries and script state. Switching tabs clears POST input. Local HTML files and web documents over VirtIO can be up to **256 KiB**. The desktop accepts a single gzip member with that limit on both input and output.
 
+- **Ctrl+S** loads up to four external [stylesheets](CSS.md) totaling 32 KiB after decompression. Zunder supports up to 96 selectors, including compound selectors. Simple media queries can adapt styles to the window width.
 - **F8** or a click on an active placeholder requests the first four eligible [images](Image.md) together. Supported formats include PNG, baseline JPEG, single-frame GIF and uncompressed BMP.
-- Fill in a [GET form](Forms.md) and press **Enter** to preview the URL. **Backspace** cancels the preview. **Enter** or **Go** confirms it. Keep private information out of forms. The query can appear in history and server logs even with HTTPS.
-- **F7** enables the [JavaScript subset](JavaScript.md) for this document. It can load up to four external classic scripts totaling 64 KiB after decompression. A second press after execution resets script changes. Local files support inline scripts only.
+- **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Scripts cannot read cookies or form values. Local files support inline scripts only.
+- For a [GET form](Forms.md), **Enter** previews the URL. **Enter** or **Go** confirms it. Keep private information out of query strings.
+- For a POST form over verified HTTPS, check the destination and press **Enter** to confirm. **Backspace** cancels the preview and discards input. Only one same-origin GET after status 302 or 303 is allowed following a confirmed POST.
 
-Image and script downloads require VirtIO. Their URLs and GET form targets must match the page's scheme, host and effective port. Zunder has no cookies, POST, uploads, module scripts or full web application runtime. All tabs share one browser process. The implementation is experimental. Run `python3 -B test_zunder_assets.py` after building to exercise the combined features on a loopback server in the ARM64 guest.
+External resources require VirtIO. Their URLs and form targets must match the page's scheme, host and effective port. Up to 24 [cookies](Sessions.md) are shared across tabs in memory and scoped to HTTPS host, port and path. Use the site's logout first. **Ctrl+K** clears all local cookies and stops pending requests. Loaded pages may remain visible. Close their tabs separately.
+
+Use test data only. This experimental browser shares one process across tabs and lacks general redirects, file uploads, module scripts and full layout support. Run `python3 -B test_zunder_login.py`, `python3 -B test_css.py` and `python3 -B test_zunder_assets.py` after building to exercise the ARM64 desktop against local servers.

@@ -71,7 +71,7 @@
   "NO_INLINE_JS": "Kein Skript",
   "JS_BLOCKED": "JS blockiert",
   "HOME_HTML": "<title>Start</title><h1>Zunder</h1><p>Gib oben eine Domain ein. Zunder nutzt automatisch HTTPS.</p><h2>Hier auf deinem Gerät</h2><a href='luma://agent'>Mit Luma ein Projekt starten</a><a href='luma://modelle'>Wie lokale Modelle arbeiten</a><a href='luma://hilfe'>Tabs, Suche und Dateien</a><h2>Gut zu wissen</h2><p>Diese Seiten sind auch offline verfügbar.</p>",
-  "HELP_HTML": "<title>Zunder</title><h1>Surfen und lesen</h1><p>Eine Domain wie example.org öffnet Zunder über HTTPS. Mit Stopp brichst du den Abruf ab.</p><p>Strg+T öffnet einen Tab. Strg+L wählt die Adresse aus. Bestätige mit Enter. Externe Links öffnest du mit Los.</p><p>Strg+F sucht auf der Seite. Enter zeigt den nächsten Treffer. Die Pfeiltasten scrollen im Text.</p><p>In Dateien öffnest du lokale HTML-Seiten bis 256 KiB. F8 lädt Bilder der aktuellen Website. F7 erlaubt klassische Skripte der gleichen Herkunft.</p><p>Prüfe bei GET-Formularen die Adresse vor dem Senden. Gib keine vertraulichen Daten ein.</p><a href='luma://start'>Zur Startseite</a>",
+  "HELP_HTML": "<title>Zunder</title><h1>Surfen und lesen</h1><p>Eine Domain wie example.org öffnet Zunder über HTTPS. Mit Stopp brichst du den Abruf ab.</p><p>Strg+T öffnet einen Tab. Strg+L wählt die Adresse aus. Bestätige mit Enter. Externe Links öffnest du mit Los.</p><p>Strg+F sucht auf der Seite. Enter zeigt den nächsten Treffer. Die Pfeiltasten scrollen im Text.</p><p>In Dateien öffnest du lokale HTML-Seiten bis 256 KiB. F8 lädt Bilder der aktuellen Website. F7 erlaubt klassische Skripte der gleichen Herkunft.</p><p>Strg+S lädt CSS von dieser Website. Strg+K löscht die Cookies.</p><p>GET zeigt Eingaben in der Adresse an. Prüfe vor dem Senden das Ziel. Passwortfelder sind nur bei POST über geprüftes HTTPS verfügbar.</p><a href='luma://start'>Zur Startseite</a>",
   "LUMA_HTML": "<title>Luma</title><h1>Dein erstes Projekt</h1><p>Öffne Luma mit F5. Wähle Projekt anlegen und gib den Namen Atlas ein.</p><h2>Frag nach einer Stelle im Text</h2><p>Was steht zu Fragen?</p><p>Lies Treffer 1</p><p>Mit F10 beendest du einen laufenden Auftrag.</p><a href='luma://start'>Zur Startseite</a>",
   "MODELS_HTML": "<title>Modelle</title><h1>Lokale Modelle</h1><p>LumaLM ist schon dabei. Deine Fragen bleiben auf dem Gerät.</p><h2>Ein eigenes Modell nutzen</h2><p>Mit --model wählst du beim Start eine passende GGUF-Datei aus. Vier Kerne teilen sich die Arbeit.</p><a href='luma://start'>Zur Startseite</a>",
   "URL_PROMPT": "URL> ",
@@ -94,5 +94,13 @@
   "FORM_CHECK": "Auswählen",
   "FORM_BLOCKED": "Dieses Formular ist nicht verfügbar.",
   "FORM_LONG": "Die Anfrage ist zu lang.",
-  "FORM_REQUIRED": "Bitte ausfüllen"
+  "FORM_REQUIRED": "Bitte ausfüllen",
+  "CSS_HINT": "Strg+S CSS",
+  "CSS_FAILED": "CSS nicht geladen",
+  "SESSION_END": "Strg+K Cookies löschen",
+  "COOKIES_CLEARED": "Cookies gelöscht",
+  "FORM_PASSWORD": "Passwort",
+  "POST_CONFIRM": "Formular per HTTPS senden?",
+  "POST_CANCEL": "Abbrechen",
+  "POST_HINT": "Enter sendet das Formular. Rücktaste bricht ab."
 }

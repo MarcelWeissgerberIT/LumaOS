@@ -1,4 +1,4 @@
-"""Headless form interaction in Zunder. Only loopback HTTP is used."""
+"""Guest form tests. Loopback HTTP here, with a helper for the local HTTPS fixture."""
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import tempfile
@@ -30,6 +30,15 @@ BLOCKED = b'''<form action=/post method=POST><input name=q value=x></form>
 <form action=//other.invalid><button>Other site</button></form>
 <form action=/none><button formmethod=post>Override</button></form>'''
 OVERFLOW = b'<form action=/large>' + (b'<input name=q value="' + b'+' * 150 + b'">') * 2 + b'<button>Too big</button></form>'
+# The HTTPS fixture listens on 10.0.2.2 with an ephemeral port. The first
+# two targets change the port or the protocol of the original document.
+POST_BLOCKED = '''<form method=post action="https://10.0.2.2:1/other"><input type=password name=p></form>
+<form method=post action="http://10.0.2.2/insecure"><input type=password name=p></form>
+<form method=post action="/oversize"><input type=hidden name=csrf value="''' + '+' * 1500 + '''">
+<button>Too large</button></form>
+<form method=post enctype="multipart/form-data"><button>Upload</button></form>
+<form method=get><input type=password name=p></form>
+<form method=post><button formaction="/override">Override</button></form>'''
 OK = 'BROWSER HTTP status=0xc8 '
 
 
@@ -55,6 +64,73 @@ def wait_color(vm, x, y, color):
             return
         time.sleep(.025)
     raise RuntimeError(f'Guest field at {x},{y} missing #{color}\n{vm.log()[-640:]}')
+
+
+def check_login_fields(vm):
+    """Check the two-field HTTPS fixture with synthetic inputs, without sending."""
+    def value(y):
+        return desktop.crop(desktop.capture(vm), 405, y, 170, 28)
+
+    def cleared():
+        wait_color(vm, 755, 264, 'f6f9fa')
+        require(desktop.wait_crop(vm, 405, 258, user_hint), 'POST username draft survived')
+        require(desktop.wait_crop(vm, 405, 306, password_hint), 'Password draft survived')
+
+    wait_color(vm, 755, 264, 'f6f9fa')
+    wait_color(vm, 755, 315, 'f6f9fa')
+    user_hint, password_hint = value(258), value(306)
+    log = len(vm.log())
+    vm.click(818, 270)
+    vm.type('trial')
+    vm.click(818, 320)
+    wait_color(vm, 755, 315, 'ffffff')
+    empty = value(306)
+    vm.type('iiiii')
+    vm.click(818, 270)
+    wait_color(vm, 755, 315, 'f6f9fa')
+    masked = value(306)
+    require(masked != password_hint, 'Password field failed to display a mask')
+    vm.click(818, 320)
+    for _ in range(5):
+        vm.key('backspace')
+    require(desktop.wait_crop(vm, 405, 306, empty), 'Editing a masked password failed')
+    vm.type('WWWWW')
+    vm.click(818, 270)
+    require(desktop.wait_crop(vm, 405, 306, masked), 'Mask reveals underlying character shapes')
+    vm.key('ret')
+    wait_color(vm, 390, 185, 'e3f6f1')
+    review = desktop.crop(desktop.capture(vm), 390, 226, 805, 374)
+    vm.key('backspace')
+    cleared()
+
+    vm.click(818, 270)
+    vm.type('second')
+    vm.click(818, 320)
+    vm.type('another')
+    vm.click(818, 270)
+    vm.key('ret')
+    wait_color(vm, 390, 185, 'e3f6f1')
+    require(review == desktop.crop(desktop.capture(vm), 390, 226, 805, 374),
+            'POST confirmation changed with field data')
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    cleared()
+    require('ZUNDER QUEUED' not in vm.log()[log:], 'Submission before confirmation')
+    print('FORM PRIVACY PASS | password mask, value-free confirmation, cancel and tab switch')
+
+
+def check_blocked_post(vm):
+    """Refuse invalid inputs before any submission to the local TLS fixture."""
+    start = len(vm.log())
+    for y in (257, 305, 401, 449, 497):
+        wait_color(vm, 410, y, 'ffeee6')
+    # A hidden value with 1500 plus signs fits the source attribute but
+    # requires 4500 bytes after URL encoding. A partial body is forbidden.
+    wait_color(vm, 410, 355, '006e65')
+    vm.click(428, 366)
+    wait_color(vm, 410, 353, 'ffeee6')
+    require('ZUNDER QUEUED' not in vm.log()[start:], 'Invalid POST left the guest')
+    print('FORM POST REJECT PASS | other origin, HTTP, oversize, multipart, GET password, override')
 
 
 def check(vm, server):
@@ -117,9 +193,13 @@ def check(vm, server):
     print('FORM RADIO PASS | exclusive choice, required group and case-sensitive names')
 
     load(vm, origin + '/blocked', OK)
-    wait_color(vm, 410, 257, 'ffeee6')  # POST
+    wait_color(vm, 410, 257, 'ffeee6')  # POST over HTTP
     wait_color(vm, 410, 305, 'ffeee6')  # password
     wait_color(vm, 410, 401, 'ffeee6')  # formmethod override
+    vm.click(423, 271)
+    vm.type('/probe')
+    vm.key('ret')
+    wait_color(vm, 410, 257, 'ffeee6')
     vm.click(421, 318)  # Clicking the blocked password row must not type in the address bar
     vm.type('/probe')
     vm.key('ret')
@@ -132,7 +212,7 @@ def check(vm, server):
     wait_color(vm, 410, 353, 'ffeee6')
     require(server.urls[-2:] == ['/blocked', '/large'] and len(server.urls) == 9, server.urls)
     require('Find%2Bme' not in vm.log() and 'Z%C3%BCrich' not in vm.log(), 'Query in serial log')
-    print('FORM REJECT PASS | POST, password, override, origin and size')
+    print('FORM REJECT PASS | insecure POST, GET password, override, origin and size')
 
 
 if __name__ == '__main__':

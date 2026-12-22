@@ -6,7 +6,7 @@ pub(super) fn truth(v: u64) -> bool {
     if v >= STR {
         size(v) > 0
     } else {
-        v != FALSE && v != ZERO
+        v != FALSE && v != ZERO && v != NULL && v != UNDEFINED
     }
 }
 fn boolean(b: bool) -> u64 {
@@ -70,7 +70,7 @@ impl Engine {
                     110 => 10u64,
                     114 => 13,
                     116 => 9,
-                    34 | 39 | 47 | 92 => byte(p),
+                    34 | 36 | 39 | 47 | 92 | 96 => byte(p),
                     _ => return self.fail(ERROR),
                 };
             }
@@ -112,6 +112,71 @@ impl Engine {
         }
         ZERO + n
     }
+    // The guest has no Unicode case tables. Reject unsupported conversions
+    // instead of producing partially converted strings.
+    pub(super) fn change_case(&mut self, v: u64, upper: bool) -> u64 {
+        if v < STR || !self.tick(size(v)) {
+            return self.fail(ERROR);
+        }
+        let out = self.alloc(size(v));
+        if out == 0 {
+            return ZERO;
+        }
+        let mut i = 0u64;
+        while i < size(v) {
+            let c = byte((v & MASK) + i);
+            if c > 127 {
+                return self.fail(ERROR);
+            }
+            let mapped = if upper && c >= 97 && c <= 122 {
+                c - 32
+            } else if !upper && c >= 65 && c <= 90 {
+                c + 32
+            } else {
+                c
+            };
+            put(out + i, mapped);
+            i = i + 1;
+        }
+        text(out, size(v))
+    }
+    pub(super) fn trim(&mut self, v: u64) -> u64 {
+        if v < STR || !self.tick(size(v)) {
+            return self.fail(ERROR);
+        }
+        let mut first = v & MASK;
+        let mut last = first + size(v);
+        while first < last && space(byte(first)) {
+            first = first + 1;
+        }
+        while last > first && space(byte(last - 1)) {
+            last = last - 1;
+        }
+        text(first, last - first)
+    }
+    pub(super) fn matches(&mut self, v: u64, needle: u64, prefix: bool, suffix: bool) -> u64 {
+        if v < STR || needle < STR {
+            return self.fail(ERROR);
+        }
+        if size(needle) > size(v) {
+            return FALSE;
+        }
+        let last = size(v) - size(needle);
+        let mut i = if suffix { last } else { 0 };
+        while i <= last {
+            if !self.tick(1 + size(needle)) {
+                return ZERO;
+            }
+            if same((v & MASK) + i, size(needle), needle & MASK, size(needle)) {
+                return TRUE;
+            }
+            if prefix {
+                break;
+            }
+            i = i + 1;
+        }
+        FALSE
+    }
     pub(super) fn string(&mut self, v: u64) -> u64 {
         if v >= STR {
             return v;
@@ -121,6 +186,12 @@ impl Engine {
         }
         if v == FALSE {
             return text(ptr!(b"false"), 5);
+        }
+        if v == NULL {
+            return text(ptr!(b"null"), 4);
+        }
+        if v == UNDEFINED {
+            return text(ptr!(b"undefined"), 9);
         }
         if v > 2 * ZERO {
             return self.fail(ERROR);
@@ -221,6 +292,14 @@ impl Engine {
     pub(super) fn find(&mut self, p: u64, n: u64) -> u64 {
         let mut i = get(self.d + VARS);
         while i > 0 {
+            // A top-level function sees its own locals and the globals.
+            // Variables in the caller's frame never enter its scope.
+            if self.level != 0 && i == self.floor {
+                i = self.globals;
+                if i == 0 {
+                    break;
+                }
+            }
             i = i - 1;
             let at = self.d + VAR + i * 32;
             let name = self.restore(get(at));
@@ -241,7 +320,8 @@ impl Engine {
             self.fail(SPACE);
             return;
         }
-        if self.find(p, n) != 0 {
+        let previous = self.find(p, n);
+        if previous != 0 && previous >= self.d + VAR + self.floor * 32 {
             self.fail(ERROR);
             return;
         }
@@ -286,7 +366,16 @@ impl Engine {
             }
             i = i + 1;
         }
-        self.fail(ERROR)
+        NULL
+    }
+    pub(super) fn property_id(&mut self, v: u64) -> u64 {
+        let node = self.node(v);
+        if node == 0 {
+            return ZERO;
+        }
+        let id = get(node);
+        let start = self.d + BODY + (id & 0xfffff);
+        self.literal(start, start + (id >> 20), true)
     }
     pub(super) fn node(&mut self, v: u64) -> u64 {
         if v < NODE || v - NODE >= get(self.d + NODES) {
@@ -310,6 +399,12 @@ fn kind(v: u64) -> u64 {
         4
     } else if v >= NODE {
         3
+    } else if v >= FUNC {
+        5
+    } else if v >= EVENT {
+        6
+    } else if v >= NULL {
+        v
     } else if v >= FALSE {
         2
     } else {

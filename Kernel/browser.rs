@@ -11,7 +11,9 @@ use crate::{
 };
 
 mod loader;
-pub use self::loader::{asset, busy, cancel, cooperate, enqueue, init, poll, ram_bytes, stop};
+pub use self::loader::{
+    asset, busy, cancel, cooperate, cross_site, enqueue, init, poll, post, ram_bytes, stop,
+};
 
 const STAGE: u64 = 0xcd00_0000;
 const TMP: u64 = STAGE + BODY_LIMIT;
@@ -247,7 +249,10 @@ fn render(proc: &mut Program, page: &Page) {
         let head = unsafe { read(cmd) };
         let n = unsafe { read(cmd + 16) };
         let y = (head >> 32) & 65535;
-        if (head & 65535 == LABEL || head & 65535 == CAPTION || head & 65535 == HEADING)
+        if (head & 65535 == LABEL
+            || head & 65535 == CAPTION
+            || head & 65535 == HEADING
+            || head & 65535 == STRONG)
             && n <= TEXT_BYTES
             && y >= 150
             && y < 570

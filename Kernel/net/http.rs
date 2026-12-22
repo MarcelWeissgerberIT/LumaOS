@@ -1,5 +1,7 @@
 //! HTTP/1.1 uses explicit Connection: close and RFC 9112 message framing.
-//! No cookies, authentication or automatic redirects.
+//! Desktop HTTPS may carry session cookies and a confirmed form body.
+#[path = "session.rs"]
+pub(super) mod session;
 use super::*;
 const BODY: u64 = RESPONSE + WINDOW;
 const HEAD_MAX: u64 = 8192;
@@ -147,8 +149,15 @@ impl Target {
         self.path_len = end - p;
         true
     }
-    pub(super) fn request(&self) -> u64 {
-        let mut p = append(REQUEST, b"GET \0" as *const _ as u64);
+    pub(super) fn request(&self, data: u64, count: u64) -> u64 {
+        let mut p = append(
+            REQUEST,
+            if data != 0 {
+                b"POST \0" as *const _ as u64
+            } else {
+                b"GET \0" as *const _ as u64
+            },
+        );
         if self.path_len == 0 || b(self.path) != 47 {
             set(p, 47);
             p = p + 1;
@@ -159,13 +168,44 @@ impl Target {
             b" HTTP/1.1\r\nHost: \0" as *const _ as u64,
         );
         copy(p, self.host, self.authority);
+        p = p + self.authority;
+        if self.secure && crate::browser::busy() {
+            p = session::write_header(self, p);
+            if p == 0 {
+                return 0;
+            }
+        }
+        if data != 0 {
+            p = append(p, b"\r\nOrigin: https://\0" as *const _ as u64);
+            copy(p, self.host, self.authority);
+            p = append(
+                p + self.authority,
+                b"\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \0"
+                    as *const _ as u64,
+            );
+            let mut k = 1000u64;
+            let mut left = count;
+            while k > 1 && k > count {
+                k = crate::paint::div(k, 10);
+            }
+            while k > 0 {
+                let v = crate::paint::div(left, k);
+                set(p, 48 + v);
+                p = p + 1;
+                left = left - v * k;
+                k = crate::paint::div(k, 10);
+            }
+        }
         let accept = if crate::browser::busy() {
             b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: gzip, identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
         } else {
             b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
         };
-        p = append(p + self.authority, accept);
-        p - REQUEST
+        p = append(p, accept);
+        if count > 0 {
+            copy(p, data, count);
+        }
+        p - REQUEST + count
     }
 }
 
@@ -246,7 +286,7 @@ impl Reader {
         if code < 100 || code > 599 {
             return 5;
         }
-        if code != 200 {
+        if code != 200 && code != 302 && code != 303 && code != 204 && code != 401 {
             return code;
         }
         let mut p = first + 2;
@@ -273,6 +313,13 @@ impl Reader {
             while last > start && space(b(last - 1)) {
                 last = last - 1;
             }
+            let mut k = start;
+            while k < last {
+                if (b(k) < 32 && b(k) != 9) || b(k) == 127 {
+                    return 5;
+                }
+                k = k + 1;
+            }
             if text_eq(p, sep - p, b"content-type\0" as *const _ as u64) {
                 if at(MIME) != 0 {
                     return 5;
@@ -296,8 +343,10 @@ impl Reader {
                     || text_eq(start, size, b"application/javascript\0" as *const _ as u64)
                 {
                     2
-                } else {
+                } else if text_eq(start, size, b"text/css\0" as *const _ as u64) {
                     3
+                } else {
+                    4
                 };
                 save(MIME, kind);
             } else if text_eq(p, sep - p, b"content-length\0" as *const _ as u64) {
@@ -337,7 +386,12 @@ impl Reader {
                 return 6;
             }
         }
-        0
+        session::validated(end);
+        if code == 200 {
+            0
+        } else {
+            code
+        }
     }
 
     fn chunks(&mut self, end: u64, cap: u64) -> u64 {

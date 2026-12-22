@@ -220,6 +220,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
                 116 => 20, // New tab
                 119 => 23, // Close tab
                 102 => 6,  // Find
+                107 => 11, // Clear Zunder session cookies
                 112 => 16, // Luma Pulse
                 _ => 0,
             };

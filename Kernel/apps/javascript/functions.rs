@@ -1,0 +1,292 @@
+//! Top-level functions are immutable source spans, never executable pointers.
+//! A call reparses its own span with the caller's remaining fuel and string
+//! space. Only globals and the current frame participate in name lookup.
+use super::*;
+
+const BLOCK: u64 = 1;
+const EXPRESSION: u64 = 2;
+const ACTION: u64 = 3;
+const MAX_CALLS: u64 = 4;
+const MAX_FUNCTIONS: u64 = 16;
+
+impl Engine {
+    fn parameter(&mut self) -> u64 {
+        if !self.valid_name() {
+            return self.fail(ERROR);
+        }
+        let name = self.keep(self.start) | ((self.p - self.start) << 40);
+        self.next();
+        name
+    }
+
+    // Only look ahead far enough for "(a, b) =>" or "a =>". All scanned
+    // tokens still cost fuel, including when parsing ordinary expressions.
+    pub(super) fn arrow(&mut self) -> bool {
+        if self.tok != IDENT && self.tok != 40 {
+            return false;
+        }
+        let start = self.start;
+        if self.eat(40) {
+            if self.eat(IDENT) && self.eat(44) {
+                self.eat(IDENT);
+            }
+            if !self.eat(41) {
+                self.seek(start);
+                return false;
+            }
+        } else {
+            self.next();
+        }
+        let yes = self.tok == ARROW;
+        self.seek(start);
+        yes
+    }
+
+    pub(super) fn function(&mut self, arrow: bool, depth: u64, run: bool) -> u64 {
+        if depth != 0 || self.level != 0 || self.parsing_body {
+            return self.fail(ERROR);
+        }
+        let mut a = 0u64;
+        let mut b = 0u64;
+        if self.eat(40) {
+            if self.tok != 41 {
+                a = self.parameter();
+                if self.eat(44) {
+                    b = self.parameter();
+                }
+            }
+            self.need(41);
+        } else if arrow {
+            a = self.parameter();
+        } else {
+            return self.fail(ERROR);
+        }
+        if arrow {
+            self.need(ARROW);
+        }
+        self.parsing_body = true;
+        let mut start = self.start;
+        let end: u64;
+        let mode: u64;
+        if self.tok == 123 {
+            start = self.p;
+            end = self.block(1, false);
+            mode = BLOCK;
+        } else if arrow {
+            self.expr(1, 1, false);
+            if assignment(self.tok) {
+                // A concise handler may be a single write or increment.
+                self.seek(start);
+                self.action(1, false);
+                mode = ACTION;
+            } else {
+                mode = EXPRESSION;
+            }
+            end = self.start;
+        } else {
+            return self.fail(ERROR);
+        }
+        self.parsing_body = false;
+        if !run || self.err != 0 {
+            return ZERO;
+        }
+        let i = get(self.d + FUNCTIONS);
+        if i >= MAX_FUNCTIONS {
+            return self.fail(SPACE);
+        }
+        let f = self.d + FUNCTION + i * 48;
+        set(f, self.keep(start));
+        set(f + 8, self.keep(end));
+        set(f + 16, mode);
+        set(f + 24, a);
+        set(f + 32, b);
+        set(self.d + FUNCTIONS, i + 1);
+        FUNC + i
+    }
+
+    pub(super) fn named_function(&mut self, depth: u64, run: bool) {
+        if !self.valid_name() {
+            self.fail(ERROR);
+            return;
+        }
+        let start = self.start;
+        let len = self.p - start;
+        self.next();
+        let value = self.function(false, depth, run);
+        if run && self.err == 0 {
+            self.declare(start, len, value, false);
+        }
+    }
+
+    pub(super) fn call(&mut self, f: u64, depth: u64, run: bool) -> u64 {
+        self.need(40);
+        let mut a = UNDEFINED;
+        let mut b = UNDEFINED;
+        if self.tok != 41 {
+            a = self.expr(depth + 1, 1, run);
+            if self.eat(44) {
+                b = self.expr(depth + 1, 1, run);
+            }
+        }
+        self.need(41);
+        if run && self.err == 0 {
+            self.invoke(f, a, b)
+        } else {
+            ZERO
+        }
+    }
+
+    fn bind_parameter(&mut self, param: u64, value: u64) {
+        if param == 0 || self.err != 0 {
+            return;
+        }
+        let p = self.restore(param & 0x1ffffffff);
+        let n = param >> 40;
+        if n == 0 || n > 64 || !self.valid_span(p, p + n) {
+            self.fail(ERROR);
+            return;
+        }
+        self.declare(p, n, value, false);
+    }
+
+    fn callable(&self, value: u64) -> bool {
+        value >= FUNC && value - FUNC < get(self.d + FUNCTIONS)
+    }
+
+    pub(in super::super) fn dispatch(&mut self, handler: u64, event: u64) {
+        self.invoke(handler, event, UNDEFINED);
+    }
+
+    fn invoke(&mut self, value: u64, a: u64, b: u64) -> u64 {
+        if !self.callable(value) {
+            return self.fail(ERROR);
+        }
+        if self.level >= MAX_CALLS {
+            return self.fail(SPACE);
+        }
+        let f = self.d + FUNCTION + (value - FUNC) * 48;
+        let start = self.restore(get(f));
+        let end = self.restore(get(f + 8));
+        if !self.valid_span(start, end) || !self.tick(8) {
+            return self.fail(ERROR);
+        }
+        let saved_p = self.p;
+        let saved_start = self.start;
+        let saved_end = self.end;
+        let saved_token = self.tok;
+        let previous_floor = self.floor;
+        let vars = get(self.d + VARS);
+        if self.level == 0 {
+            self.globals = vars;
+        }
+        self.floor = vars;
+        self.level = self.level + 1;
+        self.result = UNDEFINED;
+        self.bind_parameter(get(f + 24), a);
+        self.bind_parameter(get(f + 32), b);
+        let mode = get(f + 16);
+        let result = if mode == BLOCK {
+            self.range(start, end);
+            self.result
+        } else {
+            self.end = end;
+            self.seek(start);
+            let result = if mode == ACTION {
+                self.action(1, true)
+            } else {
+                self.expr(1, 1, true)
+            };
+            if self.tok != 0 {
+                self.fail(ERROR);
+            }
+            result
+        };
+        set(self.d + VARS, vars);
+        self.level = self.level - 1;
+        self.floor = previous_floor;
+        self.result = UNDEFINED;
+        self.returned = false;
+        self.p = saved_p;
+        self.start = saved_start;
+        self.end = saved_end;
+        self.tok = if self.err == 0 { saved_token } else { 0 };
+        result
+    }
+
+    pub(super) fn callback(&mut self, node: u64, event: bool, ready: bool, depth: u64, run: bool) {
+        if event {
+            self.need(40);
+            let name = if ready {
+                ptr!(b"DOMContentLoaded\0")
+            } else {
+                ptr!(b"click\0")
+            };
+            if self.tok != STRING_TOKEN
+                || !same(self.start + 1, self.p - self.start - 2, name, string(name))
+            {
+                self.fail(ERROR);
+                return;
+            }
+            self.next();
+            self.need(44);
+        } else {
+            self.need(61);
+        }
+        let handler = if self.named(ptr!(b"function\0")) {
+            self.function(false, depth, run)
+        } else if self.arrow() {
+            self.function(true, depth, run)
+        } else {
+            let slot = self.binding(run);
+            if slot == 0 {
+                ZERO
+            } else {
+                get(slot + 16)
+            }
+        };
+        if event {
+            self.need(41);
+        }
+        if !run || self.err != 0 {
+            return;
+        }
+        if !self.callable(handler) {
+            self.fail(ERROR);
+            return;
+        }
+        if ready {
+            if self.level != 0 || get(self.d + READY) != 0 {
+                self.fail(ERROR);
+            } else {
+                set(self.d + READY, handler);
+            }
+            return;
+        }
+        if node == 0 || get(node + 32) != 1 {
+            self.fail(ERROR);
+            return;
+        }
+        // Two listeners preserve registration order. Field 56 records the
+        // onclick position so reassignment does not add another listener.
+        let first = get(node + 40);
+        let second = get(node + 48);
+        let assigned = get(node + 56);
+        if !event && assigned != 0 {
+            set(node + assigned, handler);
+            return;
+        }
+        if event && ((first == handler && assigned != 40) || (second == handler && assigned != 48))
+        {
+            return;
+        }
+        let field = if first == 0 { 40u64 } else { 48u64 };
+        if second != 0 {
+            self.fail(SPACE);
+            return;
+        }
+        set(node + field, handler);
+        if !event {
+            set(node + 56, field);
+        }
+    }
+}

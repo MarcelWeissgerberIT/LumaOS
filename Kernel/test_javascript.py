@@ -63,10 +63,11 @@ CASES = {
                '<script src=/early.js type="application/javascript" charset="UTF-8"></script>'
                '<script>score++;</script>',
     '/early.js': '\ufeffconst el = document.querySelector("#out"); let score=40;',
-    '/later.js': """score++;el.textContent="Wert "+score;
-        document.querySelector("#inc").onclick=()=>{
-            score++;
-            el.textContent="Wert "+score;
+    '/later.js': """const label = n => `Wert ${n}`;
+        const step = () => score += 1;
+        el.textContent = label(step());
+        document.querySelector("#inc").onclick = e => {
+            if (e.target.id === 'inc') { el.textContent = label(step()); }
         };""",
     '/retry': BASE + '<script>' + WRITE + '"Wert 43";</script><script src="/retry.js"></script>',
     '/retry.js': WRITE + '"Wert 42";',
@@ -88,6 +89,61 @@ CASES = {
     '/late': BASE + """<script>
         document.getElementById("inc").onclick = () => {for (;;) {}};
     </script>""",
+    '/modern': BASE + """<script>
+        const out = document.querySelector('#out'), button = document.querySelector('#inc');
+        let score;
+        const label = (name, n) => `${name} ${n < 10 ? `0${n}` : n}`;
+        function increment(n) {
+            if (n > 0) { return n + 1; }
+            else if (n === 0) { return 1; }
+            return 0;
+        }
+        function render(e) {
+            const title = "  WERT  ".trim().toLowerCase();
+            if (e.type === "click" && e.target.id === 'inc'
+                && e.currentTarget === button && title.includes('er')
+                && title.startsWith('w') && title.toUpperCase().endsWith('RT')) {
+                out.innerText = label("Wert", score);
+                e.currentTarget.innerText = `Plus ${score}`;
+            }
+        }
+        document.addEventListener("DOMContentLoaded", ev => {
+            if (ev.type === 'DOMContentLoaded' && score === undefined
+                && document.querySelector('#missing') === null) {
+                score = increment(seed);
+                out.innerText = label("Wert", score);
+                button.addEventListener('click', render);
+                button.addEventListener('click', render);
+            }
+        });
+        button.addEventListener('click', e => score = increment(score));
+        const seed = 41;
+    </script>""",
+    '/returns': BASE + """<script>
+        const el = document.getElementById('out');
+        const add = function(x, y) { return x + y; };
+        const format = n => `Wert ${n}`;
+        function total(n) {
+            if (n !== 8) { return 0; }
+            for (let i=0; i<n; i++) {
+                if (i===2) { return add(40, i); }
+            }
+            return missing;
+        }
+        let n = 8;
+        const next = () => n++;
+        el.textContent = false ? missing : format(total(next()));
+        if (n !== 9) { el.textContent = 'Falsch'; }
+        document.getElementById('inc').onclick = () => el.textContent = 'Wert 43';
+        document.getElementById('inc').onclick = () => el.textContent = 'Wert 44';
+    </script>""",
+    '/escape': BASE + r"""<script>
+        const el = document.querySelector('#out');
+        const message = `\`\${x}\``;
+        if (message === "`${x}`" && `é中🙂`.length === 4) {
+            el.innerText = `<a>${true ? 'Text' : missing}</a>`;
+        }
+    </script>""",
 }
 # Four files use a single binding, a fifth must abort before any GET.
 for i, script in enumerate(['let sum=39;', 'sum++;', 'sum++;', WRITE + '"Wert " + (sum + 1);']):
@@ -106,6 +162,15 @@ for path, code in {
     '/memory': "let s='x'; while(true){s+=s;}",
     '/bad': "let x='nicht geschlossen",
     '/range': "let x=1000000000+1;",
+    '/cookie': WRITE + "document.cookie;",
+    '/form': WRITE + "document.getElementById('inc').value;",
+    '/closure': "function outer() { let hidden=4; return read(); }"
+                "function read(){return hidden;} " + WRITE + "outer();",
+    '/recursion': "function loop(n) { return loop(n + 1); } " + WRITE + "loop(0);",
+    '/template': WRITE + "`Wert ${42`;",
+    '/deep-template': WRITE + "`${" * 100 + "7" + "}`" * 100 + ";",
+    '/listeners': "const btn=document.getElementById('inc');" +
+                  "btn.addEventListener('click', () => {});" * 3,
 }.items():
     CASES[path] = BASE + '<script>' + code + '</script>'
 # Deliberately place the id as well as the script above the old 16-bit boundary.
@@ -224,11 +289,26 @@ def run(vm, http):
     toggle('Wert 42')
     print('JS HTTP PASS | explicit opt-in, no state transfer, plain text, document boundary')
 
+    load('/modern')
+    toggle('Wert 42')
+    click('Wert 43')
+    click('Wert 44')
+    load('/returns')
+    toggle('Wert 42')
+    click('Wert 44')
+    load('/escape')
+    toggle('<a>Text</a>')
+    print('JS MODERN PASS | declarations, arrow functions, returns, events, templates, text methods')
+
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
                         ('/html', 'JS blockiert'), ('/const', 'JS blockiert'),
                         ('/bad', 'JS blockiert'), ('/deep', 'JS Grenze'),
                         ('/memory', 'JS Grenze'), ('/range', 'JS Grenze'),
+                        ('/cookie', 'JS blockiert'), ('/form', 'JS blockiert'),
+                        ('/closure', 'JS blockiert'), ('/recursion', 'JS Grenze'),
+                        ('/template', 'JS blockiert'), ('/deep-template', 'JS Grenze'),
+                        ('/listeners', 'JS Grenze'),
                         ('/budget', 'JS Zeitlimit')]:
         load(path)
         test()

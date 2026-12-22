@@ -71,7 +71,7 @@
   "NO_INLINE_JS": "无脚本",
   "JS_BLOCKED": "已阻止 JS",
   "HOME_HTML": "<title>主页</title><h1>Zunder</h1><p>在上方输入域名，Zunder 默认使用 HTTPS。</p><h2>本机指南</h2><a href='luma://agent'>和 Luma 一起新建项目</a><a href='luma://models'>了解本地模型</a><a href='luma://help'>标签页、查找和文件</a><h2>离线访问</h2><p>没有网络时也能随时查看这些页面。</p>",
-  "HELP_HTML": "<title>Zunder</title><h1>浏览与阅读</h1><p>输入 example.org 这样的域名即可通过 HTTPS 访问。选择“停止”可以取消加载。</p><p>按 Ctrl+T 新建标签页。按 Ctrl+L 选中网址，按回车键打开。要访问外部链接，请选择“前往”。</p><p>按 Ctrl+F 在网页中查找，按回车键跳到下一项。用方向键滚动页面。</p><p>在“文件”中可打开不超过 256 KiB 的本地 HTML 文件。按 F8 加载同源图片。按 F7 启用同源的经典脚本。</p><p>提交 GET 表单前，请确认地址。请勿输入隐私信息。</p><a href='luma://start'>主页</a>",
+  "HELP_HTML": "<title>Zunder</title><h1>浏览与阅读</h1><p>输入 example.org 这样的域名即可通过 HTTPS 访问。选择“停止”可以取消加载。</p><p>按 Ctrl+T 新建标签页。按 Ctrl+L 选中网址，按回车键打开。要访问外部链接，请选择“前往”。</p><p>按 Ctrl+F 在网页中查找，按回车键跳到下一项。用方向键滚动页面。</p><p>在“文件”中可打开不超过 256 KiB 的本地 HTML 文件。按 F8 加载同源图片。按 F7 启用同源的经典脚本。</p><p>按 Ctrl+S 加载同源 CSS，按 Ctrl+K 清除 Cookie。</p><p>GET 会在地址中显示表单内容。提交前请确认目标。仅在通过验证的 HTTPS 连接上使用 POST 时才允许输入密码。</p><a href='luma://start'>主页</a>",
   "LUMA_HTML": "<title>Luma</title><h1>你的第一个项目</h1><p>按 F5 打开 Luma。选择“新建项目”，输入 Atlas 并按回车键。</p><h2>查找项目中的待解决问题</h2><p>输入以下英文命令，先搜索，再查看第一条结果。</p><p>What does it say about questions?</p><p>Read result 1</p><p>按 F10 停止正在运行的任务。</p><a href='luma://start'>主页</a>",
   "MODELS_HTML": "<title>模型</title><h1>本地模型</h1><p>系统内置 LumaLM。你的问题只在本机处理。</p><h2>使用自己的模型</h2><p>启动时用 --model 选择兼容的 GGUF 文件。四个核心会共同处理推理任务。</p><a href='luma://start'>主页</a>",
   "URL_PROMPT": "URL> ",
@@ -94,5 +94,13 @@
   "FORM_CHECK": "选择",
   "FORM_BLOCKED": "此表单不可用。",
   "FORM_LONG": "请求过长。",
-  "FORM_REQUIRED": "必填"
+  "FORM_REQUIRED": "必填",
+  "CSS_HINT": "Ctrl+S CSS",
+  "CSS_FAILED": "CSS 未加载",
+  "SESSION_END": "Ctrl+K 清除 Cookie",
+  "COOKIES_CLEARED": "已清除 Cookie",
+  "FORM_PASSWORD": "密码",
+  "POST_CONFIRM": "通过 HTTPS 提交表单？",
+  "POST_CANCEL": "取消",
+  "POST_HINT": "按回车键提交，按退格键取消。"
 }

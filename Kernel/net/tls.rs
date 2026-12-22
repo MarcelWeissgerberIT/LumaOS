@@ -38,7 +38,7 @@ const NONCE: u64 = WORK + 576;
 const BASE_POINT: u64 = WORK + 608;
 const TRANSCRIPT: u64 = WORK + 0x6000;
 const RECORD: u64 = WORK + 0x16000;
-pub(super) const TX: u64 = WORK + 0x1b000;
+pub(super) const TX: u64 = BASE + 0x28000;
 const TOTAL: u64 = 0x1c000;
 // Public destination mappings follow the scratch area cleared on each fetch.
 // [0xc9020000, 0xc9038010), 16-byte header and up to eight fixed entries.
@@ -156,7 +156,7 @@ pub(super) fn public_roots() -> bool {
 pub(super) fn start_clock() {
     save(WHEN, ticks());
 }
-fn now() -> u64 {
+pub(super) fn now() -> u64 {
     at(TRUST + 32) + crate::paint::div(ticks() - at(WHEN), second())
 }
 // Only report the number of committed pages. No certificate bytes or
@@ -292,7 +292,7 @@ fn wrap(p: u64, n: u64, kind: u64, seq: u64) -> u64 {
     }
     n + 22
 }
-// The single GET uses sequence number 0 under the application key.
+// The single HTTP request uses sequence number 0 under the application key.
 // close_notify follows with 1. Connections are never reused.
 pub(super) fn goodbye() -> u64 {
     set(TX + 5, 1);

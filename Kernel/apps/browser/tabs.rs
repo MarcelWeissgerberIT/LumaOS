@@ -45,6 +45,7 @@ pub(super) fn finish(ui: &App) {
     set(ui.d + WEB_PENDING, 0);
 }
 pub(super) fn cancel_all(ui: &App) {
+    forms::leave(ui);
     let mut i = 0u64;
     while i < get(ui.d + COUNT_TABS) {
         if get(ticket(ui, i)) != 0 {
@@ -76,6 +77,7 @@ pub(super) fn erase(dst: u64, n: u64) {
     }
 }
 fn save(ui: &App) {
+    forms::leave(ui);
     let i = get(ui.d + INDEX);
     let p = addr(ui, i);
     move64(body(ui, i), ui.d + BODY, BODY_LIMIT);
@@ -127,11 +129,11 @@ fn close(ui: &App, idx: u64) {
     if idx >= count {
         return;
     }
-    forms::close(ui, idx, count);
-    assets::close(ui, idx, count);
     if active != idx {
         save(ui);
     }
+    forms::close(ui, idx, count);
+    assets::close(ui, idx, count);
     let mut i = idx;
     while i + 1 < count {
         move64(addr(ui, i), addr(ui, i + 1), SPAN);
@@ -156,10 +158,19 @@ fn close(ui: &App, idx: u64) {
         restore(ui, 0);
     }
 }
+pub(super) fn cookie_button(ui: &App) -> bool {
+    get(ui.d + WEB_COOKIES) != 0 && ui.w >= 790 && !find::active(ui)
+}
 fn width(ui: &App) -> u64 {
     let count = get(ui.d + COUNT_TABS);
     let add = if count < MAX_TABS { 42u64 } else { 0 };
-    min(244, div(ui.w - FIND_W - 44 - add, count))
+    min(
+        244,
+        div(
+            ui.w - FIND_W - 44 - add - if cookie_button(ui) { 246 } else { 0 },
+            count,
+        ),
+    )
 }
 pub(super) fn handle(ui: &App) -> bool {
     if ui.key(20) || ui.key(23) {
@@ -224,6 +235,10 @@ pub(super) fn draw(ui: &App) {
     let count = get(ui.d + COUNT_TABS);
     let w = width(ui);
     let y = TAB_Y;
+    if cookie_button(ui) {
+        ui.control(ui.w - 350, y, 230, 30, 10, LIT);
+        ui.center(ui.w - 350, y + 9, 230, MINT, web::SESSION_END.addr());
+    }
     let mut i = 0u64;
     while i < count {
         let d = if i == active { ui.d } else { addr(ui, i) };

@@ -1,6 +1,8 @@
-//! Native form controls live outside the DOM. Only an explicit confirmation
-//! in the address bar can issue the resulting same-origin GET request.
+//! Native form controls live outside the DOM. GET uses the existing link
+//! preview. POST has its own confirmation with no form values in the URL.
 use super::*;
+#[path = "forms/dialog.rs"]
+mod dialog;
 #[path = "forms/fields.rs"]
 mod fields;
 #[path = "forms/query.rs"]
@@ -18,6 +20,10 @@ const FOCUS: u64 = 8; // Index plus one. No absolute address survives tab compac
 const ERROR: u64 = 16;
 const INVALID: u64 = 24;
 const OVERFLOW: u64 = 32;
+const PENDING: u64 = 40; // Chosen control plus one, only during POST review.
+const URL_BYTES: u64 = 48;
+const SHOWN: u64 = 56;
+const MASK: u64 = 64; // ASCII asterisks, never raw password bytes.
 const TARGET: u64 = 512;
 
 const ID: u64 = 0;
@@ -34,6 +40,8 @@ const WIDTH: u64 = 80;
 const MAX_LEN: u64 = 88;
 const LABEL_LEN: u64 = 96;
 const ROW: u64 = 104;
+const POST: u64 = 112;
+const HIDDEN_SPAN: u64 = 120; // Reference into HTML, never a private copy.
 const KEY_NAME: u64 = 128; // 64 bytes
 const VALUE: u64 = 192; // 160 bytes
 const HINT: u64 = 352; // 96 bytes
@@ -44,6 +52,8 @@ const SEND: u64 = 3;
 const RESET: u64 = 4;
 const BLOCKED: u64 = 5;
 const RADIO: u64 = 6;
+const PASSWORD: u64 = 7;
+const HIDDEN: u64 = 8;
 
 fn tab(ui: &App, idx: u64) -> u64 {
     ui.d + BASE + idx * SPAN
@@ -56,6 +66,20 @@ fn slot(d: u64, index: u64) -> u64 {
 }
 pub(super) fn reset(ui: &App) {
     tabs::erase(active(ui), SPAN);
+}
+// Ordinary search drafts remain per tab. Credentials and POST drafts must
+// never survive a tab switch, a disconnected session or a dismissed dialog.
+pub(super) fn leave(ui: &App) {
+    let d = active(ui);
+    let mut i = 0u64;
+    while i < CONTROLS {
+        let r = slot(d, i);
+        if get(r + POST) != 0 {
+            tabs::erase(r, STRIDE);
+        }
+        i = i + 1;
+    }
+    tabs::erase(d + FOCUS, FIRST - FOCUS);
 }
 pub(super) fn close(ui: &App, idx: u64, count: u64) {
     let first = tab(ui, idx);
@@ -193,31 +217,63 @@ fn choose(d: u64, r: u64) {
     }
     set(r + CHECK, 1);
 }
-fn control_kind(attrs: u64, stop: u64, button: bool) -> u64 {
-    if attribute(attrs, stop, ptr!(b"disabled\0")) != 0
-        || attribute(attrs, stop, ptr!(b"hidden\0")) != 0
-    {
+fn text_field(kind: u64) -> bool {
+    kind == TEXT || kind == PASSWORD
+}
+fn password_hint(span: u64) -> bool {
+    let mut p = points(span);
+    let end = p + (span >> 32);
+    while p < end {
+        let start = p;
+        while p < end && !space(byte(p)) {
+            p = p + 1;
+        }
+        if eq(start, p - start, ptr!(b"current-password\0"))
+            || eq(start, p - start, ptr!(b"new-password\0"))
+            || eq(start, p - start, ptr!(b"one-time-code\0"))
+        {
+            return true;
+        }
+        p = p + 1;
+    }
+    false
+}
+fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
+    if attribute(attrs, stop, ptr!(b"disabled\0")) != 0 {
         return 0;
     }
     let kind = attribute(attrs, stop, ptr!(b"type\0"));
-    if is(kind, ptr!(b"hidden\0")) {
+    let hidden = !button && is(kind, ptr!(b"hidden\0"));
+    if (hidden && !post) || (!hidden && attribute(attrs, stop, ptr!(b"hidden\0")) != 0) {
         return 0;
     }
-    // An override might change a GET into a POST or switch the target.
+    // A submitter override can alter the target, method or encoding.
     if attribute(attrs, stop, ptr!(b"form\0")) != 0
         || attribute(attrs, stop, ptr!(b"formmethod\0")) != 0
         || attribute(attrs, stop, ptr!(b"formaction\0")) != 0
-        || attribute(attrs, stop, ptr!(b"readonly\0")) != 0
-        || is(
-            attribute(attrs, stop, ptr!(b"autocomplete\0")),
-            ptr!(b"current-password\0"),
-        )
-        || is(
-            attribute(attrs, stop, ptr!(b"autocomplete\0")),
-            ptr!(b"new-password\0"),
-        )
+        || attribute(attrs, stop, ptr!(b"formenctype\0")) != 0
     {
         return BLOCKED;
+    }
+    if hidden {
+        return HIDDEN;
+    }
+    if attribute(attrs, stop, ptr!(b"readonly\0")) != 0 {
+        return BLOCKED;
+    }
+    let hint = attribute(attrs, stop, ptr!(b"autocomplete\0"));
+    let name = attribute(attrs, stop, ptr!(b"name\0"));
+    if !button
+        && (is(kind, ptr!(b"password\0"))
+            || password_hint(hint)
+            || is(name, ptr!(b"password\0"))
+            || is(name, ptr!(b"passwd\0"))
+            || is(name, ptr!(b"pwd\0")))
+    {
+        return if post { PASSWORD } else { BLOCKED };
+    }
+    if !button && (is(kind, ptr!(b"email\0")) || is(hint, ptr!(b"username\0"))) {
+        return if post { TEXT } else { BLOCKED };
     }
     if is(kind, ptr!(b"reset\0")) {
         RESET
@@ -240,7 +296,17 @@ fn init(r: u64, attrs: u64, stop: u64, kind: u64, label: u64) -> bool {
     let name = attribute(attrs, stop, ptr!(b"name\0"));
     let key = plain(r + KEY_NAME, 64, name);
     let value = attribute(attrs, stop, ptr!(b"value\0"));
-    let mut len = plain(r + VALUE, 160, value);
+    if kind == HIDDEN {
+        set(r + KEY_LEN, key);
+        set(r + HIDDEN_SPAN, value);
+        return key <= 64;
+    }
+    // A password always starts empty, including after a reset.
+    let mut len = if kind == PASSWORD {
+        0u64
+    } else {
+        plain(r + VALUE, 160, value)
+    };
     if key > 64 || len > 160 {
         return false;
     }
@@ -257,13 +323,13 @@ fn init(r: u64, attrs: u64, stop: u64, kind: u64, label: u64) -> bool {
         }
     }
     let mut hint = label;
-    if hint == 0 && kind == TEXT {
+    if hint == 0 && text_field(kind) {
         hint = attribute(attrs, stop, ptr!(b"placeholder\0"));
     }
     if hint == 0 {
         hint = attribute(attrs, stop, ptr!(b"aria-label\0"));
     }
-    if hint == 0 {
+    if hint == 0 && kind != PASSWORD {
         hint = if kind == RADIO && value != 0 {
             value
         } else if kind == TEXT || choice(kind) {
@@ -309,6 +375,8 @@ pub(super) struct Scope {
     count: u64,
     draw: bool,
     blocked: bool,
+    post: bool,
+    checked: bool,
     scanned: u64,
 }
 impl Scope {
@@ -326,6 +394,8 @@ impl Scope {
             count: 0,
             draw,
             blocked: false,
+            post: false,
+            checked: false,
             scanned: 0,
         }
     }
@@ -348,7 +418,13 @@ impl Scope {
             self.group = if closing { 0 } else { attrs };
             self.stop = stop;
             let method = attribute(attrs, stop, ptr!(b"method\0"));
-            self.blocked = method != 0 && !is(method, ptr!(b"get\0"))
+            self.post = is(method, ptr!(b"post\0"));
+            self.checked = false;
+            let enctype = attribute(attrs, stop, ptr!(b"enctype\0"));
+            self.blocked = method != 0 && !self.post && !is(method, ptr!(b"get\0"))
+                || self.post
+                    && enctype != 0
+                    && !is(enctype, ptr!(b"application/x-www-form-urlencoded\0"))
                 || get(ui.s + STATUS_CODE) != 200
                 || attribute(attrs, stop, ptr!(b"hidden\0")) != 0;
             return 0; // keep the enclosing element on the ordinary CSS stack
@@ -377,7 +453,14 @@ impl Scope {
         }
         self.scanned = self.scanned + 1;
         let mut label = 0u64;
-        let mut kind = control_kind(attrs, stop, button);
+        if self.draw && self.post && !self.blocked && !self.checked {
+            // Refuse to collect a password before evaluating the action.
+            self.checked = true;
+            self.blocked = query::target(ui, self.group, self.stop, self.d + TARGET, true) == 0;
+            tabs::erase(self.d + TARGET, URL_LIMIT);
+        }
+        let mut kind = control_kind(attrs, stop, button, self.post);
+        let hidden = kind == HIDDEN;
         if button || choice(kind) {
             let mut last = p;
             while last < end && byte(last) != 60 {
@@ -404,28 +487,45 @@ impl Scope {
                 p = last;
             }
         }
-        if kind == 0 || line.style & css::HIDDEN != 0 {
+        if kind == 0 || (!hidden && line.style & css::HIDDEN != 0) {
             return p;
         }
-        line.flush(ui);
+        if !hidden {
+            line.flush(ui);
+        }
         if self.count >= CONTROLS {
             if self.draw {
                 set(self.d + OVERFLOW, 1);
             }
             return p;
         }
-        if css::apply(ui, start, n, attrs, stop, line.style) & css::HIDDEN != 0 {
-            return p;
+        if !hidden && line.depth < 24 {
+            // An input is a leaf. Give selectors a temporary node without
+            // altering the nesting of the elements that follow it.
+            css::push(ui, line.depth, start, n, line.style);
+            if css::apply(ui, start, n, attrs, stop, line.style, line.depth + 1) & css::HIDDEN != 0
+            {
+                return p;
+            }
         }
         if self.draw {
             let r = slot(self.d, self.count);
             if self.blocked || label >> 32 > 96 {
                 kind = BLOCKED;
             }
-            if get(r + ID) != attrs {
+            // A reflow can move a different field into this slot. A
+            // network change can also enable or disable the same field.
+            if get(r + ID) != attrs
+                || (kind == BLOCKED && get(r + KIND) != BLOCKED)
+                || (kind != BLOCKED && get(r + KIND) == BLOCKED)
+            {
+                if get(r + ID) != attrs && get(self.d + FOCUS) == self.count + 1 {
+                    set(self.d + FOCUS, 0);
+                }
                 tabs::erase(r, STRIDE);
                 set(r + ID, attrs);
                 set(r + GROUP, self.group);
+                set(r + POST, if self.post { 1 } else { 0 });
                 set(r + END, self.stop);
                 if kind != BLOCKED && !init(r, attrs, stop, kind, label) {
                     kind = BLOCKED;
@@ -436,13 +536,27 @@ impl Scope {
                 }
             }
             set(self.d + USED, self.count + 1);
-            fields::draw(ui, line, self.d, self.count);
+            if !hidden {
+                fields::draw(ui, line, self.d, self.count);
+            }
         }
         self.count = self.count + 1;
-        line.row = line.row + 2;
+        if !hidden {
+            line.row = line.row + 2;
+        }
         p
     }
 }
 pub(super) fn handle(ui: &App, rows: u64) -> bool {
-    fields::handle(ui, active(ui), rows)
+    let d = active(ui);
+    if get(d + PENDING) != 0 {
+        return dialog::handle(ui, d);
+    }
+    fields::handle(ui, d, rows)
+}
+pub(super) fn confirm(ui: &App, rows: u64) -> bool {
+    dialog::draw(ui, active(ui), rows)
+}
+pub(super) fn reviewing(ui: &App) -> bool {
+    get(active(ui) + PENDING) != 0
 }

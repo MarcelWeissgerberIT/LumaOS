@@ -30,7 +30,20 @@ fn caption_size(r: u64, p: u64) -> u64 {
         string(p)
     }
 }
-fn show_text(ui: &App, r: u64, y: u64, w: u64, focus: bool, required: bool) {
+// Cursor geometry and hit testing use the mask too. Never pass a password
+// pointer to a paint command or measure the shapes of the underlying text.
+fn display(d: u64, r: u64) -> u64 {
+    if get(r + KIND) != PASSWORD {
+        return r + VALUE;
+    }
+    let mut i = 0u64;
+    while i < get(r + LENGTH) {
+        put(d + MASK + i, 42);
+        i = i + 1;
+    }
+    d + MASK
+}
+fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bool) {
     let edge = if required {
         CAUTION
     } else if focus {
@@ -47,7 +60,7 @@ fn show_text(ui: &App, r: u64, y: u64, w: u64, focus: bool, required: bool) {
         9,
         if focus { INK } else { 0xf6f9fa },
     );
-    let value = r + VALUE;
+    let value = display(d, r);
     let n = get(r + LENGTH);
     let at = get(r + CARET_AT);
     let first = if focus {
@@ -59,6 +72,8 @@ fn show_text(ui: &App, r: u64, y: u64, w: u64, focus: bool, required: bool) {
     if n == 0 {
         let p = if required {
             web::FORM_REQUIRED.addr()
+        } else if get(r + KIND) == PASSWORD && get(r + LABEL_LEN) == 0 {
+            web::FORM_PASSWORD.addr()
         } else {
             r + HINT
         };
@@ -117,8 +132,8 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
     let focus = get(d + FOCUS) == i + 1;
     let mut w = min(448, max_w);
     if issue != 1 && issue != 2 {
-        if kind == TEXT {
-            show_text(ui, r, y, w, focus, issue == 3);
+        if text_field(kind) {
+            show_text(ui, d, r, y, w, focus, issue == 3);
         } else {
             let p = caption(r, kind);
             let len = fit(p, caption_size(r, p), max_w - 46);
@@ -167,8 +182,8 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
     set(r + TOP_Y, y);
 }
 
-fn caret(r: u64, x: u64, focused: bool) {
-    let p = r + VALUE;
+fn caret(d: u64, r: u64, x: u64, focused: bool) {
+    let p = display(d, r);
     let n = get(r + LENGTH);
     let width = get(r + WIDTH) - 30;
     let mut i = if focused {
@@ -247,9 +262,9 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
                 // A click on a blocked password or POST field must never
                 // redirect subsequent typing to the address bar.
                 set(d + FOCUS, i + 1);
-            } else if kind == TEXT {
+            } else if text_field(kind) {
                 set(d + FOCUS, i + 1);
-                caret(r, ui.a, prev == i + 1);
+                caret(d, r, ui.a, prev == i + 1);
             } else if choice(kind) {
                 set(d + FOCUS, i + 1);
                 choose(d, r);
@@ -265,7 +280,6 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
                 }
             } else if kind == SEND {
                 query::preview(ui, d, i, rows);
-                tabs::erase(d + TARGET, URL_LIMIT);
             }
             return true;
         }
@@ -283,6 +297,8 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
     }
     if get(ui.s + EDIT) != 0
         || find::active(ui)
+        || ui.key(19)
+        || ui.key(11)
         || ui.key(6)
         || ui.key(12)
         || ui.key(134)
@@ -298,7 +314,6 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
             return true;
         }
         query::preview(ui, d, f - 1, rows);
-        tabs::erase(d + TARGET, URL_LIMIT);
         return true;
     }
     if (key >= 32 && key <= 127) || key == 8 || key == 140 || key == 142 {
@@ -307,7 +322,7 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
             if key == 32 {
                 choose(d, r);
             }
-        } else if get(r + KIND) == TEXT {
+        } else if text_field(get(r + KIND)) {
             edit(r, key);
         }
         return true;

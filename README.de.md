@@ -1,16 +1,16 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.3
+# LumaOS 0.10.4
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.3/LumaOS-0.10.3-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.4/LumaOS-0.10.4-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.3** · Öffne [Zunder](Kernel/Browser.md) mit **F9**, wähle **Internet aktivieren** und gib eine Domain ein. Zunder verarbeitet jetzt bis zu 256 KiB HTML pro Tab. Mit **F8** lädst du [Bilder](Kernel/Image.md), mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md) einschließlich externer Dateien. Beide Funktionen bleiben auf die Herkunft der Seite beschränkt. Bei [GET-Formularen](Kernel/Forms.md) siehst du vor dem Absenden die Zieladresse mit deinen Eingaben.
+**Neu in 0.10.4** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. Du kannst dich jetzt über ein [HTTPS-Formular](Kernel/Forms.md) bei einem Testdienst anmelden. Zunder speichert [Sitzungscookies](Kernel/Sessions.md) im RAM. Prüfe vor dem Absenden die Zieladresse. **Strg+S** lädt externe [Stylesheets](Kernel/CSS.md), **F7** aktiviert [JavaScript](Kernel/JavaScript.md) und **F8** lädt [Bilder](Kernel/Image.md). Melde dich auf der Website ab und lösche mit **Strg+K** die lokalen Cookies aller Tabs.
 
-![Zunder mit PNG-Diagramm, per Skript aktualisiertem Wetterbericht und Suchformular auf einer Testseite](Desktop/Zunder-0.10.3.png)
+![Lokales Testkonto nach der HTTPS-Anmeldung in Zunder mit externem CSS und JavaScript](Desktop/Zunder-0.10.4.png)
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
@@ -165,7 +165,7 @@ python3 -B demo_apps.py
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
 - **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Projektsuche und die Planung von Projektzielen folgen festen Regeln. Für freie Fragen und für das Erkennen von Routinen nutzt Luma eigene lokale Modelle.
-- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess. Jeder Tab behält die Seite, den Verlauf, die Scrollposition, Eingaben und Skriptzustand. **Strg+F** sucht im Text. Der Browser verarbeitet gzip, einfaches CSS, bis zu vier Bilder und vier klassische Skriptdateien pro Seite. Anmeldungen, POST, JavaScript-Module und umfangreiche Web-Apps bleiben offen. Verwende nur Testdaten.
+- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess und einen flüchtigen Cookie-Speicher. Jeder Tab behält Seite, Verlauf, Scrollposition, GET-Eingaben und Skriptzustand. Zunder verarbeitet bis zu 256 KiB HTML pro Tab sowie jeweils vier Stylesheets, Bilder und klassische Skriptdateien. Externe Anmeldedienste, WebAuthn, Flexbox, Grid und große Web-Apps bleiben offen. Verwende nur Testkonten.
 - **[HTTPS](Kernel/HTTPS.md)** · Der Gast prüft unterstützte RSA-Ketten gegen [14 ausgewählte Stammzertifikate](Kernel/net/Roots.md). Alternativ lassen sich bis zu acht einzelne Serverzertifikate festlegen. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)
@@ -191,7 +191,7 @@ Der Decoder verteilt die Matrixzeilen einer GGUF-Anfrage auf vier Kerne. `--core
 |---|---|
 | Konsolenprogramme | 0.9.5 ermöglicht freigegebene Shell-Befehle durch Codex, Projektordner und eine lesende Git-Ansicht. 0.9.4 ergänzt die eigene Shell, Modellanfragen und Änderungen mit Einzelbestätigung. 0.9.3 ergänzt die interaktive [Codex-Sitzung](Kernel/linux/Codex.md). Seit 0.9.2 laufen Versionsabfrage und Hilfetext der originalen Codex CLI. Ab 0.9.1 können `echo` und `summe` separat installiert, nach einem Neustart ausgeführt und entfernt werden. Die identischen Binärdateien liefen auch im ARM64-Linux-Referenztest. |
 | Systemagent | Ein eigener EL0-Prozess erkennt lokale Aufträge und plant Projektziele per Breitensuche. Der Kernel führt definierte Aktionen aus. Freie Fragen gehen an einen separaten Modellprozess. |
-| Browser | Eigener Parser, Textlayout, Bilder, GET-Formulare und JavaScript-Teilmenge im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP und HTTPS mit Kettenprüfung oder Zertifikatsbindung. |
+| Browser | Eigener Parser, Textlayout, Bilder, CSS, GET- und POST-Formulare, Sitzungscookies und JavaScript-Teilmenge im sechsten Schutzraum. Interne Seiten, LumaFS, HTTP und HTTPS mit Kettenprüfung oder Zertifikatsbindung. |
 | Netzwerk | VirtIO-Netz, ARP, IPv4, DNS, TCP und HTTP. Separater PL011-Treiber für ein ESP-AT-WLAN-Modul mit simuliertem Verbindungstest. |
 | Desktop | Sechs isolierte Apps mit dynamischen Fenstergrößen auf drei Arbeitsflächen. Eigene Maus- und Tastaturtreiber für VirtIO. |
 | Lokale Inferenz | ARM-NEON-Rechenpfade für quantisierte Gewichte. Ein eigener Nur-Lese-Treiber lädt volle GGUF-Sektoren direkt in den reservierten Speicher. Der Test mit synthetischen Gewichten überschreitet die 4-GiB-Grenze. |

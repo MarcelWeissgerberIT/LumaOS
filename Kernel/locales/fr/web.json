@@ -71,7 +71,7 @@
   "NO_INLINE_JS": "Aucun script",
   "JS_BLOCKED": "JS bloqué",
   "HOME_HTML": "<title>Accueil</title><h1>Zunder</h1><p>Entrez un domaine. Zunder utilise HTTPS par défaut.</p><h2>Sur cet appareil</h2><a href='luma://agent'>Créer un projet avec Luma</a><a href='luma://models'>Comprendre les modèles locaux</a><a href='luma://help'>Onglets, recherche et fichiers</a><h2>Accès hors ligne</h2><p>Ces pages restent disponibles hors ligne.</p>",
-  "HELP_HTML": "<title>Zunder</title><h1>Navigation et lecture</h1><p>Entrez un domaine comme example.org pour utiliser HTTPS. Arrêter annule le chargement.</p><p>Ctrl+T ouvre un onglet. Utilisez Ctrl+L pour sélectionner l'adresse, puis Entrée pour l'ouvrir. Cliquez sur Ouvrir pour suivre les liens externes.</p><p>Ctrl+F lance la recherche dans la page. Entrée passe au résultat suivant. Utilisez les flèches pour faire défiler la page.</p><p>Dans Fichiers, ouvrez des pages HTML locales de 256 Kio maximum. F8 charge les images du site. F7 autorise les scripts classiques de même origine.</p><p>Pour les formulaires GET, vérifiez l’adresse avant l’envoi. Ne saisissez aucune donnée confidentielle.</p><a href='luma://start'>Accueil</a>",
+  "HELP_HTML": "<title>Zunder</title><h1>Navigation et lecture</h1><p>Entrez un domaine comme example.org pour utiliser HTTPS. Arrêter annule le chargement.</p><p>Ctrl+T ouvre un onglet. Utilisez Ctrl+L pour sélectionner l'adresse, puis Entrée pour l'ouvrir. Cliquez sur Ouvrir pour suivre les liens externes.</p><p>Ctrl+F lance la recherche dans la page. Entrée passe au résultat suivant. Utilisez les flèches pour faire défiler la page.</p><p>Dans Fichiers, ouvrez des pages HTML locales de 256 Kio maximum. F8 charge les images du site. F7 autorise les scripts classiques de même origine.</p><p>Ctrl+S charge les styles CSS du site. Ctrl+K efface les cookies.</p><p>GET affiche les données dans l’adresse. Vérifie la destination avant l’envoi. Les mots de passe exigent POST sur une connexion HTTPS vérifiée.</p><a href='luma://start'>Accueil</a>",
   "LUMA_HTML": "<title>Luma</title><h1>Votre premier projet</h1><p>Appuyez sur F5 pour ouvrir Luma. Choisissez Nouveau projet et saisissez Atlas.</p><h2>Explorer le texte</h2><p>chercher questions</p><p>lire le resultat 1</p><p>Appuyez sur F10 pour arrêter une tâche en cours.</p><a href='luma://start'>Accueil</a>",
   "MODELS_HTML": "<title>Modèles</title><h1>Modèles locaux</h1><p>LumaLM est inclus. Vos questions restent sur cet appareil.</p><h2>Utiliser votre modèle</h2><p>Au démarrage, sélectionnez un fichier GGUF compatible avec --model. Les quatre processeurs se partagent le travail.</p><a href='luma://start'>Accueil</a>",
   "URL_PROMPT": "URL> ",
@@ -94,5 +94,13 @@
   "FORM_CHECK": "Sélectionner",
   "FORM_BLOCKED": "Ce formulaire est indisponible.",
   "FORM_LONG": "Requête trop longue.",
-  "FORM_REQUIRED": "Champ obligatoire"
+  "FORM_REQUIRED": "Champ obligatoire",
+  "CSS_HINT": "Ctrl+S CSS",
+  "CSS_FAILED": "CSS indisponible",
+  "SESSION_END": "Ctrl+K Effacer les cookies",
+  "COOKIES_CLEARED": "Cookies effacés",
+  "FORM_PASSWORD": "Mot de passe",
+  "POST_CONFIRM": "Envoyer le formulaire en HTTPS ?",
+  "POST_CANCEL": "Annuler",
+  "POST_HINT": "Entrée envoie le formulaire. Retour arrière annule."
 }

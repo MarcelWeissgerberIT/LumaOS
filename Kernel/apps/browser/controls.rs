@@ -471,7 +471,9 @@ pub(super) fn footer(ui: &App, rows: u64) {
         }
         return;
     }
-    if code == LOCAL_PAGE || (code == 0 && start::visible(ui)) {
+    if get(ui.d + COOKIES_CLEARED) != 0 {
+        ui.small(30, y + 1, MINT, web::COOKIES_CLEARED.addr());
+    } else if code == LOCAL_PAGE || (code == 0 && start::visible(ui)) {
         ui.panel(30, y + 3, 8, 8, 4, MINT);
         ui.small(47, y + 1, SOFT, web::ON_THIS_DEVICE.addr());
     } else if code == LOCAL_FILE {
@@ -503,7 +505,26 @@ pub(super) fn footer(ui: &App, rows: u64) {
     }
     javascript::badge(ui);
 }
+pub(super) fn css_hit(ui: &App) -> bool {
+    ui.w >= 790
+        && !tabs::loading(ui)
+        && get(ui.s + EDIT) == 0
+        && ui.hit(ui.w - 554, ui.h - 45, 128, 32)
+}
+pub(super) fn clear_hit(ui: &App) -> bool {
+    tabs::cookie_button(ui) && ui.hit(ui.w - 350, 116, 230, 31)
+}
 pub(super) fn scroll_position(ui: &App, last: u64) {
+    if assets::has_css(ui) && ui.w >= 790 && get(ui.s + EDIT) == 0 && !tabs::loading(ui) {
+        let failed = assets::css_error(ui);
+        ui.control(ui.w - 554, ui.h - 45, 128, 32, 12, INK);
+        if failed {
+            ui.small(ui.w - 548, ui.h - 35, 0xa54a21, web::CSS_FAILED.addr());
+        } else {
+            ui.center(ui.w - 554, ui.h - 36, 128, MINT, web::CSS_HINT.addr());
+        }
+        return;
+    }
     if last > 0 && ui.w > 850 && get(ui.s + EDIT) == 0 {
         ui.small(ui.w - 526, ui.h - 35, SOFT, web::LINE.addr());
         ui.num(

@@ -380,7 +380,7 @@ impl Desktop {
                     && !self.web.stopped()
                     && unsafe { crate::memory::read(self.web.proc.page(0) + WEB_PENDING) } != 0;
                 if loading
-                    || ((f == FILES || f == LUMA || is_script(f))
+                    || ((f == FILES || f == LUMA || f == WEB || is_script(f))
                         && unsafe { crate::memory::read(self.window(f).proc.page(0) + MODAL) } != 0)
                 {
                     self.dispatch(f, KEY, k, 0, frames, kernel);

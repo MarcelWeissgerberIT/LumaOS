@@ -27,7 +27,9 @@ const PORT: u64 = STATE + 32;
 const ID: u64 = STATE + 40;
 const OUT: u64 = BASE + 0x20000 + 12;
 const IN: u64 = BASE + 0x21000;
-const REQUEST: u64 = BASE + 0x22000;
+// Two disjoint 16 KiB regions. Leave DNS at BASE+0x23000.
+// The application record and Finished fit together in the second region.
+const REQUEST: u64 = BASE + 0x24000;
 const RESPONSE: u64 = BASE + 0x30000;
 const WINDOW: u64 = 524288;
 const MIME: u64 = STATE + 48;
@@ -177,7 +179,13 @@ pub fn ram_bytes() -> u64 {
     }
     // Two queues and 32 receive buffers, then TX, input, request,
     // DNS, decoded body and encoded response buffer.
-    state + 6 * 4096 + 65536 + 4 * 4096 + crate::app_abi::BODY_LIMIT + WINDOW
+    state
+        + 6 * 4096
+        + 65536
+        + 11 * 4096
+        + http::session::BYTES
+        + crate::app_abi::BODY_LIMIT
+        + WINDOW
 }
 pub fn status() -> u64 {
     at(STATUS)
@@ -187,20 +195,48 @@ fn error(code: u64) -> u64 {
     0
 }
 
-// The browser service provides separate accessible EL1 buffers.
-// Return output only after fully validating HTTP message framing.
+// Cookie operations stay in the EL1 network service.
+pub fn clear_cookies() {
+    http::session::clear();
+}
+pub fn has_cookies() -> bool {
+    http::session::any()
+}
+
 pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
+    exchange(url, len, dst, cap, 0, 0)
+}
+
+// Never retry a POST as a second HTTP request. A single same-origin
+// 302/303 after confirmation starts a fresh authenticated GET.
+pub fn submit(url: u64, length: u64, dst: u64, data: u64, count: u64) -> u64 {
+    let n = exchange(
+        url,
+        at(length),
+        dst,
+        crate::app_abi::BODY_LIMIT,
+        data,
+        count,
+    );
+    if (status() == 302 || status() == 303) && http::session::redirect(url, length) {
+        say!(b"ZUNDER POST REDIRECT GET\r\n\0");
+        return get(url, at(length), dst, crate::app_abi::BODY_LIMIT);
+    }
+    n
+}
+fn exchange(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
     if crate::smp::id() != 0 {
         return 0;
     }
     save(MIME, 0);
     save(ENCODING, 0);
-    let n = fetch(url, len, dst, cap);
+    http::session::begin();
+    let n = fetch(url, len, dst, cap, data, count);
     tls::wipe();
     // Clear only the private working copies. The device still owns the
     // receive ring. Wait for DMA to complete before clearing transmit data.
     let mut p = if ready() { OUT - 12 } else { IN };
-    while p < BASE + 0x24000 {
+    while p < BASE + 0x2c000 {
         save(p, 0);
         p = p + 8;
     }
@@ -212,7 +248,7 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     n
 }
 
-fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
+fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
     if !online() {
         return error(1);
     }
@@ -248,10 +284,29 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     if !link::route(target.ip) {
         return error(4);
     }
-    let size = target.request();
+    if data != 0
+        && (!target.secure || !crate::browser::busy() || count > crate::app_abi::WEB_POST_LIMIT)
+    {
+        return error(7);
+    }
+    let size = target.request(data, count);
+    if size == 0 || size > 16000 {
+        return error(6);
+    }
     let max = crate::app_abi::BODY_LIMIT;
     let limit = if cap > max { max } else { cap };
-    tcp::fetch(&target, size, dst, limit, modulus)
+    let n = tcp::fetch(&target, size, dst, limit, modulus);
+    if target.secure
+        && crate::browser::busy()
+        && (status() == 200
+            || status() == 302
+            || status() == 303
+            || status() == 204
+            || status() == 401)
+    {
+        http::session::commit(&target, data != 0);
+    }
+    n
 }
 
 pub(crate) use tcp::wire;

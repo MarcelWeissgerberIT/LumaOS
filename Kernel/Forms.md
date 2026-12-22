@@ -1,17 +1,28 @@
-# Formulare in Zunder 0.10.3
+# Formulare in Zunder 0.10.4
 
-In [Zunder](Browser.md) kannst du einfache Suchformulare auf HTTP- und HTTPS-Seiten ausfüllen. Verwende dafür **keine Zugangsdaten oder vertraulichen Angaben**. Bei einer GET-Anfrage stehen die Werte in der Adresse. Sie können im Tabverlauf und im Protokoll des angesprochenen Servers auftauchen. HTTP überträgt die Adresse im Klartext.
+[Zunder](Browser.md) unterstützt einfache Suchformulare und Anmeldungen. Bei **GET** stehen die Eingaben in der Adresse und können im Tabverlauf und im Serverprotokoll auftauchen. Gib hier keine vertraulichen Daten ein. Für **POST** prüft Zunder die HTTPS-Verbindung und zeigt vor dem Senden das Ziel an. Prüfe auch selbst, ob du der Website vertraust.
 
-## Suchen und bestätigen
+## Anmeldung mit POST
 
-1. Klicke ins Suchfeld und tippe einen Begriff ein. Mit den Pfeiltasten nach links und rechts bewegst du den Cursor. Rücktaste und Entf löschen jeweils ein Zeichen.
-2. Klicke bei Bedarf eine Option an. Die Leertaste schaltet ein fokussiertes Kontrollkästchen um oder wählt eine Option der aktuellen Gruppe.
-3. Drücke im Feld **Enter** oder klicke auf die Schaltfläche zum Absenden. Zunder zeigt die Zieladresse mit den Eingaben an. Fehlende Pflichtangaben hebt der Browser hervor.
-4. Prüfe die Adresse. **Enter** oder **Los** löst jetzt den Abruf aus. Die **Rücktaste** verwirft die Vorschau und erhält die Eingaben.
+1. Prüfe die Adresse der Seite und die HTTPS-Anzeige. Klicke ins erste Feld, tippe den Benutzernamen ein und klicke ins Passwortfeld. Das Passwortfeld zeigt Sternchen an.
+2. Drücke im Feld **Enter** oder klicke auf die Schaltfläche zum Absenden. Zunder hebt fehlende Pflichtangaben hervor.
+3. Der [Bestätigungsbildschirm](apps/browser/forms/dialog.rs) zeigt **POST** und die Zieladresse. Die Eingaben bleiben ausgeblendet. Wenn das Ziel zu lang ist, vergrößere das Fenster.
+4. **Senden** oder **Enter** überträgt das Formular. Mit **Abbrechen** oder der **Rücktaste** verwirfst du die Eingaben.
 
-Ein Tabwechsel behält die Eingaben. **Zurücksetzen** stellt in dem betreffenden Formular die Vorgaben der Seite wieder her. Beim Laden eines neuen Dokuments und beim Schließen eines Tabs verwirft Zunder den jeweiligen Formularzustand.
+Auch beim Wechseln oder Schließen des Tabs, beim Trennen der Verbindung und beim Absenden löscht Zunder die POST-Eingaben. Ein Passwortfeld beginnt immer leer. Ein bereits an den Server gesendetes Formular lässt sich durch Schließen des Tabs nicht zurückholen. **Strg+K** löscht die Cookies im Browser. Falls die Website eine Abmeldefunktion bietet, kannst du darüber auch die Sitzung auf dem Server beenden.
 
-## Beispiel für eine Webseite
+```html
+<form method="post" action="/session">
+  <input type="hidden" name="csrf" value="vom-Server-erzeugt">
+  <label>E-Mail <input type="email" name="user" required></label>
+  <label>Passwort <input type="password" name="password" required></label>
+  <button type="submit">Anmelden</button>
+</form>
+```
+
+Der Server muss das Ziel bereitstellen und den CSRF-Wert selbst erzeugen und prüfen. Zunder übernimmt versteckte Felder aus dem geladenen HTML. Die ursprünglichen Werte bleiben Teil des Dokuments, solange der Tab es enthält. Erst nach Bestätigung schreibt der Browser die Formulardaten in den POST-Anfragekörper. Eine bereits im Ziel angegebene Abfrage bleibt dabei erhalten.
+
+## Suche mit GET
 
 ```html
 <form method="get" action="/suche">
@@ -24,16 +35,21 @@ Ein Tabwechsel behält die Eingaben. **Zurücksetzen** stellt in dem betreffende
 </form>
 ```
 
-Für den Begriff `Rust + Luma`, aktiviertes Archiv und die erste Sprachoption ergibt sich der Pfad `/suche?q=Rust+%2B+Luma&archiv=on&sprache=de`. Der Server muss diesen Pfad verarbeiten. Eine als Datei geöffnete HTML-Seite kann keine Formularanfrage auslösen.
+Für den Begriff `Rust + Luma`, aktiviertes Archiv und die erste Sprachoption ergibt sich der Pfad `/suche?q=Rust+%2B+Luma&archiv=on&sprache=de`. **Enter** im Feld oder ein Klick auf **Suchen** zeigt die Zieladresse zur Prüfung. **Enter** oder **Los** ruft sie anschließend ab. Die **Rücktaste** verwirft die Vorschau. Die Suchbegriffe bleiben dabei und beim Tabwechsel erhalten. **Zurücksetzen** stellt die Vorgaben des Formulars wieder her.
+
+Die Pfeiltasten nach links und rechts bewegen den Cursor. Rücktaste und Entf löschen jeweils ein Zeichen. Die Leertaste schaltet ein fokussiertes Kontrollkästchen um oder wählt eine Option der aktuellen Gruppe.
 
 ## Unterstützter Umfang
 
-- Die [Formularerkennung](apps/browser/forms.rs) arbeitet auf Webantworten mit Status 200. Zulässig sind GET oder eine fehlende Methode. Protokoll, Host und effektiver Port des Ziels müssen mit der geladenen Seite übereinstimmen. Fehlt `action`, bleibt der aktuelle Pfad erhalten. Die Formulardaten ersetzen eine vorhandene Abfrage.
-- Die [Bedienelemente](apps/browser/forms/fields.rs) unterstützen Text, Suche, Kontrollkästchen, Optionsgruppen und einfache Schaltflächen zum Absenden oder Zurücksetzen. Die Tastatur liefert druckbare ASCII-Zeichen. Die Bearbeitung vorhandener Werte und die [Kodierung der Anfrage](apps/browser/forms/query.rs) berücksichtigen UTF-8.
-- Nur benannte Felder des aktuellen Formulars werden berücksichtigt. Bei Auswahlen zählen die markierten Einträge, bei Schaltflächen die zum Absenden verwendete. Deaktivierte und versteckte Eingaben werden ausgelassen. Bei den Namen der Optionsgruppen zählt die Groß- und Kleinschreibung.
-- POST, Passwortfelder, Datei-Uploads, mehrzeilige Eingaben, Auswahllisten, formularübergreifende Zuordnungen und abweichende Methoden oder Ziele an Schaltflächen werden nicht unterstützt. Zunder wandelt ein POST-Formular nicht in eine GET-Anfrage um. Der [Skriptinterpreter](JavaScript.md) hat keine Schnittstelle für Formulardaten oder das Absenden.
-- Für Formulare reserviert Zunder pro Tab 8 KiB im Arbeitsspeicher. Pro Dokument passen bis zu 16 sichtbare Bedienelemente hinein. Die Auswertung begrenzt sich auf 64 Eingabe- und Schaltflächentags mit jeweils bis zu 4 KiB Attributen. Unvollständige Formulare können dadurch gesperrt sein. Ein Feldname fasst 64 Byte, ein Wert 160 Byte. Die gesamte Zieladresse einschließlich der kodierten Werte muss in 512 Byte und in die Vorschau passen.
+- Die [Formularerkennung](apps/browser/forms.rs) arbeitet auf Webantworten mit Status 200. Protokoll, Host und effektiver Port des Ziels müssen mit der geladenen Seite übereinstimmen. Fehlt `action`, bleibt der aktuelle Pfad erhalten. Lokale Dateien können keine Formularanfragen auslösen.
+- GET funktioniert über HTTP und HTTPS und ersetzt die Abfrage im Ziel. Ohne Methode gilt GET. Bei HTTP wird die Adresse im Klartext übertragen. Versteckte Felder entfallen bei GET, Passwortfelder sind gesperrt. Ein POST-Formular braucht eine ausdrückliche Bestätigung. Bei unzulässigen Zielen bleibt die Übertragung gesperrt.
+- POST erfordert verifiziertes HTTPS und unterstützt `application/x-www-form-urlencoded`. Die [Bedienelemente](apps/browser/forms/fields.rs) unterstützen Text, Suche, Kontrollkästchen, Optionsgruppen, Absenden und Zurücksetzen. Bei POST kommen Passwortfelder und einfache E-Mail-Felder ohne Prüfung des Adressformats hinzu. Die Tastatur liefert druckbare ASCII-Zeichen. Die Bearbeitung vorhandener Werte und die [Kodierung der Anfrage](apps/browser/forms/query.rs) berücksichtigen UTF-8.
+- Nur benannte Felder des aktuellen Formulars werden berücksichtigt. Bei Auswahlen zählen die markierten Einträge, bei Schaltflächen die zum Absenden verwendete. Deaktivierte Eingaben werden ausgelassen. Bei den Namen der Optionsgruppen zählt die Groß- und Kleinschreibung.
+- Datei-Uploads, mehrzeilige Eingaben, Auswahllisten, formularübergreifende Zuordnungen und abweichende Methoden oder Ziele an Schaltflächen werden nicht unterstützt. Der [Skriptinterpreter](JavaScript.md) hat keine Schnittstelle für Formulardaten oder das Absenden.
+- Zunder reserviert pro Tab 8 KiB für Formulare. Pro Dokument passen bis zu 16 Bedienelemente einschließlich versteckter POST-Felder hinein. Die Auswertung begrenzt sich auf 64 Eingabe- und Schaltflächentags mit jeweils bis zu 4 KiB Attributen. Unvollständige Formulare können dadurch gesperrt sein. Ein Feldname fasst 64 Byte, ein bearbeitbarer Wert 160 Byte. Die Zieladresse darf 512 Byte umfassen und muss vollständig in die Vorschau passen. Die kodierten POST-Daten dürfen insgesamt bis zu 4096 Byte umfassen.
 
 ## Test im ARM64-Gast
 
-Nach dem [Build](README.md) startet `python3 -B test_forms.py` in `Kernel` einen temporären Gast und einen HTTP-Server auf der Loopback-Adresse. Der [Test](test_forms.py) bedient die Oberfläche mit Maus und Tastatur, prüft den Bildschirminhalt und vergleicht die beim Server angekommenen Pfade. Er benötigt keine Benutzerkonten.
+Nach dem [Build](README.md) startet `python3 -B test_forms.py` in `Kernel` einen temporären Gast und einen HTTP-Server auf der Loopback-Adresse. Der [Test](test_forms.py) bedient die Oberfläche mit Maus und Tastatur, prüft den Bildschirminhalt und vergleicht die beim Server angekommenen Pfade. Er prüft unter anderem die Sperren für POST über HTTP und für Passwortfelder bei GET.
+
+Mit `python3 -B test_zunder_login.py` prüft der [HTTPS-Test](test_zunder_login.py) die Anmeldung mit einem lokalen Testkonto. Dabei vergleicht er die Darstellung zweier unterschiedlich zusammengesetzter Passwörter und kontrolliert das Verwerfen der Eingaben bei Abbruch und Tabwechsel. Die Prüfung umfasst auch Ziele mit abweichendem Port, den Wechsel auf HTTP, zu große POST-Daten und nicht unterstützte Kodierungen. Alle Werte sind Testdaten.

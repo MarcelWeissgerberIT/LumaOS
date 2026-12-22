@@ -12,7 +12,7 @@ const CANCEL: u64 = DESKTOP + 32;
 const DEADLINE: u64 = DESKTOP + 40;
 const SERIAL: u64 = DESKTOP + 48;
 const FIRST: u64 = 0xcd06_0000;
-const STRIDE: u64 = BODY_LIMIT + 4096;
+const STRIDE: u64 = BODY_LIMIT + 8192;
 const END: u64 = FIRST + 3 * STRIDE;
 const STACK: u64 = 0xcd14_0000;
 const TOP: u64 = STACK + 0x40000;
@@ -33,7 +33,15 @@ const URL: u64 = 128;
 // URLs here were authorized by a real foreground navigation.
 const RECORDS: u64 = DESKTOP + 4096;
 const RECORD_END: u64 = RECORDS + 4096;
-const BODY: u64 = 4096;
+const CROSS: u64 = 104;
+pub fn cross_site() -> bool {
+    let slot = at(ACTIVE);
+    slot != 0 && at(slot + CROSS) != 0
+}
+const METHOD: u64 = 88;
+const PAYLOAD: u64 = 96;
+const POST_BODY: u64 = 4096;
+const BODY: u64 = 8192;
 
 fn at(p: u64) -> u64 {
     unsafe { read(p) }
@@ -53,6 +61,7 @@ pub fn ram_bytes() -> u64 {
 }
 
 pub fn init() {
+    net::clear_cookies();
     vault::clear(DESKTOP, 8192);
     vault::clear(FIRST, END - FIRST);
     vault::clear(STACK, TOP - STACK);
@@ -93,12 +102,27 @@ pub fn cooperate() -> bool {
 
 extern "C" fn work() -> ! {
     let slot = at(ACTIVE);
-    let page = download(
-        slot + URL,
-        at(slot + SIZE),
-        slot + BODY,
-        at(slot + HTTPS) != 0,
-    );
+    let page = if at(slot + METHOD) == WEB_POST {
+        let n = net::submit(
+            slot + URL,
+            slot + SIZE,
+            slot + BODY,
+            slot + POST_BODY,
+            at(slot + PAYLOAD),
+        );
+        vault::clear(slot + POST_BODY, WEB_POST_LIMIT);
+        Page {
+            n,
+            status: net::status(),
+        }
+    } else {
+        download(
+            slot + URL,
+            at(slot + SIZE),
+            slot + BODY,
+            at(slot + HTTPS) != 0,
+        )
+    };
     let kind = at(slot + KIND);
     let ok = kind == 0 || (page.status == 200 && net::mime() == kind && page.n > 0);
     save(slot + COUNT, if ok { page.n } else { 0 });
@@ -199,6 +223,7 @@ fn prune(d: u64, all: bool) {
 }
 pub fn cancel() {
     prune(0, true);
+    net::clear_cookies();
 }
 // Closing a window and disconnecting cancel jobs but preserve already
 // committed page origins for explicit reactivation on the same document.
@@ -209,14 +234,24 @@ pub fn stop(proc: &Program) {
     }
     let d = proc.page(0);
     prune(d, true);
+    net::clear_cookies();
 }
 
 pub fn enqueue(proc: &Program, t: u64, n: u64) -> u64 {
     queue(proc, t, n, 0, 0, 0)
 }
+pub fn post(proc: &Program, t: u64, n: u64) -> u64 {
+    let d = proc.page(0);
+    let len = at(d + WEB_POST_LEN);
+    let proof = at(d + WEB_PROOF);
+    if proof == 0 || !net::online() || len > WEB_POST_LIMIT {
+        return 7;
+    }
+    queue(proc, t, n, WEB_POST, proof, 0)
+}
 pub fn asset(proc: &Program, kind: u64, token: u64, budget: u64) -> u64 {
     let d = proc.page(0);
-    if !(kind == 1 || kind == 2)
+    if !(kind == 1 || kind == 2 || kind == 3)
         || token == 0
         || budget == 0
         || !net::online()
@@ -229,11 +264,19 @@ pub fn asset(proc: &Program, kind: u64, token: u64, budget: u64) -> u64 {
 }
 fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u64 {
     let d = proc.page(0);
-    let url = proc.page(if kind == 0 { 2 } else { WEB_URL_PAGE });
+    let posting = kind == WEB_POST;
+    let url = proc.page(if kind == 0 || posting {
+        2
+    } else {
+        WEB_URL_PAGE
+    });
     if t == 0 || at(d + WEB_PENDING) != t || !live(d, t) || !valid(url, n) {
         return 2;
     }
     let secure = starts(url, n, b"https://\0" as *const _ as u64, false);
+    if posting && !secure {
+        return 7;
+    }
     if !secure && !starts(url, n, b"http://\0" as *const _ as u64, false) {
         return 2;
     }
@@ -261,7 +304,20 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
     save(SERIAL, at(SERIAL) + 1);
     save(free, t);
     save(free + ORDER, at(SERIAL));
-    save(free + KIND, kind);
+    if kind == 0 {
+        let prior = at(d + WEB_PROOF);
+        let source = record(prior);
+        if prior != 0 && (source == 0 || !net::same_origin(source + 16, at(source + 8), url, n)) {
+            save(free + CROSS, 1);
+        }
+    }
+    if posting {
+        let length = at(d + WEB_POST_LEN);
+        vault::copy(free + POST_BODY, proc.page(WEB_POST_PAGE), length);
+        save(free + METHOD, WEB_POST);
+        save(free + PAYLOAD, length);
+    }
+    save(free + KIND, if posting { 0 } else { kind });
     save(free + ORIGIN, token);
     save(free + REMAIN, left);
     save(free + SIZE, n);
@@ -311,6 +367,8 @@ pub fn poll(proc: &Program) -> Page {
                 if page.status == 200 {
                     if kind == 1 {
                         say!(b"ZUNDER IMAGE RECEIVED\r\n\0");
+                    } else if kind == 3 {
+                        say!(b"ZUNDER CSS RECEIVED\r\n\0");
                     } else {
                         say!(b"ZUNDER SCRIPT RECEIVED\r\n\0");
                     }

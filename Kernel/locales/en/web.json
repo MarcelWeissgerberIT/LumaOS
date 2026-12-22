@@ -71,7 +71,7 @@
   "NO_INLINE_JS": "No scripts",
   "JS_BLOCKED": "JS blocked",
   "HOME_HTML": "<title>Home</title><h1>Zunder</h1><p>Type a domain above. Zunder uses HTTPS by default.</p><h2>On this device</h2><a href='luma://agent'>Start a project with Luma</a><a href='luma://models'>How local models work</a><a href='luma://help'>Tabs, search and files</a><h2>Offline access</h2><p>These pages are always available offline.</p>",
-  "HELP_HTML": "<title>Zunder</title><h1>Browsing and reading</h1><p>Enter a domain like example.org to use HTTPS. Choose Stop to cancel a request.</p><p>Press Ctrl+T to open a tab. Press Ctrl+L to select the address, then Enter to open it. Select Go to follow external links.</p><p>Press Ctrl+F to search a page and Enter to find the next match. Scroll with the arrow keys.</p><p>Open local HTML files up to 256 KiB in Files. F8 loads images from this site. F7 enables classic scripts from the same origin.</p><p>For GET forms, check the address before sending. Keep private data out of forms.</p><a href='luma://start'>Home</a>",
+  "HELP_HTML": "<title>Zunder</title><h1>Browsing and reading</h1><p>Enter a domain like example.org to use HTTPS. Choose Stop to cancel a request.</p><p>Press Ctrl+T to open a tab. Press Ctrl+L to select the address, then Enter to open it. Select Go to follow external links.</p><p>Press Ctrl+F to search a page and Enter to find the next match. Scroll with the arrow keys.</p><p>Open local HTML files up to 256 KiB in Files. F8 loads images from this site. F7 enables classic scripts from the same origin.</p><p>Ctrl+S loads CSS from this site. Ctrl+K clears cookies.</p><p>GET puts form values in the address. Check the destination before sending. Passwords require POST over verified HTTPS.</p><a href='luma://start'>Home</a>",
   "LUMA_HTML": "<title>Luma</title><h1>Your first project</h1><p>Press F5 to open Luma. Choose New project and enter Atlas.</p><h2>Ask about the text</h2><p>What does it say about questions?</p><p>Read result 1</p><p>Press F10 to stop a running task.</p><a href='luma://start'>Home</a>",
   "MODELS_HTML": "<title>Models</title><h1>Local models</h1><p>LumaLM is included. Your questions stay on this device.</p><h2>Use your own model</h2><p>Use --model to select a compatible GGUF file at startup. Four cores share the work.</p><a href='luma://start'>Home</a>",
   "URL_PROMPT": "URL> ",
@@ -94,5 +94,13 @@
   "FORM_CHECK": "Select",
   "FORM_BLOCKED": "This form is unavailable.",
   "FORM_LONG": "Request too long.",
-  "FORM_REQUIRED": "Required"
+  "FORM_REQUIRED": "Required",
+  "CSS_HINT": "Ctrl+S CSS",
+  "CSS_FAILED": "CSS unavailable",
+  "SESSION_END": "Ctrl+K Clear cookies",
+  "COOKIES_CLEARED": "Cookies cleared",
+  "FORM_PASSWORD": "Password",
+  "POST_CONFIRM": "Send form over HTTPS?",
+  "POST_CANCEL": "Cancel",
+  "POST_HINT": "Enter sends the form. Backspace cancels."
 }

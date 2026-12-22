@@ -23,6 +23,8 @@ mod start;
 mod tabs;
 use controls::*;
 
+// Transient feedback beside the shared address controls.
+const COOKIES_CLEARED: u64 = 344;
 const EDIT_LEN: u64 = 0;
 const SIZE: u64 = 8;
 const STATUS_CODE: u64 = 16;
@@ -225,7 +227,10 @@ impl Layout {
             };
             if big && !found {
                 ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
-            } else if self.margin > 30 && self.heading != 0 && !found {
+            } else if !found
+                && ((self.margin > 30 && self.heading != 0)
+                    || (!fixed && self.style & css::BOLD != 0))
+            {
                 ui.words(STRONG, x, y, ink, ui.s + LINE_BUF, n, 0);
             } else if fixed {
                 ui.text(x, y, ink, ui.s + LINE_BUF, n);
@@ -537,6 +542,10 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     continue;
                 }
             }
+            if !close && (mode == 2 || mode == 4) && eq(start, n, ptr!(b"link\0")) {
+                assets::stylesheet(ui, attrs, stop, mode);
+                continue;
+            }
             if mode == 4 {
                 if !close && eq(start, n, ptr!(b"img\0")) {
                     assets::discover(ui, 1, attrs, stop);
@@ -605,10 +614,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 {
                     css::push(ui, line.depth, start, n, line.style);
                     line.depth = line.depth + 1;
-                    next = css::apply(ui, start, n, attrs, stop, line.style);
-                    if pre {
-                        next = next | css::PRE;
-                    }
+                    next = css::apply(ui, start, n, attrs, stop, line.style, line.depth);
                     if blockquote {
                         next = next | css::BAR;
                     }
@@ -692,8 +698,34 @@ fn request(ui: &App, n: u64) {
         return;
     }
     let ticket = if local { 0u64 } else { tabs::begin(ui) };
+    set(ui.d + WEB_PROOF, get(ui.d + WEB_DOCS + tabs::index(ui) * 8));
     ui.request(FETCH, ticket, n);
 }
+// This path is only reached from an explicit confirmation, never
+// from history, links, reload or scripts. The broker consumes page 30.
+fn post(ui: &App, n: u64, body_len: u64) {
+    let token = get(ui.d + WEB_DOCS + tabs::index(ui) * 8);
+    if get(ui.d + TLS_OK) != 1
+        || token == 0
+        || !matches_network(ui)
+        || n == 0
+        || n > URL_LIMIT
+        || body_len > WEB_POST_LIMIT
+        || tabs::loading(ui)
+    {
+        tabs::erase(ui.d + WEB_POST_PAGE * 4096, WEB_POST_LIMIT);
+        restore_address(ui);
+        return;
+    }
+    set(ui.d + WEB_PROOF, token);
+    set(ui.d + WEB_POST_LEN, body_len);
+    let ticket = tabs::begin(ui);
+    ui.request(WEB_POST, ticket, n);
+}
+fn matches_network(ui: &App) -> bool {
+    get(ui.d + NETWORK) == 1 || get(ui.d + NETWORK) == 3
+}
+
 fn link(ui: &App, meta: u64) {
     let n = (meta >> 20) & 4095;
     let offset = meta & 0xfffff;
@@ -781,6 +813,10 @@ fn draw(ui: &App, rows: u64) {
     let s = ui.s;
     // Reserve drawing commands for protocol and network controls before
     // laying out an untrusted page with potentially many styled rows.
+    set(ui.d + MODAL, if forms::reviewing(ui) { 1 } else { 0 });
+    if forms::confirm(ui, rows) {
+        return;
+    }
     footer(ui, rows);
     if toolbar(ui, rows) {
         return;
@@ -861,6 +897,9 @@ fn draw(ui: &App, rows: u64) {
 }
 pub fn update(ui: &App) {
     tabs::init(ui);
+    if ui.ev == KEY || ui.ev == CLICK || ui.ev == LOAD || ui.ev == REPLY {
+        set(ui.d + COOKIES_CLEARED, 0);
+    }
     if ui.ev == WEB_CANCEL {
         tabs::cancel_all(ui);
         return;
@@ -888,12 +927,20 @@ pub fn update(ui: &App) {
         assets::arrived(ui);
     } else if ui.ev == DRAW {
         draw(ui, rows);
+    } else if forms::reviewing(ui) {
+        forms::handle(ui, rows);
+    } else if ui.key(11) || clear_hit(ui) {
+        tabs::cancel_all(ui);
+        set(ui.d + COOKIES_CLEARED, 1);
+        ui.request(WEB_CLEAR, 0, 0);
     } else if network_click(ui) {
         return;
     } else if tabs::loading(ui) {
         if !tabs::handle(ui) {
             loading_input(ui);
         }
+    } else if (ui.key(19) || css_hit(ui)) && assets::has_css(ui) {
+        assets::begin(ui, 3);
     } else if forms::handle(ui, rows)
         || find::handle(ui, rows)
         || tabs::handle(ui)

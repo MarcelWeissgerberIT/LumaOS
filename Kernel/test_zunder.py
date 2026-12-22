@@ -43,13 +43,14 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def guest(tmp):
+def guest(tmp, pins=None):
     # Same gate and roots as the Finder launcher. Use only a temporary disk.
     with launch.volume(tmp / 'test.img', lambda _: secrets.token_hex(16)) as (disk, key, _, _):
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
         args = (boot.machine(network=True, language='de') + launch.drive(disk)
                 + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp)
-                + launch.public_roots(tmp) + boot.flag(0xc300d098, 1))
+                + (launch.pinned_servers(tmp, pins) if pins else launch.public_roots(tmp))
+                + boot.flag(0xc300d098, 1))
         vm = Guest(args, tmp)
         pos = vm.args.index('-serial')
         vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',

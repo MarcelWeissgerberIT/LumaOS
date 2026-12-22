@@ -56,6 +56,9 @@ impl Window {
         set(d + FREE, free);
         set(d + ONLINE, enabled(lumafs::persistent()));
         set(d + NETWORK, crate::browser::network());
+        if self.proc.mode() == WEB_PROCESS {
+            set(d + WEB_COOKIES, enabled(crate::net::has_cookies()));
+        }
         set(d + IS_SEALED, enabled(lumafs::encrypted()));
         set(d + OP, 0);
         set(d + NPAINT, 0);
@@ -689,6 +692,8 @@ impl Desktop {
             say!(b"ZUNDER IMAGE PASS\r\n\0");
         } else if val(d + WEB_RESULT) == 2 {
             say!(b"ZUNDER SCRIPT PASS\r\n\0");
+        } else if val(d + WEB_RESULT) == 3 {
+            say!(b"ZUNDER CSS PASS\r\n\0");
         } else {
             say!(b"ZUNDER ASSET BLOCKED\r\n\0");
         }
@@ -825,9 +830,54 @@ impl Desktop {
             say!(b" status=\0");
             crate::hex(reply);
             crate::newline();
+        } else if id == WEB
+            && op == WEB_CLEAR
+            && self.front() == WEB
+            && ((ev == KEY && a == 11)
+                || (ev == CLICK
+                    && self.web.w >= 790
+                    && a >= self.web.w - 350
+                    && a < self.web.w - 120
+                    && b >= 116
+                    && b < 147))
+        {
+            crate::browser::stop(&self.web.proc);
+            say!(b"ZUNDER COOKIES CLEARED\r\n\0");
+            return;
+        } else if id == WEB && op == WEB_POST {
+            let confirm = self.front() == WEB
+                && ((ev == KEY && a == 13)
+                    || (ev == CLICK
+                        && a >= self.web.w - 100
+                        && a < self.web.w - 20
+                        && b >= 70
+                        && b < 110));
+            let status = if confirm {
+                crate::browser::post(&self.web.proc, arg, n)
+            } else {
+                7
+            };
+            crate::vault::clear(self.web.proc.page(WEB_POST_PAGE), WEB_POST_LIMIT);
+            set(d + WEB_POST_LEN, 0);
+            set(d + WEB_PROOF, 0);
+            if status == 0 {
+                return;
+            }
+            set(d + TLS_OK, 0);
+            reply = 0;
+            extra = status;
         } else if id == WEB && op == WEB_ASSET && self.front() == WEB {
             // New optional network access requires a foreground gesture.
-            let kind = if ev == KEY && a == 134 {
+            let kind = if (ev == KEY && a == 19)
+                || (ev == CLICK
+                    && self.web.w >= 790
+                    && a >= self.web.w - 554
+                    && a < self.web.w - 426
+                    && b >= self.web.h - 45
+                    && b < self.web.h - 13)
+            {
+                3
+            } else if ev == KEY && a == 134 {
                 2
             } else if (ev == KEY && a == 135) || (ev == CLICK && b >= 154 && b < self.web.h - 60) {
                 1
@@ -865,8 +915,8 @@ impl Desktop {
             && op == FETCH
             && (ev == CLICK || (ev == KEY && (a == 13 || a == 140 || a == 142)))
         {
-            set(d + WEB_PROOF, 0);
             if arg == 0 {
+                set(d + WEB_PROOF, 0);
                 let page = crate::browser::fetch(&self.web.proc, n, false);
                 reply = page.n;
                 extra = page.status;
@@ -883,6 +933,7 @@ impl Desktop {
                 } else {
                     7
                 };
+                set(d + WEB_PROOF, 0);
                 if status == 0 {
                     return;
                 }

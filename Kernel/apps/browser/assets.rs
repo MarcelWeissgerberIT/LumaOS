@@ -19,6 +19,12 @@ const COUNT: u64 = 16;
 const JS_BYTES: u64 = 24;
 const PIXEL_COUNT: u64 = 32;
 const JS_ERROR: u64 = 40;
+const STYLE_BYTES: u64 = 48;
+const STYLE_FOUND: u64 = 56;
+const STYLE_ERROR: u64 = 64;
+const STYLES: u64 = 896;
+const CSS_START: u64 = 84 * 4096;
+const CSS_CAP: u64 = SPAN - CSS_START;
 const IMAGES: u64 = 128;
 const SCRIPTS: u64 = 512;
 const ENTRY: u64 = 64;
@@ -39,7 +45,13 @@ fn document(ui: &App) -> u64 {
     ui.d + WEB_DOCS + tabs::index(ui) * 8
 }
 fn records(base: u64, kind: u64) -> u64 {
-    base + if kind == 2 { SCRIPTS } else { IMAGES }
+    base + if kind == 2 {
+        SCRIPTS
+    } else if kind == 3 {
+        STYLES
+    } else {
+        IMAGES
+    }
 }
 pub(super) fn reset(ui: &App) {
     tabs::erase(area(ui), SPAN);
@@ -66,6 +78,11 @@ pub(super) fn cancel(i: u64) {
     let a = slot(i);
     if get(a + MODE) == 2 {
         set(a + JS_BYTES, 0);
+    } else if get(a + MODE) == 3 {
+        tabs::erase(a + STYLES, 4 * ENTRY);
+        tabs::erase(a + CSS_START, CSS_CAP);
+        set(a + STYLE_BYTES, 0);
+        set(a + STYLE_ERROR, 1);
     }
     set(a + MODE, 0);
 }
@@ -106,7 +123,9 @@ pub(super) fn discover(ui: &App, kind: u64, attrs: u64, stop: u64) {
         return;
     }
     let count = get(a + COUNT);
-    let meta = if kind == 2 {
+    let meta = if kind == 3 {
+        attr(ui.d + BODY, attrs, stop, ptr!(b"href\0"))
+    } else if kind == 2 {
         javascript::external(ui, attrs, stop)
     } else {
         attr(ui.d + BODY, attrs, stop, ptr!(b"src\0"))
@@ -142,6 +161,12 @@ fn next(ui: &App) {
                     set(ui.d + WEB_RESULT, 2);
                 }
             }
+        } else if kind == 3 {
+            css::prepare(ui);
+            set(ui.s + 128, 0);
+            if get(a + STYLE_BYTES) > 0 {
+                set(ui.d + WEB_RESULT, 3);
+            }
         } else if get(a + PIXEL_COUNT) > 0 {
             set(ui.d + WEB_RESULT, 1);
         }
@@ -172,10 +197,20 @@ pub(super) fn begin(ui: &App, kind: u64) {
     if kind == 2 {
         set(a + JS_ERROR, 0);
         set(a + JS_BYTES, 0);
+    } else if kind == 3 {
+        if get(a + STYLE_FOUND) == 0 {
+            return;
+        }
+        set(a + STYLE_BYTES, 0);
+        set(a + STYLE_ERROR, 0);
+        tabs::erase(a + CSS_START, CSS_CAP);
     } else {
         set(a + PIXEL_COUNT, 0);
     }
     tabs::erase(records(a, kind), 4 * ENTRY);
+    if kind == 3 {
+        css::prepare(ui);
+    }
     set(a + MODE, kind);
     set(a + INDEX, 0);
     set(a + COUNT, 0);
@@ -219,6 +254,16 @@ pub(super) fn arrived(ui: &App) {
             set(rec + LENGTH, n);
             set(a + JS_BYTES, used + n);
         }
+    } else if kind == 3 {
+        let used = get(a + STYLE_BYTES);
+        if !ok || n > CSS_CAP - used {
+            set(a + STYLE_ERROR, 1);
+        } else {
+            copy(a + CSS_START + used, BUFFER, n);
+            set(rec + OFFSET, used);
+            set(rec + LENGTH, n);
+            set(a + STYLE_BYTES, used + n);
+        }
     } else if !ok || !images::store(ui, rec, n) {
         set(rec + FAILED, 1);
     }
@@ -233,4 +278,51 @@ pub(super) fn arrived(ui: &App) {
 }
 pub(super) fn js_failed(ui: &App) -> bool {
     get(area(ui) + JS_ERROR) != 0
+}
+
+// Revisit each link at its original position among inline styles. The CSS
+// parser sees stable spans in the tab's own slot, never the receive buffer.
+pub(super) fn stylesheet(ui: &App, attrs: u64, stop: u64, mode: u64) {
+    if get(document(ui)) == 0 {
+        return;
+    }
+    let body = ui.d + BODY;
+    let rel = attr(body, attrs, stop, ptr!(b"rel\0"));
+    if rel == 0 || !eq(body + (rel & 0xfffff), rel >> 20, ptr!(b"stylesheet\0")) {
+        return;
+    }
+    let media = attr(body, attrs, stop, ptr!(b"media\0"));
+    if media != 0
+        && !eq(body + (media & 0xfffff), media >> 20, ptr!(b"all\0"))
+        && !eq(body + (media & 0xfffff), media >> 20, ptr!(b"screen\0"))
+    {
+        return;
+    }
+    if mode == 4 {
+        discover(ui, 3, attrs, stop);
+        return;
+    }
+    let a = area(ui);
+    let href = attr(body, attrs, stop, ptr!(b"href\0"));
+    if get(a + STYLE_FOUND) == 0 && target(ui, href) > 0 {
+        set(a + STYLE_FOUND, 1);
+    }
+    if get(a + MODE) == 3 {
+        return;
+    }
+    let mut r = a + STYLES;
+    while r < a + STYLES + 4 * ENTRY {
+        if get(r) == attrs && get(r + LENGTH) > 0 {
+            let from = a + CSS_START + get(r + OFFSET);
+            css::sheet(ui, from, from + get(r + LENGTH));
+            return;
+        }
+        r = r + ENTRY;
+    }
+}
+pub(super) fn has_css(ui: &App) -> bool {
+    get(area(ui) + STYLE_FOUND) != 0
+}
+pub(super) fn css_error(ui: &App) -> bool {
+    get(area(ui) + STYLE_ERROR) != 0
 }

@@ -15,9 +15,12 @@ const STATE: u64 = 512;
 const VARS: u64 = 520;
 const NODES: u64 = 528;
 const SCRIPTS: u64 = 536;
+const FUNCTIONS: u64 = 544;
+const READY: u64 = 552;
 const VAR: u64 = 576; // 24 * 32
 const DOM: u64 = 1344; // 16 * 64
 const SCRIPT: u64 = 2368; // 16 * 16
+const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
@@ -35,6 +38,10 @@ const EMPTY: u64 = 5;
 const ZERO: u64 = 1000000000;
 const FALSE: u64 = 2 * ZERO + 1;
 const TRUE: u64 = FALSE + 1;
+const NULL: u64 = TRUE + 1;
+const UNDEFINED: u64 = NULL + 1;
+const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
+const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
 const STR: u64 = 1u64 << 62;
 const MASK: u64 = 0xffffffff;
@@ -262,6 +269,12 @@ struct Engine {
     fuel: u64,
     mem: u64,
     err: u64,
+    level: u64,
+    globals: u64,
+    floor: u64,
+    parsing_body: bool,
+    returned: bool,
+    result: u64,
 }
 impl Engine {
     fn fail(&mut self, code: u64) -> u64 {
@@ -366,6 +379,12 @@ pub(super) fn run(ui: &App, button: u64) {
         fuel: 65536,
         mem: 0,
         err: 0,
+        level: 0,
+        globals: 0,
+        floor: 0,
+        parsing_body: false,
+        returned: false,
+        result: UNDEFINED,
     };
     if button == 0 {
         let was = get(d + STATE);
@@ -378,6 +397,9 @@ pub(super) fn run(ui: &App, button: u64) {
             js.fail(get(d + STATE));
         }
         js.execute();
+        if js.err == 0 && get(d + READY) != 0 {
+            js.dispatch(get(d + READY), EVENT + 16);
+        }
     } else {
         if get(d + STATE) != ON || button > get(d + NODES) {
             return;
@@ -386,9 +408,12 @@ pub(super) fn run(ui: &App, button: u64) {
         if get(node + 40) == 0 {
             return;
         }
-        let globals = get(d + VARS);
-        js.range(js.restore(get(node + 40)), js.restore(get(node + 48)));
-        set(d + VARS, globals);
+        // A new listener added during this dispatch starts on the next click.
+        let two = get(node + 48) != 0;
+        js.dispatch(get(node + 40), EVENT + button - 1);
+        if js.err == 0 && two {
+            js.dispatch(get(node + 48), EVENT + button - 1);
+        }
         // A click may shorten the page. Clamp the scroll position to the new
         // line count before the next draw.
         set(ui.s + 128, 0);
