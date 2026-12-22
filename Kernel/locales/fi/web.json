@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "Salasana",
   "POST_CONFIRM": "Lähetetäänkö lomake HTTPS-yhteydellä?",
   "POST_CANCEL": "Peruuta",
-  "POST_HINT": "Enter lähettää lomakkeen. Askelpalautin peruu."
+  "POST_HINT": "Enter lähettää lomakkeen. Askelpalautin peruu.",
+  "FETCH_CONFIRM": "Sallitaanko HTTPS-pyyntö sivuston evästeillä?",
+  "OAUTH_CONFIRM": "Kirjaudutaanko tämän palvelun kautta?",
+  "OAUTH_RETURN": "Paluu",
+  "REVIEW_HINT": "Jatka painamalla Enter. Peruuta painamalla Esc.",
+  "APPROVE": "Salli"
 }

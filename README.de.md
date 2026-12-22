@@ -1,16 +1,16 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.4
+# LumaOS 0.10.5
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.4/LumaOS-0.10.4-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.5/LumaOS-0.10.5-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.4** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. Du kannst dich jetzt über ein [HTTPS-Formular](Kernel/Forms.md) bei einem Testdienst anmelden. Zunder speichert [Sitzungscookies](Kernel/Sessions.md) im RAM. Prüfe vor dem Absenden die Zieladresse. **Strg+S** lädt externe [Stylesheets](Kernel/CSS.md), **F7** aktiviert [JavaScript](Kernel/JavaScript.md) und **F8** lädt [Bilder](Kernel/Image.md). Melde dich auf der Website ab und lösche mit **Strg+K** die lokalen Cookies aller Tabs.
+**Neu in 0.10.5** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. [Flexbox und Grid](Kernel/CSS.md) ordnen Navigation und Karten im Fenster an. Mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md). Vor jedem `fetch` für Text oder JSON zeigt Zunder das Ziel an. Bei einer [OAuth-Anmeldung](Kernel/OAuth.md) prüfst du den Anbieter und die Rücksprungadresse. Verwende nur Testkonten.
 
-![Lokales Testkonto nach der HTTPS-Anmeldung in Zunder mit externem CSS und JavaScript](Desktop/Zunder-0.10.4.png)
+![Zunder mit Flexbox-Navigation und einem Wochenplan in einem CSS-Grid im ARM64-Gast](Desktop/Zunder-0.10.5.png)
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
@@ -165,7 +165,7 @@ python3 -B demo_apps.py
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
 - **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Projektsuche und die Planung von Projektzielen folgen festen Regeln. Für freie Fragen und für das Erkennen von Routinen nutzt Luma eigene lokale Modelle.
-- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess und einen flüchtigen Cookie-Speicher. Jeder Tab behält Seite, Verlauf, Scrollposition, GET-Eingaben und Skriptzustand. Zunder verarbeitet bis zu 256 KiB HTML pro Tab sowie jeweils vier Stylesheets, Bilder und klassische Skriptdateien. Externe Anmeldedienste, WebAuthn, Flexbox, Grid und große Web-Apps bleiben offen. Verwende nur Testkonten.
+- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess und einen flüchtigen Cookie-Speicher. Jeder Tab behält Seite, Verlauf, Scrollposition, GET-Eingaben und Skriptzustand. Zunder verarbeitet bis zu 256 KiB HTML pro Tab sowie jeweils vier Stylesheets, Bilder und klassische Skriptdateien. Für OAuth braucht die Web-App einen eigenen Server für den Code-Austausch mit PKCE. WebAuthn und viele große Web-Apps bleiben offen. Verwende nur Testkonten.
 - **[HTTPS](Kernel/HTTPS.md)** · Der Gast prüft unterstützte RSA-Ketten gegen [14 ausgewählte Stammzertifikate](Kernel/net/Roots.md). Alternativ lassen sich bis zu acht einzelne Serverzertifikate festlegen. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)

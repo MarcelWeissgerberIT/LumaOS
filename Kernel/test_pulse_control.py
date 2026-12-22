@@ -124,7 +124,7 @@ def exercise(vm):
     pulse()
     # Help, Files, Luma and Web. Web uses window 6 but role 10 and a
     # larger address space. All must leave Pulse available for restart.
-    for row, role, pages in ((3, 3, 28), (4, 4, 28), (5, 5, 28), (6, 10, 809)):
+    for row, role, pages in ((3, 3, 28), (4, 4, 28), (5, 5, 28), (6, 10, 817)):
         ended, free = stop(row, role, pages)
         serial, returned = restart(row, role, pages)
         require(serial > ended and returned == free, f'Allocation changed for role {role}')

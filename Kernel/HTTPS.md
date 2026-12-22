@@ -1,4 +1,4 @@
-# HTTPS mit Zunder · LumaOS 0.10.4
+# HTTPS mit Zunder · LumaOS 0.10.5
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [Netzwerk](Netzwerk.md) · [Sitzungen](Sessions.md)
 
@@ -31,7 +31,7 @@ Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die HTT
 
 - **Strg+S** lädt bis zu vier [Stylesheets](CSS.md) mit zusammen höchstens 32 KiB nach dem Entpacken.
 - Mit **F8** oder einem Klick auf einen aktiven Bildplatzhalter lädt Zunder bis zu vier [Bilder](Image.md) der Seite.
-- **F7** erlaubt [JavaScript](JavaScript.md) für dieses Dokument. Bis zu vier externe klassische Skripte mit insgesamt höchstens 64 KiB nach dem Entpacken können geladen werden. Der Interpreter hat keine Schnittstelle für eigene Netzabrufe.
+- **F7** erlaubt [JavaScript](JavaScript.md) für dieses Dokument. Bis zu vier externe klassische Skripte mit insgesamt höchstens 64 KiB nach dem Entpacken können geladen werden. Jeder `fetch` erfordert einen bestätigten HTTPS-GET an dieselbe Herkunft.
 - Bei [GET-Formularen](Forms.md) zeigt der Browser vor dem Absenden die Zieladresse. Erst nach der Bestätigung über **Enter** oder **Los** geht die Anfrage an den Server. Auch bei HTTPS bleiben Suchbegriffe Teil der URL. Sie können im Verlauf und in Serverprotokollen auftauchen. Keine persönlichen Daten eingeben.
 - Bei [POST-Formularen](Forms.md) zeigt der Browser das Ziel ohne die eingegebenen Werte an. **Senden** oder **Enter** bestätigt den POST. Mit der **Rücktaste** verwirfst du die Eingaben.
 
@@ -39,7 +39,7 @@ Für diese Anfragen müssen HTTPS, Hostname und effektiver Port mit der Seite ü
 
 ## Anmeldung mit einem Testkonto
 
-POST ist auf bestätigte Formulare über geprüftes HTTPS beschränkt. Der Gast kodiert bis zu 4.096 Byte als `application/x-www-form-urlencoded`. Auf eine Antwort mit **302** oder **303** darf genau ein GET derselben Herkunft folgen. Zulässig sind ein Pfad ab dem Serverstamm oder eine vollständige HTTPS-Adresse. Der Gast sendet den POST-Inhalt dabei kein zweites Mal. Weiterleitungen auf andere Hosts, auf andere Ports oder auf HTTP bleiben gesperrt.
+POST ist auf bestätigte Formulare über geprüftes HTTPS beschränkt. Der Gast kodiert bis zu 4.096 Byte als `application/x-www-form-urlencoded`. Auf eine Antwort mit **302** oder **303** darf genau ein GET derselben Herkunft folgen. Zulässig sind ein Pfad ab dem Serverstamm oder eine vollständige HTTPS-Adresse. Der Gast sendet den POST-Inhalt dabei kein zweites Mal. Andere Hosts und Ports bleiben bei gewöhnlichen Formularen gesperrt. Für [OAuth](OAuth.md) gelten zusätzliche Zielprüfungen. HTTP bleibt gesperrt.
 
 Der [Sitzungsspeicher](net/session.rs) hält bis zu 24 Cookies im Kernel-RAM. Er prüft für jede Anfrage HTTPS, Host, Port und Pfad. Auch die vom Benutzer freigegebenen CSS-, Bild- und Skriptanfragen können passende Cookies enthalten. Die JavaScript-Teilmenge kann weder die Cookies noch Formularwerte lesen. Der Kernelmonitor und der HTTP-Pfad verwenden keine Cookies.
 
@@ -126,7 +126,7 @@ Die TLS-Daten beginnen im privaten Kernelbereich bei `0xc9000000`. Die Pin-Tabel
 
 Start the desktop with `python3 -B desktop.py --network` in `Kernel`. Press **F9**, enter `example.org` and press **Enter**. The guest verifies TLS 1.3 using the [bundled roots](net/Roots.md) and a limited RSA certificate profile. A configured `--tls-pin HOST[:PORT]=FILE` switches the entire session to an exclusive list of up to eight pinned HTTPS targets. Pins do not restrict plain HTTP. Failed HTTPS requests never fall back to HTTP automatically.
 
-Every HTTPS request opens a fresh TLS connection, including [stylesheets](CSS.md) requested with **Ctrl+S**, [images](Image.md) requested with **F8**, external [scripts](JavaScript.md) requested with **F7** and confirmed [forms](Forms.md). These targets must match the page's scheme, host and effective port. Documents can be up to 256 KiB before and after gzip decompression on the desktop.
+The [OAuth flow](OAuth.md#english) verifies both the provider and the original application. Each `fetch` requires approval for a same-origin HTTPS GET. Every HTTPS request opens a fresh TLS connection, including [stylesheets](CSS.md) requested with **Ctrl+S**, [images](Image.md) requested with **F8**, external [scripts](JavaScript.md) requested with **F7** and confirmed [forms](Forms.md). These targets must match the page's scheme, host and effective port. Documents can be up to 256 KiB before and after gzip decompression on the desktop.
 
 Use test accounts only. GET fields are part of the URL and can appear in history and server logs. POST requires verified HTTPS and a separate confirmation. It accepts up to 4,096 bytes of URL-encoded fields. Only a 302 or 303 following that confirmed POST can trigger a single same-origin GET. The browser never resends the form body on that GET.
 

@@ -412,7 +412,7 @@ pub(super) fn write_header(t: &Target, mut p: u64) -> u64 {
 
 // Read only final response headers. A chunk trailer, malformed header,
 // incomplete transport or unverified peer cannot supply cookies.
-pub(crate) fn commit(t: &Target, post: bool) {
+pub(crate) fn commit(t: &Target) {
     let end = at(META);
     if end < RESPONSE + 4 || end > RESPONSE + HEAD_MAX {
         return;
@@ -430,7 +430,7 @@ pub(crate) fn commit(t: &Target, post: bool) {
         let last = trim(value, e);
         if text_eq(p, colon - p, b"set-cookie\0" as *const _ as u64) {
             remember(t, value, last);
-        } else if post && text_eq(p, colon - p, b"location\0" as *const _ as u64) {
+        } else if text_eq(p, colon - p, b"location\0" as *const _ as u64) {
             if location != 0 {
                 return;
             }
@@ -464,9 +464,20 @@ pub(crate) fn commit(t: &Target, post: bool) {
     }
     copy(REDIRECT, t.host - 8, prefix);
     copy(REDIRECT + prefix, location, length);
+    save(META + 16, prefix + length);
     if same_origin(t.host - 8, 8 + t.authority, REDIRECT, prefix + length) {
         save(META + 8, prefix + length);
     }
+}
+// Only the desktop worker consumes cross-origin locations. The ordinary
+// POST redirect permit below remains restricted to the same origin.
+pub(crate) fn location(dst: u64) -> u64 {
+    let n = at(META + 16);
+    if n > 512 {
+        return 0;
+    }
+    copy(dst, REDIRECT, n);
+    n
 }
 pub(crate) fn redirect(url: u64, length: u64) -> bool {
     let n = at(META + 8);

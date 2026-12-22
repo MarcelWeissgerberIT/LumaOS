@@ -10,7 +10,7 @@ pub(super) use self::images::{click, paint};
 pub(super) use self::url::resolve;
 
 const SPAN: u64 = WEB_SLOT * 4096;
-const BUFFER: u64 = WEB_BASE + 3 * SPAN;
+pub(super) const BUFFER: u64 = WEB_BASE + (WEB_BUFFER - WEB_EXTRA) * 4096;
 const DECODED: u64 = BUFFER + BODY_LIMIT;
 const WORK: u64 = DECODED + 262144;
 const MODE: u64 = 0;
@@ -41,7 +41,15 @@ fn slot(i: u64) -> u64 {
 fn area(ui: &App) -> u64 {
     slot(tabs::index(ui))
 }
-fn document(ui: &App) -> u64 {
+// Page zero holds asset metadata. Pages 1 and 2 hold the JS promise
+// chain and response. Page 3 is the tab's browser-owned review dialog.
+pub(super) fn chain(i: u64) -> u64 {
+    slot(i) + 4096
+}
+pub(super) fn fetch_base(ui: &App) -> u64 {
+    chain(tabs::index(ui))
+}
+pub(super) fn document(ui: &App) -> u64 {
     ui.d + WEB_DOCS + tabs::index(ui) * 8
 }
 fn records(base: u64, kind: u64) -> u64 {
@@ -57,7 +65,7 @@ pub(super) fn reset(ui: &App) {
     tabs::erase(area(ui), SPAN);
     set(
         document(ui),
-        if ui.ev == REPLY && ui.b == 200 {
+        if ui.ev == REPLY && (ui.b == 200 || ui.b == WEB_REVIEW_CODE) {
             get(ui.d + WEB_PROOF)
         } else {
             0
@@ -222,7 +230,9 @@ pub(super) fn begin(ui: &App, kind: u64) {
 // Single-member gzip is decoded in the browser's own address space. A
 // bad trailer, truncated payload or excessive output publishes no bytes.
 pub(super) fn unpack(ui: &App, src: u64) -> u64 {
-    if ui.b != 200 || get(ui.d + WEB_GZIP) == 0 {
+    if (ui.b != 200 && !(ui.ev == WEB_ARRIVED && get(ui.d + WEB_KIND) == WEB_FETCH_KIND))
+        || get(ui.d + WEB_GZIP) == 0
+    {
         return ui.a;
     }
     let n = image::gunzip(src, ui.a, DECODED, BODY_LIMIT, WORK);

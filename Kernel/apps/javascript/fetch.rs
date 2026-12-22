@@ -1,0 +1,223 @@
+//! A single deferred promise chain belongs to the active tab. The interpreter
+//! only proposes a URL. Confirmation, origin checks, transport and response
+//! filtering belong to the browser and the kernel.
+use super::*;
+
+const STATUS: u64 = 0;
+const PENDING: u64 = 8;
+const COUNT: u64 = 16;
+const FUNCTIONS: u64 = 24;
+pub(super) const GENERATION: u64 = 32;
+pub(super) const SIZE: u64 = 40;
+const USED: u64 = 48;
+const REQUESTS: u64 = 56;
+const URL: u64 = 64; // 512 bytes
+const STEPS: u64 = 576; // 8 pairs of fulfillment and rejection callbacks
+const SLOTS: u64 = 832; // 16 * 48 byte function descriptors
+pub(super) const SCRATCH: u64 = 2048;
+pub(super) const BODY: u64 = 4096;
+const MAX_REQUESTS: u64 = 8;
+const MAX_STEPS: u64 = 8;
+const FIRST_HANDLER: u64 = FUNC + 16;
+
+pub(super) fn reset(ui: &App) {
+    let area = assets::fetch_base(ui);
+    wipe(area, area + 8192);
+}
+
+// A global cancellation can include background tabs. Their handlers must
+// not run in the current document or be proposed again on restoration.
+pub(super) fn discard(at: u64) {
+    set(at + PENDING, 0);
+    set(at + COUNT, 0);
+    set(at + FUNCTIONS, 0);
+    wipe(at + URL, at + BODY);
+}
+
+pub(super) fn pending(ui: &App) -> bool {
+    on(ui) && get(assets::fetch_base(ui) + PENDING) != 0
+}
+
+pub(super) fn target(ui: &App, dst: u64) -> u64 {
+    let area = assets::fetch_base(ui);
+    let len = get(area + PENDING);
+    if !pending(ui) || len > URL_LIMIT {
+        return 0;
+    }
+    copy(dst, area + URL, len);
+    len
+}
+
+// Exactly one reply consumes the proposal, including a refusal or cancellation.
+// A failed transport cannot provide a body or read a previous one.
+pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
+    if !pending(ui) {
+        return;
+    }
+    let mut js = engine(ui);
+    let at = js.fetch;
+    set(at + PENDING, 0);
+    set(at + USED, 0);
+    set(at + STATUS, 0);
+    set(at + SIZE, 0);
+    let generation = get(at + GENERATION) + 1;
+    set(at + GENERATION, generation);
+    let mut rejected = true;
+    let mut value = text(ptr!(b"TypeError"), 9);
+    wipe(at + BODY, at + BODY + 4096);
+    if (status == 200
+        || status == 204
+        || status == 400
+        || status == 401
+        || status == 403
+        || status == 404)
+        && n <= 4096
+        && (n == 0 || src != 0)
+    {
+        let bom = if n >= 3 && byte(src) == 0xef && byte(src + 1) == 0xbb && byte(src + 2) == 0xbf {
+            3u64
+        } else {
+            0u64
+        };
+        if n > bom {
+            copy(at + BODY, src + bom, n - bom);
+        }
+        set(at + STATUS, status);
+        set(at + SIZE, n - bom);
+        value = RESPONSE + generation;
+        rejected = false;
+    }
+    js.settling = true;
+    let mut i = 0u64;
+    while i < get(at + COUNT) && js.err == 0 {
+        let step = at + STEPS + i * 16;
+        let callback = get(if rejected { step + 8 } else { step });
+        if callback != 0 {
+            js.resolved = UNDEFINED;
+            js.reason = text(ptr!(b"TypeError"), 9);
+            value = js.invoke(callback, value, UNDEFINED);
+            if value == PROMISED {
+                value = js.resolved;
+            }
+            rejected = value == REJECTED;
+            if rejected {
+                value = js.reason;
+            }
+        }
+        i = i + 1;
+    }
+    if rejected {
+        js.fail(ERROR);
+    }
+    // Text is copied into the string store. Keep the body only if the
+    // document retained a live JSON object/array for a later click.
+    let mut retained = false;
+    let mut index = 0u64;
+    while index < get(ui.d + VARS) {
+        let value = get(ui.d + VAR + index * 32 + 16);
+        if value >= JSON && value < RESPONSE && ((value - JSON) >> 32) == generation {
+            retained = true;
+            break;
+        }
+        index = index + 1;
+    }
+    if !retained {
+        wipe(at + BODY, at + BODY + 4096);
+        set(at + SIZE, 0);
+    }
+    discard(at);
+    set(ui.s + SCROLL, 0);
+    finish(ui, &mut js);
+}
+
+impl Engine {
+    pub(super) fn proposal(&mut self, url: u64) {
+        if self.settling
+            || get(self.d + TLS_OK) != 1
+            || get(self.fetch + PENDING) != 0
+            || url < STR
+            || size(url) == 0
+            || size(url) > URL_LIMIT
+        {
+            self.fail(ERROR);
+            return;
+        }
+        let requests = get(self.fetch + REQUESTS);
+        if requests >= MAX_REQUESTS {
+            self.fail(SPACE);
+            return;
+        }
+        set(self.fetch + REQUESTS, requests + 1);
+        set(self.fetch + COUNT, 0);
+        set(self.fetch + FUNCTIONS, 0);
+        copy(self.fetch + URL, url & MASK, size(url));
+        set(self.fetch + PENDING, size(url));
+    }
+
+    pub(super) fn step(&mut self, success: u64, failure: u64) {
+        let count = get(self.fetch + COUNT);
+        if count >= MAX_STEPS {
+            self.fail(SPACE);
+            return;
+        }
+        let slot = self.fetch + STEPS + count * 16;
+        set(slot, success);
+        set(slot + 8, failure);
+        set(self.fetch + COUNT, count + 1);
+    }
+
+    pub(super) fn reserve_handler(&mut self) -> u64 {
+        let n = get(self.fetch + FUNCTIONS);
+        if n >= 2 * MAX_STEPS {
+            self.fail(SPACE);
+            return 0;
+        }
+        set(self.fetch + FUNCTIONS, n + 1);
+        FIRST_HANDLER + n
+    }
+
+    pub(super) fn handler(&self, value: u64) -> u64 {
+        if value < FIRST_HANDLER || value - FIRST_HANDLER >= get(self.fetch + FUNCTIONS) {
+            return 0;
+        }
+        self.fetch + SLOTS + (value - FIRST_HANDLER) * 48
+    }
+
+    pub(super) fn valid_response(&self, value: u64) -> bool {
+        self.settling && value == RESPONSE + get(self.fetch + GENERATION)
+    }
+
+    pub(super) fn status(&mut self, value: u64, ok: bool) -> u64 {
+        if !self.valid_response(value) {
+            return self.fail(ERROR);
+        }
+        let code = get(self.fetch + STATUS);
+        if !ok {
+            ZERO + code
+        } else if code >= 200 && code < 300 {
+            TRUE
+        } else {
+            FALSE
+        }
+    }
+
+    // Reading the body also returns a promise. Only the next continuation
+    // sees its fulfillment value. No JS property exposes the backing bytes.
+    pub(super) fn consume(&mut self, value: u64, json: bool) -> u64 {
+        if !self.valid_response(value) {
+            return self.fail(ERROR);
+        }
+        if get(self.fetch + USED) != 0 {
+            self.reason = text(ptr!(b"TypeError"), 9);
+            return REJECTED;
+        }
+        self.resolved = if json {
+            self.reason = text(ptr!(b"SyntaxError"), 11);
+            self.json()
+        } else {
+            self.plain(self.fetch + BODY, get(self.fetch + SIZE))
+        };
+        set(self.fetch + USED, 1);
+        PROMISED
+    }
+}

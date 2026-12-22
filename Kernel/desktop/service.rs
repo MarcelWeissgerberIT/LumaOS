@@ -682,7 +682,11 @@ impl Desktop {
         let left = val(d + WEB_LEFT);
         set(d + WEB_RESULT, 0);
         let op = self.web.send(WEB_ARRIVED, n, status, focus, free);
-        if op == WEB_ASSET {
+        if op == WEB_FETCH_PROMPT {
+            say!(b"ZUNDER FETCH REVIEW\r\n\0");
+        } else if kind == WEB_FETCH_KIND {
+            return;
+        } else if op == WEB_ASSET {
             let code = crate::browser::asset(&self.web.proc, kind, token, left);
             if code != 0 {
                 set(d + WEB_LEFT, 0);
@@ -844,6 +848,34 @@ impl Desktop {
             crate::browser::stop(&self.web.proc);
             say!(b"ZUNDER COOKIES CLEARED\r\n\0");
             return;
+        } else if id == WEB && op == WEB_FETCH_PROMPT {
+            say!(b"ZUNDER FETCH REVIEW\r\n\0");
+            return;
+        } else if id == WEB && (op == WEB_AUTHORIZE || op == WEB_FETCH_API) {
+            let confirm = self.front() == WEB
+                && ((ev == KEY && a == 13)
+                    || (ev == CLICK
+                        && a >= self.web.w - 100
+                        && a < self.web.w - 20
+                        && b >= 70
+                        && b < 110));
+            let status = if confirm {
+                crate::browser::approved(&self.web.proc, arg, n, op)
+            } else {
+                7
+            };
+            set(d + WEB_PROOF, 0);
+            if status == 0 {
+                return;
+            }
+            if op == WEB_FETCH_API {
+                set(d + WEB_KIND, WEB_FETCH_KIND);
+                self.web.send(WEB_ARRIVED, 0, status, true, frames.free);
+                return;
+            }
+            set(d + TLS_OK, 0);
+            reply = 0;
+            extra = status;
         } else if id == WEB && op == WEB_POST {
             let confirm = self.front() == WEB
                 && ((ev == KEY && a == 13)

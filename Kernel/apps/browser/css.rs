@@ -2,6 +2,8 @@
 //! stylesheet. Rebuild before layout whenever either backing store changes.
 use super::*;
 
+#[path = "css/geometry.rs"]
+pub(super) mod geometry;
 #[path = "css/selectors.rs"]
 mod selectors;
 #[path = "css/values.rs"]
@@ -28,6 +30,9 @@ pub(super) const HIDDEN: u64 = 1u64 << 53;
 pub(super) const PRE: u64 = 1u64 << 54;
 pub(super) const BAR: u64 = 1u64 << 55;
 pub(super) const BOLD: u64 = 1u64 << 56;
+pub(super) const FLEX: u64 = 1u64 << 57;
+pub(super) const GRID: u64 = 1u64 << 58;
+pub(super) const DISPLAY: u64 = FLEX | GRID;
 pub(super) const RGB: u64 = 0xffffff;
 
 fn record(ui: &App, i: u64) -> u64 {
@@ -208,6 +213,7 @@ fn media(mut p: u64, end: u64, view: u64) -> u64 {
 pub(super) fn prepare(ui: &App) {
     set(ui.d + CACHE, 0);
     set(ui.d + CACHE + 8, 0);
+    layout::reset(ui);
     tabs::reset_title(ui);
     layout(ui, 0, 0, 2);
 }
@@ -242,7 +248,7 @@ fn rules(ui: &App, mut p: u64, end: u64, view: u64, level: u64) {
         }
         let root = level == 0 && eq(start, tail(start, open) - start, ptr!(b":root\0"));
         values::properties(ui, temp, open + 1, close, root);
-        if get(temp) == 0 {
+        if get(temp) == 0 && get(geometry::TEMP) == 0 {
             continue;
         }
         let mut key = start;
@@ -264,6 +270,10 @@ fn insert(ui: &App, key: u64, end: u64, view: u64) {
     let at = record(ui, count);
     if !selectors::compile(at, key, end) {
         return;
+    }
+    geometry::save(count);
+    if get(ui.d + TEMP + 8) & DISPLAY != 0 {
+        layout::enable();
     }
     set(at + 16, get(ui.d + TEMP));
     set(at + 24, get(ui.d + TEMP + 8));
@@ -301,6 +311,11 @@ pub(super) fn apply(
     depth: u64,
 ) -> u64 {
     let inherited = style;
+    style = style & (ALL - DISPLAY);
+    let collecting = layout::collecting();
+    if collecting {
+        geometry::clear(geometry::CURRENT);
+    }
     if eq(tag, n, ptr!(b"pre\0")) {
         style = style | PRE;
     }
@@ -318,7 +333,8 @@ pub(super) fn apply(
         let filter = selectors::index(body, node, attrs, end);
         let mut i = 0u64;
         while i < count {
-            let rec = record(ui, byte(ui.d + ORDER + i));
+            let index = byte(ui.d + ORDER + i);
+            let rec = record(ui, index);
             i = i + 1;
             let need = get(rec + 48);
             if filter & need != need {
@@ -329,6 +345,9 @@ pub(super) fn apply(
                 continue;
             }
             if selectors::matches(ui, depth, rec) {
+                if collecting {
+                    geometry::cascade(index);
+                }
                 let priority = get(rec + 32);
                 let mask = get(rec + 16) & ((ALL - important) | priority);
                 style = merge(style, mask, get(rec + 24));
@@ -341,6 +360,9 @@ pub(super) fn apply(
         let p = body + (inline & 0xfffff);
         let dst = ui.d + TEMP;
         values::properties(ui, dst, p, p + (inline >> 20), false);
+        if collecting {
+            geometry::cascade(COUNT);
+        }
         let mask = get(dst) & ((ALL - important) | get(dst + 16));
         style = merge(style, mask, get(dst + 8));
     }

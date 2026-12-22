@@ -153,6 +153,7 @@ for n in (4, 5):
 
 for path, code in {
     '/net': WRITE + "42; fetch('/never');",
+    '/insecure': "fetch('/never').then(r => r.text()).then(s => " + WRITE + "s);",
     '/file': "document.location='file:///NOTE.MD';",
     '/eval': "eval('7');",
     '/html': "document.getElementById('out').innerHTML='net';",
@@ -301,6 +302,7 @@ def run(vm, http):
     print('JS MODERN PASS | declarations, arrow functions, returns, events, templates, text methods')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
+                        ('/insecure', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
                         ('/html', 'JS blockiert'), ('/const', 'JS blockiert'),
                         ('/bad', 'JS blockiert'), ('/deep', 'JS Grenze'),
@@ -318,7 +320,7 @@ def run(vm, http):
     click('Statisch', 'JS Zeitlimit')
     load('/ok')
     toggle('Wert 42')
-    print('JS LIMITS PASS | no fetch, files, eval, innerHTML or cross-origin scripts, time and space bounds')
+    print('JS LIMITS PASS | no insecure Fetch, files, eval, innerHTML or cross-origin scripts, time and space bounds')
 
     def scripts(paths, body='Wert 42', state='F7 JS an'):
         sent.extend(paths)

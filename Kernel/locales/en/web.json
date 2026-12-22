@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "Password",
   "POST_CONFIRM": "Send form over HTTPS?",
   "POST_CANCEL": "Cancel",
-  "POST_HINT": "Enter sends the form. Backspace cancels."
+  "POST_HINT": "Enter sends the form. Backspace cancels.",
+  "FETCH_CONFIRM": "Allow this HTTPS request with site cookies?",
+  "OAUTH_CONFIRM": "Sign in with this provider?",
+  "OAUTH_RETURN": "Return to",
+  "REVIEW_HINT": "Enter to continue. Esc to cancel.",
+  "APPROVE": "Allow"
 }

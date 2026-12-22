@@ -45,9 +45,12 @@ pub(super) fn finish(ui: &App) {
     set(ui.d + WEB_PENDING, 0);
 }
 pub(super) fn cancel_all(ui: &App) {
+    review::cancel(ui);
     forms::leave(ui);
     let mut i = 0u64;
     while i < get(ui.d + COUNT_TABS) {
+        review::reset(i);
+        javascript::discard(assets::chain(i));
         if get(ticket(ui, i)) != 0 {
             let d = if i == get(ui.d + INDEX) {
                 ui.d

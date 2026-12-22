@@ -5,8 +5,8 @@ use super::*;
 use crate::memory::{read, write, PAGE};
 use crate::{pulse_watch as watch, vault};
 
-// 0xcd40_0000..0xcd63_4000. Zunder keeps its documents, form fields,
-// script text and rendered images. Resource input and decode scratch
+// 0xcd40_0000..0xcd63_c000. Zunder keeps its documents, form fields,
+// script text, layout state and rendered images. Resource input and decode scratch
 // are disposable and must never be treated as live state on restart.
 // The request slot is empty when captured. Registers, stacks and page
 // tables belong to a single incarnation and never enter this buffer.

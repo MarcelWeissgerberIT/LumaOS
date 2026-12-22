@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use std::{env, thread};
 use storage::{startup, Storage};
 
-const VERSION: &str = "0.10.4";
+const VERSION: &str = "0.10.5";
 const GIB: u64 = 1 << 30;
 
 fn probe(path: &str, args: &[&str]) -> Option<String> {

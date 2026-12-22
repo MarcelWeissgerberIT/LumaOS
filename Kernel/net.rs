@@ -209,7 +209,7 @@ pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
 
 // Never retry a POST as a second HTTP request. A single same-origin
 // 302/303 after confirmation starts a fresh authenticated GET.
-pub fn submit(url: u64, length: u64, dst: u64, data: u64, count: u64) -> u64 {
+pub fn submit(url: u64, length: u64, dst: u64, data: u64, count: u64, follow: bool) -> u64 {
     let n = exchange(
         url,
         at(length),
@@ -218,7 +218,7 @@ pub fn submit(url: u64, length: u64, dst: u64, data: u64, count: u64) -> u64 {
         data,
         count,
     );
-    if (status() == 302 || status() == 303) && http::session::redirect(url, length) {
+    if follow && (status() == 302 || status() == 303) && http::session::redirect(url, length) {
         say!(b"ZUNDER POST REDIRECT GET\r\n\0");
         return get(url, at(length), dst, crate::app_abi::BODY_LIMIT);
     }
@@ -304,7 +304,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
             || status() == 204
             || status() == 401)
     {
-        http::session::commit(&target, data != 0);
+        http::session::commit(&target);
     }
     n
 }
@@ -339,6 +339,10 @@ pub fn same_origin(a: u64, na: u64, b0: u64, nb: u64) -> bool {
         i = i + 1;
     }
     true
+}
+pub(crate) use http::session::{begin as forget_headers, location};
+pub(crate) fn time() -> u64 {
+    tls::now()
 }
 pub fn mime() -> u64 {
     at(MIME)

@@ -216,6 +216,7 @@ fn weight(p: u64, n: u64) -> u64 {
     ALL
 }
 pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
+    geometry::clear(geometry::TEMP);
     let mut mask = 0u64;
     let mut result = 0u64;
     let mut important = 0u64;
@@ -294,16 +295,22 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             }
         } else if eq(key, n, ptr!(b"display\0")) {
             if eq(start, m, ptr!(b"none\0")) {
-                bits = HIDDEN;
+                bits = HIDDEN | DISPLAY;
                 val = HIDDEN;
             } else if eq(start, m, ptr!(b"block\0"))
                 || eq(start, m, ptr!(b"inline\0"))
                 || eq(start, m, ptr!(b"inline-block\0"))
-                || eq(start, m, ptr!(b"flex\0"))
-                || eq(start, m, ptr!(b"grid\0"))
             {
-                bits = HIDDEN;
+                bits = HIDDEN | DISPLAY;
+            } else if eq(start, m, ptr!(b"flex\0")) || eq(start, m, ptr!(b"inline-flex\0")) {
+                bits = HIDDEN | DISPLAY;
+                val = FLEX;
+            } else if eq(start, m, ptr!(b"grid\0")) || eq(start, m, ptr!(b"inline-grid\0")) {
+                bits = HIDDEN | DISPLAY;
+                val = GRID;
             }
+        } else {
+            geometry::parse(key, n, start, m, priority);
         }
         if !priority && bits & important != 0 {
             continue;

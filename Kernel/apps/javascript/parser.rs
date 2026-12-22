@@ -188,6 +188,7 @@ impl Engine {
             && !self.word(ptr!(b"null\0"))
             && !self.word(ptr!(b"undefined\0"))
             && !self.word(ptr!(b"function\0"))
+            && !self.word(ptr!(b"fetch\0"))
             && !self.word(ptr!(b"return\0"))
     }
     fn binding(&mut self, run: bool) -> u64 {
@@ -275,6 +276,8 @@ impl Engine {
             v = TRUE;
         } else if self.named(ptr!(b"false\0")) {
             v = FALSE;
+        } else if self.named(ptr!(b"fetch\0")) {
+            return self.chain(depth, run);
         } else if self.named(ptr!(b"document\0")) {
             v = self.reference(depth, run);
         } else {
@@ -286,8 +289,38 @@ impl Engine {
                 v = self.call(v, depth, run);
             }
         }
-        while self.eat(46) {
-            if self.named(ptr!(b"textContent\0")) || self.named(ptr!(b"innerText\0")) {
+        loop {
+            if self.eat(91) {
+                let key = self.expr(depth + 1, 1, run);
+                self.need(93);
+                if run && self.err == 0 {
+                    v = self.field(v, key);
+                }
+                continue;
+            }
+            if !self.eat(46) {
+                break;
+            }
+            if run && v >= JSON && v < RESPONSE && self.tok == IDENT {
+                v = self.field(v, text(self.start, self.p - self.start));
+                self.next();
+            } else if self.word(ptr!(b"status\0")) || self.word(ptr!(b"ok\0")) {
+                if run {
+                    v = self.status(v, self.word(ptr!(b"ok\0")));
+                }
+                self.next();
+            } else if self.word(ptr!(b"text\0")) || self.word(ptr!(b"json\0")) {
+                let json = self.word(ptr!(b"json\0"));
+                self.next();
+                if self.eat(40) {
+                    self.need(41);
+                    if run && self.err == 0 {
+                        v = self.consume(v, json);
+                    }
+                } else if run {
+                    return self.fail(ERROR);
+                }
+            } else if self.named(ptr!(b"textContent\0")) || self.named(ptr!(b"innerText\0")) {
                 if run {
                     let node = self.node(v);
                     v = self.content(node);
@@ -314,6 +347,15 @@ impl Engine {
             } else if self.named(ptr!(b"length\0")) {
                 if run {
                     v = self.units(v);
+                }
+            } else if !run && self.tok == IDENT {
+                // In a skipped branch the receiver may be a JSON object.
+                // Any method syntax must still be a supported string call.
+                let name = self.start;
+                self.next();
+                if self.tok == 40 {
+                    self.seek(name);
+                    self.string_method(v, depth, false);
                 }
             } else {
                 v = self.string_method(v, depth, run);
@@ -464,6 +506,9 @@ impl Engine {
         }
     }
     fn action(&mut self, depth: u64, run: bool) -> u64 {
+        if self.named(ptr!(b"fetch\0")) {
+            return self.chain(depth, run);
+        }
         let mut slot = 0u64;
         let mut node = 0u64;
         let mut v = ZERO;
@@ -624,6 +669,20 @@ impl Engine {
         }
         if self.named(ptr!(b"function\0")) {
             self.named_function(depth, run);
+        } else if self.named(ptr!(b"throw\0")) {
+            let reason = self.expr(depth + 1, 1, run);
+            if self.tok != 0 && self.tok != 125 {
+                self.need(59);
+            }
+            if run {
+                if !self.settling || reason < STR {
+                    self.fail(ERROR);
+                    return;
+                }
+                self.returned = true;
+                self.reason = reason;
+                self.result = REJECTED;
+            }
         } else if self.named(ptr!(b"return\0")) {
             if self.level == 0 && !self.parsing_body {
                 self.fail(ERROR);

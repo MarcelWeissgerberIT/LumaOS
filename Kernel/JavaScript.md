@@ -1,8 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.4
+# JavaScript in Zunder · LumaOS 0.10.5
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
+
+Neu in 0.10.5 ist [Fetch über HTTPS](#daten-mit-fetch-laden). **F7** allein sendet die von einem Skript vorgeschlagene Anfrage noch nicht. Zunder zeigt das Ziel vor jedem GET zur Bestätigung an.
 
 ## Einen Zähler ausprobieren
 
@@ -89,11 +91,56 @@ Jeder Aufruf sieht seine Parameter, lokale Variablen und die globalen Namen des 
 
 Für eine Schaltfläche sind `.onclick` und `.addEventListener("click", handler)` mit zusammen bis zu zwei Bindungen möglich. Sie laufen in der Reihenfolge ihrer Registrierung. Eine erneute Zuweisung an `.onclick` ersetzt die vorherige. Dieselbe Funktion wird mit `addEventListener` nur einmal registriert. Der erste Parameter erhält ein Ereignis mit `.type`, `.target` und `.currentTarget`. Beide Zielverweise zeigen auf die angeklickte Schaltfläche. Auf dem Dokument kann ein Handler auf `DOMContentLoaded` reagieren. Dieses Ereignis bietet nur `.type` an. Innerhalb einer Funktion können bereits definierte Funktionen als Klickhandler registriert werden.
 
-Fließkommazahlen, Arrays, Klassen, allgemeine Objekte, dynamische Imports und asynchrone Programme gehören nicht zum Sprachumfang. Moderne Webanwendungen können daher unvollständig bleiben.
+Fließkommazahlen, Array- und Objektliterale, Klassen, dynamische Imports, `async` und `await` gehören nicht zum Sprachumfang. Moderne Webanwendungen können daher unvollständig bleiben.
+
+## Daten mit Fetch laden
+
+Auf einer über [HTTPS](HTTPS.md) geladenen Seite kann ein Skript einen GET an dieselbe Herkunft vorschlagen. Beispiel für eine Seite, die nach einem Klick den aktuellen Projektstand abfragt.
+
+```html
+<p id="stand">Noch keine Daten</p>
+<button id="laden">Stand laden</button>
+<script>
+  const stand = document.querySelector("#stand");
+  document.querySelector("#laden").onclick = () => {
+    stand.textContent = "Warte auf Antwort";
+    fetch("/api/projekte")
+      .then(antwort => {
+        if (!antwort.ok) { throw "HTTP " + antwort.status; }
+        return antwort.json();
+      })
+      .then(daten => {
+        stand.textContent = `${daten.projekte[0].name} / ${daten.offen} offen`;
+      })
+      .catch(() => { stand.textContent = "Keine Daten erhalten"; });
+  };
+</script>
+```
+
+Der Server muss auf `/api/projekte` mit `Content-Type: application/json` antworten. Mit diesem Inhalt zeigt die Seite **Aurora / 2 offen**.
+
+```json
+{"projekte":[{"name":"Aurora"}],"offen":2}
+```
+
+1. Öffne das Dokument in Zunder, drücke **F7** und klicke auf **Stand laden**.
+2. Prüfe im Browserdialog **Fetch / GET** die vollständige Zieladresse einschließlich der Parameter. Vergrößere das Fenster, falls die Adresse nicht vollständig hineinpasst. Passende [Sitzungscookies](Sessions.md) können mitgesendet werden. Verwende nur Testdaten.
+3. **Weiter** oder **Enter** bestätigt genau diese Anfrage. Mit **Esc** oder **Abbrechen** lehnst du sie ab. Das Skript kann die Ablehnung mit `.catch()` verarbeiten.
+4. Nach der Antwort führt Zunder die registrierten Funktionen aus. Während des Abrufs kannst du in einem anderen Tab weiterarbeiten. Bei der Rückkehr erhält der ursprüngliche Tab die Antwort.
+
+### Wie die Antwort verarbeitet wird
+
+- Der [Interpreter](apps/javascript/fetch.rs) unterstützt eine direkte Kette aus `fetch(url)`, `.then(erfolg)`, `.then(erfolg, fehler)` und `.catch(fehler)`. Funktionen dürfen benannt oder direkt im Aufruf angegeben werden. Ein zurückgegebener Wert geht zur nächsten Erfolgsfunktion. Eine Ablehnung überspringt Erfolgsfunktionen bis zum nächsten Fehlerhandler. Gibt dieser einen Wert zurück, läuft die Erfolgskette weiter.
+- Die Antwort stellt `.ok` und `.status` bereit. Status 200 und 204 gelten als Erfolg. Bei 400, 401, 403 und 404 erhält das Skript ebenfalls eine Antwort mit `.ok === false`. Im Beispiel weist `throw` mit einem String diese Antwort ausdrücklich zurück. Die übrigen Statuscodes, abgelehnte Ziele und Verbindungsfehler führen zur Ablehnung. Es gibt keine automatische Weiterleitung für Fetch.
+- Ein Handler kann `return antwort.text();` oder `return antwort.json();` verwenden. Der nächste Handler erhält den Text bzw. den gelesenen JSON-Wert. Der Antwortkörper lässt sich nur einmal lesen. Als Antwortformate unterstützt der Browser `text/plain` und `application/json`. Ein Fehlerstatus mit anderem Medientyp liefert keinen Inhalt an das Skript.
+- Der [JSON-Leser](apps/javascript/json.rs) versteht Objekte, Arrays, Strings, ganze Zahlen im Bereich des Interpreters, `true`, `false` und `null`. Unterstützt sind etwa `daten.name`, `daten["titel"]`, `daten.liste[0]` und `daten.liste.length`. Fehlende Eigenschaften ergeben `undefined`. Objekte und Arrays sind schreibgeschützt und beziehen sich auf die letzte Antwort des Tabs. Übernimm benötigte Einzelwerte vor der nächsten Antwort in Variablen.
+- Unlesbares JSON weist die Kette mit dem String `SyntaxError` zurück. Bei abgelehnter Anfrage oder erneutem Lesen des Körpers lautet der Fehlerwert `TypeError`. Ohne passenden Fehlerhandler beendet Zunder die Skriptausführung und verwirft die Änderungen.
+
+Fetch ist auf eine ausstehende Kette pro Tab beschränkt. Bis zu acht Anfragen einschließlich Ablehnungen sind pro Aktivierung möglich. Eine laufende Antwortfunktion darf keinen weiteren Fetch starten. Die Funktionen der Kette sehen ihre Parameter und globale Namen. Auf lokale Variablen des auslösenden Klickhandlers haben sie keinen Zugriff. Frei erzeugte Promises, allgemeine Microtasks, Anfrageoptionen, eigene Header, Zugriff auf Antwortheader und POST aus JavaScript fehlen. Die [Formularansicht](Forms.md) hat einen eigenen Bestätigungsschritt für POST.
 
 ## Isolation und Grenzen
 
-Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen Dokuments und der dazu freigegebenen Dateien. Auch nach dem Schließen eines anderen Tabs bleiben Klickbindungen und Variablennamen ihren eigenen Quellen zugeordnet. Neue Ausgaben laufen direkt in den Textumbruch. Beispielsweise erscheint `"<a>Text</a>"` dabei wörtlich. Ein Skript kann weder Links anlegen noch die Adresszeile oder die Sicherheitsanzeige beschreiben. Es gibt keine Bindung für Eingabefelder, `fetch`, Cookies, Dateizugriffe, Modellaufrufe, `eval`, `innerHTML` oder automatische Navigation. Modellantworten gelangen über keine Schnittstelle in den Interpreter. Ein von Hand importiertes Dokument ist wie jede andere HTML-Datei vor der Freigabe zu prüfen.
+Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen Dokuments und der dazu freigegebenen Dateien. Auch nach dem Schließen eines anderen Tabs bleiben Klickbindungen und Variablennamen ihren eigenen Quellen zugeordnet. Neue Ausgaben laufen direkt in den Textumbruch. Beispielsweise erscheint `"<a>Text</a>"` dabei wörtlich. Ein Skript kann weder Links anlegen noch die Adresszeile oder die Sicherheitsanzeige beschreiben. Es gibt keine Bindung für Eingabefelder, Cookies, Dateizugriffe, Modellaufrufe, `eval`, `innerHTML` oder automatische Navigation. Modellantworten gelangen über keine Schnittstelle in den Interpreter. Ein von Hand importiertes Dokument ist wie jede andere HTML-Datei vor der Freigabe zu prüfen.
 
 | Grenze | Maximum |
 |---|---:|
@@ -101,20 +148,25 @@ Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen D
 | Externe Skriptdateien je Dokument | 4 Dateien mit insgesamt höchstens 65.536 Byte nach Dekomprimierung |
 | Skriptblöcke einschließlich externer Quellen und ansprechbare Textknoten | jeweils 16 |
 | Gleichzeitige Variablen einschließlich Funktionsnamen, Parameter und lokaler Variablen | 24 |
-| Funktionen einschließlich anonymer Handler | 16 pro Dokument, jeweils bis zu 2 Parameter |
+| Funktionen und anonyme Handler | 16 pro Dokument, jeweils bis zu 2 Parameter. Fetch hat eigene temporäre Handler. |
 | Gleichzeitig aktive Aufrufe einschließlich Ereignishandler | 4 |
 | Ereignisbindungen | 2 pro Schaltfläche und 1 für `DOMContentLoaded` |
+| Fetch je Aktivierung | 8 einzelne Anfragen mit jeweils bis zu 8 Schritten in der Kette |
+| Fetch-Antwort | 4.096 Byte nach dem Entpacken, für `.text()` höchstens 512 Byte |
+| JSON | Bis zu 12 Verschachtelungsebenen, bis zu 512 UTF-8-Byte je String oder Schlüssel |
 | Bezeichner und Element-ID | jeweils 64 Byte |
 | Einzelner String | 512 Byte |
 | [Stringspeicher](apps/javascript/values.rs) je Ausführung | 8.192 Byte |
 | Gespeicherte Strings zwischen Klicks | 2.816 Byte einschließlich Kopien |
 | Verschachtelung | 12 Anweisungsebenen und bis zu 20 kombinierte Ausdrucksebenen |
-| Ausführungsbudget | 65.536 Einheiten für alle Blöcke zusammen und jeweils neu pro Klick |
+| Ausführungsbudget | 65.536 Einheiten für alle Blöcke zusammen und jeweils neu pro Klick oder Fetch-Antwort |
 
-Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes. Die Verarbeitung von String- und Knotentext kostet weitere Einheiten pro Eingabebyte. Auch leere Schleifen verbrauchen Budget. Zusätzlich überwacht der Kernel die Laufzeit des Browserprozesses. Der Interpreter nutzt beim Tastendruck oder Klick die drei temporär freien Zeichenseiten des aktiven Tabs. Zwischen Ereignissen bleiben nur begrenzte Werte und Bindungen in den privaten Datenseiten erhalten. Die Skripte teilen den Adressraum ihres Browsers. Es gibt keine eigene Prozessgrenze je Skript oder Website.
+Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes. Die Verarbeitung von String- und Knotentext kostet weitere Einheiten pro Eingabebyte. Auch leere Schleifen verbrauchen Budget. Zusätzlich überwacht der Kernel die Laufzeit des Browserprozesses. Der Interpreter nutzt bei der Ausführung die drei temporär freien Zeichenseiten des aktiven Tabs. Für Fetch stehen außerdem je Tab zwei Seiten zu je 4 KiB bereit. Zunder verwirft den Antwortkörper nach der Verarbeitung, sofern das Skript keine Verweise auf JSON-Objekte oder Arrays behält. Zwischen Ereignissen bleiben nur begrenzte Werte und Bindungen in den privaten Datenseiten erhalten. Die Skripte teilen den Adressraum ihres Browsers. Es gibt keine eigene Prozessgrenze je Skript oder Website.
 
 **JS Zeitlimit** meldet verbrauchtes Ausführungsbudget. **JS Grenze** steht für eine Größen- oder Tiefengrenze. **JS blockiert** weist auf fehlerhafte oder nicht unterstützte Anweisungen hin. Bei einem Abbruch verwirft der Interpreter alle Änderungen und Klickbindungen des Dokuments. **JS nicht geladen** meldet einen abgelehnten oder fehlgeschlagenen Abruf. **Kein Skript** bedeutet, dass er keinen passenden Skriptblock gefunden hat.
 
 ## Prüfung im Gast
 
 Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, klassische und verzögerte externe Dateien, gzip, UTF-8, vier Skriptdateien, das Ablehnen einer fünften Datei, einen erneuten Abruf nach falschem Medientyp, Klicks nach dem Schließen eines anderen Tabs, einen Knoten am Ende eines 256-KiB-Dokuments, blockierte Operationen und den Abbruch von Endlosschleifen ab. Der Test prüft außerdem Funktionsaufrufe und Rückgabewerte, verschachtelte Textvorlagen, Ereignisreihenfolge, doppelte Klickbindungen, Textmethoden und Abbrüche bei zu tiefer Rekursion. Er prüft keine externen Websites.
+
+[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen, den Abbruch einer Endlosschleife im Handler und Fehlerfälle einschließlich Status 404. Es werden keine Benutzerkonten benötigt.

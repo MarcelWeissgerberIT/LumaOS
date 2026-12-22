@@ -250,6 +250,7 @@ fn space(c: u64) -> bool {
 }
 
 pub(super) struct Reader {
+    response_code: u64,
     scan: u64,
     start: u64,
     len: u64,
@@ -262,6 +263,7 @@ pub(super) struct Reader {
 impl Reader {
     pub(super) fn new() -> Self {
         Self {
+            response_code: 200,
             scan: 0,
             start: 0,
             len: LIMIT,
@@ -286,7 +288,10 @@ impl Reader {
         if code < 100 || code > 599 {
             return 5;
         }
-        if code != 200 && code != 302 && code != 303 && code != 204 && code != 401 {
+        let with_body = code == 200
+            || (crate::browser::api_active()
+                && (code == 400 || code == 401 || code == 403 || code == 404));
+        if !with_body && code != 302 && code != 303 && code != 204 && code != 401 {
             return code;
         }
         let mut p = first + 2;
@@ -345,8 +350,12 @@ impl Reader {
                     2
                 } else if text_eq(start, size, b"text/css\0" as *const _ as u64) {
                     3
+                } else if text_eq(start, size, b"text/plain\0" as *const _ as u64)
+                    || text_eq(start, size, b"application/json\0" as *const _ as u64)
+                {
+                    crate::app_abi::WEB_FETCH_KIND
                 } else {
-                    4
+                    5
                 };
                 save(MIME, kind);
             } else if text_eq(p, sep - p, b"content-length\0" as *const _ as u64) {
@@ -387,7 +396,8 @@ impl Reader {
             }
         }
         session::validated(end);
-        if code == 200 {
+        if with_body {
+            self.response_code = code;
             0
         } else {
             code
@@ -495,7 +505,7 @@ impl Reader {
             self.result = got;
             copy(dst, self.start, got);
         }
-        save(STATUS, 200);
+        save(STATUS, self.response_code);
         true
     }
 }

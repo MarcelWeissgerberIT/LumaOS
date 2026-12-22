@@ -89,9 +89,9 @@ def browser():
                     total = (sum(tap.rx), sum(tap.tx), 0, 0)
                     delta = tuple(n - old for n, old in zip(total, previous))
                     web = current[10]
-                    # Zunder owns 788 application pages, 16 stack pages and
+                    # Zunder owns 796 application pages, 16 stack pages and
                     # five pages of context and page tables until exit.
-                    require(web.serial > last and web.ram == 0 and web.peak == 809 * 4, web)
+                    require(web.serial > last and web.ram == 0 and web.peak == 817 * 4, web)
                     require(web.totals == delta and detail[:4] == web[:4], (detail, web, delta))
                     require(ledger[10].totals == total and ledger[10].peak == web.peak, ledger)
                     require(current[0].serial == 0 and current[0].ram > 0

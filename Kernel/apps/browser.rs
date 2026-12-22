@@ -17,6 +17,10 @@ mod forms;
 mod image;
 #[path = "javascript.rs"]
 mod javascript;
+#[path = "browser/layout.rs"]
+mod layout;
+#[path = "browser/review.rs"]
+mod review;
 #[path = "browser/start.rs"]
 mod start;
 #[path = "browser/tabs.rs"]
@@ -170,34 +174,54 @@ struct Layout {
     mode: u64,
     style: u64,
     depth: u64,
+    cursor: u64,
+    flow: u64,
+    card: u64,
+    origin: u64,
+    shift: u64,
 }
 impl Layout {
     fn emit(&mut self, ui: &App, n: u64) {
-        let large = self.heading == 1
+        if self.mode == 5 {
+            if n > 0 {
+                layout::natural(self, measure(ui.s + LINE_BUF, n));
+            }
+            return;
+        }
+        let large = self.card == 0
+            && self.heading == 1
             && self.link == 0
             && n > 0
             && n * 22 <= ui.w - 70
             && self.style & (3u64 << 50) == 0;
         if self.mode == 3 && n > 0 {
-            find::row(ui, self.row, n);
+            find::row(ui, self.row, n, self.card);
         }
-        if n > 0 && self.row >= self.skip && self.row - self.skip < self.rows {
+        if n > 0
+            && self.row >= self.skip
+            && self.row - self.skip < self.rows
+            && (self.row - self.skip + 1) * STEP + self.shift <= self.rows * STEP
+        {
             let line = self.row - self.skip;
-            let y = TOP + line * STEP;
+            let y = TOP + line * STEP + self.shift;
             let fixed = self.style & css::PRE != 0;
             let pixels = if fixed {
                 utf8::fixed_width(ui.s + LINE_BUF, n)
             } else {
                 measure(ui.s + LINE_BUF, n)
             };
-            let x = if self.margin > 30 {
+            let x = if self.card != 0 {
+                layout::text_x(self, pixels)
+            } else if self.margin > 30 {
                 self.margin
             } else {
                 css::left(ui, self.style, pixels)
             };
             let big = large && line + 1 < self.rows;
             let block_height = if big { 48u64 } else { 24 };
-            if self.style & css::BG != 0 {
+            if self.card != 0 && self.style & css::BG != 0 {
+                layout::text_background(ui, self, y);
+            } else if self.style & css::BG != 0 {
                 ui.panel(
                     20,
                     y - 5,
@@ -206,10 +230,10 @@ impl Layout {
                     0,
                     (self.style >> 24) & css::RGB,
                 );
-            } else if self.style & css::BAR != 0 {
+            } else if self.card == 0 && self.style & css::BAR != 0 {
                 ui.panel(30, y - 4, 3, 22, 0, MINT);
             }
-            let found = find::mark(ui, self.row, x, y, fixed);
+            let found = find::mark(ui, self.row, x, y, fixed, self.card, n);
             let ink = if found {
                 0x1e332e
             } else if self.style & css::FG != 0 {
@@ -225,6 +249,7 @@ impl Layout {
             } else {
                 WHITE
             };
+            let draws_text = get(ui.d + NPAINT) < MAX_CMDS;
             if big && !found {
                 ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
             } else if !found
@@ -237,7 +262,9 @@ impl Layout {
             } else {
                 ui.words(CAPTION, x, y, ink, ui.s + LINE_BUF, n, 0);
             }
-            if self.link != 0 {
+            if self.link != 0 && self.card != 0 && draws_text {
+                layout::remember(x, y, pixels, self.link);
+            } else if self.link != 0 && self.card == 0 && draws_text {
                 set(ui.s + ROWS + line * 8, self.link | (pixels << 32));
                 set(ui.s + ROW_X + line * 8, x);
             }
@@ -265,6 +292,12 @@ impl Layout {
     }
     fn push(&mut self, ui: &App, c: u64) {
         if self.style & css::HIDDEN != 0 {
+            return;
+        }
+        if self.mode == 5 && self.card == 0 {
+            if self.flow != 0 && !space(c) {
+                layout::unsupported(self);
+            }
             return;
         }
         let size = encoded_size(c);
@@ -409,6 +442,12 @@ fn entity(p: u64, end: u64) -> u64 {
 }
 
 fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
+    if mode == 0 || mode == 3 {
+        layout::prepare(ui, skip, rows, mode);
+    }
+    walk(ui, skip, rows, mode)
+}
+fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     let body = ui.d + BODY;
     let end = body + min(get(ui.s + SIZE), BODY_LIMIT);
     let mut p = body;
@@ -439,6 +478,11 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
         mode,
         style: 0,
         depth: 0,
+        cursor: layout::cursor(mode),
+        flow: 0,
+        card: 0,
+        origin: 0,
+        shift: 0,
     };
     let mut i = 0u64;
     while i < rows {
@@ -553,6 +597,9 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 continue;
             }
             if mode == 2 {
+                if !close {
+                    layout::inline(ui, attrs, stop);
+                }
                 continue;
             }
             if eq(start, n, ptr!(b"head\0")) {
@@ -562,11 +609,15 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             } else {
                 let after = form.tag(ui, &mut line, start, n, attrs, stop, close, p, end);
                 if after != 0 {
+                    layout::unsupported(&line);
                     p = after;
                     continue;
                 }
                 if !close && eq(start, n, ptr!(b"img\0")) {
-                    assets::paint(ui, &mut line, attrs, stop);
+                    layout::unsupported(&line);
+                    if mode != 5 && mode != 6 {
+                        assets::paint(ui, &mut line, attrs, stop);
+                    }
                     continue;
                 }
                 let link = eq(start, n, ptr!(b"a\0"));
@@ -593,6 +644,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     || eq(start, n, ptr!(b"footer\0"))
                     || eq(start, n, ptr!(b"br\0"))
                     || eq(start, n, ptr!(b"button\0"));
+                let old_depth = line.depth;
                 let mut next = line.style;
                 if close {
                     let index = css::pop(ui, line.depth, start, n);
@@ -619,11 +671,17 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                         next = next | css::BAR;
                     }
                 }
-                if block || next != line.style {
+                if block || next != line.style || layout::boundary(&line, old_depth, next) {
                     line.flush(ui);
                 }
+                layout::transition(ui, &mut line, old_depth, start, next);
                 line.style = next;
-                line.width = ui.w - margin * 2 - if next & css::BAR != 0 { 18 } else { 0 };
+                line.width = layout::width(ui, &line)
+                    - if line.card == 0 && next & css::BAR != 0 {
+                        18
+                    } else {
+                        0
+                    };
                 if link {
                     line.link = if close {
                         0
@@ -632,7 +690,11 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     };
                 }
                 if heading {
-                    if !close && (line.row > 0 || local) && next & css::HIDDEN == 0 {
+                    if !close
+                        && line.card == 0
+                        && (line.row > 0 || local)
+                        && next & css::HIDDEN == 0
+                    {
                         line.row = line.row + 1;
                     }
                     line.heading = if close {
@@ -651,6 +713,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     line.push(ui, 32);
                 }
                 if rule && !close {
+                    layout::unsupported(&line);
                     if line.row >= line.skip && line.row - line.skip < rows {
                         ui.panel(
                             30,
@@ -810,11 +873,19 @@ fn link(ui: &App, meta: u64) {
 }
 
 fn draw(ui: &App, rows: u64) {
+    layout::begin_draw(ui);
     let s = ui.s;
     // Reserve drawing commands for protocol and network controls before
     // laying out an untrusted page with potentially many styled rows.
-    set(ui.d + MODAL, if forms::reviewing(ui) { 1 } else { 0 });
-    if forms::confirm(ui, rows) {
+    set(
+        ui.d + MODAL,
+        if forms::reviewing(ui) || review::active(ui) {
+            1
+        } else {
+            0
+        },
+    );
+    if review::draw(ui) || forms::confirm(ui, rows) {
         return;
     }
     footer(ui, rows);
@@ -896,6 +967,12 @@ fn draw(ui: &App, rows: u64) {
     scroll_position(ui, last);
 }
 pub fn update(ui: &App) {
+    event(ui);
+    if ui.ev == KEY || ui.ev == CLICK || ui.ev == WEB_ARRIVED {
+        review::prepare(ui);
+    }
+}
+fn event(ui: &App) {
     tabs::init(ui);
     if ui.ev == KEY || ui.ev == CLICK || ui.ev == LOAD || ui.ev == REPLY {
         set(ui.d + COOKIES_CLEARED, 0);
@@ -923,8 +1000,15 @@ pub fn update(ui: &App) {
         assets::reset(ui);
         forms::reset(ui);
         receive(ui);
+        if ui.ev == REPLY && ui.b == WEB_REVIEW_CODE {
+            review::oauth(ui);
+        }
     } else if ui.ev == WEB_ARRIVED {
-        assets::arrived(ui);
+        if get(ui.d + WEB_KIND) == WEB_FETCH_KIND {
+            review::arrived(ui);
+        } else {
+            assets::arrived(ui);
+        }
     } else if ui.ev == DRAW {
         draw(ui, rows);
     } else if forms::reviewing(ui) {
@@ -933,6 +1017,8 @@ pub fn update(ui: &App) {
         tabs::cancel_all(ui);
         set(ui.d + COOKIES_CLEARED, 1);
         ui.request(WEB_CLEAR, 0, 0);
+    } else if review::active(ui) {
+        review::handle(ui);
     } else if network_click(ui) {
         return;
     } else if tabs::loading(ui) {
@@ -964,6 +1050,9 @@ pub fn update(ui: &App) {
                 s + SCROLL,
                 div(get(s + LAST) * (ui.b - TOP), rows * STEP - 1),
             );
+            return;
+        }
+        if layout::click(ui, off) {
             return;
         }
         let line = div(ui.b - TOP, STEP);

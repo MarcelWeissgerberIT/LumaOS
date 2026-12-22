@@ -1,0 +1,459 @@
+"""Authorization code + PKCE with two pinned HTTPS peers on loopback only.
+
+The application owns the verifier and the access token. The guest handles
+normal browser redirects, a provider login form, and opaque session cookies.
+The temporary test services use Node built-ins. There are no real accounts.
+"""
+import argparse
+from contextlib import contextmanager
+import json
+from pathlib import Path
+import secrets
+import subprocess
+import tempfile
+import time
+
+import desktop
+from test_https import certificate
+from test_system import require
+from test_zunder import guest
+
+
+SERVER = r"""
+const https=require('node:https'), crypto=require('node:crypto'), fs=require('node:fs');
+const input=require('node:readline').createInterface({input:process.stdin});
+const client='nordlicht', badStateClient='nordlicht-negative', duplicateClient='nordlicht-duplicate';
+const formType='application/x-www-form-urlencoded';
+const loopback='127.0.0.1';
+const tls={
+  minVersion:'TLSv1.3',maxVersion:'TLSv1.3',ecdhCurve:'X25519',
+  ciphers:'TLS_CHACHA20_POLY1305_SHA256'
+};
+function keys(folder){
+  return {...tls,key:fs.readFileSync(folder+'/key.pem'),cert:fs.readFileSync(folder+'/cert.pem')};
+}
+const appKeys=keys('app'), idpKeys=keys('provider');
+const event=name=>fs.appendFileSync('events',name+'\n');
+const privateValues=new Set();
+function random(bytes=32){
+  const value=crypto.randomBytes(bytes).toString('base64url');
+  privateValues.add(value);
+  return value;
+}
+const s256=verifier=>crypto.createHash('sha256').update(verifier,'ascii').digest('base64url');
+function same(a,b){
+  const left=Buffer.from(a), right=Buffer.from(b);
+  return left.length===right.length && crypto.timingSafeEqual(left,right);
+}
+function exact(params,keys){
+  return [...params].length===keys.length && keys.every(k=>params.has(k));
+}
+function check(condition){
+  if(!condition)throw Error('unexpected fixture request');
+}
+function send(res,status,body='',headers={}){
+  res.writeHead(status,{'Content-Type':'text/html','Content-Length':Buffer.byteLength(body),
+                        'Cache-Control':'no-store',...headers});
+  res.end(body);
+}
+function json(res,status,object){
+  send(res,status,JSON.stringify(object),{'Content-Type':'application/json'});
+}
+function cookie(name,value,policy='Lax'){
+  return name+'='+value+'; Secure; HttpOnly; Path=/; SameSite='+policy+'; Max-Age='+(value?120:0);
+}
+function cookieId(req,name){
+  const pair=req.headers.cookie||'';
+  check(pair.startsWith(name+'=') && !pair.includes(';'));
+  return pair.slice(name.length+1);
+}
+function peer(keys,handle){
+  return https.createServer(keys,async(req,res)=>{
+    try{
+      let body='';
+      for await (const chunk of req){
+        body+=chunk.toString('ascii');
+        check(body.length<=4096);
+      }
+      if(req.method==='POST'){
+        check(req.headers['content-type']===formType && Number(req.headers['content-length'])===body.length);
+      }else check(req.method==='GET' && !body);
+      // The fixture only accepts origin-form request targets.
+      check(req.url.startsWith('/') && !req.url.startsWith('//'));
+      await handle(req,res,new URL(req.url,'https://'+req.headers.host),new URLSearchParams(body));
+    }catch{
+      event('unexpected request');
+      if(!res.headersSent)send(res,500);
+    }
+  });
+}
+let appOrigin, providerOrigin, callback, providerPort;
+
+// Issuer state never shares objects with the web application. Bind a form
+// to the initiating browser, then bind a short-lived code to this PKCE
+// challenge and the exact registered redirect URI.
+function provider(account){
+  const forms=new Map(), codes=new Map(), access=new Set();
+  return peer(idpKeys,(req,res,url,body)=>{
+    if(url.pathname==='/token' || url.pathname==='/profile'){
+      check(url.origin==='https://'+loopback+':'+providerPort && !url.search && !req.headers.cookie);
+      if(url.pathname==='/profile'){
+        check(req.method==='GET' && access.has(req.headers.authorization));
+        event('profile');
+        return json(res,200,{name:'Nordlicht',projects:2,aurora:'Freigabe erteilt',fjord:'2 neue Skizzen'});
+      }
+      check(req.method==='POST' && exact(body,['grant_type','code','client_id','redirect_uri','code_verifier']));
+      check(body.get('grant_type')==='authorization_code' && body.get('client_id')===client);
+      const code=body.get('code'), grant=codes.get(code);
+      // Consume in the same event-loop turn, including on rejected requests.
+      codes.delete(code);
+      if(!grant || Date.now()>grant.until || grant.client!==body.get('client_id') ||
+          body.get('redirect_uri')!==grant.redirect || !same(grant.challenge,s256(body.get('code_verifier')))){
+        event('grant rejected');
+        return json(res,400,{error:'invalid_grant'});
+      }
+      const token=random();
+      access.add('Bearer '+token);
+      event('exchanged');
+      return json(res,200,{access_token:token,token_type:'Bearer',scope:'profile'});
+    }
+
+    check(url.origin===providerOrigin && !req.headers.authorization);
+    if(req.method==='GET' && url.pathname==='/authorize'){
+      const q=url.searchParams;
+      check(!req.headers.cookie && exact(q,['response_type','client_id','redirect_uri','scope',
+                                          'state','code_challenge','code_challenge_method']));
+      check(q.get('response_type')==='code' && [client,badStateClient,duplicateClient].includes(q.get('client_id')) &&
+            q.get('redirect_uri')===callback && q.get('scope')==='profile' &&
+            q.get('code_challenge_method')==='S256' && /^[A-Za-z0-9_-]{43}$/.test(q.get('code_challenge')) &&
+            /^[A-Za-z0-9_-]{32}$/.test(q.get('state')));
+      const id=random(), csrf=random();
+      // A deliberately nonconforming fixture client exercises the
+      // browser's refusal to request a callback with a different state.
+      const state=q.get('client_id')===badStateClient ? random(24) : q.get('state');
+      forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
+                    client:q.get('client_id'),redirect:q.get('redirect_uri')});
+      event('authorize');
+      const html='<title>Nordlicht ID</title><form method="post" action="/login">'+
+          '<input type="hidden" name="csrf" value="'+csrf+'">'+
+          '<input type="text" name="user" required placeholder="Benutzername">'+
+          '<input type="password" name="password" required placeholder="Passwort">'+
+          '<button>Anmelden</button></form>';
+      return send(res,200,html,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
+    }
+    check(req.method==='POST' && req.url==='/login' && req.headers.origin===providerOrigin);
+    const id=cookieId(req,'__Host-provider'), form=forms.get(id);
+    forms.delete(id);
+    check(form && exact(body,['csrf','user','password']) && body.get('csrf')===form.csrf &&
+          body.get('user')===account.user && body.get('password')===account.password);
+    const code=random();
+    codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
+                    until:Date.now()+60000});
+    event('approved');
+    const result=new URLSearchParams({code,state:form.state});
+    if(form.client===duplicateClient)result.append('state',form.state);
+    send(res,303,'',{Location:callback+'?'+result,
+                     'Set-Cookie':cookie('__Host-provider','','Strict')});
+  });
+}
+
+// Back-channel HTTPS validates the issuer's distinct loopback certificate.
+// A token or verifier never reaches the browser, even on a failed exchange.
+function backchannel(path,body,headers){
+  return new Promise((resolve,reject)=>{
+    const req=https.request({...tls,hostname:loopback,port:providerPort,ca:idpKeys.cert,
+        method:body?'POST':'GET',path,headers,agent:false},res=>{
+      let text='';
+      res.on('data',chunk=>text+=chunk);
+      res.on('error',reject);
+      res.on('end',()=>{
+        try{resolve({status:res.statusCode,data:JSON.parse(text)});}
+        catch(err){reject(err);}
+      });
+    });
+    req.on('error',reject);
+    req.setTimeout(5000,()=>req.destroy(Error('fixture timeout')));
+    req.end(body);
+  });
+}
+// Serve the same cards filled in on the next authenticated page load. The
+// guest test can then verify the exact pixels from both textContent writes.
+function dashboard(data,filled){
+  return `<html><head><title>Nordlicht</title><style>
+    body { color:#173b54; }
+    .top {display:flex; background:#135855; color:white; padding:12px 18px; gap:18px}
+    .top b {flex:1; color:#a0f2ce}
+    h1 {color:#173b54}
+    section {display:grid; grid-template-columns:1fr 1fr; gap:12px}
+    article {background:#e3f6f1; padding:12px 16px}
+    article b {color:#006557}
+    .blue {background:#e9f1fb}
+    .blue b {color:#365b91}
+    .bottom {display:flex; background:#edf2f5; padding:12px 18px; gap:12px}
+    .bottom b {flex:1}
+    </style></head><body>
+    <div class="top"><b>NORDLICHT</b><span>Angemeldet</span></div>
+    <h1>Deine Projekte</h1>
+    <section>
+      <article><b>Aurora</b><p>Startseite</p><p id="a">${filled?data.aurora:'Status abrufen'}</p></article>
+      <article class="blue"><b>Fjord</b><p>Illustration</p><p id="b">${filled?data.fjord:'Status abrufen'}</p></article>
+    </section>
+    <h2>Heute im Studio</h2>
+    <div class="bottom"><b>Entwürfe gemeinsam ansehen</b><span>15:00 Uhr</span></div>
+    <script>fetch('/api/projects').then(r=>r.json()).then(data=>{
+      document.getElementById('a').textContent=data.aurora;
+      document.getElementById('b').textContent=data.fjord;
+    });</script></body></html>`;
+}
+function application(){
+  const flows=new Map(), sessions=new Map();
+  return peer(appKeys,async(req,res,url)=>{
+    check(url.origin===appOrigin && req.method==='GET' && !req.headers.authorization);
+    if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port'].includes(req.url)){
+      check(!req.headers.cookie);
+      const id=random(), state=random(24), verifier=random();
+      // One negative trial loses the verifier on the application side.
+      flows.set(id,{state,verifier:req.url==='/invalid-verifier'?random():verifier,
+                    until:Date.now()+120000});
+      const client_id=req.url==='/invalid-state'?badStateClient:req.url==='/duplicate'?duplicateClient:client;
+      const query=new URLSearchParams({response_type:'code',client_id,
+          redirect_uri:req.url==='/wrong-port'?providerOrigin+'/callback':callback,
+          scope:'profile',state,code_challenge:s256(verifier),
+          code_challenge_method:req.url==='/plain'?'plain':'S256'});
+      event('start');
+      return send(res,302,'',{Location:providerOrigin+'/authorize?'+query,
+                              'Set-Cookie':cookie('__Host-flow',id)});
+    }
+    if(url.pathname==='/callback'){
+      const q=url.searchParams;
+      check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
+      const id=cookieId(req,'__Host-flow'), flow=flows.get(id);
+      flows.delete(id);
+      check(flow && Date.now()<flow.until);
+      if(!same(q.get('state'),flow.state)){
+        event('state rejected');
+        return send(res,400);
+      }
+      event('callback');
+      const body=new URLSearchParams({grant_type:'authorization_code',code:q.get('code'),
+          client_id:client,redirect_uri:callback,code_verifier:flow.verifier}).toString();
+      const reply=await backchannel('/token',body,{'Content-Type':formType,'Content-Length':body.length});
+      if(reply.status===400 && reply.data.error==='invalid_grant')return send(res,400);
+      check(reply.status===200 && reply.data.token_type==='Bearer' && reply.data.scope==='profile');
+      const session=random();
+      sessions.set(session,{token:reply.data.access_token,filled:false});
+      event('session');
+      return send(res,303,'',{Location:'/dashboard','Set-Cookie':[
+          cookie('__Host-flow',''),cookie('__Host-app',session)]});
+    }
+    check(req.url==='/dashboard' || req.url==='/api/projects');
+    if(!req.headers.cookie){
+      event('signed out');
+      return send(res,401);
+    }
+    const session=sessions.get(cookieId(req,'__Host-app'));
+    check(session);
+    const profile=await backchannel('/profile','',{Authorization:'Bearer '+session.token});
+    check(profile.status===200 && profile.data.name==='Nordlicht' && profile.data.projects===2);
+    if(req.url==='/api/projects'){
+      session.filled=true;
+      event('api');
+      return json(res,200,{aurora:profile.data.aurora,fjord:profile.data.fjord});
+    }
+    event('dashboard');
+    send(res,200,dashboard(profile.data,session.filled));
+  });
+}
+input.once('line',line=>{
+  const account=JSON.parse(line);
+  privateValues.add(account.user);
+  privateValues.add(account.password);
+  const auth=provider(account), app=application();
+  auth.listen(0,loopback,()=>{
+    providerPort=auth.address().port;
+    providerOrigin='https://10.0.2.2:'+providerPort;
+    app.listen(0,loopback,()=>{
+      appOrigin='https://10.0.2.2:'+app.address().port;
+      callback=appOrigin+'/callback';
+      console.log(app.address().port,providerPort);
+    });
+  });
+  input.once('line',()=>{
+    const uart=fs.readFileSync('uart.log','utf8');
+    const clean=![...privateValues].some(value=>uart.includes(value)) &&
+      !/code_challenge=|code_verifier=|[?&](code|state)=|__Host-|password=/.test(uart);
+    console.log(clean?'clean':'sensitive');
+  });
+});
+"""
+
+
+@contextmanager
+def services(tmp):
+    # The browser reaches each server via QEMU's host alias. The app talks
+    # directly to the provider over 127.0.0.1 with the same verified leaf.
+    certs = []
+    for name in ('app', 'provider'):
+        folder = tmp / name
+        folder.mkdir()
+        certs.append(certificate(folder, 'cert.pem', san='10.0.2.2,IP:127.0.0.1'))
+    account = {'user': 'u' + secrets.token_hex(4), 'password': 'p+' + secrets.token_hex(6)}
+    with subprocess.Popen(['node', '-e', SERVER], cwd=tmp, stdin=subprocess.PIPE,
+                          stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True) as child:
+        try:
+            # Nothing private is placed in the process arguments or events file.
+            print(json.dumps(account), file=child.stdin, flush=True)
+            ports = child.stdout.readline().split()
+            require(len(ports) == 2 and ports[0] != ports[1], 'OAuth fixture did not start')
+            pins = [(f'10.0.2.2:{int(port)}', cert) for port, cert in zip(ports, certs)]
+            yield pins, account
+            print('audit', file=child.stdin, flush=True)
+            require(child.stdout.readline().strip() == 'clean', 'Unexpected private data in guest output')
+        finally:
+            child.terminate()
+
+
+def exercise(tmp, vm, origin, account, screens):
+    def events():
+        return (tmp / 'events').read_text('ascii').splitlines()
+
+    # Avoid echoing raw guest output on failure.
+    def wait(check, description, timeout=16):
+        until = time.monotonic() + timeout
+        while time.monotonic() < until:
+            if check():
+                return
+            time.sleep(.025)
+        raise RuntimeError(description)
+
+    def expect(action, marker):
+        offset = len(vm.log())
+        action()
+        wait(lambda: marker in vm.log()[offset:], f'Missing {marker}')
+        return vm.log()[offset:]
+
+    def status(code):
+        return f'BROWSER HTTP status={code:#x} '
+
+    def color(x, y, value):
+        return desktop.crop(desktop.capture(vm), x, y, 1, 1) == bytes.fromhex(value)
+
+    def review():
+        return color(390, 185, 'e3f6f1')
+
+    def visit(path, marker):
+        vm.key('l', 'ctrl')
+        vm.type(origin + path)
+        expect(lambda: vm.key('ret'), marker)
+
+    def clear():
+        expect(lambda: vm.key('k', 'ctrl'), 'ZUNDER COOKIES CLEARED')
+
+    def begin(path):
+        start = len(events()) if (tmp / 'events').exists() else 0
+        visit(path, 'ZUNDER OAUTH REVIEW')
+        wait(review, 'Missing authorization review')
+        require(events()[start:] == ['start'], 'Provider contacted before user consent')
+        return start
+
+    def sign_in(path, result):
+        start = begin(path)
+        if path == '/invalid-state':
+            # Different client_id, state and S256 challenge, same two public
+            # endpoints. No query parameter should change this panel.
+            require(initial_panel == desktop.crop(desktop.capture(vm), 390, 222, 805, 375),
+                    'Authorization panel depends on private parameters')
+            if screens:
+                (screens / 'Zunder-oauth-review.ppm').write_bytes(vm.snap())
+        expect(lambda: vm.key('ret'), status(200))
+        wait(lambda: color(755, 264, 'f6f9fa'), 'Missing provider login form')
+        vm.click(428, 270)
+        vm.type(account['user'])
+        vm.click(428, 320)
+        vm.type(account['password'])
+        vm.click(422, 364)
+        wait(review, 'Missing POST confirmation')
+        require(events()[start:] == ['start', 'authorize'], 'Unexpected request before login confirmation')
+        reply = expect(lambda: vm.key('ret'), result)
+        if result == 'ZUNDER OAUTH BLOCKED':
+            require('ZUNDER OAUTH RETURN' not in reply, 'Returned to the app with unverified state')
+        else:
+            require('ZUNDER OAUTH RETURN' in reply, 'Callback validation missing')
+        return events()[start:]
+
+    expect(lambda: vm.click(1122, 643), 'ZUNDER ONLINE')
+    begin('/start')
+    initial_panel = desktop.crop(desktop.capture(vm), 390, 222, 805, 375)
+    vm.key('esc')
+    wait(lambda: not review(), 'Escape did not dismiss authorization')
+    clear()
+    require(events() == ['start'], 'Cancellation contacted the provider')
+    print('OAUTH CANCEL PASS | declined before provider navigation')
+
+    for path in ('/plain', '/wrong-port'):
+        start = len(events())
+        visit(path, 'ZUNDER OAUTH BLOCKED')
+        clear()
+        require(events()[start:] == ['start'], 'Invalid authorization attempt reached provider')
+    accepted = ['start', 'authorize', 'approved']
+    for path in ('/invalid-state', '/duplicate'):
+        rejected = sign_in(path, 'ZUNDER OAUTH BLOCKED')
+        require(rejected == accepted, 'Mismatched or duplicate state reached the callback')
+        clear()
+    rejected = sign_in('/invalid-verifier', status(400))
+    require(rejected == accepted + ['callback', 'grant rejected'], 'PKCE failure was not enforced')
+    clear()
+    print('OAUTH REJECT PASS | plain PKCE, wrong port, changed or repeated state, wrong verifier')
+
+    complete = sign_in('/start', status(200))
+    require(complete == accepted + ['callback', 'exchanged', 'session', 'profile', 'dashboard'],
+            'Missing authorization, token exchange or authenticated profile')
+    wait(lambda: color(700, 254, '135855'), 'Dashboard not rendered')
+
+    def cards(frame):
+        return [desktop.crop(frame, x, 427, 355, 25) for x in (409, 817)]
+
+    def updated():
+        frame = desktop.capture(vm)
+        return (desktop.crop(frame, 400, 370, 1, 1).hex() == 'e3f6f1'
+                and desktop.crop(frame, 805, 370, 1, 1).hex() == 'e9f1fb'
+                and all(left != right for left, right in zip(original, cards(frame))))
+
+    frame = desktop.capture(vm)
+    original = cards(frame)
+    address = desktop.crop(frame, 568, 176, 520, 26)
+    start = len(events())
+    expect(lambda: vm.key('f7'), 'ZUNDER FETCH REVIEW')
+    wait(review, 'Missing fetch confirmation')
+    require(len(events()) == start, 'API contacted before user consent')
+    expect(lambda: vm.click(1160, 190), 'ZUNDER FETCH RESPONSE')
+    wait(updated, 'Signed-in API did not update both project cards')
+    require(events()[start:] == ['profile', 'api'], 'Signed-in API request missing')
+    rendered = cards(desktop.capture(vm))
+    combined = vm.snap() if screens else None
+    # A direct visit to the clean URL fills both cards on the server. Compare
+    # them against the exact browser-rendered API response, including the URL.
+    visit('/dashboard', status(200))
+    wait(lambda: cards(desktop.capture(vm)) == rendered, 'API and server-rendered cards differ')
+    require(address == desktop.crop(desktop.capture(vm), 568, 176, 520, 26),
+            'Address bar differs from the clean dashboard URL')
+    require(events()[start:] == ['profile', 'api', 'profile', 'dashboard'], 'Session cookie missing')
+    if screens:
+        (screens / 'Zunder-oauth.ppm').write_bytes(combined)
+    print('OAUTH API PASS | reviewed fetch, session cookie and both grid cards updated')
+    clear()
+    visit('/dashboard', status(401))
+    require(events()[-1] == 'signed out', 'Cookie clearing did not end browser access')
+    print('OAUTH LOGIN PASS | two TLS origins, code, PKCE S256, profile, clean URL and sign-out')
+
+
+if __name__ == '__main__':
+    parser = argparse.ArgumentParser()
+    parser.add_argument('--screens', type=Path, help='existing folder for verified review and dashboard frames')
+    args = parser.parse_args()
+    with tempfile.TemporaryDirectory() as folder:
+        root = Path(folder)
+        with services(root) as (targets, identity):
+            with guest(root, targets) as machine:
+                exercise(root, machine, 'https://' + targets[0][0], identity, args.screens)
+    print('OAUTH PRIVACY PASS | no query parameters, credentials, codes or tokens found in guest output')

@@ -1,4 +1,4 @@
-# LumaOS 0.10.4 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.5 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 
@@ -79,7 +79,7 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 | Abrufe | Eine aktive Anfrage, drei Auftragsplätze. Stylesheets, Bilder und externe Skripte nur nach Freigabe. |
 | Formulare | GET über HTTP oder HTTPS. POST nur im Desktop über geprüftes HTTPS mit bis zu 4.096 Byte kodierten Daten. |
 | Sitzung | Höchstens 24 Cookies im Arbeitsspeicher für alle Tabs zusammen. Nur HTTPS auf dem Desktop. |
-| Weiterleitung | Nur nach bestätigtem POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. |
+| Weiterleitung | Nach bestätigtem POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. Separater [OAuth-Ablauf](OAuth.md) mit geprüften Zielen. |
 | Nicht unterstützt | IPv6, HTTP-Basic-Authentifizierung, Datei-Uploads, Brotli und mehrere verkettete gzip-Elemente |
 
 Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Mit **Esc** oder **Stopp** brichst du im Desktop den aktuellen Auftrag ab. Der Server kann bereits gesendete Anfragen trotzdem erhalten haben.
@@ -92,7 +92,7 @@ Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die fol
 |---|---|
 | **Strg+S** oder Klick auf die CSS-Schaltfläche | Bis zu vier externe [Stylesheets](CSS.md) mit zusammen höchstens 32 KiB nach dem Entpacken. |
 | **F8** oder Klick auf einen aktiven Bildplatzhalter | Die ersten vier zulässigen [Bildquellen](Image.md) der Seite. Erneutes **F8** startet einen neuen Abruf. |
-| **F7** | Bis zu vier externe [JavaScript-Dateien](JavaScript.md) mit insgesamt bis zu 64 KiB nach dem Entpacken. Die Skriptausführung beginnt erst nach erfolgreichem Abruf. Skripte können selbst keine Netzwerkanfragen auslösen. |
+| **F7** | Bis zu vier externe [JavaScript-Dateien](JavaScript.md) mit insgesamt bis zu 64 KiB nach dem Entpacken. Die Skriptausführung beginnt erst nach erfolgreichem Abruf. Jeder `fetch`-Aufruf benötigt eine eigene Freigabe für einen GET an dieselbe HTTPS-Herkunft. |
 | [GET-Formular](Forms.md) | Erst **Enter** oder **Los** in der Vorschau löst die Anfrage aus. Die Werte werden Teil der URL. Keine vertraulichen Angaben eingeben. |
 | [POST-Formular](Forms.md) | Erst **Senden** oder **Enter** in der Bestätigung übermittelt die Felder im Anfragekörper. Die Vorschau zeigt nur das Ziel. |
 
@@ -102,7 +102,7 @@ Der [HTTP-Parser](net/http.rs) prüft beim Nachladen den Medientyp. Stylesheets 
 
 Zunder unterstützt [Sitzungen](Sessions.md) über geprüftes HTTPS. Der Browser kann schon bei der ersten Antwort Cookies erhalten. Der Kernel hält sie im Arbeitsspeicher und sendet passende Cookies nur über HTTPS an denselben Host und Port. Er berücksichtigt den Pfad und die Ablaufzeit. Auch separat freigegebene Abrufe von Stylesheets, Bildern und Skripten können Cookies mitführen. Der JavaScript-Interpreter kann keine Cookies oder Formularwerte lesen.
 
-Der [HTTP-Client](net/http.rs) übermittelt bestätigte POST-Daten als `application/x-www-form-urlencoded`. Nur auf diesen POST darf der Gast nach 302 oder 303 einen GET zur gleichen Herkunft ausführen. Er überträgt den Anfragekörper dabei kein zweites Mal und folgt keiner weiteren Weiterleitung. Verwende nur Testkonten. Melde dich auf der Website ab und lösche danach mit **Strg+K** die Cookies aller Tabs. Dieser Befehl bricht auch laufende Anfragen ab. Beim Trennen des Gastnetzes oder Schließen des Browserfensters werden die Cookies gelöscht.
+Der [HTTP-Client](net/http.rs) übermittelt bestätigte POST-Daten als `application/x-www-form-urlencoded`. Bei gewöhnlichen Formularen darf der Gast nach 302 oder 303 einen GET zur gleichen Herkunft ausführen. Er überträgt den Anfragekörper dabei kein zweites Mal und folgt keiner weiteren Weiterleitung. Verwende nur Testkonten. Melde dich auf der Website ab und lösche danach mit **Strg+K** die Cookies aller Tabs. Dieser Befehl bricht auch laufende Anfragen ab. Beim Trennen des Gastnetzes oder Schließen des Browserfensters werden die Cookies gelöscht.
 
 ## Status im Kernelmonitor
 
@@ -143,6 +143,6 @@ Zunder sends one HTTP/1.1 request per connection. Three tab slots share one acti
 
 **Ctrl+S** requests up to four [stylesheets](CSS.md) totaling 32 KiB after decompression. **F8** requests up to four [images](Image.md). **F7** enables [scripts](JavaScript.md) and can request up to four external files totaling 64 KiB after decompression. The targets of these requests and of [forms](Forms.md) must match the document's scheme, host and effective port. **Esc** stops a pending transfer.
 
-Keep private information out of GET query strings. Confirmed POST forms require verified HTTPS and accept up to 4,096 bytes of URL-encoded data. Only a 302 or 303 following a confirmed POST can trigger a single same-origin GET. The kernel keeps up to 24 [cookies](Sessions.md) in memory, scoped to HTTPS host, port and path. **Ctrl+K** clears cookies across all tabs and cancels pending requests. Use test accounts only.
+Keep private information out of GET query strings. Confirmed POST forms require verified HTTPS and accept up to 4,096 bytes of URL-encoded data. A 302 or 303 following a confirmed POST can trigger a single same-origin GET. [OAuth](OAuth.md#english) uses a separate, bounded navigation flow. The browser asks before each scripted HTTPS GET. The kernel keeps up to 24 [cookies](Sessions.md) in memory, scoped to HTTPS host, port and path. **Ctrl+K** clears cookies across all tabs and cancels pending requests. Use test accounts only.
 
 After building, run `python3 -B test_network.py` for monitor and transport checks. The desktop fixtures `test_zunder_assets.py`, `test_css.py` and `test_zunder_login.py` cover combined pages, external CSS and a local HTTPS session. These tests use no public websites.

@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "Password",
   "POST_CONFIRM": "Inviare il modulo via HTTPS?",
   "POST_CANCEL": "Annulla",
-  "POST_HINT": "Invio invia il modulo. Backspace annulla."
+  "POST_HINT": "Invio invia il modulo. Backspace annulla.",
+  "FETCH_CONFIRM": "Consenti la richiesta HTTPS con i cookie del sito?",
+  "OAUTH_CONFIRM": "Accedere con questo provider?",
+  "OAUTH_RETURN": "Torna a",
+  "REVIEW_HINT": "Invio per continuare. Esc per annullare.",
+  "APPROVE": "Avanti"
 }

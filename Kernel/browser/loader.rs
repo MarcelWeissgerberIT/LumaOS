@@ -32,7 +32,14 @@ const URL: u64 = 128;
 // Four records let one tab replace its current document atomically.
 // URLs here were authorized by a real foreground navigation.
 const RECORDS: u64 = DESKTOP + 4096;
-const RECORD_END: u64 = RECORDS + 4096;
+const RECORD_END: u64 = RECORDS + 4 * 4096;
+const FLOW: u64 = 1024;
+#[path = "oauth.rs"]
+mod oauth;
+pub fn api_active() -> bool {
+    let slot = at(ACTIVE);
+    slot != 0 && at(slot + KIND) == WEB_FETCH_KIND
+}
 const CROSS: u64 = 104;
 pub fn cross_site() -> bool {
     let slot = at(ACTIVE);
@@ -57,12 +64,12 @@ pub fn busy() -> bool {
 }
 
 pub fn ram_bytes() -> u64 {
-    8192 + (END - FIRST) + (TOP - STACK)
+    (RECORD_END - DESKTOP) + (END - FIRST) + (TOP - STACK)
 }
 
 pub fn init() {
     net::clear_cookies();
-    vault::clear(DESKTOP, 8192);
+    vault::clear(DESKTOP, RECORD_END - DESKTOP);
     vault::clear(FIRST, END - FIRST);
     vault::clear(STACK, TOP - STACK);
 }
@@ -102,13 +109,17 @@ pub fn cooperate() -> bool {
 
 extern "C" fn work() -> ! {
     let slot = at(ACTIVE);
-    let page = if at(slot + METHOD) == WEB_POST {
+    let provider = oauth::provider(slot + FLOW);
+    let mut page = if at(slot + METHOD) == WEB_AUTHORIZE {
+        oauth::authorize(slot)
+    } else if at(slot + METHOD) == WEB_POST {
         let n = net::submit(
             slot + URL,
             slot + SIZE,
             slot + BODY,
             slot + POST_BODY,
             at(slot + PAYLOAD),
+            !provider,
         );
         vault::clear(slot + POST_BODY, WEB_POST_LIMIT);
         Page {
@@ -124,19 +135,44 @@ extern "C" fn work() -> ! {
         )
     };
     let kind = at(slot + KIND);
-    let ok = kind == 0 || (page.status == 200 && net::mime() == kind && page.n > 0);
-    save(slot + COUNT, if ok { page.n } else { 0 });
-    save(
-        slot + STATUS,
-        if ok || page.status != 200 {
-            page.status
-        } else {
-            7
-        },
-    );
+    if kind == 0
+        && at(slot + HTTPS) != 0
+        && at(CANCEL) == 0
+        && (page.status == 302 || page.status == 303)
+    {
+        if provider {
+            page = oauth::finish(slot);
+        } else if at(slot + METHOD) == 0 {
+            page = oauth::review(slot, page);
+        }
+    }
+    net::forget_headers();
+    if kind == WEB_FETCH_KIND {
+        // Preserve the HTTP error status on a filtered body. An absent
+        // response, a redirect or an unusable success rejects the promise.
+        let error =
+            page.status == 400 || page.status == 401 || page.status == 403 || page.status == 404;
+        let readable = net::mime() == kind && (net::gzip() || page.n <= WEB_FETCH_LIMIT);
+        if (!error && page.status != 200 && page.status != 204) || (page.status == 200 && !readable)
+        {
+            page.status = 7;
+            page.n = 0;
+        } else if page.status == 204 || !readable {
+            page.n = 0;
+        }
+    } else if kind != 0 && page.status == 200 && (net::mime() != kind || page.n == 0) {
+        page.status = 7;
+        page.n = 0;
+    }
+    save(slot + COUNT, page.n);
+    save(slot + STATUS, page.status);
     save(
         slot + GZIP,
-        if net::online() && net::gzip() { 1 } else { 0 },
+        if page.n != 0 && net::online() && net::gzip() && page.status != WEB_REVIEW_CODE {
+            1
+        } else {
+            0
+        },
     );
     save(slot + DONE, 1);
     unsafe {
@@ -174,7 +210,7 @@ fn record(token: u64) -> u64 {
         if at(ptr) == token {
             return ptr;
         }
-        ptr = ptr + 1024;
+        ptr = ptr + 4096;
     }
     0
 }
@@ -188,21 +224,27 @@ fn bind(slot: u64) -> u64 {
     save(ptr, token);
     save(ptr + 8, n);
     vault::copy(ptr + 16, slot + URL, n);
+    if at(slot + FLOW) != 0 {
+        vault::copy(ptr + FLOW, slot + FLOW, oauth::BYTES);
+    }
     token
 }
 fn prune(d: u64, all: bool) {
     let mut ptr = RECORDS;
     while ptr < RECORD_END {
         let t = at(ptr);
+        if all || (t != 0 && at(ptr + FLOW) != 0 && at(ptr + FLOW) <= net::time()) {
+            vault::clear(ptr + FLOW, oauth::BYTES);
+        }
         if t != 0
             && (d == 0
                 || (at(d + WEB_DOCS) != t
                     && at(d + WEB_DOCS + 8) != t
                     && at(d + WEB_DOCS + 16) != t))
         {
-            vault::clear(ptr, 1024);
+            vault::clear(ptr, 4096);
         }
-        ptr = ptr + 1024;
+        ptr = ptr + 4096;
     }
     let mut slot = FIRST;
     while slot < END {
@@ -262,10 +304,29 @@ pub fn asset(proc: &Program, kind: u64, token: u64, budget: u64) -> u64 {
     }
     queue(proc, at(d + ARG), at(d + LEN), kind, token, budget - 1)
 }
+pub fn approved(proc: &Program, t: u64, n: u64, op: u64) -> u64 {
+    let proof = at(proc.page(0) + WEB_PROOF);
+    if proof == 0 || !net::online() || !(op == WEB_AUTHORIZE || op == WEB_FETCH_API) {
+        return 7;
+    }
+    queue(
+        proc,
+        t,
+        n,
+        if op == WEB_AUTHORIZE {
+            WEB_AUTHORIZE
+        } else {
+            WEB_FETCH_KIND
+        },
+        proof,
+        0,
+    )
+}
 fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u64 {
     let d = proc.page(0);
     let posting = kind == WEB_POST;
-    let url = proc.page(if kind == 0 || posting {
+    let authorize = kind == WEB_AUTHORIZE;
+    let url = proc.page(if kind == 0 || posting || authorize {
         2
     } else {
         WEB_URL_PAGE
@@ -274,7 +335,7 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
         return 2;
     }
     let secure = starts(url, n, b"https://\0" as *const _ as u64, false);
-    if posting && !secure {
+    if (posting || authorize || kind == WEB_FETCH_KIND) && !secure {
         return 7;
     }
     if !secure && !starts(url, n, b"http://\0" as *const _ as u64, false) {
@@ -283,7 +344,11 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
     prune(d, false);
     if kind != 0 {
         let ptr = record(token);
-        if ptr == 0 || !net::same_origin(ptr + 16, at(ptr + 8), url, n) {
+        if ptr == 0
+            || (authorize && !oauth::ready(ptr + FLOW))
+            || (!authorize && oauth::ready(ptr + FLOW))
+            || !net::same_origin(ptr + 16, at(ptr + 8), url, n)
+        {
             return 7;
         }
     }
@@ -317,12 +382,24 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
         save(free + METHOD, WEB_POST);
         save(free + PAYLOAD, length);
     }
-    save(free + KIND, if posting { 0 } else { kind });
+    save(free + KIND, if posting || authorize { 0 } else { kind });
     save(free + ORIGIN, token);
     save(free + REMAIN, left);
     save(free + SIZE, n);
     save(free + HTTPS, if secure { 1 } else { 0 });
     vault::copy(free + URL, url, n);
+    if authorize || posting {
+        let flow = record(token) + FLOW;
+        if authorize || oauth::provider(flow) {
+            // Move the one-shot permit to this job before yielding the CPU.
+            vault::copy(free + FLOW, flow, oauth::BYTES);
+            vault::clear(flow, oauth::BYTES);
+        }
+        if authorize {
+            save(free + METHOD, WEB_AUTHORIZE);
+            oauth::activate(free);
+        }
+    }
     say!(b"ZUNDER QUEUED\r\n\0");
     0
 }
@@ -364,7 +441,9 @@ pub fn poll(proc: &Program) -> Page {
                 save(d + WEB_PROOF, at(slot + ORIGIN));
                 save(d + WEB_LEFT, at(slot + REMAIN));
                 transfer(proc, slot + BODY, page.n, WEB_BUFFER);
-                if page.status == 200 {
+                if kind == WEB_FETCH_KIND {
+                    say!(b"ZUNDER FETCH RESPONSE\r\n\0");
+                } else if page.status == 200 {
                     if kind == 1 {
                         say!(b"ZUNDER IMAGE RECEIVED\r\n\0");
                     } else if kind == 3 {
@@ -380,7 +459,7 @@ pub fn poll(proc: &Program) -> Page {
             }
             save(
                 d + WEB_PROOF,
-                if page.status == 200 && net::online() {
+                if (page.status == 200 || page.status == WEB_REVIEW_CODE) && net::online() {
                     bind(slot)
                 } else {
                     0

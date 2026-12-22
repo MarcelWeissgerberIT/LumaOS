@@ -43,7 +43,11 @@ impl Engine {
     }
 
     pub(super) fn function(&mut self, arrow: bool, depth: u64, run: bool) -> u64 {
-        if depth != 0 || self.level != 0 || self.parsing_body {
+        self.definition(arrow, depth, run, false)
+    }
+
+    fn definition(&mut self, arrow: bool, depth: u64, run: bool, promise: bool) -> u64 {
+        if !promise && (depth != 0 || self.level != 0 || self.parsing_body) {
             return self.fail(ERROR);
         }
         let mut a = 0u64;
@@ -64,6 +68,7 @@ impl Engine {
         if arrow {
             self.need(ARROW);
         }
+        let nested = self.parsing_body;
         self.parsing_body = true;
         let mut start = self.start;
         let end: u64;
@@ -86,22 +91,33 @@ impl Engine {
         } else {
             return self.fail(ERROR);
         }
-        self.parsing_body = false;
+        self.parsing_body = nested;
         if !run || self.err != 0 {
             return ZERO;
         }
-        let i = get(self.d + FUNCTIONS);
-        if i >= MAX_FUNCTIONS {
-            return self.fail(SPACE);
+        let token: u64;
+        let f: u64;
+        if promise {
+            token = self.reserve_handler();
+            f = self.handler(token);
+            if f == 0 {
+                return self.fail(SPACE);
+            }
+        } else {
+            let i = get(self.d + FUNCTIONS);
+            if i >= MAX_FUNCTIONS {
+                return self.fail(SPACE);
+            }
+            token = FUNC + i;
+            f = self.d + FUNCTION + i * 48;
+            set(self.d + FUNCTIONS, i + 1);
         }
-        let f = self.d + FUNCTION + i * 48;
         set(f, self.keep(start));
         set(f + 8, self.keep(end));
         set(f + 16, mode);
         set(f + 24, a);
         set(f + 32, b);
-        set(self.d + FUNCTIONS, i + 1);
-        FUNC + i
+        token
     }
 
     pub(super) fn named_function(&mut self, depth: u64, run: bool) {
@@ -157,14 +173,20 @@ impl Engine {
         self.invoke(handler, event, UNDEFINED);
     }
 
-    fn invoke(&mut self, value: u64, a: u64, b: u64) -> u64 {
-        if !self.callable(value) {
+    pub(in super::super) fn invoke(&mut self, value: u64, a: u64, b: u64) -> u64 {
+        let f = if self.callable(value) {
+            self.d + FUNCTION + (value - FUNC) * 48
+        } else if self.settling {
+            self.handler(value)
+        } else {
+            0
+        };
+        if f == 0 {
             return self.fail(ERROR);
         }
         if self.level >= MAX_CALLS {
             return self.fail(SPACE);
         }
-        let f = self.d + FUNCTION + (value - FUNC) * 48;
         let start = self.restore(get(f));
         let end = self.restore(get(f + 8));
         if !self.valid_span(start, end) || !self.tick(8) {
@@ -211,6 +233,68 @@ impl Engine {
         self.end = saved_end;
         self.tok = if self.err == 0 { saved_token } else { 0 };
         result
+    }
+
+    fn continuation(&mut self, run: bool) -> u64 {
+        if self.named(ptr!(b"function\0")) {
+            self.definition(false, 0, run, true)
+        } else if self.arrow() {
+            self.definition(true, 0, run, true)
+        } else {
+            let slot = self.binding(run);
+            if slot == 0 {
+                ZERO
+            } else {
+                let f = get(slot + 16);
+                if self.callable(f) {
+                    f
+                } else {
+                    self.fail(ERROR)
+                }
+            }
+        }
+    }
+
+    // The entire chain must parse before the page can request a review.
+    // No nested fetch or options object can add capabilities to a request.
+    pub(super) fn chain(&mut self, depth: u64, run: bool) -> u64 {
+        if self.parsing_chain || self.settling {
+            return self.fail(ERROR);
+        }
+        self.parsing_chain = true;
+        self.need(40);
+        let url = self.expr(depth + 1, 1, run);
+        self.need(41);
+        if run && self.err == 0 {
+            self.proposal(url);
+        }
+        let mut steps = 0u64;
+        while self.eat(46) {
+            let then = self.named(ptr!(b"then\0"));
+            if !then && !self.named(ptr!(b"catch\0")) {
+                return self.fail(ERROR);
+            }
+            self.need(40);
+            let first = self.continuation(run);
+            let success = if then { first } else { 0 };
+            let failure = if !then {
+                first
+            } else if self.eat(44) {
+                self.continuation(run)
+            } else {
+                0
+            };
+            self.need(41);
+            if run && self.err == 0 {
+                self.step(success, failure);
+            }
+            steps = steps + 1;
+        }
+        if steps == 0 {
+            self.fail(ERROR);
+        }
+        self.parsing_chain = false;
+        UNDEFINED
     }
 
     pub(super) fn callback(&mut self, node: u64, event: bool, ready: bool, depth: u64, run: bool) {

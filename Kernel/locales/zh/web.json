@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "密码",
   "POST_CONFIRM": "通过 HTTPS 提交表单？",
   "POST_CANCEL": "取消",
-  "POST_HINT": "按回车键提交，按退格键取消。"
+  "POST_HINT": "按回车键提交，按退格键取消。",
+  "FETCH_CONFIRM": "允许发送带有此网页 Cookie 的 HTTPS 请求？",
+  "OAUTH_CONFIRM": "使用此服务登录？",
+  "OAUTH_RETURN": "返回到",
+  "REVIEW_HINT": "按回车键继续，按 Esc 取消。",
+  "APPROVE": "允许"
 }

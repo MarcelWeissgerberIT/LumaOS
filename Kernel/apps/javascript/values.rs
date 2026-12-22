@@ -43,6 +43,31 @@ impl Engine {
         self.mem = self.mem + n;
         at
     }
+    // Transport text is neither HTML nor a JS source literal. Preserve bytes
+    // such as ampersands and backslashes exactly after UTF-8 validation.
+    pub(super) fn plain(&mut self, p: u64, n: u64) -> u64 {
+        if n > LIMIT || !self.tick(n) {
+            return REJECTED;
+        }
+        let mut i = 0u64;
+        while i < n {
+            let c = byte(p + i);
+            if c == 127 || (c < 32 && c != 9 && c != 10 && c != 13) {
+                return REJECTED;
+            }
+            let ch = utf8::decode(p + i, n - i);
+            if ch.len == 1 && c >= 128 {
+                return REJECTED;
+            }
+            i = i + ch.len;
+        }
+        let out = self.alloc(n);
+        if out == 0 {
+            return REJECTED;
+        }
+        copy(out, p, n);
+        text(out, n)
+    }
     pub(super) fn literal(&mut self, mut p: u64, end: u64, dom: bool) -> u64 {
         let start = p;
         if !self.tick(end - p) {
@@ -403,6 +428,8 @@ fn kind(v: u64) -> u64 {
         5
     } else if v >= EVENT {
         6
+    } else if v >= JSON {
+        7
     } else if v >= NULL {
         v
     } else if v >= FALSE {

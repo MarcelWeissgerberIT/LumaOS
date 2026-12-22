@@ -194,6 +194,7 @@ pub(super) fn cancel_address(d: u64) {
 pub(super) fn loading_input(ui: &App) {
     let home = ui.hit(110, 70, 78, 40);
     if home || ui.hit(ui.w - 100, 70, 80, 40) || ui.key(27) || ui.key(12) {
+        review::cancel(ui);
         assets::cancel(tabs::index(ui));
         tabs::finish(ui);
         cancel_address(ui.d);

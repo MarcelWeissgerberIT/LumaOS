@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "Passwort",
   "POST_CONFIRM": "Formular per HTTPS senden?",
   "POST_CANCEL": "Abbrechen",
-  "POST_HINT": "Enter sendet das Formular. Rücktaste bricht ab."
+  "POST_HINT": "Enter sendet das Formular. Rücktaste bricht ab.",
+  "FETCH_CONFIRM": "HTTPS-Anfrage mit den Cookies dieser Seite erlauben?",
+  "OAUTH_CONFIRM": "Bei diesem Anbieter anmelden?",
+  "OAUTH_RETURN": "Zurück zu",
+  "REVIEW_HINT": "Eingabe zum Fortfahren. Esc zum Abbrechen.",
+  "APPROVE": "Weiter"
 }

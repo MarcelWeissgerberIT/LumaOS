@@ -1,10 +1,10 @@
-# LumaOS 0.10.4 · ARM64-Kernel
+# LumaOS 0.10.5 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
-## Desktop 0.10.4
+## Desktop 0.10.5
 
-**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 256 KiB HTML. **F8** lädt Bilder und **F7** aktiviert JavaScript. **Strg+S** lädt [Stylesheets](CSS.md). [Formulare](Forms.md) zeigen vor dem Versand die Zieladresse. HTTPS-Anmeldungen unterstützen POST und [Sitzungscookies](Sessions.md). **Strg+K** löscht die Cookies aller Tabs.
+**F9** öffnet [Zunder](Browser.md). Aktiviere das Internet im Browser und gib eine Domain ein. Der Gast erledigt [DNS, TCP und HTTP](Netzwerk.md) sowie die [TLS-Prüfung](HTTPS.md) selbst. Die neue Mac-App stellt die VirtIO-Netzwerkkarte, [Stammzertifikate](net/Roots.md), Startzeit und Zufallsdaten bereit. Aus den Quellen startet `python3 -B desktop.py --zunder` mit derselben Freigabe. Drei Tabs nutzen eine Warteschlange und halten jeweils bis zu 256 KiB HTML. **F8** lädt Bilder und **F7** aktiviert JavaScript. **Strg+S** lädt [Stylesheets](CSS.md). [Formulare](Forms.md) zeigen vor dem Versand die Zieladresse. Für Web-Apps gibt es Flexbox, Grid, freigegebene `fetch`-Anfragen, [Sitzungscookies](Sessions.md) und einen [OAuth-Ablauf mit PKCE](OAuth.md). **Strg+K** löscht die Cookies aller Tabs.
 
 Der [Update-Dienst](update/README.md#deutsch) prüft signierte ARM64-Gastabbilder und startet einen Kandidaten auf einer Kopie des Laufwerks. [Luma Code](Code.md#deutsch) bietet Markdown, LumaScript, [Rust](Rust.md) und lokale Git-Historien für Projekte mit mehreren Dateien. GitHub-Transfers laufen über Git auf dem Mac. Der [Mac-Starter](macos/README.md) übergibt das nutzbare Seitenverhältnis beim Start. Der frühere Apple-Testpfad bleibt separat.
 
@@ -142,7 +142,7 @@ Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite
 
 ## Apps, Systemagent und Decoder
 
-Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält 788 private Datenseiten (3.152 KiB) für drei Tabs, Formulare, Stylesheets, Skripte und Bilddaten. 224 dieser Seiten dienen als temporärer Speicher zum Laden und Dekodieren. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
+Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält 796 private Datenseiten (3.184 KiB) für drei Tabs, Formulare, Stylesheets, Skripte und Bilddaten. Acht Seiten enthalten Layoutdaten, 224 Seiten dienen als temporärer Speicher zum Laden und Dekodieren. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
 
 Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
 

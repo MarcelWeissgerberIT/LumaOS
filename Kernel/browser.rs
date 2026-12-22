@@ -12,7 +12,8 @@ use crate::{
 
 mod loader;
 pub use self::loader::{
-    asset, busy, cancel, cooperate, cross_site, enqueue, init, poll, post, ram_bytes, stop,
+    api_active, approved, asset, busy, cancel, cooperate, cross_site, enqueue, init, poll, post,
+    ram_bytes, stop,
 };
 
 const STAGE: u64 = 0xcd00_0000;

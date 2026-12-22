@@ -1,7 +1,11 @@
 //! Small JavaScript interpreter in the EL0 browser. Its only visible effects
-//! are new text nodes and click bindings in the current document.
+//! are text, click bindings and pending GET proposals for the current page.
 //! Source stays intact. The interpreter never generates code or calls the host.
 use super::*;
+#[path = "javascript/fetch.rs"]
+mod fetch;
+#[path = "javascript/json.rs"]
+mod json;
 #[path = "javascript/parser.rs"]
 mod parser;
 #[path = "javascript/source.rs"]
@@ -40,6 +44,10 @@ const FALSE: u64 = 2 * ZERO + 1;
 const TRUE: u64 = FALSE + 1;
 const NULL: u64 = TRUE + 1;
 const UNDEFINED: u64 = NULL + 1;
+const JSON: u64 = 1u64 << 55;
+const RESPONSE: u64 = 1u64 << 56;
+const PROMISED: u64 = 1u64 << 57;
+const REJECTED: u64 = PROMISED + 1;
 const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
 const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
@@ -74,9 +82,22 @@ fn wipe(mut p: u64, end: u64) {
 pub(super) fn on(ui: &App) -> bool {
     get(ui.d + STATE) == ON
 }
+pub(super) fn pending(ui: &App) -> bool {
+    fetch::pending(ui)
+}
+pub(super) fn target(ui: &App, dst: u64) -> u64 {
+    fetch::target(ui, dst)
+}
+pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
+    fetch::respond(ui, status, src, n)
+}
+pub(super) fn discard(base: u64) {
+    fetch::discard(base)
+}
 pub(super) fn reset(ui: &App) {
     wipe(ui.d + STATE, ui.d + 4096);
     wipe(ui.d + LIVE, ui.d + FIELD);
+    fetch::reset(ui);
 }
 fn allowed(ui: &App) -> bool {
     let code = get(ui.s + STATUS_CODE);
@@ -275,6 +296,11 @@ struct Engine {
     parsing_body: bool,
     returned: bool,
     result: u64,
+    fetch: u64,
+    parsing_chain: bool,
+    settling: bool,
+    resolved: u64,
+    reason: u64,
 }
 impl Engine {
     fn fail(&mut self, code: u64) -> u64 {
@@ -362,12 +388,9 @@ impl Engine {
         copy(self.d + LIVE, self.d + PACK, used);
     }
 }
-pub(super) fn run(ui: &App, button: u64) {
-    if !allowed(ui) || get(ui.s + EDIT) != 0 {
-        return;
-    }
+fn engine(ui: &App) -> Engine {
     let d = ui.d;
-    let mut js = Engine {
+    Engine {
         d,
         html_end: d + BODY + min(get(ui.s + SIZE), BODY_LIMIT),
         scripts: assets::script_base(ui),
@@ -385,7 +408,19 @@ pub(super) fn run(ui: &App, button: u64) {
         parsing_body: false,
         returned: false,
         result: UNDEFINED,
-    };
+        fetch: assets::fetch_base(ui),
+        parsing_chain: false,
+        settling: false,
+        resolved: UNDEFINED,
+        reason: UNDEFINED,
+    }
+}
+pub(super) fn run(ui: &App, button: u64) {
+    if !allowed(ui) || get(ui.s + EDIT) != 0 {
+        return;
+    }
+    let d = ui.d;
+    let mut js = engine(ui);
     if button == 0 {
         let was = get(d + STATE);
         reset(ui);
@@ -418,6 +453,10 @@ pub(super) fn run(ui: &App, button: u64) {
         // line count before the next draw.
         set(ui.s + 128, 0);
     }
+    finish(ui, &mut js);
+}
+fn finish(ui: &App, js: &mut Engine) {
+    let d = ui.d;
     if js.err == 0 {
         js.commit();
     }

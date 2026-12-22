@@ -8,6 +8,7 @@ const HITS: u64 = 2880;
 const SELECT: u64 = 2888;
 const ROW: u64 = 2896;
 const TARGET: u64 = 2904;
+const CARD: u64 = 2912;
 fn data(ui: &App) -> u64 {
     ui.d + tabs::FORWARD
 }
@@ -35,7 +36,7 @@ fn fold(c: u64) -> u64 {
         c
     }
 }
-pub(super) fn row(ui: &App, idx: u64, n: u64) {
+pub(super) fn row(ui: &App, idx: u64, n: u64, card: u64) {
     let d = data(ui);
     let len = get(d + LENGTH);
     if len == 0 || len > n {
@@ -53,17 +54,21 @@ pub(super) fn row(ui: &App, idx: u64, n: u64) {
             if count == get(d + SELECT) {
                 set(d + ROW, idx);
                 set(d + TARGET, i);
+                set(d + CARD, card);
             }
             return;
         }
         i = i + 1;
     }
 }
-pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64, fixed: bool) -> bool {
+pub(super) fn mark(ui: &App, idx: u64, x: u64, y: u64, fixed: bool, card: u64, n: u64) -> bool {
     let d = data(ui);
-    if active(ui) && get(d + HITS) > 0 && idx == get(d + ROW) {
+    if active(ui) && get(d + HITS) > 0 && idx == get(d + ROW) && card == get(d + CARD) {
         let offset = get(d + TARGET);
         let len = get(d + LENGTH);
+        if offset + len > n {
+            return false;
+        }
         let p = ui.s + LINE_BUF;
         ui.panel(
             x + if fixed {

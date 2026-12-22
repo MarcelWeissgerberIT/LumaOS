@@ -1,4 +1,4 @@
-# Sitzungen in Zunder 0.10.4
+# Sitzungen in Zunder 0.10.5
 
 [Deutsch](#deutsch) · [English](#english) · [Formulare](Forms.md) · [HTTPS](HTTPS.md) · [Zunder](Browser.md)
 
@@ -19,7 +19,7 @@ Beim Trennen des Gastnetzes, Schließen des Browserfensters oder Beenden des Bro
 
 Der [Formulardialog](apps/browser/forms/dialog.rs) lässt das Absenden erst nach Anzeige des vollständigen Ziels zu. Der [Fensterdienst](desktop/service.rs) prüft das Eingabeereignis. Der [Ladedienst](browser/loader.rs) vergleicht Ziel und ursprüngliche Seite erneut anhand der im Kernel gespeicherten Adresse. Er akzeptiert POST nur bei gleichem HTTPS-Protokoll, Host und effektivem Port. Der Body enthält bis zu 4.096 Byte im Format `application/x-www-form-urlencoded`. Die Felder werden nicht an die URL angehängt. Eine in der ursprünglichen Zieladresse enthaltene Abfrage bleibt Teil der Adresse und kann im Verlauf stehen.
 
-Der [HTTP-Client](net/http.rs) übermittelt den Body, seine Länge und den Origin-Header über die geprüfte Verbindung. Nach POST darf eine Antwort mit Status 302 oder 303 **einmal** einen neuen GET auslösen. Erlaubt sind absolute HTTPS-Adressen derselben Herkunft und Pfade ab der Serverwurzel. Der Client überträgt den POST-Body dabei kein zweites Mal. Weiterleitungen auf fremde Hosts oder Ports, auf HTTP und Ketten weiterer Weiterleitungen bleiben gesperrt. Das Verhalten orientiert sich an [HTTP Semantics, Abschnitt 15.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4).
+Der [HTTP-Client](net/http.rs) übermittelt den Body, seine Länge und den Origin-Header über die geprüfte Verbindung. Nach POST darf eine Antwort mit Status 302 oder 303 **einmal** einen neuen GET auslösen. Erlaubt sind absolute HTTPS-Adressen derselben Herkunft und Pfade ab der Serverwurzel. Der Client überträgt den POST-Body dabei kein zweites Mal. Für normale Formulare bleiben Weiterleitungen auf fremde Hosts oder Ports, auf HTTP und Ketten weiterer Weiterleitungen gesperrt. Der [OAuth-Ablauf](OAuth.md) prüft den Rücksprung getrennt. Das Verhalten orientiert sich an [HTTP Semantics, Abschnitt 15.4](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4).
 
 ### Cookie-Regeln
 
@@ -34,7 +34,7 @@ Der [Sitzungsspeicher](net/session.rs) liegt in einem eigenen EL1-Bereich. Im Ja
 | Beschränkungen | `__Host-` erfordert Secure, Path=/ und keine Domain-Angabe. `SameSite=Strict` wird beim direkten Wechsel zwischen verschiedenen Webherkünften zurückgehalten. `SameSite=None` verlangt Secure. Keine partitionierten Cookies. |
 | Größe | Bis zu 3.264 Byte für Name, Gleichheitszeichen und Wert. Der Browser bricht eine zu große kombinierte Anfrage ab. |
 
-Dies ist ein begrenztes Profil der [Cookie-Regeln aus RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html) mit zusätzlicher Portbindung. Die Anmeldung über mehrere Identitätsanbieter, WebAuthn, JavaScript-Netzwerkaufrufe und Datei-Uploads werden nicht unterstützt.
+Dies ist ein begrenztes Profil der [Cookie-Regeln aus RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html) mit zusätzlicher Portbindung. Bei bestätigten [Fetch-Anfragen](JavaScript.md) sendet der Browser passende Cookies mit. WebAuthn und Datei-Uploads bleiben offen.
 
 ### Test
 
@@ -52,4 +52,4 @@ Zunder can sign in to a test service that accepts an ordinary HTTPS POST form an
 
 Use the website’s sign-out action first. **Ctrl+K** cancels pending requests and removes the browser’s local cookies. Previously rendered pages can remain visible. Clearing cookies locally cannot invalidate a session on the server. Disconnecting or closing the browser window clears cookies too.
 
-This preview supports a limited set of TLS chains, CSS and JavaScript. Use disposable accounts only. External identity providers, WebAuthn, scripted network requests and uploads are unsupported. Run `python3 -B test_zunder_login.py` from `Kernel` after building to exercise the loopback login and sign-out flow.
+This preview supports a limited set of TLS chains, CSS and JavaScript. Use disposable accounts only. See [OAuth](OAuth.md#english) for the separate code flow and [JavaScript](JavaScript.md) for user-approved Fetch requests. WebAuthn and uploads remain unsupported. Run `python3 -B test_zunder_login.py` from `Kernel` after building to exercise the loopback login and sign-out flow.

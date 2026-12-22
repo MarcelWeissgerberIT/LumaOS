@@ -102,5 +102,10 @@
   "FORM_PASSWORD": "Mot de passe",
   "POST_CONFIRM": "Envoyer le formulaire en HTTPS ?",
   "POST_CANCEL": "Annuler",
-  "POST_HINT": "Entrée envoie le formulaire. Retour arrière annule."
+  "POST_HINT": "Entrée envoie le formulaire. Retour arrière annule.",
+  "FETCH_CONFIRM": "Autoriser la requête HTTPS avec les cookies du site ?",
+  "OAUTH_CONFIRM": "Se connecter avec ce fournisseur ?",
+  "OAUTH_RETURN": "Retour vers",
+  "REVIEW_HINT": "Entrée pour continuer. Échap pour annuler.",
+  "APPROVE": "Suite"
 }
