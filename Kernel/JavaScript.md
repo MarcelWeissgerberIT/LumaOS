@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.12
+# JavaScript in Zunder · LumaOS 0.10.13
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Mit 0.10.12 können Web-Apps [CSS-Klassen per Klick ändern](#css-klassen-per-klick-ändern). Die Darstellung folgt den [CSS-Regeln](CSS.md) der Seite. Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Mit 0.10.13 können Web-Apps [Daten am Element lesen](#daten-am-element-lesen) und Schaltflächen nach Klassen und `data-*` auswählen. Sie können [CSS-Klassen per Klick ändern](#css-klassen-per-klick-ändern) und [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -85,7 +85,31 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 | Fehlende Werte | `daten?.projekte?.[0]?.titel ?? "Ohne Titel"` verwendet den Ersatzwert nur bei `null` oder `undefined`. Der Wert `0` bleibt erhalten. |
 | Texte | Einfache und doppelte Anführungszeichen, Verkettung und Vorlagen mit Backticks und `${ausdruck}`. `.length` zählt UTF-16-Codeeinheiten. `.includes()`, `.startsWith()` und `.endsWith()` akzeptieren je einen String. `.trim()` entfernt ASCII-Leerraum am Rand. `.toLowerCase()` und `.toUpperCase()` akzeptieren ASCII-Text. |
 | Anweisungen | Zuweisung, `+=`, `-=`, `??=`, nachgestelltes `++` und `--` als eigene Anweisung, `if`, `else if`, `else`, `while`, klassisches `for`, `for…of` und `return` in Funktionen. Blöcke mit geschweiften Klammern, aufeinanderfolgende einfache Anweisungen mit Semikolon trennen. |
-| Dokument | `document.getElementById`, `document.querySelector`, `document.querySelectorAll` und `element.matches`. Lesbar sind `.id` und `.tagName`. `.innerText` und `.textContent` lesen und ändern denselben direkten Text. `.className` und `.classList` lesen und ändern CSS-Klassen. |
+| Dokument | `document.getElementById`, `document.querySelector`, `document.querySelectorAll` und `element.matches`. Lesbar sind `.id`, `.tagName` und `.dataset`. `getAttribute` und `hasAttribute` unterstützen ausschließlich `data-*`. `.innerText` und `.textContent` lesen und ändern denselben direkten Text. `.className` und `.classList` lesen und ändern CSS-Klassen. |
+
+### Daten am Element lesen
+
+Beide Schaltflächen verwenden dieselbe Funktion. Die Aufgabennummer stammt jeweils aus dem HTML der angeklickten Schaltfläche. Das Beispiel läuft lokal ohne Netzwerk.
+
+```html
+<p id="auswahl">Aufgabe wählen</p>
+<button class="aufgabe" data-action="show" data-task-id="42">Planung</button>
+<button class="aufgabe" data-action="show" data-task-id="57">Entwurf</button>
+<script>
+  const auswahl = document.querySelector("#auswahl");
+  function zeigen(event) {
+    auswahl.textContent = "Aufgabe " + event.currentTarget.dataset.taskId;
+  }
+  document.querySelectorAll("button.aufgabe[data-action=show][data-task-id]").forEach(knopf => {
+    knopf.addEventListener("click", zeigen);
+  });
+</script>
+```
+
+- `knopf.dataset.taskId`, `knopf.dataset["taskId"]` und `knopf.getAttribute("data-task-id")` lesen denselben String. Ein fehlender Eintrag ergibt über `dataset` den Wert `undefined`, über `getAttribute` den Wert `null`.
+- `knopf.hasAttribute("data-ready")` liefert auch für `data-ready` ohne Wert und für `data-ready=""` den Wert `true`. Beide lassen sich als leerer String lesen. Zunder decodiert HTML-Zeichen wie `&amp;` beim Lesen und Vergleichen.
+- Nach `data-` sind ASCII-Buchstaben, Ziffern, Bindestriche und Unterstriche erlaubt. Für `dataset` wird aus einem Bindestrich vor einem Kleinbuchstaben der entsprechende Großbuchstabe. Verwende deshalb auch in eckigen Klammern `"taskId"`.
+- Die Daten stammen aus dem ursprünglichen Start-Tag eines zugänglichen Textelements oder einer eigenständigen Schaltfläche im aktuellen Dokument. Schreibversuche und Abfragen anderer Attribute wie `value`, `href` oder `onclick` brechen das Skript ab. Inhalte von `data-*` sind für freigegebene Skripte lesbar. Lege dort keine Geheimnisse ab.
 
 ### CSS-Klassen per Klick ändern
 
@@ -140,10 +164,11 @@ In diesem Beispiel teilen sich zwei Schaltflächen eine Funktion. **Plus** erhö
 
 Die [DOM-Schnittstelle](apps/javascript/dom.rs) kennt sichtbare Elemente mit direktem Text aus `p`, `div`, `span`, `output`, `strong`, `h1` bis `h6` und eigenständigen `button`. Eingabefelder, Formularschaltflächen und aktive Links sind von dieser Auswahl ausgeschlossen.
 
-- `document.querySelector("p.stand")` liefert den ersten Treffer in Dokumentreihenfolge oder `null`. Einfache Selektoren bestehen aus einem Tag, einer Klasse oder einer ID. Einen Tag kannst du mit einer Klasse oder ID kombinieren. Die Namen verwenden ASCII-Buchstaben, Bindestrich, Unterstrich und nach dem ersten Zeichen auch Ziffern. Nur beim Tag spielt Großschreibung keine Rolle.
+- `document.querySelector("p.stand")` liefert den ersten Treffer in Dokumentreihenfolge oder `null`. Du kannst einen optionalen Tag mit Klassen, IDs und Datenattributen am selben Element kombinieren, etwa `button.schritt.aktiv[data-action="weiter"]`. Tag-, Klassen- und ID-Namen verwenden ASCII-Buchstaben, Bindestrich, Unterstrich und nach dem ersten Zeichen auch Ziffern. Tag- und Attributnamen sind unabhängig von der Großschreibung.
+- `[data-action]` prüft das Vorhandensein, `[data-action=weiter]` den genauen Wert einschließlich Großschreibung. Setze Zahlen, leere Werte oder Text mit Leerzeichen in einfache oder doppelte Anführungszeichen. CSS-Escapes und weitere Vergleichsoperatoren fehlen.
 - `document.querySelectorAll(".stand")` liefert eine statische Knotenliste. Die Reihenfolge bleibt fest, den Text der enthaltenen Elemente kannst du ändern. `anzeigen.length` ist hier `2`. `anzeigen[0]` und `anzeigen.item(0)` verweisen auf den Absatz. Außerhalb der Liste ergibt der Indexzugriff `undefined` und `.item()` liefert `null`.
 - `element.matches("button#minus")` prüft einen einzelnen Knoten. `.tagName` liefert den Tag in Großbuchstaben. Verschachtelte Selektoren und Änderungen an der HTML-Struktur fehlen.
-- Bei mehr als 16 passenden Textelementen im Dokument bleiben nur Abfragen mit ID verfügbar. Eine Auswahl nach Tag oder Klasse meldet dann **JS Grenze**. Mehr als 16 Textelemente mit ID überschreiten auch diese Grenze.
+- Bei mehr als 16 passenden Textelementen im Dokument bleiben nur Abfragen mit ID verfügbar. Eine Auswahl ohne ID meldet dann **JS Grenze**. Mehr als 16 Textelemente mit ID überschreiten auch diese Grenze.
 
 ### Listen und Text durchlaufen
 
@@ -396,6 +421,8 @@ Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen D
 | Einzelner String | 1.024 Byte |
 | [Stringspeicher](apps/javascript/values.rs) je Ausführung | 8.192 Byte |
 | Klassen je Element | 512 Byte insgesamt, bis zu 64 Byte pro Name |
+| Selektor | 8 Teile am selben Element. Jeder Tag, jede Klasse, jede ID und jeder Attributtest zählt einzeln. |
+| Datenattribute | 64 Byte pro Name einschließlich `data-`, 1.024 Byte pro gelesenem Wert vor der Decodierung, 2.048 Byte zwischen Tagname und `>` |
 | Gespeicherte Strings zwischen Klicks | 2.816 Byte einschließlich Kopien und geänderter Klassentexte |
 | Verschachtelung | 12 Anweisungsebenen und bis zu 20 kombinierte Ausdrucksebenen |
 | Ausführungsbudget | 65.536 Einheiten für alle Blöcke zusammen und jeweils neu pro Klick oder Fetch-Antwort |
@@ -405,6 +432,8 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 **JS Zeitlimit** meldet verbrauchtes Ausführungsbudget. **JS Grenze** steht für eine Größen- oder Tiefengrenze. **JS blockiert** weist auf fehlerhafte oder nicht unterstützte Anweisungen hin. Bei einem Abbruch verwirft der Interpreter alle Änderungen und Klickbindungen des Dokuments. **JS nicht geladen** meldet einen abgelehnten oder fehlgeschlagenen Abruf. **Kein Skript** bedeutet, dass er keinen passenden Skriptblock gefunden hat.
 
 ## Prüfung im Gast
+
+Der Test für `dataset` in [test_javascript.py](test_javascript.py) vergleicht HTML-Zeichenreferenzen in Text und Attributen, kombiniert mehrere Filter und prüft Klicks nach einem Tabwechsel. Er kontrolliert auch, dass Formulare, Links und ausgeblendete Elemente keine Treffer liefern und unzulässige Zugriffe sowie zu große Eingaben das Skript abbrechen.
 
 Der Klassentest in [test_javascript.py](test_javascript.py) vergleicht den sichtbaren Absatz und seine Hintergrundfarbe vor und nach Klicks, einem Tabwechsel und dem Ausschalten der Skripte. Er prüft auch `[class~="active"]`, `[class=""]`, ungültige Namen, die Größenbegrenzung und die Wiederherstellung nach einem Skriptfehler.
 
@@ -422,7 +451,28 @@ Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich 
 
 ## English
 
-Use **F7** to enable the interpreter for the current document. Web requests still require individual approval. Zunder 0.10.12 lets a script change CSS classes on supported text elements. In this example the button changes both the label and the background.
+Use **F7** to enable the interpreter for the current document. Web requests still require individual approval. Zunder 0.10.13 lets scripts read custom HTML data attributes. These two buttons share a click handler that reads the task number from the selected button.
+
+```html
+<p id="selection">Choose a task</p>
+<button class="task" data-action="show" data-task-id="42">Planning</button>
+<button class="task" data-action="show" data-task-id="57">Design</button>
+<script>
+  const selection = document.querySelector("#selection");
+  function show(event) {
+    selection.textContent = "Task " + event.currentTarget.dataset.taskId;
+  }
+  document.querySelectorAll("button.task[data-action=show][data-task-id]").forEach(button => {
+    button.addEventListener("click", show);
+  });
+</script>
+```
+
+`button.dataset.taskId`, `button.dataset["taskId"]` and `button.getAttribute("data-task-id")` read the same string. An absent entry returns `undefined` through `dataset` and `null` through `getAttribute`. Both a bare attribute and an empty value yield `""`. Use `button.hasAttribute("data-task-id")` to check presence. Reading and matching decode HTML character references.
+
+Only supported text elements and standalone buttons in this document expose their original `data-*` attributes. Scripts cannot change these values. Accessing other attributes through these methods terminates the script. Keep secrets out of `data-*`. Names accept ASCII letters, digits, hyphens and underscores within 64 bytes including the prefix. Reading is limited to 1,024 source bytes per value and 2,048 bytes between the tag name and `>`.
+
+The next example changes both the label and the background using CSS classes.
 
 ```html
 <style>
@@ -456,7 +506,7 @@ document.querySelectorAll("button.step").forEach(button => {
 });
 ```
 
-`querySelector` returns the first matching text element or `null`. `querySelectorAll` returns a static list in document order with `.length`, numeric indices, `.item(index)` and `.forEach(callback)`. Select by tag, class, ID or a tag combined with one class or ID. You can read `.tagName`, `.className` and `.id` and update direct text. The interface excludes active links and form controls. On pages with more than 16 eligible elements, only ID-based lookups remain available, up to 16 elements with IDs.
+`querySelector` returns the first matching text element or `null`. `querySelectorAll` returns a static list in document order with `.length`, numeric indices, `.item(index)` and `.forEach(callback)`. Both queries and `element.matches` accept up to eight parts on one element, including an optional tag, classes, IDs and data filters. Use `[data-task-id]` for presence or `[data-task-id="42"]` for exact, case-sensitive equality. Quote numbers, empty values and text containing spaces. You can read `.tagName`, `.className` and `.id` and update direct text. The interface excludes active links and form controls. On pages with more than 16 eligible elements, only ID-based lookups remain available, up to 16 elements with IDs.
 
 Use `for…of` with `const` or `let` and a braced body. Strings iterate by Unicode code point. Arrays and node lists also accept `.forEach((value, index) => { … })`. Optional calls such as `show?.(title)` skip their arguments when the function is null or undefined. The right-hand side of `??=` runs only for a null or undefined value.
 

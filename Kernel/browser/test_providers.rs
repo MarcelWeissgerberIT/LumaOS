@@ -289,9 +289,9 @@ mod net {
 fn download(url: u64, n: u64, destination: u64, secure: bool) -> Page {
     assert!(secure);
     let slot = destination - BODY;
+    assert_eq!(at(slot + METHOD), 0);
+    assert_eq!(at(slot + PAYLOAD), 0);
     if !oauth::provider(slot + FLOW) {
-        assert_eq!(at(slot + METHOD), 0);
-        assert_eq!(at(slot + PAYLOAD), 0);
         assert_eq!(at(slot + CROSS), 1);
         assert!((FLOW..POST_BODY).all(|offset| get(slot + offset) == 0));
     }
@@ -308,17 +308,15 @@ fn ceremony(provider: u64, answer: &str, accept: bool) {
 fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
     routed(provider, state, "", answer, accept, &[]);
 }
-fn routed(
+fn begin_provider(
+    memory: &mut [u64; 3072],
     provider: u64,
     state: &str,
     suffix: &str,
-    answer: Option<&str>,
-    accept: bool,
-    redirects: &[&str],
-) {
+    rejected: bool,
+) -> Option<(u64, &'static str)> {
     assert_eq!(FLOW + oauth::BYTES, POST_BODY);
     // All guest reads/writes land in two aligned, zeroed 12 KiB slots.
-    let mut memory = vec![0u64; 3072];
     let slot = memory.as_mut_ptr() as u64;
     let next = slot + 12288;
     let app = "https://studio.example/start";
@@ -352,12 +350,12 @@ fn routed(
     vault::copy(slot + URL, app.as_ptr() as u64, app.len() as u64);
     net::redirect(&grant);
     let dialog = oauth::review(slot, Page { status: 302, n: 0 });
-    let Some(answer) = answer else {
+    if rejected {
         assert_eq!(dialog.status, 7);
         assert!(!oauth::ready(slot + FLOW));
         assert!(net::REQUESTS.with(|log| log.take()).is_empty());
-        return;
-    };
+        return None;
+    }
     assert_eq!(dialog.status, WEB_REVIEW_CODE);
     assert_eq!(
         text(slot + BODY, dialog.n),
@@ -369,6 +367,7 @@ fn routed(
     vault::copy(next + FLOW, slot + FLOW, oauth::BYTES);
     vault::clear(slot, 12288);
     let (slot, next) = (next, slot);
+    save(slot + METHOD, 75); // WEB_AUTHORIZE
     oauth::activate(slot);
     assert_eq!(oauth::authorize(slot).status, 200);
     assert_eq!(net::REQUESTS.with(|log| log.take()), [grant]);
@@ -379,6 +378,24 @@ fn routed(
     oauth::resume_get(next, slot, next + URL, choose.len() as u64);
     assert!(!oauth::provider(slot + FLOW));
     assert!(oauth::provider(next + FLOW));
+    Some((next, choose))
+}
+fn routed(
+    provider: u64,
+    state: &str,
+    suffix: &str,
+    answer: Option<&str>,
+    accept: bool,
+    redirects: &[&str],
+) {
+    let mut memory = Box::new([0u64; 3072]);
+    let Some((next, choose)) =
+        begin_provider(&mut memory, provider, state, suffix, answer.is_none())
+    else {
+        return;
+    };
+    let answer = answer.unwrap();
+    let callback = "https://studio.example/return";
     // Each synthetic user interaction gets one redirect then a 200 page.
     // Navigation must preserve the cumulative limit and hide parameters.
     // Exercise the last byte before the response body. The in-memory
@@ -390,14 +407,17 @@ fn routed(
             step.push_str(&"A".repeat(net::AUTH_URL as usize - step.len()));
         }
         net::redirect(&step);
-        assert_eq!(oauth::finish(next).status, 200);
+        assert_eq!(
+            oauth::finish(next, [307, 308, 301, 302, 303][i % 5]).status,
+            200
+        );
         assert_eq!(net::REQUESTS.with(|log| log.take()), [step]);
         assert_eq!(text(next + URL, at(next + SIZE)), choose);
         assert_eq!(get(next + BODY), 0xA5);
     }
     if answer.is_empty() {
         net::redirect(choose);
-        assert_eq!(oauth::finish(next).status, 7);
+        assert_eq!(oauth::finish(next, 307).status, 7);
         assert!(net::REQUESTS.with(|log| log.take()).is_empty());
         return;
     }
@@ -414,7 +434,7 @@ fn routed(
             .map(|(s, code)| (code, s.to_string()))
             .collect();
     });
-    let page = oauth::finish(next);
+    let page = oauth::finish(next, 303);
     let requests = net::REQUESTS.with(|log| log.take());
     assert!(net::FOLLOW.with(|list| list.take()).is_empty());
     let mut expected = vec![target.as_str()];
@@ -428,7 +448,7 @@ fn routed(
         assert!((FLOW..BODY).all(|offset| get(next + offset) == 0));
         assert_eq!(get(next + BODY), 0xA5);
         net::redirect(&target);
-        assert_eq!(oauth::finish(next).status, 7);
+        assert_eq!(oauth::finish(next, 303).status, 7);
         assert!(net::REQUESTS.with(|log| log.take()).is_empty());
     } else {
         assert_eq!(page.status, 7);
@@ -444,6 +464,53 @@ fn routed(
 #[test]
 fn total_redirect_budget_is_preserved() {
     ceremony(GITHUB, "", false);
+}
+#[test]
+fn provider_get_statuses_cannot_forward_a_post_or_trigger_a_callback() {
+    for profile in [GOOGLE, GITHUB] {
+        for code in [301, 307, 308] {
+            for post in [false, true] {
+                let mut memory = Box::new([0u64; 3072]);
+                let (slot, local) =
+                    begin_provider(&mut memory, profile, "opaque_test_state", "", false).unwrap();
+                if post {
+                    save(slot + METHOD, WEB_POST);
+                    save(slot + PAYLOAD, 42);
+                    net::redirect(local);
+                } else {
+                    net::redirect("https://studio.example/return?code=ok&state=opaque_test_state");
+                }
+                assert_eq!(oauth::finish(slot, code).status, 7);
+                assert!(net::REQUESTS.with(|log| log.take()).is_empty());
+            }
+        }
+    }
+}
+#[test]
+fn provider_post_becomes_get_without_leaving_the_approved_origin() {
+    for profile in [GOOGLE, GITHUB] {
+        for bad in [
+            "https://other.example/consent",
+            "https://studio.example/return?state=opaque_test_state&code=ok",
+            "https://github.com:8443/login",
+            "https://accounts.google.com/../login",
+            "https://github.com/login#fragment",
+        ] {
+            let mut memory = Box::new([0u64; 3072]);
+            let (slot, local) =
+                begin_provider(&mut memory, profile, "opaque_test_state", "", false).unwrap();
+            save(slot + METHOD, WEB_POST);
+            save(slot + PAYLOAD, 42);
+            net::redirect(local);
+            let step = format!("{local}?step=next");
+            net::FOLLOW.with(|list| {
+                *list.borrow_mut() = [(307, step.clone()), (308, bad.to_string())].into();
+            });
+            assert_eq!(oauth::finish(slot, 303).status, 7);
+            assert_eq!(net::REQUESTS.with(|log| log.take()), [local, &step]);
+            assert_eq!(text(slot + URL, at(slot + SIZE)), local);
+        }
+    }
 }
 #[test]
 fn google_authorization_code_and_errors() {

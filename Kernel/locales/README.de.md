@@ -114,4 +114,4 @@ Das [Exportskript](package.py) schreibt vier reproduzierbare Quellarchive in den
 python3 -B locales/package.py --out build/language-packs
 ```
 
-Jedes Archiv, etwa `LumaOS-zh.zip`, enthält die Kataloge von LumaOS und dem [Konsolenlabor](../../Labor/Konsole/README.de.md), Lizenz und Anleitung. Prüfe die entpackten Dateien, übernimm sie in einen Quellstand von LumaOS 0.10.12 mit Unterstützung für alle sechs Sprachen und baue das System neu. Für die Auswahl einer vorhandenen Sprache ist kein Download nötig.
+Jedes Archiv, etwa `LumaOS-zh.zip`, enthält die Kataloge von LumaOS und dem [Konsolenlabor](../../Labor/Konsole/README.de.md), Lizenz und Anleitung. Prüfe die entpackten Dateien, übernimm sie in einen Quellstand von LumaOS 0.10.13 mit Unterstützung für alle sechs Sprachen und baue das System neu. Für die Auswahl einer vorhandenen Sprache ist kein Download nötig.

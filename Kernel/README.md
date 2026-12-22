@@ -1,8 +1,10 @@
-# LumaOS 0.10.12 · ARM64-Kernel
+# LumaOS 0.10.13 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
-## Desktop 0.10.12
+## Desktop 0.10.13
+
+Mit `python3 -B test_zunder_energy.py --screen solar.ppm` prüfst du den [Solarbericht](test_zunder_energy.py) im ARM64-Gast. Der Test wechselt die Ansicht per Klick, misst die Balken und verkleinert das Fenster. Für beide Zeiträume zusammen darf es nur einen Seitenabruf geben.
 
 Mit `python3 -B test_zunder_workspace.py` öffnet der ARM64-Gast eine [lokale Web-App](test_zunder_workspace.py). Das Skript prüft den Klassenwechsel per [JavaScript](JavaScript.md), die sichtbaren [CSS](CSS.md)-Änderungen und die Spaltenbreiten vor und nach dem Verkleinern. Der [Anmeldetest](test_zunder_login.py) prüft Auswahllisten, die Vorschau und zwei aufeinanderfolgende HTTPS-Formulare. Die [OAuth-Tests](OAuth.md) verwenden zwei lokale Anbieter. Echte Google- und GitHub-Konten bleiben ungeprüft.
 
@@ -148,7 +150,7 @@ Die Prozesse des Scheduler-Tests teilen sich eine unveränderliche Programmseite
 
 ## Apps, Systemagent und Decoder
 
-Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält 1.567 private Datenseiten (6.268 KiB) für drei Tabs, Formulare, Stylesheets, Skripte und Bilddaten. Acht Seiten enthalten Layoutdaten, 224 Seiten dienen als temporärer Speicher zum Laden und Dekodieren. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
+Beim Start des Desktops erzeugt der [Kernel](program.rs) für Notizen, System, Hilfe, Dateien, Luma und Zunder sechs eigene Seitentabellen mit den ASIDs 128 bis 132 und 137. Ein gemeinsames schreibgeschütztes Programm enthält den [App-Code](apps/main.rs). Ab `0x80080000` liegen 32 KiB private Daten je App. Zunder erhält 1.568 private Datenseiten (6.272 KiB) für drei Tabs, Formulare, Stylesheets, Skripte und Bilddaten. Acht Seiten enthalten Layoutdaten, eine weitere speichert CSS-Breitenberechnungen, 224 Seiten dienen als temporärer Speicher zum Laden und Dekodieren. Jede App hat einen privaten Stack von 64 KiB mit Schutzlücke. Daten und Stack sind nicht ausführbar. Das Ausblenden eines Fensters erhält den Zustand der App.
 
 Der [Fenstermanager](desktop.rs) besitzt Fokus, Geometrie, Titel und Bildpuffer. Die Apps erhalten einzelne Ereignisse über die [festen Datenfelder](app_abi.rs). Sie können höchstens 96 Zeichenaufträge mit jeweils 128 Bytes zurückgeben. Der [Dienst in EL1](desktop/service.rs) prüft Länge, Position und Abmessungen sowie den Absender jeder Aktion. Die App kann dem Dienst keine beliebigen Speicheradressen vorgeben.
 

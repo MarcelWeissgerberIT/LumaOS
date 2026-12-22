@@ -72,7 +72,7 @@ impl Query {
     }
 }
 
-pub(super) fn target(ui: &App, group: u64, stop: u64, dst: u64, post: bool) -> u64 {
+pub(super) fn target(ui: &App, group: u64, stop: u64, dst: u64, post: bool, action: u64) -> u64 {
     if post
         && (get(ui.d + TLS_OK) != 1
             || !matches_network(ui)
@@ -81,7 +81,13 @@ pub(super) fn target(ui: &App, group: u64, stop: u64, dst: u64, post: bool) -> u
     {
         return 0;
     }
-    let span = attribute(group, stop, ptr!(b"action\0"));
+    let span = if action == 0 {
+        attribute(group, stop, ptr!(b"action\0"))
+    } else if post && action >> 32 > 0 {
+        action
+    } else {
+        return 0;
+    };
     let len = span >> 32;
     if len > URL_LIMIT {
         return 0;
@@ -93,15 +99,61 @@ pub(super) fn target(ui: &App, group: u64, stop: u64, dst: u64, post: bool) -> u
     bytes
 }
 
+// An explicit button wins. Enter in a field uses the first submitter in
+// that form, for both destination selection and the encoded name/value.
+fn submitter(d: u64, source: u64) -> u64 {
+    if get(source + KIND) == SEND {
+        return source;
+    }
+    let mut i = 0u64;
+    while i < get(d + USED) {
+        let r = slot(d, i);
+        if get(r + GROUP) == get(source + GROUP) && get(r + KIND) == SEND {
+            return r;
+        }
+        i = i + 1;
+    }
+    0
+}
+fn destination(ui: &App, d: u64, source: u64, dst: u64) -> u64 {
+    let submit = submitter(d, source);
+    let action = if submit == 0 {
+        0
+    } else {
+        get(submit + ACTION_SPAN)
+    };
+    target(
+        ui,
+        get(source + GROUP),
+        get(source + END),
+        dst,
+        get(source + POST) != 0,
+        action,
+    )
+}
+fn short(r: u64, minimum: u64) -> bool {
+    let n = get(r + LENGTH);
+    if minimum == 0 || n == 0 {
+        return false;
+    }
+    // HTML length is measured in UTF-16 code units. The input buffer
+    // stores UTF-8. Count leading bytes and supplementary characters.
+    let mut units = 0u64;
+    let mut i = 0u64;
+    while i < n {
+        let c = byte(r + VALUE + i);
+        if c < 128 || c >= 192 {
+            units = units + if c >= 240 { 2 } else { 1 };
+        }
+        i = i + 1;
+    }
+    units < minimum
+}
 fn collect(ui: &App, d: u64, chosen: u64, q: &mut Query) -> bool {
     let source = slot(d, chosen);
     let group = get(source + GROUP);
     let mut i = 0u64;
-    let mut submit = if get(source + KIND) == SEND {
-        source
-    } else {
-        0u64
-    };
+    let submit = submitter(d, source);
     while i < get(d + USED) {
         let r = slot(d, i);
         if get(r + GROUP) == group {
@@ -114,14 +166,13 @@ fn collect(ui: &App, d: u64, chosen: u64, q: &mut Query) -> bool {
             {
                 return false;
             }
-            if kind == SEND && submit == 0 {
-                submit = r;
-            }
             let checked = get(r + CHECK) != 0;
-            if get(r + REQUIRED) != 0
-                && (((text_field(kind) || kind == SELECT) && get(r + LENGTH) == 0)
-                    || (kind == TICK && !checked)
-                    || (kind == RADIO && !selected(d, r)))
+            let constraints = get(r + REQUIRED);
+            if short(r, constraints >> 1)
+                || (constraints & 1 != 0
+                    && (((text_field(kind) || kind == SELECT) && get(r + LENGTH) == 0)
+                        || (kind == TICK && !checked)
+                        || (kind == RADIO && !selected(d, r))))
             {
                 set(d + ERROR, 3);
                 set(d + INVALID, i + 1);
@@ -159,7 +210,7 @@ pub(super) fn preview(ui: &App, d: u64, chosen: u64, rows: u64) {
         return;
     }
     let post = get(source + POST) != 0;
-    let bytes = target(ui, get(source + GROUP), get(source + END), dst, post);
+    let bytes = destination(ui, d, source, dst);
     if bytes == 0 {
         return;
     }
@@ -202,7 +253,7 @@ fn verified(ui: &App, d: u64, r: u64, tmp: u64) -> bool {
     if get(r + POST) == 0 || get(d + OVERFLOW) != 0 || get(ui.s + EDIT) != 0 {
         return false;
     }
-    let n = target(ui, get(r + GROUP), get(r + END), tmp, true);
+    let n = destination(ui, d, r, tmp);
     if n == 0 || n != get(d + URL_BYTES) {
         return false;
     }

@@ -1,4 +1,4 @@
-# Zunder · Der Browser in LumaOS 0.10.12
+# Zunder · Der Browser in LumaOS 0.10.13
 
 [Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
@@ -6,7 +6,7 @@
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.12** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.13** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -83,6 +83,10 @@ Ein Klick auf einen internen Link öffnet die Anleitung sofort. Ein externes Zie
 Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifikat geprüft** bestätigt eine vom Kernel über eine unterstützte Zertifikatskette oder ein vorgegebenes Serverzertifikat geprüfte Verbindung. Eine eingetippte HTTPS-Adresse allein bestätigt noch keine Verbindung. Die Prüfung gilt für den Transport. Der Inhalt kann trotzdem irreführend sein.
 
 ## HTML und CSS
+
+Der [Solarbericht](test_zunder_energy.py) nutzt in 0.10.13 `clamp()` für die Breite der Seite. Bei einem Klick liest JavaScript die Messwerte aus den `data-*`-Attributen der Elemente und ändert Texte und Klassen. Zunder berechnet die Breiten der drei Balken neu. Die Werte sind Beispieldaten.
+
+![Wochenertrag auf der lokalen Testseite](../Desktop/Zunder-0.10.13.png)
 
 Die [Projektübersicht](test_zunder_workspace.py) zeigt den Stand von 0.10.12. JavaScript verschiebt die Klasse `active` auf den gewählten Filter und ändert den Text in allen Karten. Das Grid steht in einer zentrierten Spalte mit einer Höchstbreite von 708 Pixeln. Zunder ordnet die Karten mit `:first-child` und `:nth-child()` farblich zu. Die Zuordnung bleibt beim Umbruch erhalten.
 
@@ -178,7 +182,7 @@ Zunder unterstützt keine Audio- oder Videowiedergabe. Die JavaScript- und CSS-T
 
 ## Ausführung und Tests
 
-Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 1.567 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 1.590 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Das aktive Dokument belegt die Seiten 32 bis 287. Die [Tabverwaltung](apps/browser/tabs.rs) hält hinter dem Stack drei separate Speicherplätze zu je 256 Seiten. Der Platz des aktiven Tabs dient beim Entpacken als temporärer Speicher. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 93 Seiten für Metadaten, JavaScript-Objekte, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) reserviert 1.343 Seiten und kopiert bis zu 1.340 davon. Drei Seiten für Zeichenbefehle und die temporären Decoderpuffer werden ausgelassen. Beim Zeichnen nutzt Zunder 13 gerade freie Seiten des Bilddecoders für bis zu 416 weitere Zeichenbefehle. Zusammen mit den 96 ursprünglichen Befehlen passen damit auch lange Absätze und Links in ein hohes Browserfenster. Andere Apps behalten ihre bisherige Grenze.
+Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 1.568 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 1.591 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Das aktive Dokument belegt die Seiten 32 bis 287. Die [Tabverwaltung](apps/browser/tabs.rs) hält hinter dem Stack drei separate Speicherplätze zu je 256 Seiten. Der Platz des aktiven Tabs dient beim Entpacken als temporärer Speicher. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 93 Seiten für Metadaten, JavaScript-Objekte, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten, eine Seite für CSS-Breitenberechnungen und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) reserviert 1.344 Seiten und kopiert bis zu 1.341 davon. Drei Seiten für Zeichenbefehle und die temporären Decoderpuffer werden ausgelassen. Beim Zeichnen nutzt Zunder 13 gerade freie Seiten des Bilddecoders für bis zu 416 weitere Zeichenbefehle. Zusammen mit den 96 ursprünglichen Befehlen passen damit auch lange Absätze und Links in ein hohes Browserfenster. Andere Apps behalten ihre bisherige Grenze.
 
 Der [Fensterdienst](desktop/service.rs) prüft Absender und Eingabeereignis. Der [Browserdienst](browser.rs) prüft die Adresse und kopiert das Dokument seitenweise. Bei POST, `fetch` und beim Nachladen von CSS, Bildern und Skripten vergleicht der Kernel die Herkunft mit der gespeicherten Dokumentadresse. Für nachgeladene Dateien prüft er zusätzlich den Medientyp. Nur die Dateien-App kann ein lokales Dokument zum Lesen auswählen. Alle Seiten derselben Browsersitzung teilen sich eine Browserinstanz. Eine eigene Isolation je Website und eine unabhängige Sicherheitsprüfung stehen aus.
 
@@ -186,6 +190,7 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 
 | Befehl | Gegenstand |
 |---|---|
+| [`python3 test_zunder_energy.py --screen solar.ppm`](test_zunder_energy.py) | Zeiträume wechseln, Balken und Klickflächen prüfen, Fenster verkleinern und Wochenansicht speichern. |
 | [`python3 test_layout.py`](test_layout.py) | Flexbox, Grid, Abstände und Klickflächen im Gastfenster. |
 | [`python3 test_fetch.py`](test_fetch.py) | Bestätigte HTTPS-Abrufe, JSON, Text, abgelehnte Ziele und Fehler. |
 | [`python3 test_fetch_post.py`](test_fetch_post.py) | Bestätigtes Speichern, Sitzungscookie, sichtbare Antwort, Seitenwechsel, Abbruch, abgelehnte Ziele. |
@@ -215,6 +220,8 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_https.py`](test_https.py) | Zwei lokale TLS-Server, Tabwechsel, Zertifikatsprüfung sowie eingebettetes und externes JavaScript über HTTPS. Auf dem Host werden zusätzlich Node.js und OpenSSL benötigt. |
 
 ## English
+
+Run `python3 -B test_zunder_energy.py --screen solar.ppm` to try the [solar dashboard](test_zunder_energy.py) in a disposable guest. Switching from today to seven days reads `dataset` properties and updates the bars, labels and scale with no additional request. The test saves the weekly view, restores the initial state and checks a smaller window.
 
 The [project board](test_zunder_workspace.py) changes three cards and the active button with `classList.toggle()` and `className`. Try `python3 -B test_zunder_workspace.py --screen projects.ppm`. It checks the rendered pixels, restores classes and text on script shutdown and verifies the grid at a narrower width. Native single-choice controls in simple forms respond to the arrow keys. Review the URL for GET and the destination for POST before confirming.
 

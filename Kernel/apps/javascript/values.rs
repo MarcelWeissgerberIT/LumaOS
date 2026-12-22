@@ -94,10 +94,21 @@ impl Engine {
         while p < end {
             let mut c = byte(p);
             if dom && c == 38 {
-                let entity = entity(p, end);
-                if entity != 0 {
-                    c = entity & 255;
-                    p = p + (entity >> 8);
+                // Use the renderer's entity decoder, including non-ASCII
+                // references. An entity fits into its own source span.
+                let ch = next_text(p, end);
+                if ch.len > 1 {
+                    let width = encoded_size(ch.code);
+                    if width > ch.len
+                        || ch.code == 127
+                        || (ch.code < 32 && ch.code != 9 && ch.code != 10 && ch.code != 13)
+                    {
+                        return self.fail(ERROR);
+                    }
+                    encode(buf + n, ch.code);
+                    n = n + width;
+                    p = p + ch.len;
+                    continue;
                 }
             } else if !dom && c == 92 {
                 p = p + 1;

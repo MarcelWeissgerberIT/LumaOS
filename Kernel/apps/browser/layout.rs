@@ -73,6 +73,15 @@ pub(super) fn enter_column(ui: &App, line: &mut Layout, depth: u64, block: bool,
     line.right = line.right + space - bounds.width - bounds.offset;
 }
 
+fn minimum_width(style: u64, space: u64) -> u64 {
+    let v = value(style, MIN_W, 0);
+    if v == AUTO {
+        0
+    } else {
+        dimension(v, space)
+    }
+}
+
 struct Column {
     width: u64,
     offset: u64,
@@ -91,7 +100,7 @@ fn column(style: u64, space: u64) -> Column {
         dimension(raw, space)
     };
     let mut width = min(preferred, dimension(value(style, MAX_W, AUTO), space));
-    let floor = value(style, MIN_W, 0);
+    let floor = minimum_width(style, space);
     if width < floor {
         width = min(space, floor);
     }
@@ -115,7 +124,7 @@ fn matches_page(ui: &App) -> bool {
     get(OWNER) == index + 1 && get(DOCUMENT) == get(ui.d + WEB_DOCS + index * 8)
 }
 pub(super) fn reset(ui: &App) {
-    tabs::erase(BASE, 8 * 4096);
+    tabs::erase(BASE, (WEB_SAVED - WEB_LAYOUT) * 4096);
     let index = tabs::index(ui);
     set(OWNER, index + 1);
     set(DOCUMENT, get(ui.d + WEB_DOCS + index * 8));

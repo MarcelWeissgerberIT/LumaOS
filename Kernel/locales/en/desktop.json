@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Glass effect",
   "GLASS_EFFECT_HINT": "Show a blurred background through windows.",
   "APPEARANCE_DURATION": "Changes last until you restart.",
-  "OS_VERSION": "LumaOS 0.10.12",
+  "OS_VERSION": "LumaOS 0.10.13",
   "DEVICE_SUMMARY": "ARM64  ·  Four cores  ·  Six isolated apps",
   "FREE_MEMORY": "Free memory",
   "MEMORY_UNIT": "MiB",

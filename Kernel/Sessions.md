@@ -1,4 +1,4 @@
-# Sitzungen in Zunder 0.10.12
+# Sitzungen in Zunder 0.10.13
 
 [Deutsch](#deutsch) · [English](#english) · [Formulare](Forms.md) · [HTTPS](HTTPS.md) · [Zunder](Browser.md)
 
@@ -18,6 +18,8 @@ In einer einfachen [Auswahlliste](Forms.md#einen-eintrag-auswählen) kannst du v
 ![Geschützter Bereich des lokalen Testdienstes nach einer Anmeldung in Zunder](../Desktop/Zunder-0.10.4.png)
 
 Beim Trennen des Gastnetzes, Schließen des Browserfensters oder Beenden des Browserprozesses verwirft LumaOS den Cookievorrat. Das Schließen eines einzelnen Tabs erhält die gemeinsame Sitzung. Bereits geladene Inhalte können nach dem Löschen weiter sichtbar sein. Ein lokales Löschen kann eine Sitzung auf dem Server nicht widerrufen. Ein Abbruch kann eine bereits abgeschickte Anfrage nicht zurücknehmen.
+
+Bei mehreren Sendetasten zeigt Zunder vor dem POST die [Zieladresse der gewählten Aktion](Forms.md#mehrere-aktionen). Prüfe sie auch beim zweiten Schritt einer Anmeldung. Einmalcodes in Telefonfeldern werden bei `autocomplete="one-time-code"` maskiert.
 
 ### Was Zunder überträgt
 
@@ -57,6 +59,8 @@ Bei gewöhnlichen [HTTPS-Seitenaufrufen](HTTPS.md#weiterleitungen-bei-dokumenten
 Zunder can sign in to a test service that accepts an ordinary HTTPS POST form and returns a session cookie. Check the destination before confirming. The guest keeps up to 24 cookies in memory, scoped to the exact HTTPS host, effective port and matching paths. All tabs share this store. A 302 or 303 after POST can trigger one same-origin GET without sending the form again.
 
 For a multi-step sign-in, click into a field and use **Tab** and **Shift+Tab** within that form. Confirm each POST separately. The [local test](test_zunder_login.py) submits an identifier, then presents the read-only identifier alongside masked password and one-time code fields. A separate unsupported language selector leaves the sign-in form usable. No personal accounts are involved.
+
+If a form has multiple submit buttons, the [review](Forms.md#mehrere-aktionen) shows the chosen action. A button can change the path or query of an HTTPS POST within the original origin. Pressing Enter in a text field chooses the first enabled submit button.
 
 Use the arrow keys to select a workspace in a flat, single-choice list. Check the visible label before confirming the POST. Redirects after the validated OAuth callback stay on the application origin and use GET.
 

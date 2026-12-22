@@ -223,7 +223,7 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
             }
             continue;
         }
-        let parents = values::properties(ui, temp, open + 1, close, false);
+        let meta = values::properties(ui, temp, open + 1, close, false);
         if (get(temp) == 0 && get(geometry::TEMP) == 0) || !selectors::valid(start, open) {
             continue;
         }
@@ -233,7 +233,7 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
             let next = scan(key, open, 44, 44);
             let finish = tail(key, next);
             if finish > key && finish - key <= 160 {
-                insert(ui, key, finish, parents);
+                insert(ui, key, finish, meta);
             }
             key = next + 1;
         }
@@ -241,7 +241,7 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
 }
 // Insertion sort the small byte index once. Later rules of equal specificity
 // win. An important property is protected independently from the other bits.
-fn insert(ui: &App, key: u64, end: u64, parents: u64) {
+fn insert(ui: &App, key: u64, end: u64, meta: u64) {
     let count = get(ui.d + CACHE);
     let at = record(ui, count);
     if !selectors::compile(at, key, end) {
@@ -254,7 +254,7 @@ fn insert(ui: &App, key: u64, end: u64, parents: u64) {
     set(at + 16, get(ui.d + TEMP));
     set(at + 24, get(ui.d + TEMP + 8));
     set(at + 32, get(ui.d + TEMP + 16));
-    set(at + 40, parents);
+    set(at + 40, meta);
     let rank = get(at + 8) >> 8;
     let order = ui.d + ORDER;
     let mut j = count;
@@ -290,6 +290,115 @@ pub(super) fn left(ui: &App, line: &Layout, style: u64, pixels: u64) -> u64 {
         _ => line.margin + indent,
     }
 }
+// One source-over operation per winning property. A fade of zero means
+// opaque. 51000 preserves both byte alpha and three decimal places.
+const SCALE: u64 = 51000;
+const COLORS: u64 = (1u64 << 48) - 1;
+const BACK: u64 = BG | (RGB << 24);
+const LOW: u64 = 65535;
+const HIGH: u64 = LOW << 16;
+
+// Store the two original colors per open element, before compositing.
+// The 24 aligned words contain RGB, RGB and the foreground fade. The
+// next 48 bytes hold background fades. Both end before the first rule.
+// A child can thus inherit translucent text over a different background.
+const SOURCES_RGB: u64 = CACHE + 1792;
+const BACK_FADES: u64 = SOURCES_RGB + 24 * 8;
+struct Paint {
+    style: u64,
+    fades: u64,
+}
+fn over(ink: u64, base: u64, fade: u64) -> u64 {
+    if fade == 0 {
+        return ink;
+    }
+    if fade == SCALE {
+        return base;
+    }
+    let mut shift = 0u64;
+    let mut out = 0u64;
+    while shift < 24 {
+        let a = (ink >> shift) & 255;
+        let b = (base >> shift) & 255;
+        let c = div(a * (SCALE - fade) + b * fade + (SCALE >> 1), SCALE);
+        out = out | (c << shift);
+        shift = shift + 8;
+    }
+    out
+}
+impl Paint {
+    fn parent(ui: &App, depth: u64, inherited: u64) -> Paint {
+        if depth < 2 {
+            return Paint {
+                style: inherited,
+                fades: SCALE << 16,
+            };
+        }
+        let raw = get(ui.d + SOURCES_RGB + (depth - 2) * 8);
+        let back = ui.d + BACK_FADES + (depth - 2) * 2;
+        Paint {
+            style: merge(inherited, COLORS, raw),
+            fades: (raw >> 48) | (byte(back) << 16) | (byte(back + 1) << 24),
+        }
+    }
+    fn cascade(&mut self, mask: u64, value: u64, meta: u64, parent: &Paint) {
+        let mut copied = meta & (ALL - COLORS);
+        if mask & FG != 0 {
+            let from = if copied & FG != 0 {
+                copied = copied | RGB;
+                parent.fades
+            } else {
+                meta
+            };
+            self.fades = merge(self.fades, LOW, from);
+        }
+        if mask & BG != 0 {
+            let from = if copied & BG != 0 {
+                copied = copied | (RGB << 24);
+                parent.fades
+            } else {
+                meta
+            };
+            self.fades = merge(self.fades, HIGH, from);
+        }
+        self.style = merge(self.style, mask, merge(value, copied, parent.style));
+    }
+    fn finish(&self, ui: &App, depth: u64, inherited: u64, tag: u64, n: u64) -> u64 {
+        let at = ui.d + SOURCES_RGB + (depth - 1) * 8;
+        let back = ui.d + BACK_FADES + (depth - 1) * 2;
+        set(at, (self.style & COLORS) | (self.fades << 48));
+        put(back, self.fades >> 16);
+        put(back + 1, self.fades >> 24);
+        let mut style = self.style;
+        let mut paper = if inherited & BG == 0 {
+            INK
+        } else {
+            (inherited >> 24) & RGB
+        };
+        let fade = self.fades >> 16;
+        if style & BG == 0 || fade == SCALE {
+            style = merge(style, BACK, inherited);
+        } else {
+            paper = over((style >> 24) & RGB, paper, fade);
+            style = merge(style, BACK, BG | (paper << 24));
+        }
+        let text = self.fades & LOW;
+        if style & FG != 0 && text != 0 {
+            // Native controls may draw several different default fills.
+            // Leave their text color to the native painter in that case.
+            if style & BG == 0
+                && (eq(tag, n, ptr!(b"button\0"))
+                    || eq(tag, n, ptr!(b"input\0"))
+                    || eq(tag, n, ptr!(b"select\0")))
+            {
+                style = style & (ALL - (FG | RGB));
+            } else {
+                style = merge(style, RGB, over(style & RGB, paper, text));
+            }
+        }
+        style | (inherited & HIDDEN)
+    }
+}
 pub(super) fn apply(
     ui: &App,
     tag: u64,
@@ -300,7 +409,8 @@ pub(super) fn apply(
     depth: u64,
 ) -> u64 {
     let inherited = style;
-    style = style & (ALL - BOX);
+    let parent = Paint::parent(ui, depth, inherited);
+    style = parent.style & (ALL - (BOX | BACK));
     geometry::clear(geometry::CURRENT);
     if eq(tag, n, ptr!(b"pre\0")) {
         style = style | PRE;
@@ -338,6 +448,10 @@ pub(super) fn apply(
             style = style & (ALL - ALIGN);
         }
     }
+    let mut paint = Paint {
+        style,
+        fades: (parent.fades & LOW) | (SCALE << 16),
+    };
     let count = get(ui.d + CACHE);
     let mut important = 0u64;
     if count > 0 {
@@ -356,8 +470,7 @@ pub(super) fn apply(
                 geometry::cascade(index);
                 let priority = get(rec + 32);
                 let mask = get(rec + 16) & ((ALL - important) | priority);
-                let value = merge(get(rec + 24), get(rec + 40), inherited);
-                style = merge(style, mask, value);
+                paint.cascade(mask, get(rec + 24), get(rec + 40), &parent);
                 important = important | priority;
             }
         }
@@ -366,12 +479,12 @@ pub(super) fn apply(
     if inline != 0 {
         let p = body + (inline & 0xfffff);
         let dst = ui.d + TEMP;
-        let parents = values::properties(ui, dst, p, p + (inline >> 20), false);
+        let meta = values::properties(ui, dst, p, p + (inline >> 20), false);
         geometry::cascade(COUNT);
         let mask = get(dst) & ((ALL - important) | get(dst + 16));
-        style = merge(style, mask, merge(get(dst + 8), parents, inherited));
+        paint.cascade(mask, get(dst + 8), meta, &parent);
     }
-    style | (inherited & HIDDEN)
+    paint.finish(ui, depth, inherited, tag, n)
 }
 // Void elements count as siblings but can never own the next tag.
 // br and hr also have dedicated line-layout behavior in the caller.

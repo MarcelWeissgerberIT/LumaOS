@@ -46,7 +46,7 @@ POST_BLOCKED = '''<form method=post action="https://10.0.2.2:1/other"><input typ
 <button>Too large</button></form>
 <form method=post enctype="multipart/form-data"><button>Upload</button></form>
 <form method=get><input type=password name=p></form>
-<form method=post><button formaction="/override">Override</button></form>'''
+<form method=post><button formaction="https://10.0.2.2:1/override">Override</button></form>'''
 OK = 'BROWSER HTTP status=0xc8 '
 
 

@@ -365,14 +365,16 @@ pub(super) fn authorize(slot: u64) -> Page {
         return blocked();
     }
     save(f + STATE_LEN, n);
+    // WEB_AUTHORIZE describes the approval action. The wire method of the
+    // reviewed request is GET, with provider-specific redirect checks.
+    save(slot + METHOD, 0);
     let page = download(p, size, slot + BODY, true);
     vault::clear(p, net::AUTH_URL);
     page
 }
-// A provider may use multiple pages before completing sign-in. A 302
-// or 303 starts a fresh GET and never forwards a form body. The callback
-// is the sole exception to the provider origin and is single-use.
-pub(super) fn finish(slot: u64) -> Page {
+// A 302 or 303 can end a provider POST. A method-preserving redirect
+// requires an existing GET and can never authorize a cross-origin return.
+pub(super) fn finish(slot: u64, mut status: u64) -> Page {
     let f = slot + FLOW;
     let p = f + REDIRECT;
     let k = at(f + CALLBACK_LEN);
@@ -385,12 +387,19 @@ pub(super) fn finish(slot: u64) -> Page {
         if at(f + EXPIRES) <= net::time() || at(CANCEL) != 0 {
             return blocked();
         }
-        n = net::location(p);
+        let ordinary = status == 302 || status == 303;
+        if !ordinary && (at(slot + METHOD) != 0 || !net::redirect_status(status)) {
+            return blocked();
+        }
+        n = net::navigation_location(p);
         if k == 0 || n == 0 || until(p, p + n, 35) != p + n {
             return blocked();
         }
         if k < n && get(p + k) == delimiter && same(p, callback, k) {
-            break;
+            if ordinary {
+                break;
+            }
+            return blocked();
         }
         let path = until(p, p + n, 63) - p;
         if automatic >= 4
@@ -406,10 +415,15 @@ pub(super) fn finish(slot: u64) -> Page {
         automatic = automatic + 1;
         vault::copy(slot + URL, p, path);
         save(slot + SIZE, path);
+        // A successful POST has already been wiped by the loader. Mark
+        // this step as a GET before parsing any subsequent response.
+        save(slot + METHOD, 0);
+        save(slot + PAYLOAD, 0);
         say!(b"ZUNDER OAUTH STEP\r\n\0");
         let page = download(p, n, slot + BODY, true);
         vault::clear(p, net::AUTH_URL);
-        if page.status != 302 && page.status != 303 {
+        status = page.status;
+        if !net::redirect_status(status) {
             return page;
         }
     }

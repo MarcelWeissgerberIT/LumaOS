@@ -2,6 +2,9 @@
 //! priority bits. A grid track list is a single property in the cascade.
 use super::*;
 
+#[path = "math.rs"]
+mod math;
+
 pub(crate) const X_GAP: u64 = 0;
 pub(crate) const Y_GAP: u64 = 1;
 pub(crate) const WRAP: u64 = 2;
@@ -165,6 +168,12 @@ fn size(p: u64, n: u64) -> u64 {
     if eq(p, n, ptr!(b"auto\0")) {
         return AUTO;
     }
+    if n > 4 && byte(p + n - 1) == 41 {
+        return math::parse(p, n);
+    }
+    scalar(p, n)
+}
+fn scalar(p: u64, n: u64) -> u64 {
     if n > 1 && byte(p + n - 1) == 37 {
         let v = number(p, n - 1);
         if v <= 100 {
@@ -179,6 +188,8 @@ pub(crate) fn dimension(raw: u64, space: u64) -> u64 {
         space
     } else if raw & FR != 0 {
         div(space * (raw & 32767), 100)
+    } else if raw > 4096 {
+        math::resolve(raw, space)
     } else {
         min(raw, space)
     }
@@ -461,7 +472,7 @@ pub(super) fn parse(key: u64, n: u64, p: u64, len: u64, priority: bool) {
         };
         assign(TEMP, MAX_W, v, priority);
     } else if eq(key, n, ptr!(b"min-width\0")) || eq(key, n, ptr!(b"min-inline-size\0")) {
-        assign(TEMP, MIN_W, px(p, len), priority);
+        assign(TEMP, MIN_W, size(p, len), priority);
     } else if eq(key, n, ptr!(b"min-height\0")) || eq(key, n, ptr!(b"height\0")) {
         assign(TEMP, MIN_H, px(p, len), priority);
     } else if eq(key, n, ptr!(b"flex-basis\0")) {

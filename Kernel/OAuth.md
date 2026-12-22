@@ -1,10 +1,10 @@
-# OAuth-Anmeldung in Zunder 0.10.12
+# OAuth-Anmeldung in Zunder 0.10.13
 
 [English](#english) · [Browser bedienen](Browser.md) · [Sitzungen](Sessions.md)
 
 Zunder unterstützt einen OAuth-2.0-Ablauf für Web-Apps mit eigenem Server. Der Browser öffnet die Anmeldeseite eines zweiten HTTPS-Dienstes. Der Server der Web-App tauscht den Autorisierungscode mit PKCE ein, liest das freigegebene Profil und richtet eine lokale Sitzung ein. OAuth regelt die Freigabe. Die Zuordnung zu einem Benutzerkonto ist Aufgabe der Web-App. Zunder prüft keine OpenID-Connect-ID-Tokens.
 
-**Neu in 0.10.12** kann die Web-App nach dem geprüften OAuth-Rücksprung über HTTP 301, 307 und 308 zu ihrem Dashboard weiterleiten. Zunder löst auch relative Pfade und reine Abfragen innerhalb derselben HTTPS-Herkunft auf. Jede Anfrage benötigt in Zunder eine neue Bestätigung. Die Anmeldung bei den öffentlichen Diensten bleibt offen. Verwende für Tests nur Wegwerfkonten. Eine unabhängige Sicherheitsprüfung steht aus.
+**Neu in 0.10.13** kann der Anbieter zwischen Anmeldung, Kontoauswahl und Zustimmung auch relative Ziele verwenden. Zunder löst Pfade und reine Abfragen innerhalb derselben HTTPS-Herkunft auf. Bei einem GET folgt er dort auch HTTP 301, 307 und 308. Ein bestätigtes Formular sendet er nur einmal. Die Anmeldung bei den öffentlichen Diensten bleibt offen. Verwende für Tests nur Wegwerfkonten. Eine unabhängige Sicherheitsprüfung steht aus.
 
 ## Anmeldung im Desktop
 
@@ -49,9 +49,24 @@ Der [Browserdienst](browser/loader.rs) reserviert im Kernel einen zeitlich begre
 | Autorisierung | Je einmal `response_type=code`, `client_id`, `redirect_uri`, `state`, `code_challenge` und `code_challenge_method=S256`. Optional sind `scope` und `nonce`. Für Google darf `nonce` zusätzlich Standard-Base64 mit kodiertem Pluszeichen und abschließendem Padding verwenden. Für diese Form gelten 16 bis 512 Zeichen. Der App-Server prüft den Wert im [ID-Token](https://openid.net/specs/openid-connect-core-1_0.html#IDTokenValidation), sofern er OpenID Connect nutzt. |
 | Adressen | Die Rücksprungadresse gehört zur ursprünglichen HTTPS-Herkunft einschließlich Port. Beide Endpunkte benötigen absolute Pfade ohne Fragment, kodierte Pfadzeichen oder Punktsegmente. Bei der Rücksprungadresse sind feste Parameter für die Zuordnung innerhalb der Web-App möglich. |
 | Werte | `state` umfasst nach dem Dekodieren 16 bis 1.024 ASCII-Zeichen. Für Code, Client-ID und Zustandswert sind Buchstaben, Ziffern und `-._~` zulässig. Google-Codes dürfen auch `/` enthalten. Für `state` akzeptiert Zunder zusätzlich `/` und `%2B` sowie bis zu zwei abschließende `=`. Der dekodierte Wert muss beim Rücksprung bytegenau übereinstimmen. Die S256-Challenge besteht aus 43 Base64url-Zeichen. Die Anwendung erzeugt den Zufallswert und verwahrt den PKCE-Verifier. |
-| Anbieter | Ein Link, ein GET-Formular oder ein bestätigter POST innerhalb derselben HTTPS-Herkunft kann die Anmeldung fortsetzen. Bis zu vier automatische 302/303-Schritte pro Aktion und insgesamt höchstens 16 dieser Schritte sind zulässig. Sie starten jeweils einen GET und dürfen auch auf einen Pfad ab dem Stammverzeichnis der Website zeigen. Die Freigabe wechselt mit dem Dokument und läuft nach zehn Minuten ab. |
+| Anbieter | Ein Link, ein GET-Formular oder ein bestätigter POST innerhalb derselben HTTPS-Herkunft kann die Anmeldung fortsetzen. Auf GET dürfen 301, 302, 303, 307 und 308 folgen, auf POST nur 302 und 303. Jeder automatische Schritt startet einen GET. Höchstens vier Schritte je Aktion und 16 insgesamt sind zulässig. Die Freigabe wechselt mit dem Dokument und läuft nach zehn Minuten ab. |
 | Rücksprung | Status 302 oder 303 mit der exakt vereinbarten Rücksprungadresse, passendem `state` und entweder `code` oder einem unterstützten `error`. Zunder verbraucht die Freigabe vor dem einmaligen GET. Es folgt kein erneutes Senden der Formularwerte. |
 | Abschluss | Die Web-App prüft den Vorgang selbst, löst den Code beim Anbieter ein und kann ein HTTPS-Sitzungscookie setzen. Erlaubt ist eine direkte Antwort oder eine Kette von höchstens vier Weiterleitungen mit Status 301, 302, 303, 307 oder 308 innerhalb der ursprünglichen HTTPS-Herkunft der Web-App. Jeder Folgeschritt sendet einen GET. Anmeldedaten aus dem Formular werden dabei nicht erneut gesendet. |
+
+### Vom Anmelden zur Zustimmung
+
+Bei [relativen Zielen](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.4.1) ist die letzte Anfrage an den Anbieter die Basis. Ein Pfad ohne führenden Schrägstrich beginnt im selben Verzeichnis. Ein Ziel mit `?` ersetzt die Abfrage auf demselben Pfad. Die lokalen Google- und GitHub-Tests verwenden diese Folge.
+
+| Anfrage beim Anbieter | Antwort | Ziel im Location-Header | Nächster GET |
+| --- | --- | --- | --- |
+| POST `/login` | 303 | `accounts?step=signed-in` | `/accounts?step=signed-in` |
+| GET `/accounts?step=signed-in` | 301 | `accounts` | `/accounts` |
+| GET `/accounts/select?account=studio` nach bestätigter Kontowahl | 307 | `approval?step=selected` | `/accounts/approval?step=selected` |
+| GET `/accounts/approval?step=selected` | 308 | `?continue=…` | `/accounts/approval?continue=…` |
+
+Die Testdienste erwarten beim letzten Schritt eine aufgelöste Adresse von genau 2.048 Byte. In Adressleiste und Verlauf erscheint bei der automatischen Weiterleitung nur das Ziel bis zum Fragezeichen. Punktsegmente, Fragmente und Adressen mit `//` am Anfang sind ausgeschlossen. Als einziger Wechsel zur Web-App ist der geprüfte Rücksprung mit 302 oder 303 zulässig.
+
+Bei [307 und 308](https://www.rfc-editor.org/rfc/rfc9110.html#section-15.4.8) muss die HTTP-Methode erhalten bleiben. Zunder beendet den Vorgang, wenn der Anbieter damit auf einen POST antwortet. Die lokalen Tests prüfen für beide Antworten, dass nach dem bestätigten POST keine weitere Anfrage eintrifft. Sie prüfen außerdem, dass ein Rücksprung mit 308 und ein auf 2.049 Byte aufgelöstes Ziel blockiert werden.
 
 ### Rücksprung mit festen Parametern
 
@@ -64,7 +79,7 @@ Eine Web-App kann etwa `https://studio.example/callback?provider=github&tenant=s
 
 ### Weiter zum Dashboard
 
-Einige Server verwenden [307 und 308](https://nextjs.org/docs/app/api-reference/functions/redirect#why-does-redirect-use-307-and-308), um die HTTP-Methode beizubehalten. Zunder verarbeitet diese Statuscodes hier erst beim GET der Web-App. Die Freigabe für den Anbieter ist dann bereits verbraucht. Ein POST zur Anmeldung oder Zustimmung wird bei 307 oder 308 nie wiederholt.
+Beim GET der Web-App ist die Freigabe für den Anbieter bereits verbraucht. Die Web-App kann nun ihrerseits [307 und 308](https://nextjs.org/docs/app/api-reference/functions/redirect#why-does-redirect-use-307-and-308) verwenden, um zu ihrem Dashboard weiterzuleiten.
 
 Nach dem einmaligen GET auf `https://studio.example/site/auth` mit dem Ergebnis der Anmeldung kann die App beispielsweise so weiterleiten.
 
@@ -125,7 +140,9 @@ Die Testseiten sind vereinfachte Formulare. Die Originalseiten, echte Passkeys b
 
 This preview supports a server-backed OAuth 2.0 authorization code flow with PKCE S256. Open the app's HTTPS start URL, check both endpoints in the browser dialog, then press **Enter** to visit the provider or **Esc** to cancel. The provider may show an ordinary same-origin HTTPS login form. Zunder checks the exact callback and matching state before a single return GET. The application server redeems the code and identifies the account from the authorized profile. The browser does not implement an OpenID Connect relying party.
 
-Zunder recognizes the Google and GitHub endpoints above with the default HTTPS port omitted or explicitly written as `:443`. For Google, Zunder also accepts clients that explicitly request the default code response format [`response_mode=query`](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html#ResponseModes). Fragment and form-post responses are unsupported. A confirmed form POST to the app can open a separate OAuth review. Same-origin account selection via GET and consent via POST retain the original one-time return permission. Zunder permits four automatic HTTPS 302/303 steps per action and sixteen in total before returning to the app. Each step uses a fresh GET. The address bar accepts 512 bytes. Private redirect URLs can contain up to 2,048 bytes including the query. A flow expires after ten minutes. Each same-origin HTTPS Fetch GET or POST needs separate approval.
+Zunder recognizes the Google and GitHub endpoints above with the default HTTPS port omitted or explicitly written as `:443`. For Google, Zunder also accepts clients that explicitly request the default code response format [`response_mode=query`](https://openid.net/specs/oauth-v2-multiple-response-types-1_0.html#ResponseModes). Fragment and form-post responses are unsupported. A confirmed form POST to the app can open a separate OAuth review. Same-origin account selection via GET and consent via POST retain the original one-time return permission. Zunder permits four automatic HTTPS steps per action and sixteen in total before returning to the app. Each step uses a fresh GET. The address bar accepts 512 bytes. Private redirect URLs can contain up to 2,048 bytes including the query. A flow expires after ten minutes. Each same-origin HTTPS Fetch GET or POST needs separate approval.
+
+In **0.10.13**, Zunder resolves [relative references](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.4.1) on the provider's original HTTPS origin. A GET can follow 301, 302, 303, 307 or 308. After a confirmed POST only 302 and 303 can start a fresh GET. In the two local provider tests, the login POST leads to `accounts?step=signed-in` and then `accounts`. After the user confirms an account choice, a 307 to `approval?step=selected` changes the path. A 308 to `?continue=…` replaces its query. The resulting URL is exactly 2,048 bytes. Only the path and origin are shown. Dot segments, fragments and network-path references starting with `//` are rejected. The callback still requires 302 or 303. Separate guest tests reject a 308 callback and a 2,049-byte target and verify that neither 307 nor 308 triggers another request after a provider POST.
 
 Zunder checks all 16 to 1,024 decoded ASCII characters of `state` on both success and failure. Escaped Base64 values can include `%2B`, `/` and up to two trailing padding characters. The 2,048-byte limit applies to the complete encoded URL, including nested redirects. Google requests can also carry a standard Base64 `nonce` of 16 to 512 characters. The app server remains responsible for validating ID tokens and nonces. All seven [standard authorization errors](https://www.rfc-editor.org/rfc/rfc6749.html#section-4.1.2.1) require the original callback and state. Zunder never retries automatically.
 
@@ -135,6 +152,6 @@ The local issuer still has an approved session. A new review in Zunder precedes 
 
 Zunder accepts each of `provider`, `tenant`, `locale` and `connection` once as a fixed callback parameter. Registered callbacks may also use one of `loginSocial` and `authclient`, as in `/wp-login.php?loginSocial=google` or `/site/auth?authclient=github`. Its value must match the reviewed provider. The tests cover these URL formats with synthetic pages. They do not run the WordPress or Yii integrations. Neither key can be combined with `provider` or `connection`. The original query must be preserved byte for byte ahead of the OAuth response. After returning, Zunder can follow up to four additional same-origin application redirects with only `provider`, `tenant`, `locale` or `connection` as query parameters. Query values stay out of the address bar and history.
 
-In **0.10.12**, Zunder starts a fresh application GET after consuming the one-time authorization. Within the four-step limit it accepts HTTP 301, 302, 303, 307 and 308 for this GET. The first local login follows [framework-style redirects](https://nextjs.org/docs/app/api-reference/functions/redirect) through a path-relative `finish?tenant=studio`, a replacement query `?locale=de` and a root-relative `/dashboard`. The repeat login checks 303 and 302. Each resolved target must be on the original HTTPS origin, at most 512 bytes, with no dot segments, fragments or grant parameters. Provider redirects and the single return to the app still require 302 or 303. Zunder never replays a login or consent POST.
+After consuming the one-time authorization, Zunder starts a fresh application GET. Within the four-step limit it accepts HTTP 301, 302, 303, 307 and 308 for this GET. The first local login follows [framework-style redirects](https://nextjs.org/docs/app/api-reference/functions/redirect) through a path-relative `finish?tenant=studio`, a replacement query `?locale=de` and a root-relative `/dashboard`. The repeat login checks 303 and 302. Each resolved target must be on the original HTTPS origin, at most 512 bytes, with no dot segments, fragments or grant parameters. Zunder never replays a login or consent POST.
 
 Real provider tests require registered clients on the app server, interactive sign-in, consent and verified profile retrieval. Complex scripts, unsupported WebAuthn options and additional origins may prevent completion. No system browser or macOS login service is involved. Sign out on the sites before clearing the shared cookie store with **Ctrl+K**.

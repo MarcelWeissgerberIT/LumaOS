@@ -144,7 +144,9 @@ pub const WEB_FETCH_TYPE: u64 = 352;
 pub const WEB_FORM_FOCUS: u64 = 360;
 pub const WEB_PIXELS: u64 = 20;
 pub const WEB_LAYOUT: u64 = WEB_EXTRA + 3 * WEB_SLOT;
-pub const WEB_SAVED: u64 = WEB_LAYOUT + 8;
+// One shared page of compiled CSS expressions for the active document.
+pub const WEB_MATH: u64 = WEB_LAYOUT + 8;
+pub const WEB_SAVED: u64 = WEB_MATH + 1;
 pub const WEB_BUFFER: u64 = WEB_SAVED + 3 * (DOCUMENT_LIMIT >> 12);
 pub const WEB_FETCH_API: u64 = 74;
 pub const WEB_AUTHORIZE: u64 = 75;

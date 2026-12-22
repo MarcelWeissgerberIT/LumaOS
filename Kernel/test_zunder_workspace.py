@@ -81,6 +81,36 @@ footer { background:#fae3c9; width:280px; margin-inline:auto 14px }
 <footer>Outside</footer>"""
 
 
+SIZING = b"""<style>
+:root { --column:clamp(280px, calc(100% - 3rem), 640px) }
+main { width:var(--column); margin-inline:auto }
+p { background:#e9e3fc }
+section { display:grid; width:min(90%, 32em); margin-inline:auto; grid-template-columns:1fr }
+article { background:#fae3c9 }
+form { width:max(340px, 60%); margin-inline:auto }
+select { background:#dbe5ed; width:calc(100% - 12px) }
+footer { width:calc(260px + 40px); width:calc(100%-5px); width:clamp(1px, 3em);
+         margin-left:auto; background:#daf2ea }
+</style><main><p>Width bound</p><section><article>Grid</article></section>
+<form><select name=team><option>Workspace</option></select></form></main>
+<footer>Fallback</footer>"""
+
+
+def sizing(vm, width):
+    boxes = wait_boxes(vm, ['e9e3fc', 'fae3c9', 'dbe5ed', 'daf2ea'], width)
+    column = min(640, width - 48)
+    grid = min(column * 90 // 100, 512)
+    form = max(340, column * 60 // 100)
+    expected = []
+    for span in (column, grid, form):
+        x = 394 + (width - column) // 2 + (column - span) // 2
+        expected.append((x, x + span - 1))
+    start, end = expected[2]
+    expected[2] = (start + 1, end - 13)
+    expected.append((394 + width - 300, 394 + width - 1))
+    require([(box[0], box[2]) for box in boxes] == expected, (boxes, expected))
+
+
 def check(vm, server, screen):
     PAGES['/board'] = BOARD
     toggle(vm, 'ONLINE')
@@ -123,6 +153,14 @@ def check(vm, server, screen):
     require([(box[0], box[2]) for box in boxes] ==
             [(414, 913), (446, 805), (415, 712), (650, 929)], boxes)
     print('WORKSPACE PASS | fixed margins, grid minimum, select cap, parent restoration')
+    PAGES['/sizing'] = SIZING
+    load(vm, f'http://10.0.2.2:{server.server_port}/sizing', OK)
+    sizing(vm, 550)
+    desktop.expect_event(vm, lambda: vm.drag(962, 667, 1214, 667), 'WM RESIZE w=')
+    time.sleep(.25)
+    sizing(vm, 802)
+    require(server.paths == ['/board', '/bounds', '/sizing'], server.paths)
+    print('WORKSPACE PASS | min, max, clamp, calc, invalid fallback, resize without reload')
 
 
 if __name__ == '__main__':

@@ -84,6 +84,19 @@ const primary=https.createServer(options,(req,res)=>{
     if(!post && url==='/filter?view=Both+teams'){
       log('filtered'); return send(200,'<p>Ready</p>');
     }
+    if(!post && url==='/access/challenge'){
+      log('challenge');
+      return send(200,'<form method=post action="/unused"><input type=hidden name=proof value=sample>'+
+        '<input type=tel name=pin autocomplete=one-time-code minlength=6 maxlength=6 required>'+
+        '<button formaction="verify?flow=web&amp;step=2" name=choice value=primary>Confirm</button>'+
+        '<input type=submit formaction="/alternate" name=choice value=backup></form>');
+    }
+    if(post && url==='/access/verify?flow=web&step=2' && data==='proof=sample&pin=067521&choice=primary'){
+      log('confirmed'); return send(200,'<p>Ready</p>');
+    }
+    if(post && url==='/alternate' && data==='proof=sample&pin=126771&choice=backup'){
+      log('alternate'); return send(200,'<p>Ready</p>');
+    }
     if(!post && url==='/steps'){
       log('start steps');
       return send(200,'<form method=post action="/identify?ui&#x3d;compact&#38;lang&#61;de">'+
@@ -325,6 +338,33 @@ def exercise(tmp, vm, origin, peer, screens):
     expect(lambda: vm.key('ret'))
     require(events()[-2:] == ['chosen', 'filtered'], events())
     print('SELECT PASS | required, skipped options, arrows, POST, wrap, reset and GET')
+    visit('/access/challenge')
+    wait_color(vm, 755, 265, 'f6f9fa')
+    vm.click(437, 270)
+    vm.type('06752')
+    vm.key('ret')
+    vm._move(1110, 488)
+    wait_color(vm, 394, 270, 'ab442a')
+    vm.type('1')
+    vm.key('ret')
+    confirm()
+    first_review = desktop.crop(desktop.capture(vm), 398, 267, 654, 26)
+    require(events()[-1] == 'challenge', 'Implicit POST before confirmation')
+    expect(lambda: vm.key('ret'))
+    require(events()[-2:] == ['challenge', 'confirmed'], events())
+    visit('/access/challenge')
+    wait_color(vm, 755, 265, 'f6f9fa')
+    vm.click(430, 268)
+    vm.type('126771')
+    vm.click(430, 366)
+    confirm()
+    require(first_review != desktop.crop(desktop.capture(vm), 398, 267, 654, 26),
+            'Two independent submitters displayed the same target')
+    require(events()[-1] == 'challenge', 'Explicit POST before confirmation')
+    expect(lambda: vm.key('ret'))
+    require(events()[-2:] == ['challenge', 'alternate'], events())
+    require(all(pin not in vm.log() for pin in ('067521', '126771')), 'OTP on UART')
+    print('SUBMIT PASS | short code, first button on Enter, reviewed same-origin paths, selected value')
     visit('/incomplete')
     wait_color(vm, 407, 270, '006e65')
     vm.click(420, 270)

@@ -32,6 +32,7 @@ const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
 const INLINE_FUNCTION: u64 = FUNCTION + 16 * 48; // 4 * 48, synchronous array calls
 const META: u64 = INLINE_FUNCTION + 4 * 48; // 16 * 16, tag and class
 const CLASS_STATE: u64 = META + 16 * 16; // bit 0: refresh styles, bit 1: overrides active
+const DATA_KEY: u64 = CLASS_STATE + 8; // 65 bytes, normalized attribute name plus NUL
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
@@ -59,6 +60,7 @@ const SUSPENDED: u64 = PROMISED + 2;
 const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
 const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
+const DATASET: u64 = NODE + (1u64 << 58);
 const CLASS_LIST: u64 = NODE + (1u64 << 59);
 const NODE_LIST: u64 = NODE + (1u64 << 60);
 const STR: u64 = 1u64 << 62;
@@ -82,6 +84,9 @@ const CLASS_ADD: u64 = 1;
 const CLASS_REMOVE: u64 = 2;
 const CLASS_TOGGLE: u64 = 3;
 const CLASS_CONTAINS: u64 = 4;
+fn dataset(v: u64) -> bool {
+    v >= DATASET && v < DATASET + 16
+}
 fn class_list(v: u64) -> bool {
     v >= CLASS_LIST && v < CLASS_LIST + 16
 }

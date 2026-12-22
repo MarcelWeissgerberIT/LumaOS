@@ -24,6 +24,7 @@ const https=require('node:https'), crypto=require('node:crypto'), fs=require('no
 const input=require('node:readline').createInterface({input:process.stdin});
 const client='nordlicht', badStateClient='nordlicht-negative', duplicateClient='nordlicht-duplicate';
 const pickerClient='nordlicht-picker', denyClient='nordlicht-denied', mixedClient='nordlicht-mixed';
+const probes=['/post307','/post308','/return308','/limit'];
 const formType='application/x-www-form-urlencoded';
 const loopback='127.0.0.1';
 const tls={
@@ -168,6 +169,25 @@ function provider(account){
       event('cycle');
       return send(res,302,'',{Location:'/cycle'});
     }
+    if(!fixtureClient && probes.includes(url.pathname)){
+      if(req.method==='GET'){
+        check(url.searchParams.get('redirect_uri')===callback);
+        event('probe');
+        if(url.pathname==='/return308'){
+          const query=new URLSearchParams({error:'access_denied',state:url.searchParams.get('state')});
+          return send(res,308,'',{Location:callback+'?'+query});
+        }
+        if(url.pathname==='/limit'){
+          const length=2049-providerOrigin.length-url.pathname.length;
+          return send(res,307,'',{Location:'?step='.padEnd(length,'x')});
+        }
+        return send(res,200,'<form method="post" action="'+url.pathname+'">'+
+          '<button name="review" value="once">OK</button></form>');
+      }
+      check(req.headers.origin===providerOrigin && exact(body,['review']) && body.get('review')==='once');
+      event('one post');
+      return send(res,req.url==='/post307'?307:308,'',{Location:'/unused'});
+    }
     if(req.method==='GET' && url.pathname===authorizePath){
       const q=url.searchParams;
       const repeat=fixtureClient && req.headers.host===account.fixture+':443';
@@ -250,7 +270,8 @@ function provider(account){
       forms.get(id).continuation=continuation;
       const redirect=signInPath()+'?'+new URLSearchParams({[continueKey()]:continuation});
       check(redirect.length>512 && redirect.length+providerOrigin.length<=2048);
-      return send(res,302,'',{Location:redirect,'Set-Cookie':cookie('__Host-provider',id)});
+      // The reviewed authorization is a GET, even at the first response.
+      return send(res,fixtureClient?307:302,'',{Location:redirect,'Set-Cookie':cookie('__Host-provider',id)});
     }
     if(req.method==='GET' && url.pathname===signInPath()){
       const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
@@ -265,6 +286,12 @@ function provider(account){
           '<button>Anmelden</button></form>';
       return send(res,200,html,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
     }
+    if(req.method==='GET' && req.url==='/accounts?step=signed-in'){
+      const pending=forms.get(cookieId(req,'__Host-provider'));
+      check(fixtureClient && pending && pending.authenticated);
+      event('handoff');
+      return send(res,301,'',{Location:'accounts'});
+    }
     if(req.method==='GET' && req.url==='/accounts'){
       const pending=forms.get(cookieId(req,'__Host-provider'));
       check(fixtureClient && pending && pending.authenticated);
@@ -277,11 +304,22 @@ function provider(account){
             (!fixtureClient || pending.authenticated));
       event('select');
       pending.selected=random(480);
+      if(fixtureClient)return send(res,307,'',{Location:'approval?step=selected'});
       return send(res,302,'',{Location:'/consent?continue='+pending.selected});
     }
-    if(req.method==='GET' && url.pathname==='/consent'){
+    if(req.method==='GET' && req.url==='/accounts/approval?step=selected'){
       const pending=forms.get(cookieId(req,'__Host-provider'));
-      check(pending && pending.selected && pending.selected===url.searchParams.get('continue'));
+      check(fixtureClient && pending && pending.authenticated && pending.selected);
+      event('decision');
+      // Exactly 2,048 bytes after replacing the query on the new path.
+      const base=providerOrigin+url.pathname+'?continue=';
+      pending.selected=pending.selected.padEnd(2048-base.length,'x');
+      return send(res,308,'',{Location:'?continue='+pending.selected});
+    }
+    if(req.method==='GET' && url.pathname===(fixtureClient?'/accounts/approval':'/consent')){
+      const pending=forms.get(cookieId(req,'__Host-provider'));
+      check(pending && pending.selected && exact(url.searchParams,['continue']) &&
+            pending.selected===url.searchParams.get('continue') && (!fixtureClient || url.href.length===2048));
       event('consent');
       return send(res,200,'<title>Nordlicht ID</title><form method="post" action="'+consentPath+'">'+
         '<input type="hidden" name="authenticity_token" value="'+pending.csrf+'">'+
@@ -316,7 +354,7 @@ function provider(account){
         form.authenticated=true;
         form.csrf=random();
         event('signed in');
-        return send(res,303,'',{Location:'/accounts'});
+        return send(res,303,'',{Location:'accounts?step=signed-in'});
       }
     }
     forms.delete(id);
@@ -405,7 +443,8 @@ function application(){
     }else check(req.method==='GET');
     const repeat=fixtureClient && req.url==='/resume';
     const mismatch=fixtureClient && req.url==='/mismatch';
-    if(repeat || mismatch || ['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
+    if(repeat || mismatch || probes.includes(req.url) ||
+       ['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
         '/google','/github','/bad-option','/wrong-endpoint','/cycle','/start-post','/deny','/mixed'].includes(req.url)){
       check(!req.headers.cookie);
       const id=random(), verifier=random();
@@ -455,8 +494,8 @@ function application(){
         query.set('login','studio');
         query.set('allow_signup',req.url==='/github'?'false':'maybe');
         query.set('prompt','select_account');
-      }else if(req.url==='/cycle'){
-        target=providerOrigin+'/cycle';
+      }else if(req.url==='/cycle' || probes.includes(req.url)){
+        target=providerOrigin+req.url;
       }
       if(google)query.set('response_mode','query');
       event('start');
@@ -593,7 +632,7 @@ input.once('line',line=>{
   input.once('line',()=>{
     const uart=fs.readFileSync('uart.log','utf8');
     const clean=![...privateValues].some(value=>uart.includes(value)) &&
-      !/code_challenge=|code_verifier=|[?&](code|state)=|__Host-|password=/.test(uart);
+      !/code_challenge=|code_verifier=|[?&](code|state|continue|return_to|step)=|__Host-|password=/.test(uart);
     console.log(clean?'clean':'sensitive');
   });
 });
@@ -656,8 +695,14 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
             if marker in report:
                 return report
             queued = report.partition('ZUNDER QUEUED')[2]
-            if marker.startswith('BROWSER HTTP') and 'BROWSER HTTP status=' in queued and ' bytes=' in queued:
-                raise RuntimeError(f'Unexpected HTTP result waiting for {marker}')
+            # UART reads can split one line across polls. Accept only the
+            # status field of a complete result, never print the raw log.
+            raw, complete, _ = queued.partition('BROWSER HTTP status=')[2].partition(' bytes=')
+            if marker.startswith('BROWSER HTTP') and complete:
+                status_code = (int(raw, 16) if raw.startswith('0x') and 2 < len(raw) <= 5
+                               and all(ch in '0123456789abcdef' for ch in raw[2:]) else 'unknown')
+                raise RuntimeError(f'Unexpected status {status_code} waiting for {marker} '
+                                   f'after {queued.count("ZUNDER OAUTH STEP")} provider steps')
             progress = (sum(report.count(code) for code in (
                 'ZUNDER QUEUED', 'ZUNDER OAUTH STEP', 'ZUNDER OAUTH RETURN')),
                 path.stat().st_size - before if path.exists() else 0)
@@ -785,9 +830,9 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         # randomly generated fixture. No public account is involved.
         login_form(start)
         reply = expect(lambda: vm.key('ret'), status(200))
-        require('ZUNDER OAUTH STEP' in reply and 'ZUNDER OAUTH RETURN' not in reply,
+        require(reply.count('ZUNDER OAUTH STEP') == 2 and 'ZUNDER OAUTH RETURN' not in reply,
                 'Provider sign-in did not continue to account selection')
-        prefix += ['sign in', 'signed in', 'accounts']
+        prefix += ['sign in', 'signed in', 'handoff', 'accounts']
     button()
     # The account chooser submits a GET. Wait for Zunder's address-preview
     # border before confirming, just as we wait for the POST review.
@@ -797,7 +842,10 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     require('ZUNDER OAUTH CONTINUE' in selection, 'Provider GET lost the authorization')
     button()
     wait(review, 'Missing consent review')
-    picker = prefix + ['select', 'consent']
+    if profile:
+        require(selection.count('ZUNDER OAUTH STEP') == 2 and 'ZUNDER OAUTH RETURN' not in selection,
+                'Provider did not resolve both redirects after account selection')
+    picker = prefix + (['select', 'decision', 'consent'] if profile else ['select', 'consent'])
     require(events()[start:] == picker, 'Unexpected traffic before consent')
     # Keep the pointer above the review panel used in pixel comparisons.
     result = expect(lambda: vm.click(1160, 190), status(200))
@@ -806,6 +854,7 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     completed += ['profile', 'session', 'tenant', 'locale'] if profile else ['session', 'profile']
     require(events()[start:] == completed + ['dashboard'], 'Incomplete sign-in after account choice')
     if profile:
+        print(f'OAUTH {profile.upper()} PROVIDER PASS | 303 after POST, 301, 307 relative path, 308 query, 2048 bytes')
         print(f'OAUTH {profile.upper()} ROUTING PASS | callback GET, 307 relative path, 308 query, 301, dashboard')
         wait(lambda: color(700, 254, '135855'), 'Missing authenticated dashboard')
         visit('/dashboard', status(200))
@@ -868,6 +917,24 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     require(events()[start:] == ['start'] + ['cycle'] * 5, 'Unexpected redirect budget')
     clear()
     print('OAUTH STEPS PASS | four intermediate redirects, loop stopped')
+    for path in ('/return308', '/limit'):
+        start = begin(path)
+        refused = expect(lambda: vm.key('ret'), 'ZUNDER OAUTH BLOCKED')
+        require('ZUNDER OAUTH RETURN' not in refused and events()[start:] == ['start', 'probe'],
+                'Unexpected callback or oversized provider URL')
+        clear()
+    for code in (307, 308):
+        start = begin('/post' + str(code))
+        expect(lambda: vm.key('ret'), status(200))
+        button()
+        wait(review, 'Missing review before provider POST')
+        require(events()[start:] == ['start', 'probe'], 'Unconfirmed provider POST')
+        # Keep the pointer outside the panel compared in sign_in().
+        refused = expect(lambda: vm.click(1160, 190), status(code))
+        require('ZUNDER OAUTH STEP' not in refused and 'ZUNDER OAUTH RETURN' not in refused and
+                events()[start:] == ['start', 'probe', 'one post'], 'Provider POST was followed')
+        clear()
+    print('OAUTH METHOD PASS | no POST replay on 307/308, callback 308 and 2049-byte target rejected')
     for path in ('/plain', '/wrong-port', '/wrong-endpoint', '/bad-option'):
         start = len(events())
         visit(path, 'ZUNDER OAUTH BLOCKED')

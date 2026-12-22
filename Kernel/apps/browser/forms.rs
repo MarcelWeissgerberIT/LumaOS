@@ -42,14 +42,17 @@ const KEY_LEN: u64 = 32;
 const LENGTH: u64 = 40;
 const CHECK: u64 = 48;
 const CARET_AT: u64 = 56;
-const REQUIRED: u64 = 64;
+const REQUIRED: u64 = 64; // bit 0: required, higher bits: minlength
 const TOP_Y: u64 = 72;
 const WIDTH: u64 = 80;
 const MAX_LEN: u64 = 88;
 const LABEL_LEN: u64 = 96;
 const ROW: u64 = 104;
 const POST: u64 = 112;
-const HIDDEN_SPAN: u64 = 120; // Reference into HTML, never a private copy.
+// A hidden value and a submitter's action are mutually exclusive. Both
+// refer to the current immutable HTML, never a user-edited value.
+const HIDDEN_SPAN: u64 = 120;
+const ACTION_SPAN: u64 = HIDDEN_SPAN;
 const KEY_NAME: u64 = 128; // 64 bytes
 const VALUE: u64 = 192; // 160 bytes
 const HINT: u64 = 352; // 96 bytes
@@ -264,10 +267,13 @@ fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
     if (hidden && !post) || (!hidden && hidden_attribute(attrs, stop)) {
         return 0;
     }
-    // A submitter override can alter the target, method or encoding.
+    // A submitter may only replace the path of a verified POST. Validate
+    // both destinations when drawing, then resolve the chosen path again
+    // for the browser-owned preview and immediately before transmission.
     if attribute(attrs, stop, ptr!(b"form\0")) != 0
         || attribute(attrs, stop, ptr!(b"formmethod\0")) != 0
-        || attribute(attrs, stop, ptr!(b"formaction\0")) != 0
+        || (attribute(attrs, stop, ptr!(b"formaction\0")) != 0
+            && (!post || !(is(kind, ptr!(b"submit\0")) || (button && kind == 0))))
         || attribute(attrs, stop, ptr!(b"formenctype\0")) != 0
     {
         return BLOCKED;
@@ -297,7 +303,9 @@ fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
             BLOCKED
         };
     }
-    if !button && (is(kind, ptr!(b"email\0")) || is(hint, ptr!(b"username\0"))) {
+    if !button
+        && (is(kind, ptr!(b"email\0")) || is(kind, ptr!(b"tel\0")) || is(hint, ptr!(b"username\0")))
+    {
         return if post { TEXT } else { BLOCKED };
     }
     if is(kind, ptr!(b"reset\0")) {
@@ -325,6 +333,12 @@ fn init(r: u64, attrs: u64, stop: u64, kind: u64, label: u64) -> bool {
         set(r + KEY_LEN, key);
         set(r + HIDDEN_SPAN, value);
         return key <= 64;
+    }
+    if kind == SEND {
+        set(
+            r + ACTION_SPAN,
+            attribute(attrs, stop, ptr!(b"formaction\0")),
+        );
     }
     // A password always starts empty, including after a reset.
     let mut len = if kind == PASSWORD {
@@ -372,6 +386,23 @@ fn init(r: u64, attrs: u64, stop: u64, kind: u64, label: u64) -> bool {
     }
     if attribute(attrs, stop, ptr!(b"required\0")) != 0 {
         set(r + REQUIRED, 1);
+    }
+    if kind == TEXT || kind == PASSWORD {
+        let span = attribute(attrs, stop, ptr!(b"minlength\0"));
+        let mut p = points(span);
+        let mut min_len = 0u64;
+        while p < points(span) + (span >> 32) {
+            let b = byte(p);
+            if b < 48 || b > 57 {
+                return false;
+            }
+            min_len = min_len * 10 + b - 48;
+            if min_len > 160 {
+                return false;
+            }
+            p = p + 1;
+        }
+        set(r + REQUIRED, get(r + REQUIRED) | (min_len << 1));
     }
     let limit = attribute(attrs, stop, ptr!(b"maxlength\0"));
     let mut max_len = 160u64;
@@ -575,10 +606,19 @@ impl Scope {
         if self.draw && self.post && !self.blocked && !self.checked {
             // Refuse to collect a password before evaluating the action.
             self.checked = true;
-            self.blocked = query::target(ui, self.group, self.stop, self.d + TARGET, true) == 0;
+            self.blocked = query::target(ui, self.group, self.stop, self.d + TARGET, true, 0) == 0;
             tabs::erase(self.d + TARGET, URL_LIMIT);
         }
         let mut kind = control_kind(attrs, stop, button, self.post);
+        if kind == SEND && self.post && self.draw && !self.blocked {
+            let action = attribute(attrs, stop, ptr!(b"formaction\0"));
+            if action != 0 {
+                if query::target(ui, self.group, self.stop, self.d + TARGET, true, action) == 0 {
+                    kind = BLOCKED;
+                }
+                tabs::erase(self.d + TARGET, URL_LIMIT);
+            }
+        }
         let first_option = p;
         if options != 0 {
             p = options;

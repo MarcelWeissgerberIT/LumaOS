@@ -56,11 +56,17 @@ pub fn api_active() -> bool {
 const CROSS: u64 = 104;
 pub fn document_get() -> bool {
     let slot = at(ACTIVE);
+    slot != 0 && at(slot + KIND) == 0 && at(slot + METHOD) == 0 && at(slot + HTTPS) != 0
+}
+// Only the OAuth broker can consume a relative Location after a provider
+// form. The HTTP parser has already restricted POST to 302 and 303.
+pub fn provider_post() -> bool {
+    let slot = at(ACTIVE);
     slot != 0
         && at(slot + KIND) == 0
-        && at(slot + METHOD) == 0
+        && at(slot + METHOD) == WEB_POST
         && at(slot + HTTPS) != 0
-        && !oauth::provider(slot + FLOW)
+        && oauth::provider(slot + FLOW)
 }
 pub fn cross_site() -> bool {
     let slot = at(ACTIVE);
@@ -157,15 +163,17 @@ extern "C" fn work() -> ! {
         )
     };
     let kind = at(slot + KIND);
-    if document_get() && net::redirect_status(page.status) {
+    // Both paths use the HTTP parser's GET rules. Only ordinary
+    // navigation can follow a redirect outside the current origin.
+    if !provider && document_get() && net::redirect_status(page.status) {
         page = navigation::follow(slot, page);
     } else if kind == 0
         && at(slot + HTTPS) != 0
         && at(CANCEL) == 0
-        && (page.status == 302 || page.status == 303)
+        && net::redirect_status(page.status)
     {
         if provider {
-            page = oauth::finish(slot);
+            page = oauth::finish(slot, page.status);
         } else if at(slot + METHOD) == WEB_POST {
             // A confirmed form submission may begin sign-in. Fetch and
             // subresources never enter this document-only branch.

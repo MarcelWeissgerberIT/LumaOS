@@ -460,9 +460,10 @@ pub(crate) fn commit(t: &Target) {
         }
         prefix = 8 + t.authority;
     } else if length < 9 || !text_eq(location, 8, b"https://\0" as *const _ as u64) {
-        // Only top-level HTTPS GETs may resolve path- and query-relative
-        // references. Never expand the POST, API, asset or OAuth rules.
-        if !crate::browser::document_get() {
+        // Only document GETs and reviewed provider POSTs ending in
+        // 302/303 can supply a relative reference. The latter is visible
+        // to the OAuth broker alone, never to the ordinary POST handler.
+        if !crate::browser::document_get() && !crate::browser::provider_post() {
             return;
         }
         let first = until(location, location + length, 63);
@@ -477,7 +478,7 @@ pub(crate) fn commit(t: &Target) {
             }
         }
         prefix = 8 + t.authority + path;
-        if prefix + 1 + length > AUTH_URL {
+        if prefix + length + (if path == 0 { 1 } else { 0 }) > AUTH_URL {
             return;
         }
         copy(REDIRECT, t.host - 8, prefix);

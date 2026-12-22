@@ -241,7 +241,62 @@ document.querySelector('#a').classList.add('active');
 document.querySelector('#b').className='ready';
 document.querySelector('#c').classList.toggle('active');
 </script>"""
+HUES = b"""<style>p {background:#123456}</style>
+<p style="background:hsl(0 100% 50%)">Red</p>
+<p style="background:hsl(.5turn 100 50)">Cyan</p>
+<p style="background:hsla(-120deg, 100%, 50%, 1)">Blue</p>
+<p style="background:hsl(100grad 100% 50%)">Gradians</p>
+<p style="background:hsl(3.141593rad 100% 50%)">Radians</p>
+<p style="background:hsl(none 0% 50%)">Gray</p>
+<p style="background:HSL(810deg 100% 50%)">Wrapped</p>
+<p style="background:hsl(210deg 50% 40%)">Muted</p>
+<p style="background:rgb(255 50% 0 / 100%)">Mixed units</p>
+<p style="background:rgba(12.5, 400, -10, 1)">Clamp</p>
+<p style="background:rgb(25%,0,0)">Bad units</p>
+<p style="background:hsl(deg 0 0)">No hue</p>
+<p style="background:rgb(0 0 0, .5)">Bad separator</p>
+<p style="background:hsla(90 70% 80% /)">No alpha</p>
+<p style="background:hsl(nonedeg 100% 50%)">Bad hue</p>"""
+CHANNELS = b"""<style>
+:root {--accent:var(--source);--source:210 50% 40%;--old:20,40,60;
+       --mix:hsl(var(--accent) / .5);--loop:hsl(var(--cycle));--cycle:var(--loop);
+       --rgb:20 40 60;--with-fade:20 40 60 / 20%}
+p {background:#123456}
+</style><main style="background:#000">
+<p style="background:hsl(var(--accent))">Alias</p>
+<p style="background:rgb(var(--rgb) / 50%)">RGB channels</p>
+<p style="background:var(--mix)">HSL with alpha</p>
+<p style="background:rgba(var(--old), .5)">Legacy</p>
+<p style="background:hsl(var(--missing, 90 100% 50%))">Fallback</p>
+<p style="background:var(--loop, #dfc490)">Cycle</p>
+<p style="background:rgb(var(--with-fade))">Alpha in variable</p>
+<p style="background:rgb(var(--with-fade) / .5)">Repeated alpha</p>
+<p style="background:rgb(var(--old) / .5)">Mixed syntax</p>
+<p style="background:rgb(var(--missing))">No fallback</p>
+</main>"""
+ALPHA = b"""<style>
+:root {--film:hsla(120,100%,50%,.4)}
+main {color:rgb(255 0 0 / .5);background:#204060;font-weight:bold}
+.highlight {background:hsl(60 100% 50% / 50%)!important}
+</style><main>
+<p style="background:rgb(255 0 0 / 50%)">Weight</p>
+<p style="background:rgba(0,0,255,.25)">Weight</p>
+<p style="background:var(--film)">Weight</p>
+<p style="background:#f008">Weight</p>
+<p style="background:#33557780">Weight</p>
+<p style="background:transparent">Weight</p>
+<p style="background:rgb(50% 50% 50% / -.1)">Weight</p>
+<p style="background:rgb(255 255 255 / 2)">Weight</p>
+<p style="color:currentColor;background:black">Weight</p>
+<p class=highlight style="background:blue">Weight</p>
+<section style="background:#fff;background:rgb(255 255 255 / .5)">
+<p>Weight</p><p style="background:inherit;color:inherit">Weight</p></section>
+<p style="color:transparent">Weight</p>
+</main><p style="background:hsl(0 0 0 / .5)">White canvas</p>"""
 REPLIES = {
+    '/hues': ('text/html', HUES),
+    '/alpha': ('text/html', ALPHA),
+    '/channels': ('text/html', CHANNELS),
     '/class-rows': ('text/html', CLASS_ROWS),
     '/children': ('text/html', CHILDREN),
     '/resets': ('text/html', RESETS),
@@ -297,6 +352,33 @@ def rows(vm, expected):
     ink = bytes.fromhex('143142')
     require(0 < samples[0].count(ink) < samples[1].count(ink),
             'Expected more foreground pixels for bold than regular text')
+
+
+def palette(vm, server, origin):
+    start = len(server.paths)
+    ok = 'BROWSER HTTP status=0xc8 '
+    load(vm, origin + '/hues', ok)
+    colors(vm, ['ff0000', '00ffff', '0000ff', '80ff00', '00ffff', '808080',
+                '80ff00', '336699', 'ff8000', '0dff00'] + ['123456'] * 5)
+    print('ZUNDER CSS PASS | HSL angles, fractional channels, clamping, invalid colors')
+    load(vm, origin + '/channels', ok)
+    colors(vm, ['336699', '0a141e', '1a334d', '0a141e', '80ff00', 'dfc490',
+                '04080c', '123456', '123456', '123456'])
+    print('ZUNDER CSS PASS | channel variables, alpha suffix, fallback and cycle detection')
+    load(vm, origin + '/alpha', ok)
+    frame = colors(vm, ['902030', '183088', '138c3a', '971e2d', '2a4b6c', '204060',
+                        '204060', 'ffffff', '000000', '90a030', '90a0b0', 'c8d0d8',
+                        '204060', '808080'])
+    # Red at 50% is inherited before blending. It must adapt to each new fill.
+    for i, ink in enumerate(['c81018', '8c1844', '89461d', 'cb0f17', '952636', '902030',
+                             '902030', 'ff8080', '800000', 'c85018', 'c85058', 'e4686c']):
+        sample = desktop.crop(frame, 395, 254 + 24*i, 115, 17)
+        require(bytes.fromhex(ink) in sample, f'Wrong inherited ink in row {i + 1}')
+    sample = desktop.crop(frame, 395, 254 + 24*12, 115, 17)
+    require(sample == bytes.fromhex('204060') * (115*17), 'Transparent text painted ink')
+    require(server.paths[start:] == ['/hues', '/channels', '/alpha'],
+            'Unexpected color fixture request')
+    print('ZUNDER CSS PASS | alpha in RGB, HSL and hex, nested layers, inherited text')
 
 
 def responsive(vm, server, origin):
@@ -397,6 +479,7 @@ def check(vm, server):
     require(desktop.crop(frame, 390, 248, 235, 72) == expected,
             'Wrong select label or visibility')
     print('ZUNDER CSS PASS | late display rule, aria-hidden, read-only select labels')
+    palette(vm, server, origin)
     responsive(vm, server, origin)
 
 

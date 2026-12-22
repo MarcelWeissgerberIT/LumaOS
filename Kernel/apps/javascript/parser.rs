@@ -469,7 +469,11 @@ impl Engine {
                 let key = self.expr(depth + 1, 1, run);
                 self.need(93);
                 if run && self.err == 0 {
-                    v = self.field(v, key);
+                    v = if dataset(v) {
+                        self.data_property(v, key)
+                    } else {
+                        self.field(v, key)
+                    };
                 }
                 continue;
             }
@@ -502,6 +506,15 @@ impl Engine {
                 } else {
                     v = self.field(v, key);
                 }
+            } else if dataset(v) && self.tok == IDENT {
+                let key = text(self.start, self.p - self.start);
+                self.next();
+                v = self.data_property(v, key);
+            } else if self.named(ptr!(b"dataset\0")) {
+                if self.node(v) == 0 {
+                    return ZERO;
+                }
+                v = DATASET + (v - NODE);
             } else if self.word(ptr!(b"status\0")) || self.word(ptr!(b"ok\0")) {
                 if run {
                     v = self.status(v, self.word(ptr!(b"ok\0")));
@@ -630,6 +643,16 @@ impl Engine {
         result
     }
     fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
+        let has = self.named(ptr!(b"hasAttribute\0"));
+        if has || self.named(ptr!(b"getAttribute\0")) {
+            self.method_start();
+            let key = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            return self.data_attribute(v, key, has);
+        }
         let matches = self.named(ptr!(b"matches\0"));
         if matches || self.named(ptr!(b"item\0")) {
             self.method_start();

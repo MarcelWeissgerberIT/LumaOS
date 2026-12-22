@@ -15,14 +15,12 @@ pub(super) fn pad(card: u64) -> u64 {
 fn dimension(raw: u64, total: u64, default: u64) -> u64 {
     if raw == AUTO {
         default
-    } else if raw & FR != 0 {
-        div(total * (raw & 127), 100)
     } else {
-        raw
+        super::dimension(raw, total)
     }
 }
 fn minimum(card: u64, w: u64) -> u64 {
-    min(w, max(48, value(card, MIN_W, 0)))
+    min(w, max(48, minimum_width(card, w)))
 }
 fn preferred(card: u64, w: u64) -> u64 {
     let auto = get(card + NATURAL) + value(card, PAD_X, 0) * 2;
@@ -31,7 +29,8 @@ fn preferred(card: u64, w: u64) -> u64 {
     if basis == 0 && value(card, GROW, 0) > 0 {
         return 0;
     }
-    min(w, max(minimum(card, w), basis))
+    let limit = dimension(value(card, MAX_W, AUTO), w, w);
+    min(w, max(minimum(card, w), min(basis, limit)))
 }
 fn offset(justify: u64, space: u64, i: u64, n: u64) -> u64 {
     match justify {
@@ -132,7 +131,8 @@ fn flex(parent: u64, end: u64, x: u64, w: u64) -> bool {
     while first < end {
         if column {
             let width = dimension(value(first, WIDTH, AUTO), w, w);
-            let size = min(w, max(minimum(first, w), width));
+            let limit = dimension(value(first, MAX_W, AUTO), w, w);
+            let size = min(w, max(minimum(first, w), min(width, limit)));
             set(
                 first + X,
                 x + offset(value(parent, ALIGN_ITEMS, 0), w - size, 0, 1),

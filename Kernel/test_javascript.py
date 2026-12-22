@@ -247,6 +247,50 @@ CASES = {
             out.textContent = 'Wert ' + values.reduce((total,n) => total + n,extra);
         };
     </script>""",
+    '/dataset': """<p id="out" data-label="Wert">Statisch</p>
+        <button id="inc" class="step primary" DATA-TASK-ID="42" data-action=next
+            data-ready data-empty="" data-type="local" data-length=short
+            data-title="K&uuml;ste &amp; &#x1F642;" data-next-id="43" data-last-id="44"
+            title="data-unused='wrong'" data-extra="a > b">Plus</button>
+        <span data-note="a b">K&uuml;ste &amp; &#128578;</span>
+        <p hidden data-blocked="hidden">Hidden</p>
+        <a href="/never"><span data-blocked="link">Link</span></a>
+        <form><input type="password" data-blocked="input" value="dummy">
+        <button data-blocked="form">Submit</button></form>
+        <script>
+        const out = document.querySelector('p[data-label]');
+        const controls = document.querySelectorAll('BUTTON.step.primary[data-action=next][data-task-id="42"]');
+        const button = controls.item(0);
+        const detail = button.dataset;
+        const key = 'taskId';
+        const note = document.querySelector("[data-note = 'a b']");
+        if (controls.length === 1 && button === document.querySelector('#inc.step[data-ready]')
+            && button.dataset === detail && detail[key] === '42' && detail.taskId === '42'
+            && detail.type === 'local' && detail.length === 'short' && detail.extra === 'a > b'
+            && detail.title === 'Küste & 🙂' && note.textContent === detail.title
+            && button.getAttribute('DATA-TASK-ID') === detail.taskId
+            && button.matches('[data-title="Küste & 🙂"].step')
+            && button.hasAttribute('data-ready') && button.dataset.ready === ''
+            && button.getAttribute('data-empty') === '' && button.matches('[data-empty=""]')
+            && !button.hasAttribute('data-unused') && button.getAttribute('data-unused') === null
+            && detail.unused === undefined && !button.matches('[data-action="Next"]')
+            && document.querySelector('[data-blocked]') === null) {
+            out.textContent = out.dataset.label + ' ' + detail.taskId;
+        }
+        button.addEventListener('click', event => {
+            const target = event.currentTarget;
+            const active = target.classList.toggle('active');
+            const current = document.querySelectorAll('.step.active[data-action=next]');
+            if (controls[0] === target && (current.length === 1) === active
+                && target.dataset.action === 'next' && target.dataset === detail) {
+                out.textContent = out.dataset.label + ' ' + (active ? detail.nextId : detail.lastId);
+            }
+        });
+    </script>""",
+    '/data-limit': BASE + '<p data-key="' + 'a' * 1025 +
+                   '">Extra</p><script>const text=document.querySelector("[data-key]").dataset.key;</script>',
+    '/tag-limit': BASE + '<p title="' + 'a' * 2050 +
+                  '" data-key="1">Extra</p><script>const text=document.querySelector("[data-key]");</script>',
     '/classes': """<style>
         p.base {background:#dcffec}
         p.ready {background:#aaffcc}
@@ -495,6 +539,13 @@ for path, code in {
     '/noop-flatmap': "const x=[1].flatMap(n => {});",
     '/bad-selector': "const nodes=document.querySelectorAll('p,button');",
     '/bad-token': "document.querySelector('p').classList.remove('');",
+    '/data-write': "document.querySelector('p').dataset.name = 'bad';",
+    '/data-alias': "let meta=document.querySelector('p').dataset;meta['x']='bad';",
+    '/data-href': "const a=document.querySelector('button').getAttribute('href');",
+    '/data-event': "const a=document.querySelector('p').hasAttribute('onclick');",
+    '/data-filter': "const a=document.querySelector('.absent[value]');",
+    '/data-op': "const a=document.querySelector('button[data-action^=go]');",
+    '/data-depth': "const a=document.querySelector('p" + '.a' * 8 + "');",
     '/bad-class': "document.querySelector('p').className='ok .not-a-name';",
     '/class-limit': "document.querySelector('p').className='" + 'a ' * 256 + "x';",
     '/class-target': "document.querySelector('input').classList.add('ready');",
@@ -738,6 +789,16 @@ def run(vm, http):
     background('ffffff')
     print('JS CLASS PASS | classList, className, dynamic CSS, attribute matching, tab restore, reset and rollback')
 
+    load('/dataset')
+    test()
+    toggle('Wert 42')
+    click('Wert 43')
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    click('Wert 44')
+    toggle(state='F7 JS aus')
+    print('JS DATA PASS | read-only dataset, entities, compound selectors, click, tab restore and isolated fields')
+
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/insecure', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
@@ -753,6 +814,11 @@ def run(vm, http):
                         ('/nodes-limit', 'JS Grenze'), ('/node-budget', 'JS Zeitlimit'),
                         ('/bad-selector', 'JS blockiert'), ('/bad-list-write', 'JS blockiert'),
                         ('/bad-token', 'JS blockiert'), ('/bad-class', 'JS blockiert'),
+                        ('/data-write', 'JS blockiert'), ('/data-alias', 'JS blockiert'),
+                        ('/data-href', 'JS blockiert'), ('/data-event', 'JS blockiert'),
+                        ('/data-filter', 'JS blockiert'), ('/data-op', 'JS blockiert'),
+                        ('/data-depth', 'JS Grenze'), ('/data-limit', 'JS Grenze'),
+                        ('/tag-limit', 'JS Grenze'),
                         ('/class-limit', 'JS Grenze'), ('/class-target', 'JS blockiert'),
                         ('/bad-node-value', 'JS blockiert'),
                         ('/bad-iterable', 'JS blockiert'), ('/loop-const', 'JS blockiert'),

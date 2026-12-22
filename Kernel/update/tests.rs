@@ -29,7 +29,7 @@ fn kernel() -> Vec<u8> {
 }
 
 fn release(sequence: u64, data: &[u8]) -> Vec<u8> {
-    manifest::sign(&KEY, TARGET, "0.10.13", sequence, 1, u64::MAX, data).unwrap()
+    manifest::sign(&KEY, TARGET, "0.10.14", sequence, 1, u64::MAX, data).unwrap()
 }
 
 #[test]
@@ -68,9 +68,9 @@ fn invalid_metadata_cannot_advance_state() {
         bad[40] ^= 16;
         assert!(s.observe(&bad, 8).is_err());
         let other =
-            manifest::sign(&KEY, "mac-app-arm64", "0.10.13", BUNDLED + 1, 1, 123, &img).unwrap();
+            manifest::sign(&KEY, "mac-app-arm64", "0.10.14", BUNDLED + 1, 1, 123, &img).unwrap();
         assert!(s.observe(&other, 8).is_err());
-        let raw = manifest::sign(&KEY, TARGET, "0.10.13", BUNDLED + 1, 20, 123, &img).unwrap();
+        let raw = manifest::sign(&KEY, TARGET, "0.10.14", BUNDLED + 1, 20, 123, &img).unwrap();
         assert!(s.observe(&raw, 19).is_err());
         assert!(s.observe(&raw, 123).is_err());
         assert_eq!(s.db.state.highest, BUNDLED);
