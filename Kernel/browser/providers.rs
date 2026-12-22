@@ -30,6 +30,11 @@ pub(super) fn identify(p: u64, n: u64) -> u64 {
         n,
         b"https://accounts.google.com/o/oauth2/v2/auth\0" as *const _ as u64,
         true,
+    ) || starts(
+        p,
+        n,
+        b"https://accounts.google.com:443/o/oauth2/v2/auth\0" as *const _ as u64,
+        true,
     ) {
         GOOGLE
     } else if starts(
@@ -37,11 +42,26 @@ pub(super) fn identify(p: u64, n: u64) -> u64 {
         n,
         b"https://github.com/login/oauth/authorize\0" as *const _ as u64,
         true,
+    ) || starts(
+        p,
+        n,
+        b"https://github.com:443/login/oauth/authorize\0" as *const _ as u64,
+        true,
     ) {
         GITHUB
     } else {
         0
     }
+}
+
+// Registered app callbacks may dispatch by a named provider. The value
+// must agree with the reviewed authorization endpoint, never a URL or
+// another application-supplied destination.
+pub(super) fn selector(provider: u64, key: u64, k: u64, value: u64, n: u64) -> bool {
+    (starts(key, k, b"loginSocial\0" as *const _ as u64, true)
+        || starts(key, k, b"authclient\0" as *const _ as u64, true))
+        && ((provider == GOOGLE && starts(value, n, b"google\0" as *const _ as u64, true))
+            || (provider == GITHUB && starts(value, n, b"github\0" as *const _ as u64, true)))
 }
 
 fn boolean(value: u64, n: u64) -> bool {
@@ -122,6 +142,13 @@ fn prompt(value: u64, n: u64) -> bool {
 // One distinct bit per parameter. Zero always rejects the entire URL.
 pub(super) fn option(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u64 {
     if provider == GOOGLE {
+        // Some OIDC clients explicitly specify the default for code.
+        // Keep the response on the original HTTPS query callback.
+        if starts(key, k, b"response_mode\0" as *const _ as u64, true)
+            && starts(value, n, b"query\0" as *const _ as u64, true)
+        {
+            return 65536;
+        }
         if starts(key, k, b"access_type\0" as *const _ as u64, true)
             && (starts(value, n, b"online\0" as *const _ as u64, true)
                 || starts(value, n, b"offline\0" as *const _ as u64, true))

@@ -480,28 +480,6 @@ impl Engine {
         set(at + 24, if constant { 1 } else { 0 });
         set(self.d + VARS, i + 1);
     }
-    // Deliberately support only a simple #identifier. Complex selectors
-    // cannot select controls, the address field or browser chrome.
-    pub(super) fn select_id(&mut self, v: u64) -> u64 {
-        let p = v & MASK;
-        if v < STR || size(v) < 2 || byte(p) != 35 {
-            return self.fail(ERROR);
-        }
-        let mut i = 1u64;
-        while i < size(v) {
-            let c = byte(p + i);
-            if !(c == 95
-                || c == 45
-                || (c >= 65 && c <= 90)
-                || (c >= 97 && c <= 122)
-                || (i > 1 && c >= 48 && c <= 57))
-            {
-                return self.fail(ERROR);
-            }
-            i = i + 1;
-        }
-        self.lookup(text(p + 1, size(v) - 1))
-    }
     pub(super) fn lookup(&mut self, v: u64) -> u64 {
         if v < STR {
             return self.fail(ERROR);
@@ -509,19 +487,23 @@ impl Engine {
         let mut i = 0u64;
         while i < get(self.d + NODES) {
             let id = get(self.d + DOM + i * 64);
-            if same(v & MASK, size(v), self.d + BODY + (id & 0xfffff), id >> 20) {
+            if id != 0 && same(v & MASK, size(v), self.d + BODY + (id & 0xfffff), id >> 20) {
                 return NODE + i;
             }
             i = i + 1;
         }
         NULL
     }
-    pub(super) fn property_id(&mut self, v: u64) -> u64 {
+    pub(super) fn property_label(&mut self, v: u64, class: bool) -> u64 {
         let node = self.node(v);
         if node == 0 {
             return ZERO;
         }
-        let id = get(node);
+        let id = if class {
+            get(self.d + META + (v - NODE) * 16 + 8)
+        } else {
+            get(node)
+        };
         let start = self.d + BODY + (id & 0xfffff);
         self.literal(start, start + (id >> 20), true)
     }

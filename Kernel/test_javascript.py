@@ -247,6 +247,78 @@ CASES = {
             out.textContent = 'Wert ' + values.reduce((total,n) => total + n,extra);
         };
     </script>""",
+    '/nodes': """<style>p.result {background:#bcffde} .hidden {display:none}</style>
+        <p id="out" class="result lead">Statisch</p>
+        <button class="nav next">Plus</button><button id="back" class="prev nav">Minus</button>
+        <span class="row">A</span><strong class="row">B</strong>
+        <p hidden class="row">Hidden</p><p class="row hidden">Hidden</p>
+        <a href="/never"><span class="row">Link</span></a>
+        <form><input type="password" id="secret" class="row" value="dummy">
+        <button class="nav">Submit</button></form>
+        <script>
+        const out = document.querySelector('P.result');
+        const buttons = document.querySelectorAll('button.nav');
+        const rows = document.querySelectorAll('.row');
+        let score = 40;
+        function step(event) {
+            const button = event.currentTarget;
+            score += button.matches('#back') ? -1 : 1;
+            rows[0].textContent = 'Wert ';
+            rows.item(1).innerText = score;
+            out.textContent = rows[0].innerText + rows[1].textContent;
+        }
+        buttons.forEach(button => button.addEventListener('click', step));
+        rows.forEach((item, i) => { item.innerText += i; });
+        const values = [1,1];
+        values.forEach(n => score += n);
+        document.querySelectorAll('.absent').forEach(x => score++);
+        if (out === document.querySelector('p#out') && out.className === 'result lead'
+            && buttons.length === 2 && buttons !== document.querySelectorAll('button.nav')
+            && buttons[0] === document.querySelector('button') && buttons[0].id === ''
+            && buttons.item(1).id === 'back' && buttons['0'].matches('.next')
+            && buttons.item(5) === null && buttons[5] === undefined
+            && !buttons[0].matches('.Nav') && !buttons[1].matches('p.nav')
+            && rows.length === 2 && rows[0].tagName === 'SPAN'
+            && rows[0].textContent === 'A0' && rows[1].textContent === 'B1'
+            && document.getElementById('') === null && document.querySelector('.na') === null
+            && document.querySelector('#secret') === null && document.querySelectorAll('input').length === 0) {
+            out.textContent = 'Wert ' + score;
+        }
+    </script>""",
+    '/id-only': BASE + '<p>Extra</p>' * 20 + '<script>' + WRITE + "'Wert 42';</script>",
+    '/nodes-limit': BASE + '<p>Extra</p>' * 15 + '<script>const rows=document.querySelectorAll("p");</script>',
+    '/for-of': BASE + """<script>
+        const out = document.querySelector('p');
+        let score = 0, calls = 0, chars = '', count = 0;
+        const items = JSON.parse('[ {"numbers":[10,20]}, {"numbers":[]}, {"numbers":[12]} ]');
+        function rows() { calls++; return items; }
+        function first(values) {
+            for (const v of values) { if (v !== null) { return v; } }
+            return 0;
+        }
+        for (const row of rows()) {
+            for (let n of row.numbers) { n++; score += n - 1; }
+        }
+        for (const ch of 'é🙂中') { chars += ch; count++; }
+        for (const absent of document.querySelectorAll('.absent')) { missing(); }
+        if (false) { for (const v of unknown()) { missing(); } }
+        let names = ['A','B'];
+        let order = '';
+        for (const name of names) { names = ['X']; order += name; }
+        function step() {
+            score++;
+            for (const target of document.querySelectorAll('#out')) {
+                target.textContent = 'Wert ' + score;
+            }
+        }
+        for (const button of document.querySelectorAll('button')) {
+            button.addEventListener('click', step);
+        }
+        if (calls === 1 && count === 3 && chars === 'é🙂中' && order === 'AB'
+            && first([null,42,99]) === 42 && first([]) === 0) {
+            out.textContent = 'Wert ' + score;
+        }
+    </script>""",
     '/optional': '<style>p#out {background:#bcffde}</style>' + BASE + """<script>
         const out = document.querySelector('#out');
         let calls = 0, missing = null, saved;
@@ -370,6 +442,15 @@ for path, code in {
     '/bad-entries': "const x=Object.fromEntries([['a',1],['key']]);",
     '/bad-keys': "const x=Object.keys(null);",
     '/noop-flatmap': "const x=[1].flatMap(n => {});",
+    '/bad-selector': "const nodes=document.querySelectorAll('p,button');",
+    '/bad-list-write': "let nodes=document.querySelectorAll('p'); nodes[0]='text';",
+    '/bad-node-value': "const value=document.querySelectorAll('p')[0].value;",
+    '/node-budget': "document.querySelectorAll('p').forEach(x=>{while(true){}});",
+    '/bad-iterable': "for (const x of {a:1}) {}",
+    '/loop-const': "for (const x of [1]) { x++; }",
+    '/loop-scope': "for (let x of [1]) {} " + WRITE + "x;",
+    '/loop-empty': "for (let x of []) { x = ; }",
+    '/loop-budget': "for (const x of [1]) { while(true){} }",
     '/mix-left': "const x = false && null ?? true;",
     '/mix-right': "const x = 1 ?? false && true;",
     '/mix-or': "const x = false || undefined ?? 1;",
@@ -555,6 +636,25 @@ def run(vm, http):
             print('JS CSS PASS | styled paragraph retains its background after two clicks')
     print('JS CHAINS PASS | optional calls and listeners, lazy ??=, UTF-16 offsets, split, slice and retained values')
 
+    load('/id-only')
+    toggle('Wert 42')
+    load('/nodes')
+    test()
+    toggle('Wert 42')
+    click('Wert 43')
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    vm.click(420, 310)
+    test('Wert 42', 'F7 JS an')
+    click('Wert 43')
+    toggle(state='F7 JS aus')
+    print('JS DOM PASS | static lists, shared listeners, two buttons, tab restore, hidden text and form isolation')
+    load('/for-of')
+    toggle('Wert 42')
+    click('Wert 43')
+    click('Wert 44')
+    print('JS FOR OF PASS | nested arrays, Unicode scalars, node lists, empty loops and early return')
+
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/insecure', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
@@ -567,6 +667,12 @@ def run(vm, http):
                         ('/no-seed', 'JS blockiert'), ('/bad-spread', 'JS blockiert'),
                         ('/spread-limit', 'JS Grenze'), ('/bad-entries', 'JS blockiert'),
                         ('/bad-keys', 'JS blockiert'), ('/noop-flatmap', 'JS blockiert'),
+                        ('/nodes-limit', 'JS Grenze'), ('/node-budget', 'JS Zeitlimit'),
+                        ('/bad-selector', 'JS blockiert'), ('/bad-list-write', 'JS blockiert'),
+                        ('/bad-node-value', 'JS blockiert'),
+                        ('/bad-iterable', 'JS blockiert'), ('/loop-const', 'JS blockiert'),
+                        ('/loop-scope', 'JS blockiert'), ('/loop-empty', 'JS blockiert'),
+                        ('/loop-budget', 'JS Zeitlimit'),
                         ('/mix-left', 'JS blockiert'), ('/mix-right', 'JS blockiert'),
                         ('/mix-or', 'JS blockiert'), ('/call-value', 'JS blockiert'),
                         ('/call-property', 'JS blockiert'), ('/chain-end', 'JS blockiert'),

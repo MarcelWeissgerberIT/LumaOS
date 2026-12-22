@@ -223,8 +223,8 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
             }
             continue;
         }
-        values::properties(ui, temp, open + 1, close, false);
-        if get(temp) == 0 && get(geometry::TEMP) == 0 {
+        let parents = values::properties(ui, temp, open + 1, close, false);
+        if (get(temp) == 0 && get(geometry::TEMP) == 0) || !selectors::valid(start, open) {
             continue;
         }
         let mut key = start;
@@ -233,7 +233,7 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
             let next = scan(key, open, 44, 44);
             let finish = tail(key, next);
             if finish > key && finish - key <= 160 {
-                insert(ui, key, finish);
+                insert(ui, key, finish, parents);
             }
             key = next + 1;
         }
@@ -241,7 +241,7 @@ fn rules(ui: &App, mut p: u64, end: u64, level: u64, variables: bool) {
 }
 // Insertion sort the small byte index once. Later rules of equal specificity
 // win. An important property is protected independently from the other bits.
-fn insert(ui: &App, key: u64, end: u64) {
+fn insert(ui: &App, key: u64, end: u64, parents: u64) {
     let count = get(ui.d + CACHE);
     let at = record(ui, count);
     if !selectors::compile(at, key, end) {
@@ -254,6 +254,7 @@ fn insert(ui: &App, key: u64, end: u64) {
     set(at + 16, get(ui.d + TEMP));
     set(at + 24, get(ui.d + TEMP + 8));
     set(at + 32, get(ui.d + TEMP + 16));
+    set(at + 40, parents);
     let rank = get(at + 8) >> 8;
     let order = ui.d + ORDER;
     let mut j = count;
@@ -353,7 +354,8 @@ pub(super) fn apply(
                 geometry::cascade(index);
                 let priority = get(rec + 32);
                 let mask = get(rec + 16) & ((ALL - important) | priority);
-                style = merge(style, mask, get(rec + 24));
+                let value = merge(get(rec + 24), get(rec + 40), inherited);
+                style = merge(style, mask, value);
                 important = important | priority;
             }
         }
@@ -362,10 +364,10 @@ pub(super) fn apply(
     if inline != 0 {
         let p = body + (inline & 0xfffff);
         let dst = ui.d + TEMP;
-        values::properties(ui, dst, p, p + (inline >> 20), false);
+        let parents = values::properties(ui, dst, p, p + (inline >> 20), false);
         geometry::cascade(COUNT);
         let mask = get(dst) & ((ALL - important) | get(dst + 16));
-        style = merge(style, mask, get(dst + 8));
+        style = merge(style, mask, merge(get(dst + 8), parents, inherited));
     }
     style | (inherited & HIDDEN)
 }

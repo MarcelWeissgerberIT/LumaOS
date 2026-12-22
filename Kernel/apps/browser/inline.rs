@@ -225,7 +225,7 @@ impl Layout {
         let h = 18 + py * 2;
         let text = at + TEXT;
         let fixed = style & css::PRE != 0;
-        let fragment = self.runs > 1 || target != 0 || self.cell != 0;
+        let fragment = self.runs > 1 || target != 0 || self.cell != 0 || edges != 0;
         if !whole_card && style & css::BG != 0 {
             let bg = (style >> 24) & css::RGB;
             if self.card != 0 && !fragment {

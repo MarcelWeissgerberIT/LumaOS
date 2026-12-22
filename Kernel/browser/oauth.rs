@@ -109,7 +109,7 @@ fn endpoint(p: u64, n: u64) -> bool {
 // the keys to single-use routing selectors, with no URL-valued parameters
 // and no overlap with OAuth response fields. The query has already been
 // decoded once as part of redirect_uri. Do not decode its values again.
-fn route(p: u64, n: u64) -> u64 {
+fn route(p: u64, n: u64, profile: u64) -> u64 {
     let end = p + n;
     let q = until(p, end, 63);
     if n > URL_LIMIT || !endpoint(p, q - p) {
@@ -135,6 +135,8 @@ fn route(p: u64, n: u64) -> u64 {
             4
         } else if starts(name, k, b"connection\0" as *const _ as u64, true) {
             8
+        } else if providers::selector(profile, name, k, eq + 1, stop - eq - 1) {
+            16
         } else {
             return 0;
         };
@@ -142,6 +144,10 @@ fn route(p: u64, n: u64) -> u64 {
             return 0;
         }
         seen = seen | bit;
+        // Do not mix provider selectors, regardless of parameter order.
+        if seen & 16 != 0 && seen & (1 | 8) != 0 {
+            return 0;
+        }
         if stop == end {
             return q - p;
         }
@@ -210,7 +216,7 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
             }
             4
         } else if starts(p, k, b"redirect_uri\0" as *const _ as u64, true) {
-            if route(value, n) == 0 {
+            if route(value, n, at(f + PROFILE)) == 0 {
                 return false;
             }
             vault::copy(f + CALLBACK, value, n);
@@ -432,7 +438,8 @@ pub(super) fn finish(slot: u64) -> Page {
             return blocked();
         }
         n = net::location(p);
-        let path = route(p, n);
+        // Provider selectors belong only to the registered callback.
+        let path = route(p, n, 0);
         if path == 0 || !net::same_origin(slot + URL, at(slot + SIZE), p, n) {
             return blocked();
         }

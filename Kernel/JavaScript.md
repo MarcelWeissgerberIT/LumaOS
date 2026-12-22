@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.10
+# JavaScript in Zunder · LumaOS 0.10.11
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Mit 0.10.10 können Web-Apps [optionale Funktionen aufrufen](#optionale-aufrufe-und-ersatzwerte), [Texte aufteilen und Listen kürzen](#texte-und-listen-zuschneiden). Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Mit 0.10.11 können Web-Apps [mehrere Elemente auswählen](#mehrere-elemente-auswählen), Schaltflächen gemeinsam bedienen und [Listen mit `for…of` durchlaufen](#listen-und-text-durchlaufen). Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -84,8 +84,54 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 | Ausdrücke | Klammern, `+`, `-`, `*`, ganzzahlig aufgehende Division, Rest mit `%`, numerische Vergleiche, `===`, `!==`, `==` und `!=` bei gleichem Typ, `!`, `&&`, `\|\|` und `Bedingung ? a : b` |
 | Fehlende Werte | `daten?.projekte?.[0]?.titel ?? "Ohne Titel"` verwendet den Ersatzwert nur bei `null` oder `undefined`. Der Wert `0` bleibt erhalten. |
 | Texte | Einfache und doppelte Anführungszeichen, Verkettung und Vorlagen mit Backticks und `${ausdruck}`. `.length` zählt UTF-16-Codeeinheiten. `.includes()`, `.startsWith()` und `.endsWith()` akzeptieren je einen String. `.trim()` entfernt ASCII-Leerraum am Rand. `.toLowerCase()` und `.toUpperCase()` akzeptieren ASCII-Text. |
-| Anweisungen | Zuweisung, `+=`, `-=`, `??=`, nachgestelltes `++` und `--` als eigene Anweisung, `if`, `else if`, `else`, `while`, klassisches `for` und `return` in Funktionen. Blöcke mit geschweiften Klammern, aufeinanderfolgende einfache Anweisungen mit Semikolon trennen. |
-| Dokument | `document.getElementById("id")` und `document.querySelector("#id")` für einfache ID-Selektoren. Bei fehlendem Element ist das Ergebnis `null`. `.id` ist lesbar. `.innerText` und `.textContent` lesen und ändern denselben direkten Text eines Elements. Unterstützt sind `p`, `div`, `span`, `output`, `strong`, `h1` bis `h6` und `button`. |
+| Anweisungen | Zuweisung, `+=`, `-=`, `??=`, nachgestelltes `++` und `--` als eigene Anweisung, `if`, `else if`, `else`, `while`, klassisches `for`, `for…of` und `return` in Funktionen. Blöcke mit geschweiften Klammern, aufeinanderfolgende einfache Anweisungen mit Semikolon trennen. |
+| Dokument | `document.getElementById`, `document.querySelector`, `document.querySelectorAll` und `element.matches`. Lesbar sind `.id`, `.className` und `.tagName`. `.innerText` und `.textContent` lesen und ändern denselben direkten Text. |
+
+### Mehrere Elemente auswählen
+
+In diesem Beispiel teilen sich zwei Schaltflächen eine Funktion. **Plus** erhöht den Wert, **Minus** senkt ihn. Ein Klick aktualisiert beide Anzeigen.
+
+```html
+<p class="stand">Wert 42</p>
+<button class="schritt">Plus</button>
+<button id="minus" class="schritt">Minus</button>
+<output class="stand">Wert 42</output>
+<script>
+  const anzeigen = document.querySelectorAll(".stand");
+  let wert = 42;
+  function aendern(event) {
+    wert += event.currentTarget.matches("#minus") ? -1 : 1;
+    for (const feld of anzeigen) {
+      feld.textContent = "Wert " + wert;
+    }
+  }
+  document.querySelectorAll("button.schritt").forEach(knopf => {
+    knopf.addEventListener("click", aendern);
+  });
+</script>
+```
+
+Die [DOM-Schnittstelle](apps/javascript/dom.rs) kennt sichtbare Elemente mit direktem Text aus `p`, `div`, `span`, `output`, `strong`, `h1` bis `h6` und eigenständigen `button`. Eingabefelder, Formularschaltflächen und aktive Links sind von dieser Auswahl ausgeschlossen.
+
+- `document.querySelector("p.stand")` liefert den ersten Treffer in Dokumentreihenfolge oder `null`. Einfache Selektoren bestehen aus einem Tag, einer Klasse oder einer ID. Einen Tag kannst du mit einer Klasse oder ID kombinieren. Die Namen verwenden ASCII-Buchstaben, Bindestrich, Unterstrich und nach dem ersten Zeichen auch Ziffern. Nur beim Tag spielt Großschreibung keine Rolle.
+- `document.querySelectorAll(".stand")` liefert eine statische Knotenliste. Die Reihenfolge bleibt fest, den Text der enthaltenen Elemente kannst du ändern. `anzeigen.length` ist hier `2`. `anzeigen[0]` und `anzeigen.item(0)` verweisen auf den Absatz. Außerhalb der Liste ergibt der Indexzugriff `undefined` und `.item()` liefert `null`.
+- `element.matches("button#minus")` prüft einen einzelnen Knoten. Die ID und die Klassen lassen sich lesen. `.tagName` liefert den Tag in Großbuchstaben. Allgemeiner Attributzugriff, verschachtelte Selektoren und Änderungen an der HTML-Struktur fehlen.
+- Bei mehr als 16 passenden Textelementen im Dokument bleiben nur Abfragen mit ID verfügbar. Eine Auswahl nach Tag oder Klasse meldet dann **JS Grenze**. Mehr als 16 Textelemente mit ID überschreiten auch diese Grenze.
+
+### Listen und Text durchlaufen
+
+`for (const eintrag of liste) { … }` verarbeitet eine Knotenliste, ein JSON-Array oder einen String. Die Schleife wertet die Quelle einmal aus. Mit `let` kannst du die lokale Laufvariable verändern. Die Quelldaten bleiben erhalten. Allgemeine Iteratoren, `break` und `continue` fehlen.
+
+```js
+let gesamt = 0;
+for (const wert of [10, 20, 12]) { gesamt += wert; }
+let anzahl = 0;
+for (const zeichen of "é🙂中") { anzahl++; }
+```
+
+`gesamt` ist `42`. Die Schleife über Text zählt Unicode-Codepunkte und ergibt hier `3`. Die Eigenschaft `.length` zählt UTF-16-Codeeinheiten und ergibt für denselben Text `4`.
+
+Bei Arrays und Knotenlisten gibt `liste.forEach((element, index) => { … })` der Funktion das jeweilige Element und den Index ab null. Der Aufruf erfolgt synchron. Für eine spätere Klickbindung innerhalb der Schleife wird wie im Beispiel oben eine zuvor definierte Funktion benötigt.
 
 ### Funktionen und Ereignisse
 
@@ -332,7 +378,9 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 
 ## Prüfung im Gast
 
-Der [Gasttest](test_javascript.py) prüft in 0.10.10 zusätzlich, dass übersprungene Funktionen, Indexberechnungen und ein übersprungener Fetch-Aufruf keine Wirkung haben. Weitere Fälle prüfen optionale Klickbindungen, die Klammerpflicht bei `??`, Zeichenpositionen vor und nach einem Emoji, ungültige UTF-16-Ausschnitte und die Grenze von 256 Listeneinträgen.
+Der [Gasttest](test_javascript.py) prüft zwei Schaltflächen mit einem gemeinsamen Handler, Knotenlisten nach einem Tabwechsel und den Ausschluss ausgeblendeter Texte, Links und Formularfelder. Er prüft `for…of` mit leeren und verschachtelten Listen, Unicode-Zeichen, vorzeitiger Rückgabe und dem Ende der lokalen Variablengültigkeit. Ein weiterer Fall prüft den ID-Zugriff auf einer Seite mit mehr als 16 Textknoten.
+
+Übersprungene Funktionen, Indexberechnungen und ein übersprungener Fetch-Aufruf müssen ohne Wirkung bleiben. Weitere Fälle prüfen optionale Klickbindungen, die Klammerpflicht bei `??`, Zeichenpositionen vor und nach einem Emoji, ungültige UTF-16-Ausschnitte und die Grenze von 256 Listeneinträgen.
 
 Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, klassische und verzögerte externe Dateien, gzip, UTF-8, vier Skriptdateien, das Ablehnen einer fünften Datei, einen erneuten Abruf nach falschem Medientyp, Klicks nach dem Schließen eines anderen Tabs, einen Knoten am Ende eines 256-KiB-Dokuments, blockierte Operationen und den Abbruch von Endlosschleifen ab. Der Test prüft außerdem Funktionsaufrufe und Rückgabewerte, verschachtelte Textvorlagen, Ereignisreihenfolge, doppelte Klickbindungen, Textmethoden und Abbrüche bei zu tiefer Rekursion. Er prüft keine externen Websites.
 
@@ -344,6 +392,22 @@ Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich 
 
 ## English
 
-Use **F7** to enable the built-in interpreter for the current document. Zunder 0.10.10 supports optional calls such as `show?.(title)` and optional event registration on an element. A missing target skips the call and its arguments. The right-hand side of `??=` runs only for a null or undefined value.
+Use **F7** to enable the interpreter for the current document. Web requests still require individual approval. Zunder 0.10.11 adds [multi-element selection](#mehrere-elemente-auswählen) and iteration over node lists, arrays and strings.
+
+```js
+const counters = document.querySelectorAll("p.counter");
+let count = 0;
+function update(event) {
+  count += event.currentTarget.matches("#minus") ? -1 : 1;
+  for (const node of counters) { node.textContent = "Count " + count; }
+}
+document.querySelectorAll("button.step").forEach(button => {
+  button.addEventListener("click", update);
+});
+```
+
+`querySelector` returns the first matching text element or `null`. `querySelectorAll` returns a static list in document order with `.length`, numeric indices, `.item(index)` and `.forEach(callback)`. Select by tag, class, ID or a tag combined with one class or ID. You can read `.tagName`, `.className` and `.id` and update direct text. The interface excludes active links and form controls. On pages with more than 16 eligible elements, only ID-based lookups remain available, up to 16 elements with IDs.
+
+Use `for…of` with `const` or `let` and a braced body. Strings iterate by Unicode code point. Arrays and node lists also accept `.forEach((value, index) => { … })`. Optional calls such as `show?.(title)` skip their arguments when the function is null or undefined. The right-hand side of `??=` runs only for a null or undefined value.
 
 Strings support `slice`, `at`, `indexOf` and `split` with a literal separator. Text positions count UTF-16 code units. Zunder stores complete Unicode characters in UTF-8, so a slice containing only one half of a surrogate pair is rejected. Slicing a JSON array makes a new list of data values. This remains a subset of JavaScript. The [guest test](test_javascript.py) checks visible text, CSS and click events. [Network tests](test_fetch.py) use local TLS services.

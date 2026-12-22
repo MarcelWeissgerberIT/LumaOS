@@ -159,9 +159,19 @@ fn provider(a: u64) -> u64 {
         p,
         n,
         ptr!(b"https://accounts.google.com/o/oauth2/v2/auth\0"),
+    ) || exact(
+        p,
+        n,
+        ptr!(b"https://accounts.google.com:443/o/oauth2/v2/auth\0"),
     ) {
         ptr!(b"OAuth 2.0  /  Google\0")
-    } else if exact(p, n, ptr!(b"https://github.com/login/oauth/authorize\0")) {
+    } else if exact(p, n, ptr!(b"https://github.com/login/oauth/authorize\0"))
+        || exact(
+            p,
+            n,
+            ptr!(b"https://github.com:443/login/oauth/authorize\0"),
+        )
+    {
         ptr!(b"OAuth 2.0  /  GitHub\0")
     } else {
         ptr!(b"OAuth 2.0\0")

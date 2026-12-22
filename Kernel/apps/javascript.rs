@@ -2,6 +2,8 @@
 //! are text, click bindings and pending request proposals for the current page.
 //! Source stays intact. The interpreter never generates code or calls the host.
 use super::*;
+#[path = "javascript/dom.rs"]
+mod dom;
 #[path = "javascript/fetch.rs"]
 mod fetch;
 #[path = "javascript/json.rs"]
@@ -21,11 +23,14 @@ const NODES: u64 = 528;
 const SCRIPTS: u64 = 536;
 const FUNCTIONS: u64 = 544;
 const READY: u64 = 552;
+const LIST_SERIAL: u64 = 560;
+const ID_ONLY: u64 = 568;
 const VAR: u64 = 576; // 24 * 32
 const DOM: u64 = 1344; // 16 * 64
 const SCRIPT: u64 = 2368; // 16 * 16
 const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
 const INLINE_FUNCTION: u64 = FUNCTION + 16 * 48; // 4 * 48, synchronous array calls
+const META: u64 = INLINE_FUNCTION + 4 * 48; // 16 * 16, immutable tag and class
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
@@ -53,6 +58,7 @@ const SUSPENDED: u64 = PROMISED + 2;
 const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
 const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
+const NODE_LIST: u64 = NODE + (1u64 << 60);
 const STR: u64 = 1u64 << 62;
 const MASK: u64 = 0xffffffff;
 const UNSET: u64 = 1u64 << 60;
@@ -69,6 +75,10 @@ const VALUES: u64 = 10;
 const ENTRIES: u64 = 11;
 const FROM_ENTRIES: u64 = 12;
 const HAS_OWN: u64 = 13;
+const FOR_EACH: u64 = 14;
+fn node_list(v: u64) -> bool {
+    v >= NODE_LIST && v < STR
+}
 fn text(p: u64, n: u64) -> u64 {
     STR | (n << 32) | p
 }
@@ -206,8 +216,8 @@ pub(super) fn script(ui: &App, attrs: u64, stop: u64, start: u64, end: u64) {
     source::register(ui, attrs, stop, start, end);
 }
 
-// Allow only leaf elements with an explicit id. Link targets, metadata
-// and script source stay outside the text interface.
+// The layout pass excludes hidden content, form controls and active links.
+// Bind only known text leaves. Never expose a general attribute reader.
 pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: u64, end: u64) {
     let button = eq(tag, n, ptr!(b"button\0"));
     if !(button
@@ -221,7 +231,7 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
         return;
     }
     let id = attr(ui.d + BODY, attrs, stop, ptr!(b"id\0"));
-    if id == 0 || id >> 20 > 64 {
+    if id >> 20 > 64 || (id == 0 && get(ui.d + ID_ONLY) != 0) {
         return;
     }
     let mut last = start;
@@ -238,7 +248,13 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
         }
         k = k + 1;
     }
-    let i = get(ui.d + NODES);
+    let mut i = get(ui.d + NODES);
+    if i == 16 && get(ui.d + ID_ONLY) == 0 {
+        i = dom::retain_ids(ui.d);
+    }
+    if id == 0 && get(ui.d + ID_ONLY) != 0 {
+        return;
+    }
     if i >= 16 {
         set(ui.d + STATE, SPACE);
         return;
@@ -249,12 +265,15 @@ pub(super) fn element(ui: &App, tag: u64, n: u64, attrs: u64, stop: u64, start: 
     set(node + 16, last);
     set(node + 24, UNSET);
     set(node + 32, if button { 1 } else { 0 });
+    let meta = ui.d + META + i * 16;
+    set(meta, text(tag, n));
+    set(meta + 8, attr(ui.d + BODY, attrs, stop, ptr!(b"class\0")));
     set(ui.d + NODES, i + 1);
 }
 
 // Pass only data to line wrapping. New '<' and '&' characters never
 // reach the HTML parser. A binding is a small index, never a URL.
-pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
+pub(super) fn paint(ui: &App, line: &mut Layout, p: u64, tag: u64, attrs: u64, stop: u64) -> u64 {
     if !on(ui) {
         return p;
     }
@@ -264,11 +283,23 @@ pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
         if get(node + 8) == p {
             let value = get(node + 24);
             let button = get(node + 40) != 0;
+            let styled = line.style & css::BG != 0;
             if button {
-                line.flush(ui);
-                line.link = i + 1;
-                line.push(ui, 91);
-                line.push(ui, 32);
+                // Script controls share line layout and hit testing with
+                // links. Keep the bracket affordance for unstyled controls.
+                line.split(ui);
+                if forms::attribute(attrs, stop, ptr!(b"disabled\0")) == 0 {
+                    line.link = i + 1;
+                }
+                line.edges = if layout::direct_item(line, tag) {
+                    inline::CARD_LINK
+                } else {
+                    inline::edges()
+                };
+                if !styled {
+                    line.push(ui, 91);
+                    line.push(ui, 32);
+                }
             }
             if value != UNSET {
                 let mut j = 0u64;
@@ -287,10 +318,13 @@ pub(super) fn paint(ui: &App, line: &mut Layout, p: u64) -> u64 {
                 }
             }
             if button {
-                line.push(ui, 32);
-                line.push(ui, 93);
-                line.flush(ui);
+                if !styled {
+                    line.push(ui, 32);
+                    line.push(ui, 93);
+                }
+                line.split(ui);
                 line.link = 0;
+                line.edges = 0;
             }
             if value != UNSET || button {
                 return get(node + 16);

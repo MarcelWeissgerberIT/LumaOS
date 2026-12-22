@@ -66,6 +66,39 @@ const primary=https.createServer(options,(req,res)=>{
     if(!post && url==='/blocked'){
       log('blocked');return send(200,fs.readFileSync('blocked.html','utf8'));
     }
+    if(!post && url==='/steps'){
+      log('start steps');
+      return send(200,'<form method=post action="/identify?ui&#x3d;compact&#38;lang&#61;de">'+
+        '<input type=hidden name=proof value="A&#x2b;B&#x2F;C&#61;&#x1F30A;">'+
+        '<input type=email name=user required placeholder="Account">'+
+        '<button name=action value=next><span>Continue <strong>securely</strong></span></button></form>'+
+        '<form action="/language"><select name=hl><option>Deutsch</option></select></form>');
+    }
+    if(post && url==='/identify?ui=compact&lang=de' &&
+       data==='proof=A%2BB%2FC%3D%F0%9F%8C%8A&user=mira&action=next'){
+      log('identifier');
+      return send(200,'<form method=post action="/verify">'+
+        '<input name=user readonly value="mira">'+
+        '<input type=password name=pass required>'+
+        '<input type=text autocomplete=one-time-code maxlength=6 name=otp required>'+
+        '<button name=action value=login><span>Sign in</span></button></form>',
+        {'Set-Cookie':'step=next; Secure; HttpOnly; Path=/verify; SameSite=Lax'});
+    }
+    if(post && url==='/verify' && cookie==='step=next' &&
+       data==='user=mira&pass=local%2Btest&otp=042861&action=login'){
+      log('verified steps');
+      token=crypto.randomBytes(24).toString('hex');
+      return send(303,'',{'Location':'/private/home','Set-Cookie':[
+         'step=; Secure; HttpOnly; Path=/verify; Max-Age=0',
+         '__Host-session='+token+'; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=600',
+         'view=compact; Path=/private; Secure; HttpOnly; SameSite=Lax']});
+    }
+    if(!post && url==='/incomplete'){
+      log('incomplete');
+      return send(200,'<form method=post action="/incomplete">'+
+        '<button><span>Hold</span></button><select name=hl><option>Auto</option></select></form>'+
+        '<form method=post action="&#47;&#47;other.example/"><button>Other</button></form>');
+    }
     if(!post && url==='/login') {
       log(cookie?'unexpected':'login');
       return send(200,form,{'Set-Cookie':['pending=yes; Secure; HttpOnly; Path=/session',
@@ -238,6 +271,57 @@ def exercise(tmp, vm, origin, peer, screens):
     for private in ['demo', 'csrf=', '__Host-session', 'alice', 'pending=yes']:
         require(private not in vm.log(), 'Private data in UART output')
     print('COOKIES PASS | blocked foreign redirect, clear, disconnect, multi-packet request')
+
+    visit('/incomplete')
+    wait_color(vm, 407, 270, '006e65')
+    vm.click(420, 270)
+    wait_color(vm, 755, 270, 'ffeee6')
+    wait_color(vm, 755, 342, 'ffeee6')
+    require(events()[-1] == 'incomplete', 'An unsupported field must block its own form')
+    visit('/steps')
+    wait_color(vm, 755, 265, 'f6f9fa')
+    vm.click(430, 268)
+    vm.type('mira')
+    vm.key('tab')
+    vm.key('ret')
+    confirm()
+    require(events()[-1] == 'start steps', 'No requests until approved')
+    expect(lambda: vm.key('ret'))
+    require(events()[-1] == 'identifier', events())
+    wait_color(vm, 755, 315, 'f6f9fa')
+    vm.click(434, 270)
+    vm.type('ignored')
+    vm.key('tab')
+    vm.type('local+test')
+    vm.key('tab')
+    wait_color(vm, 755, 361, 'ffffff')
+    blank = desktop.crop(desktop.capture(vm), 405, 354, 170, 28)
+    vm.type('111111')
+    vm.key('tab', 'shift')
+    wait_color(vm, 755, 315, 'ffffff')
+    mask = desktop.crop(desktop.capture(vm), 405, 354, 170, 28)
+    vm.key('tab')
+    for _ in range(6):
+        vm.key('backspace')
+    require(desktop.wait_crop(vm, 405, 354, blank), 'Could not clear the code')
+    vm.type('0428619')  # Input must stop at maxlength=6.
+    vm.key('tab', 'shift')
+    require(desktop.wait_crop(vm, 405, 354, mask), 'Code exposed character shapes')
+    vm.key('tab')
+    wait_color(vm, 755, 361, 'ffffff')
+    vm.key('ret')
+    confirm()
+    require(events()[-1] == 'identifier', 'Unexpected POST before review')
+    expect(lambda: vm.key('ret'))
+    require(events()[-2:] == ['verified steps', 'profile'], events())
+    visit('/private/home')
+    require(events()[-1] == 'profile' and 'unexpected' not in events(), events())
+    for private in ['mira', 'local+test', '042861', 'step=next', 'proof=A']:
+        require(private not in vm.log(), 'Private data in UART output')
+    expect(lambda: vm.key('k','ctrl'), 'ZUNDER COOKIES CLEARED')
+    visit('/private/home', 401)
+    require(events()[-1] == 'denied', 'Session still active after cookie clear')
+    print('LOGIN STEPS PASS | independent forms, styled button, entities, readonly, Tab, masked OTP, profile and clear')
 
 
 if __name__ == '__main__':

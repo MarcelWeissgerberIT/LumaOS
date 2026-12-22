@@ -235,6 +235,37 @@ def public(vm, output):
     toggle(vm, 'OFFLINE')
 
 
+def provider_form(vm, area, identifier):
+    """Stop at a local review or required-field error. No typing or second click."""
+    pane = desktop.crop(desktop.capture(vm), *area)
+    color = bytes.fromhex('1a73e8' if identifier else '006e65')
+    # Only the submit control has a solid run of this color in the document.
+    pos = pane.find(color * 52)
+    require(pos >= 0 and pos % 3 == 0, 'No submit control in the document')
+    y, x = divmod(pos // 3, area[2])
+    start = len(vm.log())
+    vm.click(area[0] + x + 24, area[1] + y + 10)
+    deadline = time.monotonic() + 5
+    while time.monotonic() < deadline:
+        frame = desktop.capture(vm)
+        if identifier:
+            # Browser-owned POST confirmation. Escape is handled locally.
+            if desktop.crop(frame, 30, 86, 1, 1).hex() == 'e3f6f1':
+                vm.key('esc')
+                break
+        else:
+            # GitHub requires nonempty fields. Keep them empty.
+            if desktop.crop(frame, *area).count(bytes.fromhex('ab442a')) > 600:
+                break
+        time.sleep(.04)
+    else:
+        raise RuntimeError('No local review or required-field indication for public form')
+    time.sleep(.2)
+    require('ZUNDER QUEUED' not in vm.log()[start:], 'Unexpected network request')
+    print('ZUNDER PUBLIC FORM PASS |', 'POST preview cancelled' if identifier else 'required field highlighted',
+          'without input or transmission')
+
+
 def provider_pages(vm):
     """Public HTTPS pages only. Never authenticate, submit, or grant access."""
     toggle(vm, 'ONLINE')
@@ -249,6 +280,7 @@ def provider_pages(vm):
         code = int(report.split('BROWSER HTTP status=')[1].split()[0], 16)
         require(code == 200, f'Unexpected HTTP status {code}')
         form_pixels(vm, area, previous, identifier=address == "https://accounts.google.com/")
+        provider_form(vm, area, address == "https://accounts.google.com/")
         print(f'ZUNDER PROVIDER PAGE PASS | {address} HTTP {code}, TLS verified, form painted, no account')
         desktop.expect_event(vm, lambda: vm.key('k', 'ctrl'), 'ZUNDER COOKIES CLEARED')
     desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB WINDOW')

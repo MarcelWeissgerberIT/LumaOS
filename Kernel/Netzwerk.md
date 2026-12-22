@@ -1,4 +1,4 @@
-# LumaOS 0.10.10 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.11 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 
@@ -59,7 +59,7 @@ Im zweiten Terminal `python3 desktop.py --network` starten und in **Zunder** die
 
 Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browserdienst](browser.rs) vermittelt den Abruf. Der [Netzwerkclient](net.rs) läuft auf CPU 0 im Kernel. QEMU stellt das virtuelle Gerät und die Weiterleitung bereit. Das Erstellen und Verarbeiten der Pakete bis einschließlich TLS und HTTP übernimmt der Gast.
 
-1. Der [VirtIO-Treiber](virtio.rs) richtet zwei getrennte Ringe mit jeweils 32 Deskriptoren ein. Der [Ethernet-Treiber](net/link.rs) nutzt Queue 0 für den Empfang und Queue 1 zum Senden. Alle DMA-Puffer liegen im privilegierten Gast-RAM. Beschrieben ist das Geräteprotokoll in [VirtIO 1.3, Abschnitt 5.1](https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html).
+1. Der [VirtIO-Treiber](virtio.rs) richtet zwei getrennte Ringe mit jeweils 32 Deskriptoren ein. Der [Ethernet-Treiber](net/link.rs) nutzt Queue 0 für den Empfang und Queue 1 zum Senden. Alle DMA-Puffer liegen im privilegierten Gast-RAM. Beschrieben ist das Geräteprotokoll in [VirtIO 1.3, Abschnitt 5.1](https://docs.oasis-open.org/virtio/virtio/v1.3/virtio-v1.3.html). Nach einer Unterbrechung für die Desktopanzeige prüft der Treiber zuerst, ob das Gerät den Sendepuffer bereits zurückgegeben hat. Nur bei ausbleibender oder fehlerhafter Bestätigung setzt der Treiber das Gerät zurück.
 2. Der Gast verwendet die [Standardadressen des QEMU-User-Netzes](https://www.qemu.org/docs/master/system/devices/net.html). Seine IPv4-Adresse ist `10.0.2.15/24`, das Gateway `10.0.2.2` und der DNS-Server `10.0.2.3`. ARP ermittelt die Adresse des nächsten Geräts. Es gibt keinen DHCP-Client.
 3. Bei einem Hostnamen stellt der [DNS-Client](net/dns.rs) eine IPv4-Anfrage über UDP. Er prüft Absender, Port, Anfragekennung und Frage. Komprimierte Namen folgen [RFC 1035, Abschnitt 4.1.4](https://www.rfc-editor.org/rfc/rfc1035.html#section-4.1.4). Höchstens 32 Rückverweise je Name und acht Alias-Schritte sind zulässig. Die Zieladresse muss in derselben Antwort enthalten sein.
 4. Der [TCP-Client](net/tcp.rs) übernimmt Verbindungsaufbau, Segmentgrenzen, Bestätigungen, begrenzte Wiederholungen und Verbindungsabbau. Er prüft Sequenznummern und Prüfsummen. Eine Lücke bestätigt er bis zum letzten zusammenhängenden Byte. Der Client beschränkt sich auf einen synchronen Abruf und implementiert eine Teilmenge von [RFC 9293](https://www.rfc-editor.org/rfc/rfc9293.html).

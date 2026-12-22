@@ -272,6 +272,7 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
         }
         13 => symbol(shift, b'\'', b'`'),
         14 => 8,
+        15 if shift && !secure => 151, // Reverse Tab
         15 => 9,
         27 => symbol(shift, b'+', b'*'),
         28 | 96 => 13,

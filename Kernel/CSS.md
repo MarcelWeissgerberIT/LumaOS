@@ -1,4 +1,4 @@
-# CSS in Zunder 0.10.10
+# CSS in Zunder 0.10.11
 
 Mit Flexbox und Grid lassen sich Textkarten und Links nebeneinander anordnen. Zunder misst die Textbreite, bricht den Inhalt in den zugeteilten Spalten um und berechnet daraus die Höhe jeder Reihe. Schon ein lokales HTML-Dokument kann eingebettete Regeln und Inline-Stile verwenden.
 
@@ -88,6 +88,24 @@ Im Zeilenlayout gilt `text-align` auch für [Formularfelder und Schaltflächen](
 
 Ein Klick auf den Bildplatzhalter oder **F8** fordert die zugelassenen Bilder der Seite an. Die Neuanordnung beim Ändern der Fenstergröße arbeitet mit den bereits geladenen Daten.
 
+## Regeln für mehrere Elemente
+
+~~~css
+:where(.card, .notice) { color: #224466; }
+main > :is(.card, .notice):not(.muted, [hidden]) { font-weight: bold; }
+.card:lang(de, "fr") { text-align: left; }
+a:any-link { color: inherit; }
+select:required:not(:disabled) { background: #e3f6f1; }
+~~~
+
+Mit `:where()` lässt sich eine Vorgabe setzen, die andere Selektoren leicht überschreiben können. Die Funktion selbst hat ein Gewicht von null. Bei `:is()` und `:not()` bestimmt die spezifischste gültige Alternative das Gewicht. So erhält `:is(.card, #notice)` auch für eine Karte ohne ID die Spezifität einer ID. `:not()` trifft zu, wenn keine der Alternativen passt.
+
+In den drei Funktionen können Tag, ID, Klassen, Attribute und unterstützte Pseudoklassen dasselbe Element beschreiben. Kind- und Nachfahrenbeziehungen stehen außerhalb der Klammern. Zunder erlaubt drei ineinander verschachtelte Selektorfunktionen. Bei tieferer Verschachtelung verwirft Zunder den Selektor. `:is()` und `:where()` überspringen ungültige Alternativen. In `:not()` und in der gewöhnlichen, durch Kommas getrennten Selektorliste macht ein ungültiger Eintrag die ganze Liste ungültig.
+
+`:lang(de)` passt beispielsweise auf `lang="de-CH"`. Die nächstgelegene Sprachangabe am Element selbst oder an einem offenen Vorfahren zählt. Eine leere Angabe `lang=""` unterbricht die Vererbung. Zunder unterstützt einzelne Sprachkennungen und Listen ohne Platzhalter.
+
+Die Selektoren `:enabled`, `:disabled`, `:required` und `:optional` prüfen die direkt am jeweiligen Formularelement gesetzten HTML-Attribute. Ein deaktiviertes übergeordnetes `fieldset` wird dabei noch nicht berücksichtigt. `:link` und `:any-link` erkennen `a` und `area` mit einem `href`-Attribut. Beide beachten keine Besuchshistorie. Für diese Prüfungen und allgemeine Attributvergleiche liest Zunder Attributbereiche von höchstens 2048 Byte je Tag.
+
 ## Selektoren und Text
 
 | Bereich | Unterstützt |
@@ -95,14 +113,15 @@ Ein Klick auf den Bildplatzhalter oder **F8** fordert die zugelassenen Bilder de
 | Selektoren | Tag, Stern, ID, mehrere Klassen, Attributpräsenz, Attributvergleiche, explizite HTML-Wurzel, Nachfahren, direkte Kinder und durch Kommas getrennte Alternativen |
 | Attributwerte | Exakte Werte, Wörter wie `[class~=tag]`, Sprachgruppen wie `[lang\|=en]`, Präfixe (`^=`), Endungen (`$=`) und Teilzeichenfolgen (`*=`). Der Zusatz `i` ignoriert Großschreibung im ASCII-Bereich, `s` vergleicht exakt. |
 | Kaskade | Vorrang je Eigenschaft durch `!important`, danach Inline-Stil, Spezifität und Reihenfolge im Dokument. Eine verborgene Elternzeile verbirgt auch ihren Textinhalt einschließlich untergeordneter Textzeilen. |
-| Farben | Vorder- und Hintergrund als drei oder sechs Hexziffern, ganzzahlige RGB-Kanäle oder Prozente, Komma- und Leerzeichensyntax, gebräuchliche Farbnamen. Zusätzliche Alpha-Werte nur bei voller Deckkraft. |
+| Rücksetzen | `inherit`, `initial` und `unset` für Vorder- und Hintergrundfarbe, Textausrichtung, Schriftgewicht, Unterstreichung und Leerraum. Das Überschreiben mit späteren Werten und `!important` gilt für jede Eigenschaft einzeln. |
+| Farben | Vorder- und Hintergrund als drei oder sechs Hexziffern, ganzzahlige RGB-Kanäle oder Prozente, Komma- und Leerzeichensyntax, gebräuchliche Farbnamen. `color: currentColor` übernimmt die Textfarbe des Elternelements. Bei `background: transparent` bleibt der Hintergrund der Elternzeile sichtbar. Zusätzliche Alpha-Werte nur bei voller Deckkraft. |
 | Variablen | Die ersten 16 verschiedenen Namen in aktiven `:root`-Regeln, je bis zu 64 Byte für den Namen und 512 Byte für den Wert. Verkettung, verschachtelte Ersatzwerte und `!important`. |
 | Text | Links, mittig oder rechts, Unterstreichung, normale oder fette Schrift ab Gewicht 600, normaler oder vorformatierter Leerraum. `b`, `strong`, `u` und `pre` erhalten passende Vorgaben. Links mit Ziel sind standardmäßig unterstrichen. `text-decoration: none` entfernt die Linie. |
 | Medien | `screen`, `all`, `only screen`, Orientierung, Breite und Höhe mit `min-` und `max-`, exakten Werten oder Bereichsvergleichen. Kommas trennen Alternativen, `and` verknüpft Bedingungen. Bis zu drei verschachtelte Medienblöcke. |
 
-Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Ein Vorlauf markiert verwendete Klassen in 16 KiB des vorübergehend freien Layoutspeichers. Weitere 8 KiB darin verweisen während des Einlesens auf bis zu 512 nichtleere Stilblöcke und geladene Stylesheets zusammen. Regeln für eindeutig fehlende Klassen belegen keinen Platz im Index. Bei einer Hash-Kollision prüft Zunder den vollständigen Selektor. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
+Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Ein Vorlauf markiert verwendete Klassen in 16 KiB des vorübergehend freien Layoutspeichers. Weitere 8 KiB darin verweisen während des Einlesens auf bis zu 512 nichtleere Stilblöcke und geladene Stylesheets zusammen. Regeln für eindeutig fehlende Klassen belegen keinen Platz im Index. Bei einer Hash-Kollision prüft Zunder den vollständigen Selektor. Eine Liste enthält höchstens 96 Einträge. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
 
-Zunder implementiert einen Ausschnitt von CSS. Pro Zeile ist Platz für bis zu zehn unterschiedlich gestaltete Textteile. Danach folgt ein Zeilenwechsel. `display: none` blendet Text aus. Ein vollständiges Boxmodell, frei positionierbare Rasterzellen, dynamische Pseudoklassen, Geschwisterselektoren, allgemeine Variablenvererbung, Transparenz und Animationen fehlen. Formularfelder, Bilder und große Überschriften haben eigene Zeichenwege. Das Verbergen von Text ist keine Zugriffskontrolle.
+Zunder implementiert einen Ausschnitt von CSS. Pro Zeile ist Platz für bis zu zehn unterschiedlich gestaltete Textteile. Danach folgt ein Zeilenwechsel. `display: none` blendet Text aus. Ein vollständiges Boxmodell, frei positionierbare Rasterzellen, dynamische Pseudoklassen, Geschwisterselektoren, allgemeine Variablenvererbung, halbtransparente Farben und Animationen fehlen. Formularfelder, Bilder und große Überschriften haben eigene Zeichenwege. Das Verbergen von Text ist keine Zugriffskontrolle.
 
 ## Test
 
@@ -114,6 +133,6 @@ python3 -Bu test_layout.py
 python3 -Bu test_forms.py
 ~~~
 
-Die drei Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, die Grenzen für Selektoren, Stilblöcke und Variablen, Attributvergleiche, zyklische Variablen, Medienabfragen nach einem Wechsel in den Vollbildmodus, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
+Die drei Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, die Grenzen für Selektoren, Stilblöcke und Variablen, Attributvergleiche, verschachtelte Selektoren und ihre Spezifität, vererbte Sprachen, Formularzustände, das Zurücksetzen von Eigenschaften, zyklische Variablen, Medienabfragen nach einem Wechsel in den Vollbildmodus, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
 
 Zur Einordnung dienen die W3C-Spezifikationen zu [Selektoren](https://www.w3.org/TR/selectors-4/), [Kaskade](https://www.w3.org/TR/css-cascade-5/), [Farben](https://www.w3.org/TR/css-color-4/), [Variablen](https://www.w3.org/TR/css-variables-1/) und [Medienabfragen](https://www.w3.org/TR/mediaqueries-4/).

@@ -19,7 +19,7 @@ PAGE = b"""<html><head><style>
     .accent { background: #145ac1; }
     #intro { background: #112233; }
     .feature > p.accent[data-kind='ok'] { background: #0088cc !important; }
-    .feature p:not(.muted) { display:none }
+    .feature p:not(:unsupported) { display:none }
     [hidden] { display:none; }
     .note { background: var(--paper); }
     .before, .after { background: #9cc; }
@@ -80,8 +80,10 @@ CHOICE = (b'<style>' + b'.absent {color:#333}' * 100 +
 <select style="background:#5adcea"><option>Wrong</option><option selected>A &amp; B</option>
 <option>Wrong again</option></select>
 <select><option disabled>Skip<option label="Second">Wrong</select>
-<p class=visible tabindex=-1 aria-hidden=true>Visible sibling</p>""")
-LABELS = b"""<p style="background:#5adcea">A &amp; B</p><p>Second</p><p>Visible sibling</p>"""
+<p class=visible tabindex=-1 aria-hidden=true>Visible sibling</p>
+<p style="background:#547da1">Marker</p>""")
+LABELS = b"""<p style="background:#5adcea">A &amp; B</p><p>Second</p><p>Visible sibling</p>
+<p style="background:#4a56bc">Marker</p>"""
 # Declarations precede definitions. The second branch enters at the
 # exact default width, leaves on resize and returns without a new GET.
 RESPONSIVE = b"""<style>
@@ -138,7 +140,62 @@ BOUNDS = (b'<style>/*empty*/</style>' * 511 + b'<style>:root{' +
           .extra {background:var(--overflow, #316dab)}
           </style><style>p {display:none!important}</style>
           <p class=chain>Last definition</p><p class=extra>Fallback</p>""")
+# The strongest valid branch contributes to :is() and :not() even if
+# another branch matched. :where() contributes nothing to specificity.
+FUNCTIONS = b"""<style>
+p {background:#123456}
+:where(#zero) {background:red}
+:is(.priority, #absent) {background:#581694}
+p.priority {background:red}
+.except:not(.muted, #other) {background:#3a4765}
+p.except {background:#553322}
+section:is(.card, .absent) > p:where(.item):not(:is(.hidden, [data-v="a,b"])) {background:#874921}
+p:is(.not-real:unsupported, [data-v="a,b"]) {background:#234698}
+p:where(.nested:is(.nested, :unsupported):not(.muted)) {background:#565611}
+p:not(.missing, :unsupported) {display:none!important}
+p, p:unsupported {display:none!important}
+p:is(:where(:is(:not(.missing)))) {display:none!important}
+p:where(:unsupported, .ignore) {display:none!important}
+</style><section class=card>
+<p id=zero>Zero</p><p class=priority>Priority</p><p class=except>Unless muted</p>
+<p class="except muted">Muted</p><p class=item>Nested</p><p class=item data-v="a,b">Excluded</p>
+<p class=nested>Nested forgiving</p><p class=ignore>Hidden</p></section>"""
+STATES = b"""<html lang=EN-us><style>
+p,button,select {background:#123456}
+:root :lang(en) > p:lang("fr", en) {background:#178346}
+p:lang(de) {background:#156789}
+:is(button,select):disabled {background:#745613}
+button:enabled {background:#389144}
+select:required:not(:disabled) {background:#831944}
+select:optional {background:#196246}
+p:enabled, p:disabled, p:required, p:optional, p:any-link {display:none!important}
+a.plain:link {display:none}
+a.other:any-link {display:none}
+a:not(:any-link) {display:block; background:#357924}
+</style><body><main>
+<p>Inherited</p><section lang=de-CH><p>German</p><p lang="">Unknown</p></section>
+<p lang=english>Prefix only</p><p>Restored</p>
+<button disabled="false">Disabled</button><button>Enabled</button>
+<select required><option>Required</option></select>
+<select><option>Optional</option></select>
+<a class=plain href="/unused">Hidden link</a><a class=other href="">Empty link</a><a>Placeholder</a>
+</main></body></html>"""
+RESETS = b"""<style>
+main {color:#143142; background:#bcddef; font-weight:bold}
+p {color:red; background:#623691; font-weight:normal; text-align:right}
+.inherit {color:inherit!important; background:inherit; font-weight:inherit; text-align:inherit}
+.unset {color:unset; background:unset; font-weight:unset; text-align:unset}
+.last {color:inherit; color:#478321; background:inherit; background:#dac461; text-align:initial}
+</style><main>
+<p class=inherit style="color:blue">Weight</p>
+<p style="color:currentColor; background:transparent; font-weight:initial; text-align:initial">Weight</p>
+<p class=unset>Weight</p>
+<p class=last>Weight</p>
+</main>"""
 REPLIES = {
+    '/resets': ('text/html', RESETS),
+    '/functions': ('text/html', FUNCTIONS),
+    '/states': ('text/html', STATES),
     '/bounds': ('text/html', BOUNDS),
     '/responsive': ('text/html', RESPONSIVE),
     '/theme.css': ('text/css', b':root {--source:var(--remote); --remote:#053f70}'),
@@ -197,6 +254,20 @@ def responsive(vm, server, origin):
     load(vm, origin + '/attrs', ok)
     colors(vm, ['145fc7', '412378', '321fa5', '274886', '412378'])
     print('ZUNDER CSS PASS | word, language, prefix, suffix, substring, case modifiers')
+    load(vm, origin + '/functions', ok)
+    colors(vm, ['123456', '581694', '3a4765', '553322', '874921', '234698', '565611'])
+    print('ZUNDER CSS PASS | is, where, not, specificity, strict and forgiving lists, depth')
+    load(vm, origin + '/states', ok)
+    colors(vm, ['178346', '156789', '123456', '123456', '178346',
+                '745613', '389144', '831944', '196246', '357924'])
+    print('ZUNDER CSS PASS | inherited language, empty language, static controls and links')
+    load(vm, origin + '/resets', ok)
+    frame = colors(vm, ['bcddef', 'bcddef', 'bcddef', 'dac461'])
+    samples = [desktop.crop(frame, 395, 254 + 24*i, 115, 17) for i in range(4)]
+    dark = bytes.fromhex('143142')
+    require(0 < samples[1].count(dark) < samples[0].count(dark) == samples[2].count(dark)
+            and bytes.fromhex('478321') in samples[3], 'CSS reset or foreground priority')
+    print('ZUNDER CSS PASS | inherit, initial, unset, currentColor, transparent, last wins')
     load(vm, origin + '/bounds', ok)
     colors(vm, ['123456', '316dab'])
     print('ZUNDER CSS PASS | 512 style blocks and 16 linked root properties')
@@ -223,7 +294,8 @@ def responsive(vm, server, origin):
     colors(vm, NARROW)
     desktop.expect_event(vm, lambda: vm.drag(962, 667, 1214, 667), 'WM RESIZE w=')
     colors(vm, THEME)
-    require(server.paths[start:] == ['/attrs', '/bounds', '/sizes', '/responsive', '/theme.css', '/full'],
+    require(server.paths[start:] == ['/attrs', '/functions', '/states', '/resets', '/bounds',
+                                    '/sizes', '/responsive', '/theme.css', '/full'],
             'Unexpected requests after resize or tab restore')
     print('ZUNDER CSS PASS | aliases, fallback, cycles, units, responsive rules, full screen and restore')
 
@@ -251,11 +323,12 @@ def check(vm, server):
     require(server.paths == paths + ['/full', '/hidden'], 'Unexpected resource request')
     print('ZUNDER CSS PASS | HTML hidden attribute, inherited visibility, visible sibling')
     load(vm, origin + '/labels', 'BROWSER HTTP status=0xc8 ')
-    pixel(vm, '5adcea')
-    expected = desktop.crop(desktop.capture(vm), 390, 249, 235, 96)
+    # A different fourth row on each page ensures a fresh frame before
+    # comparing the first three rows. The first row is deliberately alike.
+    expected = desktop.crop(colors(vm, ['4a56bc'], y=326), 390, 248, 235, 72)
     load(vm, origin + '/choice', 'BROWSER HTTP status=0xc8 ')
-    pixel(vm, '5adcea')
-    require(desktop.crop(desktop.capture(vm), 390, 249, 235, 96) == expected,
+    frame = colors(vm, ['547da1'], y=326)
+    require(desktop.crop(frame, 390, 248, 235, 72) == expected,
             'Wrong select label or visibility')
     print('ZUNDER CSS PASS | late display rule, aria-hidden, read-only select labels')
     responsive(vm, server, origin)

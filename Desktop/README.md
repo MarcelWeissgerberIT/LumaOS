@@ -1,4 +1,4 @@
-# LumaOS 0.10.10 · Desktop
+# LumaOS 0.10.11 · Desktop
 
 ![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.5.png)
 
@@ -111,6 +111,10 @@ Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenst
 Auf einer Webseite lädt **F8** bis zu vier [Bilder](../Kernel/Image.md). **F7** kann auch externe klassische Skripte abrufen. Zunder beschränkt beide Abrufe auf dasselbe Protokoll, denselben Host und denselben Port wie die Seite. Bei einem [Suchformular](../Kernel/Forms.md) zeigt der erste Druck auf **Enter** die Adresse. Erst der zweite sendet die Suche. Verwende nur Testdaten.
 
 Bei [Anmeldungen](../Kernel/Sessions.md) gibt Zunder das Passwort erst nach der Bestätigung an den HTTPS-Dienst weiter. In der Vorschau siehst du Methode und Zieladresse. **Strg+S** ruft [Stylesheets](../Kernel/CSS.md) der Seite ab. Über **Strg+K** löschst du alle lokalen Cookies und brichst laufende Anfragen ab. Melde dich vorher auch auf der Website ab. Nutze ausschließlich Testkonten.
+
+Im [Wochenplan](../Kernel/test_zunder_portal.py) ändert ein Klick die Überschrift und alle drei Termine. Der Gast ordnet die Karten bei schmalerem Fenster neu an. Zum Nachstellen im Ordner `Kernel` nach dem Build `python3 -B test_zunder_portal.py --screen plan.ppm` ausführen.
+
+![Lokaler Wochenplan nach dem Wechsel zur nächsten Woche](Zunder-0.10.11.png)
 
 Bei einer schmalen Seite brechen die Links in der Navigation um. **Strg+F** findet auch einen Suchbegriff, dessen Formatierung innerhalb der Zeile wechselt. [Seewind](../Kernel/test_zunder_inline.py) ist die lokale Testseite für diese Funktionen.
 

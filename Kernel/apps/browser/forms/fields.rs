@@ -223,7 +223,18 @@ pub(super) fn draw(
     } else {
         let focus = get(d + FOCUS) == i + 1;
         if text_field(kind) {
-            show_text(ui, d, r, x, y, w, focus, issue == 3, style, size);
+            show_text(
+                ui,
+                d,
+                r,
+                x,
+                y,
+                w,
+                focus && kind != READ_ONLY,
+                issue == 3,
+                style,
+                size,
+            );
         } else {
             let p = caption(r, kind);
             let len = fit(
@@ -288,6 +299,9 @@ pub(super) fn draw(
                 };
                 ui.control(x, y, w, 38, radius(size, if styled { 6 } else { 11 }), bg);
                 ui.words(CENTER, x, y + 11, fg, p, len, w);
+                if focus {
+                    ui.panel(x + 15, y + 31, w - 30, 2, 1, fg);
+                }
             }
         }
     }
@@ -402,6 +416,40 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
     }
     false
 }
+// Tab navigation is local to the form the user selected. Never move
+// keyboard input to an unrelated POST destination or a hidden control.
+fn advance(ui: &App, d: u64, current: u64, reverse: bool) {
+    let group = get(slot(d, current) + GROUP);
+    let count = get(d + USED);
+    let mut at = current;
+    let mut left = count;
+    while left > 0 {
+        at = if reverse {
+            if at == 0 {
+                count - 1
+            } else {
+                at - 1
+            }
+        } else if at + 1 < count {
+            at + 1
+        } else {
+            0
+        };
+        let r = slot(d, at);
+        let kind = get(r + KIND);
+        if get(r + GROUP) == group
+            && (kind == TEXT || kind == PASSWORD || choice(kind) || kind == SEND)
+        {
+            set(d + FOCUS, at + 1);
+            set(d + ERROR, 0);
+            if get(r + TOP_Y) == 0 {
+                set(ui.s + SCROLL, min(get(ui.s + LAST), get(r + ROW)));
+            }
+            return;
+        }
+        left = left - 1;
+    }
+}
 pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
     if ui.ev == CLICK {
         return click(ui, d, rows);
@@ -424,7 +472,11 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
     }
     let r = slot(d, f - 1);
     let key = ui.a;
-    if key == 13 {
+    if key == 9 || key == 151 {
+        advance(ui, d, f - 1, key == 151);
+        return true;
+    }
+    if key == 13 || (key == 32 && get(r + KIND) == SEND) {
         if get(r + KIND) == BLOCKED {
             return true;
         }
@@ -437,7 +489,7 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
             if key == 32 {
                 choose(d, r);
             }
-        } else if text_field(get(r + KIND)) {
+        } else if text_field(get(r + KIND)) && get(r + KIND) != READ_ONLY {
             edit(r, key);
         }
         return true;

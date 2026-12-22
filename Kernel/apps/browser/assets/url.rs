@@ -88,6 +88,29 @@ fn normalize(p: u64, start: u64, n: u64) -> u64 {
     out + n - end
 }
 pub(crate) fn resolve(ui: &App, src: u64, n: u64, dst: u64) -> u64 {
+    // Decode HTML attribute references once, before scheme, authority
+    // and path checks. Script-created URLs are already literal strings.
+    if src >= ui.d + BODY && src < ui.d + BODY + DOCUMENT_LIMIT && n <= URL_LIMIT {
+        let tmp = ui.d + WEB_URL_PAGE * 4096 + URL_LIMIT;
+        let mut i = 0u64;
+        let mut count = 0u64;
+        while i < n {
+            let ch = next_text(src + i, src + n);
+            if ch.code <= 32 || ch.code > 126 {
+                tabs::erase(tmp, count);
+                return 0;
+            }
+            put(tmp + count, ch.code);
+            count = count + 1;
+            i = i + ch.len;
+        }
+        let result = address_of(ui, tmp, count, dst);
+        tabs::erase(tmp, count);
+        return result;
+    }
+    address_of(ui, src, n, dst)
+}
+fn address_of(ui: &App, src: u64, n: u64, dst: u64) -> u64 {
     let base = ui.d + FIELD + URL_LIMIT;
     let active = min(get(ui.s + CURRENT), URL_LIMIT);
     let s = scheme(base, active);
@@ -154,9 +177,6 @@ pub(crate) fn resolve(ui: &App, src: u64, n: u64, dst: u64) -> u64 {
             || len >= URL_LIMIT
         {
             return 0;
-        }
-        if c == 38 && i + 5 <= n && eq(src + i, 5, ptr!(b"&amp;\0")) {
-            i = i + 4;
         }
         put(dst + len, c);
         len = len + 1;

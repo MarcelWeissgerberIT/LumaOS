@@ -1,6 +1,8 @@
 //! Native form controls live outside the DOM. GET uses the existing link
 //! preview. POST has its own confirmation with no form values in the URL.
 use super::*;
+#[path = "forms/button.rs"]
+mod button;
 #[path = "forms/dialog.rs"]
 mod dialog;
 #[path = "forms/fields.rs"]
@@ -24,6 +26,10 @@ const PENDING: u64 = 40; // Chosen control plus one, only during POST review.
 const URL_BYTES: u64 = 48;
 const SHOWN: u64 = 56;
 const MASK: u64 = 64; // ASCII asterisks, never raw password bytes.
+
+// LEFT_X ends at 352. The 96 bytes after the bit mask hold one button label.
+const INCOMPLETE: u64 = 352;
+const BUTTON_LABEL: u64 = 360;
 const TARGET: u64 = 512;
 
 const ID: u64 = 0;
@@ -54,6 +60,7 @@ const BLOCKED: u64 = 5;
 const RADIO: u64 = 6;
 const PASSWORD: u64 = 7;
 const HIDDEN: u64 = 8;
+const READ_ONLY: u64 = 9;
 
 fn tab(ui: &App, idx: u64) -> u64 {
     ui.d + BASE + idx * SPAN
@@ -97,7 +104,7 @@ pub(super) fn hidden_attribute(attrs: u64, stop: u64) -> bool {
 
 // Unlike a URL attribute, empty and boolean attributes must be distinguishable
 // from missing ones. Store a bounded source span with a non-zero low word.
-fn attribute(mut p: u64, end: u64, key: u64) -> u64 {
+pub(super) fn attribute(mut p: u64, end: u64, key: u64) -> u64 {
     while p < end {
         while p < end && (space(byte(p)) || byte(p) == 47) {
             p = p + 1;
@@ -225,7 +232,7 @@ fn choose(d: u64, r: u64) {
     set(r + CHECK, 1);
 }
 fn text_field(kind: u64) -> bool {
-    kind == TEXT || kind == PASSWORD
+    kind == TEXT || kind == PASSWORD || kind == READ_ONLY
 }
 fn password_hint(span: u64) -> bool {
     let mut p = points(span);
@@ -265,9 +272,7 @@ fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
     if hidden {
         return HIDDEN;
     }
-    if attribute(attrs, stop, ptr!(b"readonly\0")) != 0 {
-        return BLOCKED;
-    }
+    let readonly = attribute(attrs, stop, ptr!(b"readonly\0")) != 0;
     let hint = attribute(attrs, stop, ptr!(b"autocomplete\0"));
     let name = attribute(attrs, stop, ptr!(b"name\0"));
     if !button
@@ -277,7 +282,17 @@ fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
             || is(name, ptr!(b"passwd\0"))
             || is(name, ptr!(b"pwd\0")))
     {
-        return if post { PASSWORD } else { BLOCKED };
+        return if post && !readonly { PASSWORD } else { BLOCKED };
+    }
+    if readonly {
+        return if !button
+            && post
+            && (kind == 0 || is(kind, ptr!(b"text\0")) || is(kind, ptr!(b"email\0")))
+        {
+            READ_ONLY
+        } else {
+            BLOCKED
+        };
     }
     if !button && (is(kind, ptr!(b"email\0")) || is(hint, ptr!(b"username\0"))) {
         return if post { TEXT } else { BLOCKED };
@@ -383,6 +398,7 @@ pub(super) struct Scope {
     group: u64,
     stop: u64,
     count: u64,
+    first: u64,
     draw: bool,
     blocked: bool,
     post: bool,
@@ -401,12 +417,14 @@ impl Scope {
         if draw {
             set(d + USED, 0);
             set(d + OVERFLOW, 0);
+            set(d + INCOMPLETE, 0);
         }
         Self {
             d,
             group: 0,
             stop: 0,
             count: 0,
+            first: 0,
             draw,
             blocked: false,
             post: false,
@@ -433,6 +451,15 @@ impl Scope {
             );
         }
         self.pending_button = false;
+    }
+    // Unsupported controls invalidate exactly the enclosing form. Include
+    // earlier controls, even a submitter before an unsupported selector.
+    fn incomplete(&mut self) {
+        self.blocked = true;
+        if self.draw {
+            let mask = (1u64 << self.count) - (1u64 << self.first);
+            set(self.d + INCOMPLETE, get(self.d + INCOMPLETE) | mask);
+        }
     }
     pub(super) fn tag(
         &mut self,
@@ -500,6 +527,7 @@ impl Scope {
             if !closing && self.group != 0 && self.draw {
                 set(self.d + OVERFLOW, 1);
             }
+            self.first = self.count;
             self.group = if closing { 0 } else { attrs };
             self.stop = stop;
             let method = attribute(attrs, stop, ptr!(b"method\0"));
@@ -519,21 +547,19 @@ impl Scope {
         }
         let button = eq(start, n, ptr!(b"button\0"));
         if !button && !eq(start, n, ptr!(b"input\0")) {
-            if self.draw
-                && (select
-                    || eq(start, n, ptr!(b"fieldset\0"))
-                        && attribute(attrs, stop, ptr!(b"disabled\0")) != 0)
+            if select
+                || eq(start, n, ptr!(b"textarea\0"))
+                || eq(start, n, ptr!(b"fieldset\0"))
+                    && attribute(attrs, stop, ptr!(b"disabled\0")) != 0
             {
-                set(self.d + OVERFLOW, 1);
+                self.incomplete();
             }
             return 0;
         }
         // Bound attribute scans and selector matching even on pages with
         // thousands of disabled, hidden or otherwise unusable controls.
         if self.scanned >= 64 || stop - attrs > 4096 {
-            if self.draw {
-                set(self.d + OVERFLOW, 1);
-            }
+            self.incomplete();
             return p;
         }
         self.scanned = self.scanned + 1;
@@ -546,7 +572,19 @@ impl Scope {
         }
         let mut kind = control_kind(attrs, stop, button, self.post);
         let hidden = kind == HIDDEN;
-        if button || choice(kind) {
+        if button {
+            let dst = self.d + BUTTON_LABEL;
+            let info = button::read(p, end, dst);
+            if info == 0 {
+                self.incomplete();
+                kind = BLOCKED;
+            } else {
+                p = points(info);
+                if info >> 32 > 0 {
+                    label = dst | ((info >> 32) << 32);
+                }
+            }
+        } else if choice(kind) {
             let mut last = p;
             while last < end && byte(last) != 60 {
                 last = last + 1;
@@ -562,13 +600,7 @@ impl Scope {
             if finish > begin {
                 label = begin | ((finish - begin) << 32);
             }
-            if button {
-                if last + 9 <= end && eq(last, 9, ptr!(b"</button>\0")) {
-                    p = last + 9;
-                } else {
-                    kind = BLOCKED;
-                }
-            } else if label != 0 {
+            if label != 0 {
                 p = last;
             }
         }
@@ -579,9 +611,7 @@ impl Scope {
             line.flush(ui);
         }
         if self.count >= CONTROLS {
-            if self.draw {
-                set(self.d + OVERFLOW, 1);
-            }
+            self.incomplete();
             return p;
         }
         let mut style = 0u64;

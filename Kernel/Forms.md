@@ -1,13 +1,15 @@
-# Formulare in Zunder 0.10.10
+# Formulare in Zunder 0.10.11
 
 [Zunder](Browser.md) unterstützt einfache Suchformulare und Anmeldungen. Bei **GET** stehen die Eingaben in der Adresse und können im Tabverlauf und im Serverprotokoll auftauchen. Gib hier keine vertraulichen Daten ein. Für **POST** prüft Zunder die HTTPS-Verbindung und zeigt vor dem Senden das Ziel an. Prüfe auch selbst, ob du der Website vertraust.
 
 ## Anmeldung mit POST
 
-1. Prüfe die Adresse der Seite und die HTTPS-Anzeige. Klicke ins erste Feld, tippe den Benutzernamen ein und klicke ins Passwortfeld. Das Passwortfeld zeigt Sternchen an.
+1. Prüfe die Adresse der Seite und die HTTPS-Anzeige. Klicke ins erste Feld. Mit **Tab** wechselst du zur nächsten Eingabe oder zum Absenden, mit **Umschalt+Tab** gehst du zurück. Der Fokus bleibt innerhalb des Formulars. Passwortfelder und Felder mit `autocomplete="one-time-code"` zeigen Sternchen an.
 2. Drücke im Feld **Enter** oder klicke auf die Schaltfläche zum Absenden. Zunder hebt fehlende Pflichtangaben hervor.
 3. Der [Bestätigungsbildschirm](apps/browser/forms/dialog.rs) zeigt **POST** und die Zieladresse. Die Eingaben bleiben ausgeblendet. Wenn das Ziel zu lang ist, vergrößere das Fenster.
 4. **Senden** oder **Enter** überträgt das Formular. Mit **Abbrechen** oder der **Rücktaste** verwirfst du die Eingaben.
+
+Bei einer mehrstufigen Anmeldung bestätigst du jeden POST einzeln. Eine Antwort kann den Kontonamen in einem schreibgeschützten Text- oder E-Mail-Feld vorgeben. Mit der Tastatur überspringst du dieses Feld. Prüfe den Kontonamen, bevor du fortfährst.
 
 Auch beim Wechseln oder Schließen des Tabs, beim Trennen der Verbindung und beim Absenden löscht Zunder die POST-Eingaben. Ein Passwortfeld beginnt immer leer. Ein bereits an den Server gesendetes Formular lässt sich durch Schließen des Tabs nicht zurückholen. **Strg+K** löscht die Cookies im Browser. Falls die Website eine Abmeldefunktion bietet, kannst du darüber auch die Sitzung auf dem Server beenden.
 
@@ -49,7 +51,9 @@ Die Pfeiltasten nach links und rechts bewegen den Cursor. Rücktaste und Entf l�
 - GET funktioniert über HTTP und HTTPS und ersetzt die Abfrage im Ziel. Ohne Methode gilt GET. Bei HTTP wird die Adresse im Klartext übertragen. Versteckte Felder entfallen bei GET, Passwortfelder sind gesperrt. Ein POST-Formular braucht eine ausdrückliche Bestätigung. Bei unzulässigen Zielen bleibt die Übertragung gesperrt.
 - POST erfordert verifiziertes HTTPS und unterstützt `application/x-www-form-urlencoded`. Die [Bedienelemente](apps/browser/forms/fields.rs) unterstützen Text, Suche, Kontrollkästchen, Optionsgruppen, Absenden und Zurücksetzen. Bei POST kommen Passwortfelder und einfache E-Mail-Felder ohne Prüfung des Adressformats hinzu. Die Tastatur liefert druckbare ASCII-Zeichen. Die Bearbeitung vorhandener Werte und die [Kodierung der Anfrage](apps/browser/forms/query.rs) berücksichtigen UTF-8.
 - Nur benannte Felder des aktuellen Formulars werden berücksichtigt. Bei Auswahlen zählen die markierten Einträge, bei Schaltflächen die zum Absenden verwendete. Deaktivierte Eingaben werden ausgelassen. Bei den Namen der Optionsgruppen zählt die Groß- und Kleinschreibung.
-- Bei geschlossenen Einfachauswahlen zeigt Zunder den aktuellen Eintrag an. Die Auswahl ist nur lesbar. Formulare mit Auswahllisten lassen sich weiterhin nicht abschicken.
+- Bei geschlossenen Einfachauswahlen zeigt Zunder den aktuellen Eintrag an. Die Auswahl ist nur lesbar. Formulare mit Auswahllisten lassen sich weiterhin nicht abschicken. Eine unabhängige Anmeldung auf derselben Seite bleibt bedienbar. Verschachtelte Formulare blockieren den Versand des Dokuments.
+- [Schaltflächentexte](apps/browser/forms/button.rs) dürfen `span`, `b`, `strong`, `i`, `em` und `small` enthalten. Zunder prüft bis zu acht Ebenen, 4 KiB Quelltext und 96 Byte Beschriftung. Unvollständige oder verschachtelte Bedienelemente sperren das betroffene Formular.
+- Dezimale und hexadezimale HTML-Zeichenreferenzen mit Semikolon werden in Werten und Zieladressen einmal ausgewertet. Für das Ziel gelten anschließend dieselben Protokoll- und Herkunftsprüfungen.
 - Datei-Uploads, mehrzeilige Eingaben, formularübergreifende Zuordnungen und abweichende Methoden oder Ziele an Schaltflächen werden nicht unterstützt. Der [Skriptinterpreter](JavaScript.md) hat keine Schnittstelle für Formulardaten oder das Absenden.
 - Zunder reserviert pro Tab 8 KiB für Formulare. Pro Dokument passen bis zu 16 Bedienelemente einschließlich versteckter POST-Felder hinein. Die Auswertung begrenzt sich auf 64 Eingabe- und Schaltflächentags mit jeweils bis zu 4 KiB Attributen. Unvollständige Formulare können dadurch gesperrt sein. Ein Feldname fasst 64 Byte, ein bearbeitbarer Wert 160 Byte. Die Zieladresse darf 512 Byte umfassen und muss vollständig in die Vorschau passen. Die kodierten POST-Daten dürfen insgesamt bis zu 4096 Byte umfassen.
 
@@ -57,4 +61,4 @@ Die Pfeiltasten nach links und rechts bewegen den Cursor. Rücktaste und Entf l�
 
 Nach dem [Build](README.md) startet `python3 -B test_forms.py` in `Kernel` einen temporären Gast und einen HTTP-Server auf der Loopback-Adresse. Der [Test](test_forms.py) bedient die Oberfläche mit Maus und Tastatur, prüft den Bildschirminhalt und vergleicht die beim Server angekommenen Pfade. Er prüft unter anderem die Sperren für POST über HTTP und für Passwortfelder bei GET. Der [Ausrichtungstest](test_forms.py) lädt ein kleines Bild per Mausklick, setzt den Cursor vor eine bestehende Eingabe, verkleinert das Fenster und prüft, welche Schaltfläche das Formular ausgelöst hat.
 
-Mit `python3 -B test_zunder_login.py` prüft der [HTTPS-Test](test_zunder_login.py) die Anmeldung mit einem lokalen Testkonto. Dabei vergleicht er die Darstellung zweier unterschiedlich zusammengesetzter Passwörter und kontrolliert das Verwerfen der Eingaben bei Abbruch und Tabwechsel. Die Prüfung umfasst auch Ziele mit abweichendem Port, den Wechsel auf HTTP, zu große POST-Daten und nicht unterstützte Kodierungen. Alle Werte sind Testdaten.
+Mit `python3 -B test_zunder_login.py` prüft der [HTTPS-Test](test_zunder_login.py) die Anmeldung mit einem lokalen Testkonto. Dabei vergleicht er die Darstellung zweier unterschiedlich zusammengesetzter Passwörter und kontrolliert das Verwerfen der Eingaben bei Abbruch und Tabwechsel. Die Prüfung umfasst auch Ziele mit abweichendem Port, den Wechsel auf HTTP, zu große POST-Daten und nicht unterstützte Kodierungen. Alle Werte sind Testdaten. Der Test prüft auch den Wechsel vom Kontonamen zum zweiten Formular mit Passwort und Einmalcode, die bytegenaue Übertragung eines versteckten UTF-8-Werts und die Sperre eines kodierten fremden Ziels.

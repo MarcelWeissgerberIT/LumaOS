@@ -160,7 +160,10 @@ fn weight(p: u64, n: u64) -> u64 {
     }
     ALL
 }
-pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
+// Parent-relative values share the usual per-property priority and
+// source-order rules. Resolve this mask only after matching an element.
+pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) -> u64 {
+    let mut parents = 0u64;
     geometry::clear(geometry::TEMP);
     let mut mask = 0u64;
     let mut result = 0u64;
@@ -203,15 +206,26 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
         if m == 0 {
             continue;
         }
+        let inherit = eq(start, m, ptr!(b"inherit\0"));
+        let mut parent = inherit || eq(start, m, ptr!(b"unset\0"));
+        let reset = parent || eq(start, m, ptr!(b"initial\0"));
         if eq(key, n, ptr!(b"color\0")) {
             let c = color(start, m);
-            if c <= RGB {
+            if reset || eq(start, m, ptr!(b"currentcolor\0")) {
+                bits = FG | RGB;
+                parent = !reset || parent;
+            } else if c <= RGB {
                 bits = FG | RGB;
                 val = FG | c;
             }
         } else if eq(key, n, ptr!(b"background-color\0")) || eq(key, n, ptr!(b"background\0")) {
             let c = color(start, m);
-            if c <= RGB {
+            if reset || eq(start, m, ptr!(b"transparent\0")) {
+                // In the line renderer a transparent fill reveals the
+                // parent row. It needs no separate compositing layer.
+                bits = BG | (RGB << 24);
+                parent = true;
+            } else if c <= RGB {
                 bits = BG | (RGB << 24);
                 val = BG | (c << 24);
             }
@@ -222,7 +236,7 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             } else if eq(start, m, ptr!(b"right\0")) || eq(start, m, ptr!(b"end\0")) {
                 bits = ALIGN;
                 val = RIGHT;
-            } else if eq(start, m, ptr!(b"left\0")) || eq(start, m, ptr!(b"start\0")) {
+            } else if reset || eq(start, m, ptr!(b"left\0")) || eq(start, m, ptr!(b"start\0")) {
                 bits = ALIGN;
             }
         } else if eq(key, n, ptr!(b"text-decoration\0"))
@@ -231,12 +245,15 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             if eq(start, m, ptr!(b"underline\0")) {
                 bits = UNDER;
                 val = UNDER;
-            } else if eq(start, m, ptr!(b"none\0")) {
+            } else if reset || eq(start, m, ptr!(b"none\0")) {
                 bits = UNDER;
+                parent = inherit;
             }
         } else if eq(key, n, ptr!(b"font-weight\0")) {
             let v = weight(start, m);
-            if v != ALL {
+            if reset {
+                bits = BOLD;
+            } else if v != ALL {
                 bits = BOLD;
                 val = v;
             }
@@ -244,7 +261,7 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             if eq(start, m, ptr!(b"pre\0")) || eq(start, m, ptr!(b"pre-wrap\0")) {
                 bits = PRE;
                 val = PRE;
-            } else if eq(start, m, ptr!(b"normal\0")) {
+            } else if reset || eq(start, m, ptr!(b"normal\0")) {
                 bits = PRE;
             }
         } else if eq(key, n, ptr!(b"display\0")) {
@@ -276,9 +293,11 @@ pub(super) fn properties(ui: &App, dst: u64, mut p: u64, end: u64, root: bool) {
             important = important | bits;
         }
         mask = mask | bits;
+        parents = merge(parents, bits, if parent { bits } else { 0 });
         result = merge(result, bits, val);
     }
     set(dst, mask);
     set(dst + 8, result);
     set(dst + 16, important);
+    parents
 }

@@ -50,7 +50,10 @@ fn transmit(n: u64) -> bool {
     virtio::submit(TX, 0, N);
     virtio::notify(dev, 1);
     let deadline = ticks() + (second() >> 2);
-    while ticks() < deadline {
+    // A desktop repaint can outlast the remaining time slice while
+    // the NIC completes this descriptor. Poll once on resumption before
+    // considering the device lost. Do not retry the transmitted frame.
+    loop {
         let done = virtio::pop(dev, TX, N);
         if done != 0 {
             if done == 1 {
@@ -59,6 +62,9 @@ fn transmit(n: u64) -> bool {
                 crate::pulse_io::completed(crate::pulse_io::TX, i);
                 return true;
             }
+            break;
+        }
+        if ticks() >= deadline {
             break;
         }
         crate::browser::cooperate();

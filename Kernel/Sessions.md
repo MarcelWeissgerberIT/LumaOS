@@ -1,4 +1,4 @@
-# Sitzungen in Zunder 0.10.10
+# Sitzungen in Zunder 0.10.11
 
 [Deutsch](#deutsch) · [English](#english) · [Formulare](Forms.md) · [HTTPS](HTTPS.md) · [Zunder](Browser.md)
 
@@ -10,6 +10,8 @@
 2. Prüfe die Adresse, fülle das Formular aus und drücke **Enter**. In der [Vorschau](../Desktop/Zunder-POST.png) stehen die Methode und das Ziel. Das Passwort bleibt ausgeblendet. Mit **Abbrechen** oder der Rücktaste verwirfst du die Eingaben.
 3. **Senden** oder ein weiteres **Enter** überträgt das Formular. Die Seite kann mit einer direkten Antwort oder einer Weiterleitung in den geschützten Bereich reagieren.
 4. Zum Abmelden verwende zuerst die Funktion der Website. Anschließend löscht **Strg+K** die lokalen Cookies aller Tabs und stoppt laufende Anfragen. Bei breitem Fenster erscheint neben den Tabs eine Taste zum Löschen, solange Cookies vorhanden sind.
+
+Bei einer [Anmeldung in mehreren Schritten](Forms.md) kannst du nach dem Klick ins erste Feld mit **Tab** und **Umschalt+Tab** zwischen Eingaben und Absenden wechseln. Prüfe vor jedem Schritt das angezeigte Konto und das Ziel. Das lokale Beispiel übermittelt zunächst den Kontonamen und danach Passwort und Einmalcode. Ein separates Formular für die Sprache beeinflusst die Anmeldung nicht.
 
 ![Geschützter Bereich des lokalen Testdienstes nach einer Anmeldung in Zunder](../Desktop/Zunder-0.10.4.png)
 
@@ -51,6 +53,8 @@ Bei gewöhnlichen [HTTPS-Seitenaufrufen](HTTPS.md#weiterleitungen-bei-dokumenten
 ## English
 
 Zunder can sign in to a test service that accepts an ordinary HTTPS POST form and returns a session cookie. Check the destination before confirming. The guest keeps up to 24 cookies in memory, scoped to the exact HTTPS host, effective port and matching paths. All tabs share this store. A 302 or 303 after POST can trigger one same-origin GET without sending the form again.
+
+For a multi-step sign-in, click into a field and use **Tab** and **Shift+Tab** within that form. Confirm each POST separately. The [local test](test_zunder_login.py) submits an identifier, then presents the read-only identifier alongside masked password and one-time code fields. A separate unsupported language selector leaves the sign-in form usable. No personal accounts are involved.
 
 Use the website’s sign-out action first. **Ctrl+K** cancels pending requests and removes the browser’s local cookies. Previously rendered pages can remain visible. Clearing cookies locally cannot invalidate a session on the server. Disconnecting or closing the browser window clears cookies too.
 

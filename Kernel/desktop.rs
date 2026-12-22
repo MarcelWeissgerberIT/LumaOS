@@ -398,7 +398,15 @@ impl Desktop {
                     self.edit_window(f).maximize();
                 }
             }
-            9 => self.raise(self.after(0)),
+            9 | 151
+                if f == WEB
+                    && !self.web.stopped()
+                    && unsafe { crate::memory::read(self.web.proc.page(0) + WEB_FORM_FOCUS) }
+                        == 1 =>
+            {
+                self.dispatch(f, KEY, k, 0, frames, kernel);
+            }
+            9 | 151 => self.raise(self.after(0)),
             27 => {
                 let loading = f == WEB
                     && !self.web.stopped()

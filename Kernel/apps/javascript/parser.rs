@@ -234,7 +234,8 @@ impl Engine {
         self.selector(depth, run)
     }
     fn selector(&mut self, depth: u64, run: bool) -> u64 {
-        let selector = self.named(ptr!(b"querySelector\0"));
+        let all = self.named(ptr!(b"querySelectorAll\0"));
+        let selector = all || self.named(ptr!(b"querySelector\0"));
         if !selector && !self.named(ptr!(b"getElementById\0")) {
             return self.fail(ERROR);
         }
@@ -243,7 +244,7 @@ impl Engine {
         self.need(41);
         if run && self.err == 0 {
             if selector {
-                self.select_id(id)
+                self.query(id, all)
             } else {
                 self.lookup(id)
             }
@@ -523,10 +524,16 @@ impl Engine {
                     let node = self.node(v);
                     v = self.content(node);
                 }
-            } else if self.named(ptr!(b"id\0")) {
-                if run {
-                    v = self.property_id(v);
-                }
+            } else if self.word(ptr!(b"id\0")) || self.word(ptr!(b"className\0")) {
+                let class = self.word(ptr!(b"className\0"));
+                self.next();
+                v = self.property_label(v, class);
+            } else if self.named(ptr!(b"tagName\0")) {
+                v = self.tag_name(v);
+            } else if self.named(ptr!(b"addEventListener\0")) {
+                let target = self.node(v);
+                self.callback(target, true, false, depth, run);
+                v = UNDEFINED;
             } else if self.named(ptr!(b"target\0")) || self.named(ptr!(b"currentTarget\0")) {
                 if run {
                     v = self.event_target(v);
@@ -544,7 +551,11 @@ impl Engine {
                 }
             } else if self.named(ptr!(b"length\0")) {
                 if run {
-                    v = self.units(v);
+                    v = if node_list(v) {
+                        self.list_entry(v, UNSET, UNDEFINED)
+                    } else {
+                        self.units(v)
+                    };
                 }
             } else {
                 v = self.sequence_method(v, depth, run);
@@ -579,7 +590,25 @@ impl Engine {
         self.need(40);
     }
     fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
-        let method = if self.named(ptr!(b"map\0")) {
+        let matches = self.named(ptr!(b"matches\0"));
+        if matches || self.named(ptr!(b"item\0")) {
+            self.method_start();
+            let arg = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if !run || self.err != 0 {
+                return ZERO;
+            }
+            return if matches {
+                self.element_matches(v, arg)
+            } else if arg <= 2 * ZERO {
+                self.list_entry(v, arg, NULL)
+            } else {
+                self.fail(ERROR)
+            };
+        }
+        let method = if self.named(ptr!(b"forEach\0")) {
+            FOR_EACH
+        } else if self.named(ptr!(b"map\0")) {
             MAP
         } else if self.named(ptr!(b"filter\0")) {
             FILTER
@@ -610,13 +639,18 @@ impl Engine {
             if !run || self.err != 0 {
                 return ZERO;
             }
-            if !self.array_value(v) {
+            let nodes = method == FOR_EACH && node_list(v);
+            if !nodes && !self.array_value(v) {
                 return self.fail(ERROR);
             }
             let first = self.pairs;
             let outer = self.iterating;
             self.iterating = true;
-            let value = self.array_apply(v, method, f, initial);
+            let value = if nodes {
+                self.visit_nodes(v, f)
+            } else {
+                self.array_apply(v, method, f, initial)
+            };
             self.iterating = outer;
             self.pairs = first;
             return value;
@@ -917,6 +951,22 @@ impl Engine {
                 v = get(slot + 16);
             }
         }
+        // An indexed write may target a member's text, never the list
+        // binding itself. In particular, do not treat list[i] as list.
+        if self.eat(91) {
+            let key = self.expr(depth + 1, 1, run);
+            self.need(93);
+            if run && self.err == 0 {
+                if !node_list(v) {
+                    return self.fail(ERROR);
+                }
+                v = self.field(v, key);
+            }
+            slot = 0;
+            if self.tok != 46 && self.tok != OPTIONAL {
+                return self.fail(ERROR);
+            }
+        }
         let optional = self.eat(OPTIONAL);
         if self.tok == 40 {
             let active = run && !(optional && nullish(v));
@@ -933,6 +983,13 @@ impl Engine {
             return UNDEFINED;
         }
         if self.eat(46) {
+            if self.word(ptr!(b"forEach\0")) {
+                return self.sequence_method(v, depth, run);
+            }
+            if self.word(ptr!(b"item\0")) {
+                v = self.sequence_method(v, depth, run);
+                self.need(46);
+            }
             if self.named(ptr!(b"target\0")) || self.named(ptr!(b"currentTarget\0")) {
                 self.need(46);
                 if run {
@@ -1027,10 +1084,54 @@ impl Engine {
         set(self.d + VARS, vars);
         end
     }
+    // Keep the iteration variable local. Even an empty or skipped loop
+    // must parse the body once, without any writes or event bindings.
+    fn for_of(&mut self, depth: u64, run: bool, name: u64, n: u64, constant: bool) {
+        let sequence = self.expr(depth + 1, 1, run);
+        self.need(41);
+        let body = self.start;
+        let vars = get(self.d + VARS);
+        let mut cursor = 0u64;
+        let mut item = if run && self.err == 0 {
+            self.next_item(sequence, &mut cursor)
+        } else {
+            UNSET
+        };
+        if item == UNSET && self.err == 0 {
+            self.block(depth + 1, false);
+        }
+        while item != UNSET && self.err == 0 {
+            self.declare(name, n, item, constant);
+            self.block(depth + 1, true);
+            set(self.d + VARS, vars);
+            if self.returned || self.err != 0 {
+                break;
+            }
+            item = self.next_item(sequence, &mut cursor);
+            if item != UNSET && self.err == 0 {
+                self.seek(body);
+            }
+        }
+    }
     fn repeat(&mut self, depth: u64, run: bool, classic: bool) {
         let vars = get(self.d + VARS);
         self.need(40);
         if classic {
+            if self.word(ptr!(b"const\0")) || self.word(ptr!(b"let\0")) {
+                let first = self.start;
+                let constant = self.word(ptr!(b"const\0"));
+                self.next();
+                if self.valid_name() {
+                    let name = self.start;
+                    let n = self.p - name;
+                    self.next();
+                    if self.named(ptr!(b"of\0")) {
+                        self.for_of(depth, run, name, n, constant);
+                        return;
+                    }
+                }
+                self.seek(first);
+            }
             if self.tok != 59 {
                 self.simple(depth + 1, run);
             }

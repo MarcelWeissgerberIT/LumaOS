@@ -139,6 +139,9 @@ pub const WEB_POST_LIMIT: u64 = 4096;
 pub const WEB_COOKIES: u64 = 336;
 pub const WEB_SLOT: u64 = 93;
 pub const WEB_FETCH_TYPE: u64 = 352;
+// A focused form may consume Tab locally. All other windows keep
+// the desktop's normal window-switching behavior.
+pub const WEB_FORM_FOCUS: u64 = 360;
 pub const WEB_PIXELS: u64 = 20;
 pub const WEB_LAYOUT: u64 = WEB_EXTRA + 3 * WEB_SLOT;
 pub const WEB_SAVED: u64 = WEB_LAYOUT + 8;

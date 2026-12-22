@@ -319,8 +319,8 @@ fn next_text(p: u64, end: u64) -> utf8::Scalar {
         let e = entity(p, end);
         if e != 0 {
             return utf8::Scalar {
-                code: e & 255,
-                len: 1 + (e >> 8),
+                code: e & 0x1fffff,
+                len: 1 + (e >> 32),
             };
         }
     }
@@ -328,6 +328,36 @@ fn next_text(p: u64, end: u64) -> utf8::Scalar {
 }
 fn entity(p: u64, end: u64) -> u64 {
     let mut i = p + 1;
+    // A numeric reference may encode a full Unicode scalar. Bound the
+    // scan, require the semicolon and reject invalid scalar values.
+    if i < end && byte(i) == 35 {
+        i = i + 1;
+        let mut radix = 10u64;
+        if i < end && (byte(i) | 32) == 120 {
+            radix = 16;
+            i = i + 1;
+        }
+        let mut value = 0u64;
+        while i < end && i - p <= 11 && byte(i) != 59 {
+            let b = byte(i);
+            let digit = if b >= 48 && b <= 57 {
+                b - 48
+            } else if radix == 16 && (b | 32) >= 97 && (b | 32) <= 102 {
+                (b | 32) - 87
+            } else {
+                return 0;
+            };
+            value = value * radix + digit;
+            if value > 0x10ffff {
+                return 0;
+            }
+            i = i + 1;
+        }
+        if i >= end || byte(i) != 59 || value == 0 || (value >= 0xd800 && value <= 0xdfff) {
+            return 0;
+        }
+        return ((i - p) << 32) | value;
+    }
     while i < end && i - p <= 6 && byte(i) != 59 {
         i = i + 1;
     }
@@ -345,10 +375,7 @@ fn entity(p: u64, end: u64) -> u64 {
             117 => 252,
             _ => return 0,
         }
-    } else if eq(p + 1, n, ptr!(b"copy\0"))
-        || eq(p + 1, n, ptr!(b"#169\0"))
-        || eq(p + 1, n, ptr!(b"#xa9\0"))
-    {
+    } else if eq(p + 1, n, ptr!(b"copy\0")) {
         169
     } else if eq(p + 1, n, ptr!(b"szlig\0")) {
         223
@@ -362,12 +389,12 @@ fn entity(p: u64, end: u64) -> u64 {
         34
     } else if eq(p + 1, n, ptr!(b"nbsp\0")) {
         32
-    } else if eq(p + 1, n, ptr!(b"apos\0")) || eq(p + 1, n, ptr!(b"#39\0")) {
+    } else if eq(p + 1, n, ptr!(b"apos\0")) {
         39
     } else {
         return 0;
     };
-    ((i - p) << 8) | c
+    ((i - p) << 32) | c
 }
 
 fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
@@ -586,6 +613,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 if !close && (rule || newline) && forms::hidden_attribute(attrs, stop) {
                     continue;
                 }
+                let button = eq(start, n, ptr!(b"button\0"));
                 let block = heading
                     || list
                     || pre
@@ -607,7 +635,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     || newline
                     || eq(start, n, ptr!(b"select\0"))
                     || eq(start, n, ptr!(b"option\0"))
-                    || eq(start, n, ptr!(b"button\0"));
+                    || button;
                 let old_depth = line.depth;
                 let mut next = line.style;
                 if close {
@@ -654,6 +682,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 if !close
                     && line.depth > old_depth
                     && !link
+                    && !button
                     && next & (css::INLINE_BOX | css::HIDDEN) == css::INLINE_BOX
                 {
                     let e = inline::edges();
@@ -727,7 +756,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     if mode == 1 {
                         javascript::element(ui, start, n, attrs, stop, p, end);
                     } else {
-                        p = javascript::paint(ui, &mut line, p);
+                        p = javascript::paint(ui, &mut line, p, start, attrs, stop);
                     }
                 }
             }
@@ -858,19 +887,20 @@ fn link(ui: &App, meta: u64) {
         } else {
             0u64
         };
-        let c = if e != 0 { e & 255 } else { byte(src + i) };
+        let c = if e != 0 { e & 0x1fffff } else { byte(src + i) };
         if c <= 32 || c > 126 || prefix >= URL_LIMIT {
             return;
         }
         put(dst + prefix, c);
         prefix = prefix + 1;
-        i = i + 1 + (e >> 8);
+        i = i + 1 + (e >> 32);
     }
     address(ui, dst, prefix);
     set(ui.s + EDIT, 2);
 }
 
 fn draw(ui: &App, rows: u64) {
+    set(ui.d + WEB_FORM_FOCUS, 0);
     layout::begin_draw(ui);
     let s = ui.s;
     // Reserve drawing commands for protocol and network controls before
@@ -911,6 +941,9 @@ fn draw(ui: &App, rows: u64) {
         return;
     }
     let total = layout(ui, off, rows, 0);
+    if forms::focused(ui) && !tabs::loading(ui) {
+        set(ui.d + WEB_FORM_FOCUS, 1);
+    }
     if total == 0 {
         let code = get(s + STATUS_CODE);
         ui.title(

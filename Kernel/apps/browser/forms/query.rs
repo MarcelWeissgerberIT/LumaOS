@@ -106,7 +106,8 @@ fn collect(ui: &App, d: u64, chosen: u64, q: &mut Query) -> bool {
         let r = slot(d, i);
         if get(r + GROUP) == group {
             let kind = get(r + KIND);
-            if kind == BLOCKED
+            if get(d + INCOMPLETE) & (1u64 << i) != 0
+                || kind == BLOCKED
                 || kind == 0
                 || (!q.post && (get(r + POST) != 0 || kind == HIDDEN || kind == PASSWORD))
                 || (q.post && get(r + POST) == 0)

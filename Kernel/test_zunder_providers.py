@@ -3,6 +3,8 @@
 A private UNIX socket replaces QEMU user networking. Only the two synthetic
 HTTPS peers in test_zunder_oauth.py exist on this NIC. No host DNS, Internet,
 host trust changes or public accounts. The forms and profiles are simulated.
+Test both a new authorization and a previously approved issuer session,
+then require reauthentication after clearing the browser's cookie store.
 """
 from pathlib import Path
 import select

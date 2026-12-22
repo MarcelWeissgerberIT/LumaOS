@@ -107,7 +107,30 @@ const continueKey=()=>github?'return_to':'continue';
 // challenge and the exact registered redirect URI.
 function provider(account){
   const forms=new Map(), codes=new Map(), access=new Set();
-  let declined=false;
+  let declined=false, prior;
+  function grant(res,form,repeat){
+    const code=(google?'4/0_':'')+random();
+    privateValues.add(code);
+    codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
+                    until:Date.now()+60000});
+    event(repeat?'authorized again':'approved');
+    const result=new URLSearchParams({code,state:form.state});
+    if(google){
+      result.set('iss',providerOrigin);
+      result.set('scope',googleScope);
+      result.set('authuser','0');
+      result.set('prompt',repeat?'none':'consent');
+    }
+    if(form.client===duplicateClient)result.append('state',form.state);
+    // Only the explicit consent in the private two-origin test can
+    // establish a provider session. Rotate its ID on a verified return.
+    if(fixtureClient){
+      check(repeat ? prior : form.authenticated && form.selected);
+      prior={id:random(),form,until:Date.now()+120000};
+    }
+    send(res,repeat?302:303,'',{Location:form.redirect+(fixtureClient?'&':'?')+result,
+         'Set-Cookie':cookie('__Host-provider',prior?prior.id:'')});
+  }
   return peer(idpKeys,(req,res,url,body)=>{
     if(url.pathname===tokenPath || url.pathname===profilePath){
       check(url.origin==='https://'+loopback+':'+providerPort && !url.search && !req.headers.cookie);
@@ -147,12 +170,21 @@ function provider(account){
     }
     if(req.method==='GET' && url.pathname===authorizePath){
       const q=url.searchParams;
+      const repeat=fixtureClient && req.headers.host===account.fixture+':443';
       const fields=['client_id','redirect_uri','scope','state','code_challenge','code_challenge_method'];
-      if(!github){
+      if(!github || repeat){
         fields.push('response_type');
         check(q.get('response_type')==='code');
       }
       if(google){
+        fields.push('response_mode');
+        check(q.get('response_mode')==='query');
+      }
+      if(repeat){
+        fields.push(google?'prompt':'allow_signup');
+        check(q.get('scope')===(google?googleScope:githubScope) &&
+              (google?q.get('prompt')==='none':q.get('allow_signup')==='false'));
+      }else if(google){
         fields.push('nonce','prompt','include_granted_scopes','access_type','login_hint','hl','hd',
                     'display','enable_granular_consent');
         check(/^\+\/[A-Za-z0-9+/]{41}=$/.test(q.get('nonce')) &&
@@ -170,15 +202,30 @@ function provider(account){
         check([client,badStateClient,duplicateClient,pickerClient,denyClient,mixedClient].includes(q.get('client_id')) &&
               /^[A-Za-z0-9_-]{32}$/.test(q.get('state')));
       }
-      check(!req.headers.cookie && exact(q,fields) && q.get('redirect_uri')===callback &&
+      check(exact(q,fields) && q.get('redirect_uri')===callback &&
             q.get('code_challenge_method')==='S256' && /^[A-Za-z0-9_-]{43}$/.test(q.get('code_challenge')));
       const id=random(), csrf=random();
       // A deliberately nonconforming fixture client exercises the
       // browser's refusal to request a callback with a different state.
       const state=q.get('client_id')===badStateClient ? random(24) : q.get('state');
-      forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
-                    client:q.get('client_id'),redirect:q.get('redirect_uri')});
+      const pending={csrf,state,challenge:q.get('code_challenge'),
+                     client:q.get('client_id'),redirect:q.get('redirect_uri')};
       event('authorize');
+      if(repeat && req.headers.cookie){
+        check(prior && Date.now()<prior.until &&
+              same(cookieId(req,'__Host-provider'),prior.id) && prior.form.client===pending.client &&
+              prior.form.redirect===pending.redirect && prior.form.state!==pending.state &&
+              prior.form.challenge!==pending.challenge);
+        return grant(res,pending,true);
+      }
+      check(!req.headers.cookie);
+      if(repeat && google){
+        // prompt=none cannot initiate a login when there is no session.
+        const answer=new URLSearchParams({error:'login_required',state,iss:providerOrigin});
+        event('no provider session');
+        return send(res,302,'',{Location:pending.redirect+'&'+answer});
+      }
+      forms.set(id,pending);
       if(fixtureClient && !declined){
         // The first attempt offers cancellation before any credentials.
         // A second attempt must start from a new app-issued authorization.
@@ -273,21 +320,7 @@ function provider(account){
       }
     }
     forms.delete(id);
-    const code=(google?'4/0_':'')+random();
-    privateValues.add(code);
-    codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
-                    until:Date.now()+60000});
-    event('approved');
-    const result=new URLSearchParams({code,state:form.state});
-    if(google){
-      result.set('iss',providerOrigin);
-      result.set('scope',googleScope);
-      result.set('authuser','0');
-      result.set('prompt','consent');
-    }
-    if(form.client===duplicateClient)result.append('state',form.state);
-    send(res,303,'',{Location:callback+(fixtureClient?'&':'?')+result,
-                     'Set-Cookie':cookie('__Host-provider','','Strict')});
+    grant(res,form,false);
   });
 }
 
@@ -370,7 +403,9 @@ function application(){
       check(req.method==='POST' && req.headers.origin===appOrigin && exact(fields,['provider']) &&
             fields.get('provider')==='id');
     }else check(req.method==='GET');
-    if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
+    const repeat=fixtureClient && req.url==='/resume';
+    const mismatch=fixtureClient && req.url==='/mismatch';
+    if(repeat || mismatch || ['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
         '/google','/github','/bad-option','/wrong-endpoint','/cycle','/start-post','/deny','/mixed'].includes(req.url)){
       check(!req.headers.cookie);
       const id=random(), verifier=random();
@@ -382,7 +417,7 @@ function application(){
       // One negative trial loses the verifier on the application side.
       const client_id=fixtureClient || ({'/invalid-state':badStateClient,'/duplicate':duplicateClient,
                         '/start-post':pickerClient,'/deny':denyClient,'/mixed':mixedClient})[req.url]||client;
-      flows.set(id,{state,client_id,verifier:req.url==='/invalid-verifier'?random():verifier,
+      flows.set(id,{state,client_id,repeat,verifier:req.url==='/invalid-verifier'?random():verifier,
                     until:Date.now()+120000});
       const query=new URLSearchParams({response_type:'code',client_id,
           redirect_uri:req.url==='/wrong-port'?providerOrigin+'/callback':callback,
@@ -391,7 +426,13 @@ function application(){
       // Public endpoints are never contacted. The ordinary test cancels
       // here. test_zunder_providers.py uses an isolated two-service NIC.
       let target=providerOrigin+'/authorize';
-      if(req.url==='/google' || req.url==='/wrong-endpoint'){
+      if(repeat || mismatch){
+        target=providerOrigin+':443'+authorizePath;
+        query.set('scope',google?googleScope:githubScope);
+        query.set(google?'prompt':'allow_signup',google?'none':'false');
+        if(mismatch)query.set('redirect_uri',callback.replace(google?'=google':'=github',
+                                                             google?'=github':'=google'));
+      }else if(req.url==='/google' || req.url==='/wrong-endpoint'){
         target='https://accounts.google.com/o/oauth2/v2/auth';
         if(req.url==='/wrong-endpoint')target+='/other';
         query.set('client_id','sample.apps.googleusercontent.com');
@@ -417,16 +458,18 @@ function application(){
       }else if(req.url==='/cycle'){
         target=providerOrigin+'/cycle';
       }
+      if(google)query.set('response_mode','query');
       event('start');
       return send(res,req.method==='POST'?303:302,'',{Location:target+'?'+query,
                               'Set-Cookie':cookie('__Host-flow',id)});
     }
-    if(url.pathname==='/callback'){
+    if(url.pathname===new URL(callback).pathname){
       const q=url.searchParams;
       if(fixtureClient){
-        check(url.href.startsWith(callback+'&') && q.getAll('provider').length===1 &&
+        const key=google?'loginSocial':'authclient';
+        check(url.href.startsWith(callback+'&') && q.getAll(key).length===1 &&
               q.getAll('tenant').length===1);
-        q.delete('provider');
+        q.delete(key);
         q.delete('tenant');
       }
       const id=cookieId(req,'__Host-flow'), flow=flows.get(id);
@@ -443,6 +486,11 @@ function application(){
         event('denied');
         return send(res,200,'<p>Freigabe abgelehnt</p>',{'Set-Cookie':cookie('__Host-flow','')});
       }
+      if(google && q.get('error')==='login_required'){
+        check(flow.repeat && exact(q,['state','error','iss']) && q.get('iss')===providerOrigin);
+        event('login required');
+        return send(res,200,'<p>Bitte anmelden</p>',{'Set-Cookie':cookie('__Host-flow','')});
+      }
       if(flow.client_id===denyClient){
         check(exact(q,['state','error','error_description']) && q.get('error')==='access_denied' &&
               q.get('error_description')==='The user denied access.');
@@ -452,7 +500,7 @@ function application(){
       if(google){
         check(exact(q,['code','state','iss','scope','authuser','prompt']) &&
               q.get('iss')===providerOrigin && q.get('scope')===googleScope &&
-              q.get('authuser')==='0' && q.get('prompt')==='consent' &&
+              q.get('authuser')==='0' && q.get('prompt')===(flow.repeat?'none':'consent') &&
               /^4\/0_[A-Za-z0-9_-]{43}$/.test(q.get('code')));
       }else check(exact(q,['code','state']) && /^[A-Za-z0-9_-]{43}$/.test(q.get('code')));
       event('callback');
@@ -524,8 +572,8 @@ input.once('line',line=>{
     providerOrigin=fixtureClient?'https://'+account.fixture:'https://10.0.2.2:'+providerPort;
     app.listen(0,loopback,()=>{
       appOrigin=fixtureClient?'https://studio.test:8443':'https://10.0.2.2:'+app.address().port;
-      callback=appOrigin+'/callback';
-      if(fixtureClient)callback+='?provider='+(google?'google':'github')+'&tenant=studio';
+      callback=appOrigin+(google?'/wp-login.php?loginSocial=google&tenant=studio':
+                          github?'/site/auth?authclient=github&tenant=studio':'/callback');
       console.log(app.address().port,providerPort);
     });
   });
@@ -606,8 +654,9 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         start = len(events()) if (tmp / 'events').exists() else 0
         log = len(vm.log())
         visit(path, 'ZUNDER OAUTH REVIEW')
-        if path in ('/google', '/github'):
-            require('ZUNDER OAUTH ' + path[1:].upper() in vm.log()[log:], 'Missing provider profile')
+        expected = profile if path == '/resume' else path[1:]
+        if expected in ('google', 'github'):
+            require('ZUNDER OAUTH ' + expected.upper() in vm.log()[log:], 'Missing provider profile')
         wait(review, 'Missing authorization review')
         require(events()[start:] == ['start'], 'Provider contacted before user consent')
         return start
@@ -645,8 +694,20 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         wait(lambda: color(406, 264, '006e65') or color(406, 264, '026b65'), 'Missing form button')
         vm.click(428, 270)
 
+    def sign_out():
+        visit('/signout', status(200))
+        button()
+        wait(review, 'Missing sign-out confirmation')
+        require(events()[-1] == 'sign out', 'Sign-out POST sent before approval')
+        expect(lambda: vm.key('ret'), status(200))
+        visit('/dashboard', status(401))
+        require(events()[-2:] == ['logged out', 'signed out'], 'Sign-out did not end browser access')
+
     expect(lambda: vm.click(1122, 643), 'ZUNDER ONLINE')
     if profile:
+        visit('/mismatch', 'ZUNDER OAUTH BLOCKED')
+        require(events() == ['start'], 'Wrong callback selector reached the provider')
+        clear()
         denied = begin('/' + profile)
         expect(lambda: vm.key('ret'), status(200))
         button()
@@ -705,14 +766,36 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         wait(lambda: color(700, 254, '135855'), 'Missing authenticated dashboard')
         visit('/dashboard', status(200))
         require(events()[-2:] == ['dashboard', 'dashboard'], 'Session cookie missing')
-        visit('/signout', status(200))
-        button()
-        wait(review, 'Missing sign-out confirmation')
-        require(events()[-1] == 'sign out', 'Sign-out POST sent before approval')
-        expect(lambda: vm.key('ret'), status(200))
-        visit('/dashboard', status(401))
-        require(events()[-2:] == ['logged out', 'signed out'], 'Sign-out did not end browser access')
+        sign_out()
+        # The app session ended. Review a new request before the separate
+        # provider session can authorize a fresh code with new PKCE.
+        again = begin('/resume')
+        result = expect(lambda: vm.key('ret'), status(200))
+        require('ZUNDER OAUTH RETURN' in result, 'Missing direct return from provider')
+        require(events()[again:] == ['start', 'authorize', 'authorized again', 'callback',
+                                     'exchanged', 'profile', 'session', 'tenant', 'dashboard'],
+                'Unexpected authenticated provider flow')
+        wait(lambda: color(700, 254, '135855'), 'Missing dashboard after new authorization')
+        sign_out()
+        print(f'OAUTH {profile.upper()} REPEAT PASS | bound callback, :443, new review, direct code, S256, profile, logout')
         clear()
+        # Neither the previous app session nor the issuer's cookie
+        # survives the user's explicit decision to clear browsing data.
+        empty = begin('/resume')
+        result = expect(lambda: vm.key('ret'), status(200))
+        if profile == 'google':
+            require('ZUNDER OAUTH RETURN' in result and events()[empty:] ==
+                    ['start', 'authorize', 'no provider session', 'login required'],
+                    'Expected login_required on prompt=none without cookies')
+        else:
+            require('ZUNDER OAUTH STEP' in result and 'ZUNDER OAUTH RETURN' not in result and
+                    events()[empty:] == ['start', 'authorize', 'sign in'],
+                    'Expected a fresh provider login after clearing cookies')
+            wait(lambda: color(755, 264, 'f6f9fa'), 'Missing login after clearing cookies')
+        clear()
+        visit('/dashboard', status(401))
+        require(events()[-1] == 'signed out', 'Cookie clear left a session')
+        print(f'OAUTH {profile.upper()} RESET PASS | no direct sign-in after clearing cookies')
         return
     clear()
     print('OAUTH PICKER PASS | app POST, review, account GET, consent POST, PKCE and profile')

@@ -308,6 +308,54 @@ impl Engine {
     pub(super) fn array_value(&mut self, v: u64) -> bool {
         self.valid(v) && self.container(v).peek() == 91
     }
+    // for...of holds the original immutable sequence and one cursor across
+    // iterations. Never retain UTF-8 bytes from the shared decoder scratch.
+    pub(super) fn next_item(&mut self, v: u64, cursor: &mut u64) -> u64 {
+        if !self.tick(2) {
+            return UNSET;
+        }
+        if v >= STR {
+            if *cursor >= size(v) {
+                return UNSET;
+            }
+            let p = (v & MASK) + *cursor;
+            let ch = utf8::decode(p, size(v) - *cursor);
+            *cursor = *cursor + ch.len;
+            return text(p, ch.len);
+        }
+        if node_list(v) {
+            while *cursor < get(self.d + NODES) {
+                let i = *cursor;
+                *cursor = i + 1;
+                if v & (1u64 << i) != 0 {
+                    return NODE + i;
+                }
+            }
+            return UNSET;
+        }
+        if *cursor == 0 && !self.array_value(v) {
+            return self.fail(ERROR);
+        }
+        let mut r = self.container(v);
+        let start = r.p;
+        if *cursor == 0 {
+            r.take(91);
+        } else {
+            r.p = start + *cursor;
+        }
+        r.skip();
+        if r.p + 1 >= r.end {
+            return UNSET;
+        }
+        let value = self.own(r.read(1));
+        if value == REJECTED {
+            return self.fail(ERROR);
+        }
+        r.skip();
+        r.take(44);
+        *cursor = r.p - start;
+        value
+    }
     // The parser validated the array span. Keep one cursor across calls,
     // copying strings before any nested expression reuses JSON scratch.
     // map/filter share the literal stack with enclosing and nested arrays.
@@ -367,6 +415,7 @@ impl Engine {
         }
         match method {
             MAP | FILTER | FLAT_MAP => self.aggregate(first, false),
+            FOR_EACH => UNDEFINED,
             REDUCE if total == UNSET => self.fail(ERROR),
             REDUCE => total,
             FIND => UNDEFINED,
@@ -490,6 +539,10 @@ impl Engine {
         } else {
             key
         };
+        if node_list(v) {
+            let length = key >= STR && same(key & MASK, size(key), ptr!(b"length"), 6);
+            return self.list_entry(v, if length { UNSET } else { index }, UNDEFINED);
+        }
         if v >= STR {
             if key >= STR && same(key & MASK, size(key), ptr!(b"length"), 6) {
                 return self.units(v);

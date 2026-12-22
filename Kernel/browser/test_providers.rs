@@ -51,11 +51,34 @@ fn endpoint_matches_the_whole_path() {
         ("https://github.com/login/oauth/authorize", GITHUB),
     ] {
         assert_eq!(identify(url), expected);
+        assert_eq!(identify(&url.replace(".com/", ".com:443/")), expected);
+        assert_eq!(identify(&url.replace(".com/", ".com:0443/")), 0);
+        assert_eq!(identify(&url.replace(".com/", ".com:4430/")), 0);
+        assert_eq!(identify(&url.replace(".com/", ".com:443//")), 0);
         assert_eq!(identify(&format!("{url}/other")), 0);
         assert_eq!(identify(&url.replace(".com/", ".com.example/")), 0);
         assert_eq!(identify(&url.replace("https:", "http:")), 0);
         assert_eq!(identify(&url.replace(".com/", ".com:8443/")), 0);
     }
+}
+#[test]
+fn explicit_query_mode_stays_in_the_google_code_flow() {
+    let query = ("response_mode", "query");
+    assert_ne!(mask(GOOGLE, &[query], false), 0);
+    for mode in [
+        "",
+        "fragment",
+        "form_post",
+        "web_message",
+        "query.jwt",
+        "Query",
+    ] {
+        assert_eq!(mask(GOOGLE, &[("response_mode", mode)], false), 0);
+    }
+    assert_eq!(mask(GOOGLE, &[query, query], false), 0);
+    assert_eq!(mask(GITHUB, &[query], false), 0);
+    assert_eq!(mask(0, &[query], false), 0);
+    assert_eq!(mask(GOOGLE, &[query], true), 0);
 }
 #[test]
 fn separate_authorization_options() {
@@ -293,7 +316,7 @@ fn routed(
     let (endpoint, extra, choose) = match provider {
         GOOGLE => (
             "https://accounts.google.com/o/oauth2/v2/auth",
-            "response_type=code&prompt=select_account&hl=zh-Hans&scope=openid+profile",
+            "response_type=code&response_mode=query&prompt=select_account&hl=zh-Hans&scope=openid+profile",
             "https://accounts.google.com/signin/chooser",
         ),
         GITHUB => (
@@ -546,6 +569,48 @@ fn reserved_routing_fields_are_exact_and_private() {
         ] {
             routed(profile, state, suffix, None, false, &[]);
         }
+    }
+}
+#[test]
+fn callback_dispatch_is_bound_to_the_reviewed_provider() {
+    let state = "opaque_test_state";
+    let ok = "code=test_grant&state=opaque_test_state";
+    for (profile, name, other) in [(GOOGLE, "google", "github"), (GITHUB, "github", "google")] {
+        for key in ["loginSocial", "authclient"] {
+            let query = format!("{key}={name}&tenant=studio");
+            let registered = format!("?{query}");
+            let reply = format!("{query}&{ok}");
+            routed(profile, state, &registered, Some(&reply), true, &[]);
+            for bad in [
+                format!("?{key}={other}"),
+                format!("?{key}={name}.example"),
+                format!("?{key}={name}&{key}={name}"),
+                format!("?loginSocial={name}&authclient={name}"),
+                format!("?provider={name}&{query}"),
+                format!("?{query}&connection={other}"),
+                format!("?{key}={name}%26state%3Dx"),
+            ] {
+                routed(profile, state, &bad, None, false, &[]);
+            }
+            for altered in [
+                reply.replace(name, other),
+                format!("{reply}&{key}={name}"),
+                format!("tenant=studio&{ok}"),
+            ] {
+                routed(profile, state, &registered, Some(&altered), false, &[]);
+            }
+            let follow = format!("https://studio.example/finish?{query}");
+            routed(profile, state, &registered, Some(&reply), false, &[&follow]);
+        }
+    }
+    for key in ["loginSocial", "authclient"] {
+        assert!(!profiles::selector(
+            0,
+            key.as_ptr() as u64,
+            key.len() as u64,
+            "google".as_ptr() as u64,
+            6
+        ));
     }
 }
 #[test]
