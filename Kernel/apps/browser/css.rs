@@ -179,8 +179,8 @@ pub(super) fn prepare(ui: &App) {
     }
     tabs::erase(SOURCES, count * 16);
 }
-pub(super) fn classes(body: u64, attrs: u64, end: u64) {
-    selectors::index(body, 0, attrs, end);
+pub(super) fn classes(ui: &App, tag: u64, attrs: u64, end: u64) {
+    selectors::index(ui, tag, 0, attrs, end);
 }
 pub(super) fn sheet(ui: &App, p: u64, end: u64) {
     let count = get(ui.d + SHEETS);
@@ -280,12 +280,14 @@ pub(super) fn leaf(ui: &App, line: &Layout, tag: u64, n: u64, attrs: u64, end: u
     push(ui, line.depth, tag, n, line.style);
     apply(ui, tag, n, attrs, end, line.style, line.depth + 1)
 }
-pub(super) fn left(ui: &App, style: u64, pixels: u64) -> u64 {
+pub(super) fn left(ui: &App, line: &Layout, style: u64, pixels: u64) -> u64 {
     let indent = if style & BAR != 0 { 16u64 } else { 0 };
+    let room = line.available(ui);
+    let extra = room - min(room, pixels);
     match style & ALIGN {
-        CENTER => (ui.w - pixels) >> 1,
-        RIGHT => ui.w - 30 - pixels,
-        _ => 30 + indent,
+        CENTER => line.margin + (extra >> 1),
+        RIGHT => line.margin + extra,
+        _ => line.margin + indent,
     }
 }
 pub(super) fn apply(
@@ -340,7 +342,7 @@ pub(super) fn apply(
     let mut important = 0u64;
     if count > 0 {
         let node = ui.d + STACK + (depth - 1) * NODE;
-        let filter = selectors::index(body, node, attrs, end);
+        let filter = selectors::index(ui, tag, node, attrs, end);
         let mut i = 0u64;
         while i < count {
             let index = byte(ui.d + ORDER + i);
@@ -371,6 +373,58 @@ pub(super) fn apply(
     }
     style | (inherited & HIDDEN)
 }
+// Void elements count as siblings but can never own the next tag.
+// br and hr also have dedicated line-layout behavior in the caller.
+pub(super) fn void_tag(tag: u64, n: u64) -> bool {
+    match n {
+        2 => eq(tag, n, ptr!(b"br\0")) || eq(tag, n, ptr!(b"hr\0")),
+        3 => eq(tag, n, ptr!(b"img\0")) || eq(tag, n, ptr!(b"col\0")) || eq(tag, n, ptr!(b"wbr\0")),
+        4 => {
+            eq(tag, n, ptr!(b"meta\0"))
+                || eq(tag, n, ptr!(b"link\0"))
+                || eq(tag, n, ptr!(b"area\0"))
+                || eq(tag, n, ptr!(b"base\0"))
+        }
+        5 => {
+            eq(tag, n, ptr!(b"input\0"))
+                || eq(tag, n, ptr!(b"embed\0"))
+                || eq(tag, n, ptr!(b"param\0"))
+                || eq(tag, n, ptr!(b"track\0"))
+        }
+        6 => eq(tag, n, ptr!(b"source\0")),
+        _ => false,
+    }
+}
+// Each open element owns the current child number in the high half
+// of its tag length. The header word just before the stack counts roots.
+// The HTML walk reports opening tags even for nodes skipped by painting.
+fn tag_len(at: u64) -> u64 {
+    get(at + 8) & 0xffffffff
+}
+fn counter(root: u64, node: u64) -> u64 {
+    if node == root {
+        root - 8
+    } else {
+        node - NODE + 8
+    }
+}
+pub(super) fn start_tree(ui: &App) {
+    set(ui.d + STACK - 8, 0);
+}
+pub(super) fn child(ui: &App, depth: u64) {
+    if depth < 24 && get(ui.d + CACHE) != 0 {
+        let root = ui.d + STACK;
+        let at = counter(root, root + depth * NODE);
+        set(at, get(at) + (1u64 << 32));
+    }
+}
+fn position(root: u64, node: u64) -> u64 {
+    if node == 0 {
+        0
+    } else {
+        get(counter(root, node)) >> 32
+    }
+}
 pub(super) fn push(ui: &App, depth: u64, tag: u64, n: u64, style: u64) {
     let at = ui.d + STACK + depth * NODE;
     set(at, tag);
@@ -382,7 +436,7 @@ pub(super) fn pop(ui: &App, depth: u64, tag: u64, n: u64) -> u64 {
     while i > 0 {
         i = i - 1;
         let at = ui.d + STACK + i * NODE;
-        if get(at + 8) == n && same(get(at), tag, n, true) {
+        if tag_len(at) == n && same(get(at), tag, n, true) {
             return i;
         }
     }

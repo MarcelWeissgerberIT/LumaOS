@@ -74,7 +74,135 @@ fn has_class(mut start: u64, end: u64, p: u64, n: u64) -> bool {
     false
 }
 
+// Until the first write, the metadata still contains an HTML-relative
+// attribute. Thereafter it holds the same immutable string as className.
+fn classes(d: u64, slot: u64) -> u64 {
+    let value = get(slot);
+    if value >= STR {
+        value
+    } else {
+        text(d + BODY + (value & 0xfffff), value >> 20)
+    }
+}
+
 impl Engine {
+    pub(super) fn tokens(&mut self, node: u64) -> u64 {
+        if self.node(node) == 0 {
+            ZERO
+        } else {
+            CLASS_LIST + (node - NODE)
+        }
+    }
+
+    pub(super) fn set_classes(&mut self, slot: u64, value: u64) {
+        if value < STR {
+            self.fail(ERROR);
+            return;
+        }
+        if size(value) > URL_LIMIT || !self.tick(size(value)) {
+            self.fail(SPACE);
+            return;
+        }
+        let mut p = value & MASK;
+        let end = p + size(value);
+        while p < end {
+            let start = p;
+            while p < end && !space(byte(p)) {
+                p = p + 1;
+            }
+            if p != start && !name(start, p - start) {
+                self.fail(ERROR);
+                return;
+            }
+            p = p + 1;
+        }
+        set(slot, value);
+        set(self.d + CLASS_STATE, 3);
+    }
+
+    pub(super) fn update_token(&mut self, list: u64, op: u64, token: u64, force: u64) -> u64 {
+        if !class_list(list)
+            || list - CLASS_LIST >= get(self.d + NODES)
+            || token < STR
+            || !name(token & MASK, size(token))
+        {
+            return self.fail(ERROR);
+        }
+        let slot = self.d + META + (list - CLASS_LIST) * 16 + 8;
+        let class = classes(self.d, slot);
+        if !self.tick(size(class) + size(token)) {
+            return ZERO;
+        }
+        let mut p = class & MASK;
+        let end = p + size(class);
+        let present = has_class(p, end, token & MASK, size(token));
+        if op == CLASS_CONTAINS {
+            return if present { TRUE } else { FALSE };
+        }
+        let add = if op == CLASS_TOGGLE {
+            if force == UNSET {
+                !present
+            } else {
+                values::truth(force)
+            }
+        } else {
+            op == CLASS_ADD
+        };
+        if op == CLASS_TOGGLE && ((add && present) || (!add && !present)) {
+            return if present { TRUE } else { FALSE };
+        }
+        if op == CLASS_REMOVE && get(slot) == 0 {
+            return UNDEFINED;
+        }
+        // Rebuild an ordered set without mutating earlier snapshots of
+        // className. Even duplicate detection consumes the script budget.
+        let used = self.mem;
+        let buf = self.alloc(size(class) + size(token) + 1);
+        if buf == 0 {
+            return ZERO;
+        }
+        let mut n = 0u64;
+        while p < end {
+            let start = p;
+            while p < end && !space(byte(p)) {
+                p = p + 1;
+            }
+            let len = p - start;
+            p = p + 1;
+            if len == 0 || (!add && same(start, len, token & MASK, size(token))) {
+                continue;
+            }
+            if !self.tick(n) {
+                return ZERO;
+            }
+            if !has_class(buf, buf + n, start, len) {
+                if n != 0 {
+                    put(buf + n, 32);
+                    n = n + 1;
+                }
+                copy(buf + n, start, len);
+                n = n + len;
+            }
+        }
+        if add && !present {
+            if n != 0 {
+                put(buf + n, 32);
+                n = n + 1;
+            }
+            copy(buf + n, token & MASK, size(token));
+            n = n + size(token);
+        }
+        self.mem = used + n;
+        self.set_classes(slot, text(buf, n));
+        if op != CLASS_TOGGLE {
+            UNDEFINED
+        } else if add {
+            TRUE
+        } else {
+            FALSE
+        }
+    }
+
     pub(super) fn tag_name(&mut self, v: u64) -> u64 {
         if self.node(v) == 0 {
             return ZERO;
@@ -121,10 +249,10 @@ impl Engine {
                         n - tag - 1,
                     )
                 } else {
-                    let value = get(meta + 8);
-                    let start = self.d + BODY + (value & 0xfffff);
-                    self.tick(value >> 20)
-                        && has_class(start, start + (value >> 20), key, n - tag - 1)
+                    let value = classes(self.d, meta + 8);
+                    let start = value & MASK;
+                    self.tick(size(value))
+                        && has_class(start, start + size(value), key, n - tag - 1)
                 };
                 if matched {
                     mask = mask | (1u64 << i);

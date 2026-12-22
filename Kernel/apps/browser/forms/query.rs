@@ -119,7 +119,7 @@ fn collect(ui: &App, d: u64, chosen: u64, q: &mut Query) -> bool {
             }
             let checked = get(r + CHECK) != 0;
             if get(r + REQUIRED) != 0
-                && ((text_field(kind) && get(r + LENGTH) == 0)
+                && (((text_field(kind) || kind == SELECT) && get(r + LENGTH) == 0)
                     || (kind == TICK && !checked)
                     || (kind == RADIO && !selected(d, r)))
             {
@@ -132,7 +132,11 @@ fn collect(ui: &App, d: u64, chosen: u64, q: &mut Query) -> bool {
                 return false;
             }
             if get(r + KEY_LEN) > 0
-                && (text_field(kind) || kind == HIDDEN || (choice(kind) && checked) || r == submit)
+                && (text_field(kind)
+                    || (kind == SELECT && checked)
+                    || kind == HIDDEN
+                    || (choice(kind) && checked)
+                    || r == submit)
             {
                 q.append(r);
             }

@@ -422,6 +422,11 @@ pub(super) fn finish(slot: u64) -> Page {
     // Drop the permit and decoded scratch before yielding. Only this
     // callback GET needs the original encoded URL in REDIRECT.
     vault::clear(f, REDIRECT);
+    // The verified 302/303 has ended the provider action. Report the new
+    // request's actual method to the HTTP parser, even when the previous
+    // action was a confirmed consent POST. No body can be replayed.
+    save(slot + METHOD, 0);
+    save(slot + PAYLOAD, 0);
     say!(b"ZUNDER OAUTH RETURN\r\n\0");
     // A framework may still have to establish the session and choose
     // a tenant or locale before serving the final document. This phase
@@ -431,13 +436,15 @@ pub(super) fn finish(slot: u64) -> Page {
     loop {
         let page = download(p, n, slot + BODY, true);
         vault::clear(p, net::AUTH_URL);
-        if (page.status != 302 && page.status != 303) || at(CANCEL) != 0 {
+        if !net::redirect_status(page.status) || at(CANCEL) != 0 {
             return page;
         }
         if remaining == 0 {
             return blocked();
         }
-        n = net::location(p);
+        // Resolve relative paths against the last application GET, never
+        // against the provider URL. Recheck every target before fetching.
+        n = net::navigation_location(p);
         // Provider selectors belong only to the registered callback.
         let path = route(p, n, 0);
         if path == 0 || !net::same_origin(slot + URL, at(slot + SIZE), p, n) {

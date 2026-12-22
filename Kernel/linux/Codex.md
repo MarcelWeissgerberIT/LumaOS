@@ -1,4 +1,4 @@
-# Codex unter LumaOS 0.10.11
+# Codex unter LumaOS 0.10.12
 
 Die interaktive Oberfläche stammt aus der unveränderten Codex CLI 0.179.0 für Linux ARM64. Sie läuft als EL0-Prozess im virtuellen ARM64-Gast. Den Bildschirm und die Tastatur verbindet der [Starter](../codex.py) mit dem [Terminaltreiber](tty.rs) des Rust-Kernels. Der Starter führt keine Codex-Kopie auf dem Entwicklungsrechner aus.
 

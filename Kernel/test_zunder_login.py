@@ -13,6 +13,7 @@ import time
 import desktop
 from test_forms import POST_BLOCKED, check_blocked_post, check_login_fields, wait_color
 from test_https import certificate
+from test_zunder_inline import wait_boxes
 from test_system import require
 from test_zunder import guest, load, toggle
 
@@ -66,13 +67,30 @@ const primary=https.createServer(options,(req,res)=>{
     if(!post && url==='/blocked'){
       log('blocked');return send(200,fs.readFileSync('blocked.html','utf8'));
     }
+    if(!post && url==='/workspace'){
+      log('workspace');
+      return send(200,'<style>main{width:100%;max-width:480px;margin:0 auto}'+
+        'select{width:100%;background:#e6f4f3}button{background:#265e7c;color:white}</style>'+
+        '<main><form method=post action="/choose"><select name="org" required>'+
+        '<option value="" disabled selected>Choose</option><option disabled>Closed</option>'+
+        '<option hidden>Private</option><option value="Sea &amp; sky">Coast</option>'+
+        '<option label="City">Urban</select><button>Continue</button></form></main>');
+    }
+    if(post && url==='/choose' && data==='org=Sea+%26+sky'){
+      log('chosen'); return send(200,'<form action="/filter"><select name="view">'+
+        '<option value="1">One</option><option label="All" selected> Both  &#32; teams </option>'+
+        '</select><button>Review</button><input type=reset value="Reset"></form>');
+    }
+    if(!post && url==='/filter?view=Both+teams'){
+      log('filtered'); return send(200,'<p>Ready</p>');
+    }
     if(!post && url==='/steps'){
       log('start steps');
       return send(200,'<form method=post action="/identify?ui&#x3d;compact&#38;lang&#61;de">'+
         '<input type=hidden name=proof value="A&#x2b;B&#x2F;C&#61;&#x1F30A;">'+
         '<input type=email name=user required placeholder="Account">'+
         '<button name=action value=next><span>Continue <strong>securely</strong></span></button></form>'+
-        '<form action="/language"><select name=hl><option>Deutsch</option></select></form>');
+        '<form action="/language"><select name=hl multiple><option>Deutsch</option></select></form>');
     }
     if(post && url==='/identify?ui=compact&lang=de' &&
        data==='proof=A%2BB%2FC%3D%F0%9F%8C%8A&user=mira&action=next'){
@@ -96,7 +114,7 @@ const primary=https.createServer(options,(req,res)=>{
     if(!post && url==='/incomplete'){
       log('incomplete');
       return send(200,'<form method=post action="/incomplete">'+
-        '<button><span>Hold</span></button><select name=hl><option>Auto</option></select></form>'+
+        '<button><span>Hold</span></button><select name=hl><option disabled selected>Auto</option></select></form>'+
         '<form method=post action="&#47;&#47;other.example/"><button>Other</button></form>');
     }
     if(!post && url==='/login') {
@@ -272,6 +290,41 @@ def exercise(tmp, vm, origin, peer, screens):
         require(private not in vm.log(), 'Private data in UART output')
     print('COOKIES PASS | blocked foreign redirect, clear, disconnect, multi-packet request')
 
+    visit('/workspace')
+    field, send = wait_boxes(vm, ['e6f4f3', '265e7c'])
+    require(field[0] == 556 and field[2] == 1033 and send[0] == 555,
+            f'Centered 480px form expected, got {field}, {send}')
+    vm.click(send[0] + 30, send[1] + 14)
+    wait_color(vm, 555, 270, 'ab442a')
+    require(events()[-1] == 'workspace', 'Required placeholder submitted')
+    vm.click(1018, 270)
+    wait_color(vm, 555, 270, '02736c')
+    coast = desktop.crop(desktop.capture(vm), 710, 258, 170, 28)
+    vm.key('right')
+    time.sleep(.2)
+    city = desktop.crop(desktop.capture(vm), 710, 258, 170, 28)
+    require(coast != city, 'Arrow key did not change selection')
+    vm.click(570, 270)
+    require(desktop.wait_crop(vm, 710, 258, coast), 'Previous option not restored')
+    vm.key('tab')
+    vm.key('ret')
+    confirm()
+    require(events()[-1] == 'workspace', 'Selection posted before review')
+    expect(lambda: vm.key('ret'))
+    require(events()[-1] == 'chosen', events())
+    wait_color(vm, 755, 265, 'f6f9fa')
+    original = desktop.crop(desktop.capture(vm), 595, 258, 170, 28)
+    vm.click(822, 270)
+    wait_color(vm, 394, 270, '02736c')
+    require(desktop.crop(desktop.capture(vm), 595, 258, 170, 28) != original, 'Wrap failed')
+    vm.click(440, 367)
+    require(desktop.wait_crop(vm, 595, 258, original), 'Reset did not restore selected label')
+    vm.click(430, 317)
+    wait_color(vm, 558, 186, '00776d')
+    require(events()[-1] == 'chosen', 'GET submitted without reviewing the address')
+    expect(lambda: vm.key('ret'))
+    require(events()[-2:] == ['chosen', 'filtered'], events())
+    print('SELECT PASS | required, skipped options, arrows, POST, wrap, reset and GET')
     visit('/incomplete')
     wait_color(vm, 407, 270, '006e65')
     vm.click(420, 270)

@@ -238,10 +238,9 @@ fn grid(parent: u64, end: u64, x: u64, w: u64) -> bool {
 }
 pub(super) fn horizontal(parent: u64, left: u64, available: u64) -> bool {
     let end = parent + STRIDE * (get(parent + CHILDREN) + 1);
-    let width = min(
-        available,
-        dimension(value(parent, WIDTH, AUTO), available, available),
-    );
+    let bounds = column(parent, available);
+    let width = bounds.width;
+    let left = left + bounds.offset;
     if width < 48 || end == parent + STRIDE {
         return false;
     }

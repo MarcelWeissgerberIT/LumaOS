@@ -504,6 +504,9 @@ impl Engine {
         } else {
             get(node)
         };
+        if id >= STR {
+            return id;
+        }
         let start = self.d + BODY + (id & 0xfffff);
         self.literal(start, start + (id >> 20), true)
     }

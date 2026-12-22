@@ -29,12 +29,21 @@ fn class_slot(mut p: u64, end: u64) -> u64 {
     WEB_BASE + (WEB_LAYOUT - WEB_EXTRA) * 4096 + 8192 + (hash & 16383)
 }
 
-pub(super) fn index(body: u64, node: u64, attrs: u64, end: u64) -> u64 {
+pub(super) fn index(ui: &App, tag: u64, node: u64, attrs: u64, end: u64) -> u64 {
+    let body = ui.d + BODY;
     let id = attr(body, attrs, end, ptr!(b"id\0"));
-    let class = attr(body, attrs, end, ptr!(b"class\0"));
+    // Both the rule prefilter and exact matching use the same live value.
+    // The span may refer to a script string outside the HTML buffer.
+    let mut class = javascript::class_override(ui, tag);
+    if class == 0 {
+        let raw = attr(body, attrs, end, ptr!(b"class\0"));
+        if raw != 0 {
+            class = (body + (raw & 0xfffff)) | ((raw >> 20) << 32);
+        }
+    }
     let mut mask = 0u64;
-    let mut p = body + (class & 0xfffff);
-    let stop = p + (class >> 20);
+    let mut p = class & 0xffffffff;
+    let stop = p + (class >> 32);
     while p < stop {
         let start = skip(p, stop);
         p = start;
@@ -51,7 +60,7 @@ pub(super) fn index(body: u64, node: u64, attrs: u64, end: u64) -> u64 {
         set(node + 24, id);
         set(node + 32, class);
         set(node + 40, end);
-        mask = mask | bit(get(node), get(node + 8), 0) | bit(body + (id & 0xfffff), id >> 20, 35);
+        mask = mask | bit(get(node), tag_len(node), 0) | bit(body + (id & 0xfffff), id >> 20, 35);
         set(node + 48, mask);
     }
     mask
@@ -175,8 +184,11 @@ fn attribute(mut p: u64, end: u64, node: u64, hit: &mut bool) -> u64 {
 // Lookup distinguishes missing from empty boolean attributes. Use the
 // same bounded 32-bit source spans as the HTML form parser.
 fn field(node: u64, key: u64, n: u64) -> u64 {
+    if n == 5 && get(node + 32) != 0 && eq(key, n, ptr!(b"class\0")) {
+        return get(node + 32);
+    }
     let stop = get(node + 40) & 0xffffffff;
-    let mut at = get(node) + get(node + 8);
+    let mut at = get(node) + tag_len(node);
     if stop < at || stop - at > 2048 {
         return 0;
     }
@@ -285,11 +297,98 @@ fn lang(root: u64, node: u64, mut p: u64, end: u64) -> u64 {
     }
 }
 
+// An+B uses unsigned magnitudes. Limit each term before the next
+// multiplication and distinguish invalid syntax from a valid non-match.
+fn magnitude(p: &mut u64, end: u64) -> u64 {
+    let mut i = *p;
+    let mut value = 0u64;
+    while i < end && byte(i) >= 48 && byte(i) <= 57 {
+        value = value * 10 + byte(i) - 48;
+        if value > 2147483647 {
+            return ALL;
+        }
+        i = i + 1;
+    }
+    if i == *p {
+        return ALL;
+    }
+    *p = i;
+    value
+}
+fn nth(mut p: u64, end: u64, mut index: u64) -> u64 {
+    p = trivia(p, end);
+    let end = tail(p, end);
+    if p == end {
+        return ALL;
+    }
+    if eq(p, end - p, ptr!(b"odd\0")) {
+        return index & 1;
+    }
+    if eq(p, end - p, ptr!(b"even\0")) {
+        return 1 - (index & 1);
+    }
+    let descending = byte(p) == 45;
+    if descending || byte(p) == 43 {
+        p = p + 1;
+    }
+    let mut step = 1u64;
+    if p == end || lower(byte(p)) != 110 {
+        step = magnitude(&mut p, end);
+        if step == ALL {
+            return ALL;
+        }
+        if p == end {
+            return if !descending && index == step { 1 } else { 0 };
+        }
+        if lower(byte(p)) != 110 {
+            return ALL;
+        }
+    }
+    p = trivia(p + 1, end);
+    let mut first = 0u64;
+    if p < end {
+        let minus = byte(p) == 45;
+        if !minus && byte(p) != 43 {
+            return ALL;
+        }
+        p = trivia(p + 1, end);
+        let b = magnitude(&mut p, end);
+        if b == ALL || p != end {
+            return ALL;
+        }
+        // Move negative B to the index side of the equation.
+        if minus {
+            index = index + b;
+        } else {
+            first = b;
+        }
+    }
+    if index == first {
+        return 1;
+    }
+    if step == 0 || (descending && first < index) || (!descending && first > index) {
+        return 0;
+    }
+    let delta = if descending {
+        first - index
+    } else {
+        index - first
+    };
+    if div(delta, step) * step == delta {
+        1
+    } else {
+        0
+    }
+}
+
 // Most native controls have custom paint. Match only static HTML state,
 // never focus, draft values, toggles, visited history or account data.
 fn state(root: u64, node: u64, p: u64, n: u64) -> u64 {
     let tag = if node == 0 { 0u64 } else { get(node) };
-    let size = if node == 0 { 0u64 } else { get(node + 8) };
+    let size = if node == 0 { 0u64 } else { tag_len(node) };
+    if eq(p, n, ptr!(b"first-child\0")) {
+        return if position(root, node) == 1 { 1 } else { 0 };
+    }
     if eq(p, n, ptr!(b"root\0")) {
         return if root == node && eq(tag, size, ptr!(b"html\0")) {
             1
@@ -386,8 +485,13 @@ fn pseudo(root: u64, node: u64, key: u64, end: u64, level: u64) -> Part {
     if close == end {
         return failure(0);
     }
-    if eq(key, n, ptr!(b"lang\0")) {
-        let yes = lang(root, node, p, close);
+    let child = eq(key, n, ptr!(b"nth-child\0"));
+    if child || eq(key, n, ptr!(b"lang\0")) {
+        let yes = if child {
+            nth(p, close, position(root, node))
+        } else {
+            lang(root, node, p, close)
+        };
         if yes == ALL {
             return failure(0);
         }
@@ -464,7 +568,7 @@ fn part(root: u64, node: u64, start: u64, end: u64, level: u64) -> Part {
         if node == 0 {
             mask = bit(start, p - start, 0);
         } else {
-            hit = get(node + 8) == p - start && same(start, get(node), p - start, true);
+            hit = tag_len(node) == p - start && same(start, get(node), p - start, true);
         }
     }
     while p < end && !space(byte(p)) && byte(p) != 62 {
@@ -504,8 +608,7 @@ fn part(root: u64, node: u64, start: u64, end: u64, level: u64) -> Part {
                     let id = get(node + 24);
                     hit = id >> 20 == n && same(body + (id & 0xfffff), k, n, false);
                 } else {
-                    hit = get(node + 48) & bit(k, n, 46) != 0
-                        && has_class(body, k, n, get(node + 32));
+                    hit = get(node + 48) & bit(k, n, 46) != 0 && has_class(k, n, get(node + 32));
                 }
             }
         } else {
@@ -578,9 +681,9 @@ pub(super) fn compile(rec: u64, key: u64, end: u64) -> bool {
     }
     plan != 0
 }
-fn has_class(body: u64, key: u64, n: u64, meta: u64) -> bool {
-    let mut p = body + (meta & 0xfffff);
-    let end = p + (meta >> 20);
+fn has_class(key: u64, n: u64, meta: u64) -> bool {
+    let mut p = meta & 0xffffffff;
+    let end = p + (meta >> 32);
     while p < end {
         let start = skip(p, end);
         p = start;

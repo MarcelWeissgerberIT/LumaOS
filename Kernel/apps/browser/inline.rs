@@ -13,9 +13,17 @@ const TEXT: u64 = 32;
 pub(super) const CARD_LINK: u64 = 1u64 << 48;
 
 // Four capped horizontal edges, corner radius and vertical padding.
+fn margin(id: u64) -> u64 {
+    let n = value(CURRENT, id, 0);
+    if n == AUTO {
+        0
+    } else {
+        min(n, 96)
+    }
+}
 pub(super) fn edges() -> u64 {
-    min(value(CURRENT, MARGIN_LEFT, 0), 96)
-        | (min(value(CURRENT, MARGIN_RIGHT, 0), 96) << 8)
+    margin(MARGIN_LEFT)
+        | (margin(MARGIN_RIGHT) << 8)
         | (min(value(CURRENT, PAD_LEFT, 0), 64) << 16)
         | (min(value(CURRENT, PAD_RIGHT, 0), 64) << 24)
         | (min(value(CURRENT, RADIUS, 0), 24) << 32)
@@ -43,7 +51,7 @@ impl Layout {
             return;
         }
         let pct = (byte(p) - 48) * 10 + byte(p + 1) - 48;
-        let avail = ui.w - 60;
+        let avail = self.available(ui);
         let w = div(avail * pct, 100);
         let occupied = field >> 32;
         let start = (field & 0xffffffff) - 1;
@@ -51,7 +59,7 @@ impl Layout {
             self.style = self.style | css::CENTER;
             return;
         }
-        self.cell = ui.w - 30 - w;
+        self.cell = ui.w - self.right - w;
         self.resume = self.row;
         self.row = start;
     }
@@ -147,7 +155,7 @@ impl Layout {
             && self.heading == 1
             && self.runs == 1
             && get(start + 8) == 0
-            && (get(start + 16) & 255) * 22 <= ui.w - 70
+            && (get(start + 16) & 255) * 22 + 10 <= self.available(ui)
             && css::alignment(self.align) == 0;
         let mut height = if large { 2u64 } else { 1 };
         let mut i = 0u64;
@@ -193,10 +201,10 @@ impl Layout {
                 layout::text_x(self, self.extent, self.align)
             } else if self.cell != 0 {
                 self.cell
-            } else if self.margin > 30 {
+            } else if self.native {
                 self.margin
             } else {
-                css::left(ui, self.align, self.extent)
+                css::left(ui, self, self.align, self.extent)
             };
             let mut j = 0u64;
             while j < self.runs {
@@ -233,10 +241,22 @@ impl Layout {
             } else if fragment {
                 ui.panel(left, top, width, h, min(radius, min(width, h) >> 1), bg);
             } else {
-                ui.panel(20, y - 5, ui.w - 40, if big { 48 } else { 24 }, 0, bg);
+                let pad = if self.margin == 30 && self.right == 30 {
+                    10u64
+                } else {
+                    0
+                };
+                ui.panel(
+                    self.margin - pad,
+                    y - 5,
+                    self.available(ui) + 2 * pad,
+                    if big { 48 } else { 24 },
+                    0,
+                    bg,
+                );
             }
         } else if self.card == 0 && style & css::BAR != 0 && index == 0 {
-            ui.panel(30, y - 4, 3, 22, 0, MINT);
+            ui.panel(self.margin, y - 4, 3, 22, 0, MINT);
         }
         let found = find::mark(
             ui,
@@ -255,7 +275,7 @@ impl Layout {
             style & css::RGB
         } else if target != 0 {
             MINT
-        } else if self.margin > 30 {
+        } else if self.native {
             WHITE
         } else if self.heading == 1 {
             PEACH
@@ -270,7 +290,7 @@ impl Layout {
         if big && !found {
             ui.words(HEADING, x, y + 3, ink, text, n, 0);
         } else if !found
-            && ((self.margin > 30 && self.heading != 0) || (!fixed && style & css::BOLD != 0))
+            && ((self.native && self.heading != 0) || (!fixed && style & css::BOLD != 0))
         {
             ui.words(STRONG, x, y, ink, text, n, 0);
         } else if fixed {

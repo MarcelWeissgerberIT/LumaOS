@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.11
+# JavaScript in Zunder · LumaOS 0.10.12
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Mit 0.10.11 können Web-Apps [mehrere Elemente auswählen](#mehrere-elemente-auswählen), Schaltflächen gemeinsam bedienen und [Listen mit `for…of` durchlaufen](#listen-und-text-durchlaufen). Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Mit 0.10.12 können Web-Apps [CSS-Klassen per Klick ändern](#css-klassen-per-klick-ändern). Die Darstellung folgt den [CSS-Regeln](CSS.md) der Seite. Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -85,7 +85,34 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 | Fehlende Werte | `daten?.projekte?.[0]?.titel ?? "Ohne Titel"` verwendet den Ersatzwert nur bei `null` oder `undefined`. Der Wert `0` bleibt erhalten. |
 | Texte | Einfache und doppelte Anführungszeichen, Verkettung und Vorlagen mit Backticks und `${ausdruck}`. `.length` zählt UTF-16-Codeeinheiten. `.includes()`, `.startsWith()` und `.endsWith()` akzeptieren je einen String. `.trim()` entfernt ASCII-Leerraum am Rand. `.toLowerCase()` und `.toUpperCase()` akzeptieren ASCII-Text. |
 | Anweisungen | Zuweisung, `+=`, `-=`, `??=`, nachgestelltes `++` und `--` als eigene Anweisung, `if`, `else if`, `else`, `while`, klassisches `for`, `for…of` und `return` in Funktionen. Blöcke mit geschweiften Klammern, aufeinanderfolgende einfache Anweisungen mit Semikolon trennen. |
-| Dokument | `document.getElementById`, `document.querySelector`, `document.querySelectorAll` und `element.matches`. Lesbar sind `.id`, `.className` und `.tagName`. `.innerText` und `.textContent` lesen und ändern denselben direkten Text. |
+| Dokument | `document.getElementById`, `document.querySelector`, `document.querySelectorAll` und `element.matches`. Lesbar sind `.id` und `.tagName`. `.innerText` und `.textContent` lesen und ändern denselben direkten Text. `.className` und `.classList` lesen und ändern CSS-Klassen. |
+
+### CSS-Klassen per Klick ändern
+
+Speichere das Beispiel als HTML-Datei und drücke nach dem Öffnen **F7**. Mit **Umschalten** wechselst du zwischen einem gelben und einem grünen Hintergrund. Ein weiterer Druck auf **F7** stellt den ursprünglichen Absatz wieder her.
+
+```html
+<style>
+  p.aufgabe { background: #ffffcc }
+  p.fertig { background: #bbffcc }
+</style>
+<p id="stand" class="aufgabe">Offen</p>
+<button id="wechsel">Umschalten</button>
+<script>
+  const stand = document.querySelector("#stand");
+  const klassen = stand.classList;
+  document.querySelector("#wechsel").onclick = () => {
+    const fertig = klassen.toggle("fertig");
+    stand.textContent = fertig ? "Erledigt" : "Offen";
+  };
+</script>
+```
+
+- `klassen.contains("fertig")` prüft die Mitgliedschaft. `toggle("fertig")` schaltet die Klasse um und meldet, ob sie danach gesetzt ist. Mit `toggle("fertig", true)` kannst du sie gezielt hinzufügen, mit `false` entfernen.
+- `add("wichtig", "heute")` und `remove("heute")` verarbeiten jeweils einen oder zwei Klassennamen. Beim Aktualisieren werden doppelte Einträge zusammengeführt. Groß- und Kleinschreibung bleiben unterscheidbar.
+- `stand.className = "aufgabe wichtig"` ersetzt den gesamten Klassentext. `stand.className = ""` leert ihn. Die gespeicherte Referenz `klassen` zeigt auch nach einer solchen Zuweisung den aktuellen Stand. Ein zuvor gelesener String bleibt unverändert.
+- Neue Abfragen mit `querySelector`, `querySelectorAll` und `matches` berücksichtigen die Änderung sofort. Bereits angelegte Knotenlisten behalten ihre Mitglieder. Nach erfolgreicher Ausführung berechnet Zunder die Darstellung neu. Bei einem Skriptfehler verwirft Zunder auch die geänderten Klassen.
+- Es gelten dieselben einfachen Namen wie bei den [Selektoren](#mehrere-elemente-auswählen). Der Klassentext darf bis zu 512 Byte umfassen. Allgemeiner Attributzugriff und direkte Änderungen an CSS-Regeln bleiben gesperrt.
 
 ### Mehrere Elemente auswählen
 
@@ -115,7 +142,7 @@ Die [DOM-Schnittstelle](apps/javascript/dom.rs) kennt sichtbare Elemente mit dir
 
 - `document.querySelector("p.stand")` liefert den ersten Treffer in Dokumentreihenfolge oder `null`. Einfache Selektoren bestehen aus einem Tag, einer Klasse oder einer ID. Einen Tag kannst du mit einer Klasse oder ID kombinieren. Die Namen verwenden ASCII-Buchstaben, Bindestrich, Unterstrich und nach dem ersten Zeichen auch Ziffern. Nur beim Tag spielt Großschreibung keine Rolle.
 - `document.querySelectorAll(".stand")` liefert eine statische Knotenliste. Die Reihenfolge bleibt fest, den Text der enthaltenen Elemente kannst du ändern. `anzeigen.length` ist hier `2`. `anzeigen[0]` und `anzeigen.item(0)` verweisen auf den Absatz. Außerhalb der Liste ergibt der Indexzugriff `undefined` und `.item()` liefert `null`.
-- `element.matches("button#minus")` prüft einen einzelnen Knoten. Die ID und die Klassen lassen sich lesen. `.tagName` liefert den Tag in Großbuchstaben. Allgemeiner Attributzugriff, verschachtelte Selektoren und Änderungen an der HTML-Struktur fehlen.
+- `element.matches("button#minus")` prüft einen einzelnen Knoten. `.tagName` liefert den Tag in Großbuchstaben. Verschachtelte Selektoren und Änderungen an der HTML-Struktur fehlen.
 - Bei mehr als 16 passenden Textelementen im Dokument bleiben nur Abfragen mit ID verfügbar. Eine Auswahl nach Tag oder Klasse meldet dann **JS Grenze**. Mehr als 16 Textelemente mit ID überschreiten auch diese Grenze.
 
 ### Listen und Text durchlaufen
@@ -368,7 +395,8 @@ Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen D
 | Bezeichner und Element-ID | jeweils 64 Byte |
 | Einzelner String | 1.024 Byte |
 | [Stringspeicher](apps/javascript/values.rs) je Ausführung | 8.192 Byte |
-| Gespeicherte Strings zwischen Klicks | 2.816 Byte einschließlich Kopien |
+| Klassen je Element | 512 Byte insgesamt, bis zu 64 Byte pro Name |
+| Gespeicherte Strings zwischen Klicks | 2.816 Byte einschließlich Kopien und geänderter Klassentexte |
 | Verschachtelung | 12 Anweisungsebenen und bis zu 20 kombinierte Ausdrucksebenen |
 | Ausführungsbudget | 65.536 Einheiten für alle Blöcke zusammen und jeweils neu pro Klick oder Fetch-Antwort |
 
@@ -377,6 +405,8 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 **JS Zeitlimit** meldet verbrauchtes Ausführungsbudget. **JS Grenze** steht für eine Größen- oder Tiefengrenze. **JS blockiert** weist auf fehlerhafte oder nicht unterstützte Anweisungen hin. Bei einem Abbruch verwirft der Interpreter alle Änderungen und Klickbindungen des Dokuments. **JS nicht geladen** meldet einen abgelehnten oder fehlgeschlagenen Abruf. **Kein Skript** bedeutet, dass er keinen passenden Skriptblock gefunden hat.
 
 ## Prüfung im Gast
+
+Der Klassentest in [test_javascript.py](test_javascript.py) vergleicht den sichtbaren Absatz und seine Hintergrundfarbe vor und nach Klicks, einem Tabwechsel und dem Ausschalten der Skripte. Er prüft auch `[class~="active"]`, `[class=""]`, ungültige Namen, die Größenbegrenzung und die Wiederherstellung nach einem Skriptfehler.
 
 Der [Gasttest](test_javascript.py) prüft zwei Schaltflächen mit einem gemeinsamen Handler, Knotenlisten nach einem Tabwechsel und den Ausschluss ausgeblendeter Texte, Links und Formularfelder. Er prüft `for…of` mit leeren und verschachtelten Listen, Unicode-Zeichen, vorzeitiger Rückgabe und dem Ende der lokalen Variablengültigkeit. Ein weiterer Fall prüft den ID-Zugriff auf einer Seite mit mehr als 16 Textknoten.
 
@@ -392,7 +422,27 @@ Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich 
 
 ## English
 
-Use **F7** to enable the interpreter for the current document. Web requests still require individual approval. Zunder 0.10.11 adds [multi-element selection](#mehrere-elemente-auswählen) and iteration over node lists, arrays and strings.
+Use **F7** to enable the interpreter for the current document. Web requests still require individual approval. Zunder 0.10.12 lets a script change CSS classes on supported text elements. In this example the button changes both the label and the background.
+
+```html
+<style>
+  p.task { background: #ffffcc }
+  p.done { background: #bbffcc }
+</style>
+<p id="status" class="task">Open</p>
+<button id="switch">Toggle</button>
+<script>
+  const status = document.querySelector("#status");
+  document.querySelector("#switch").onclick = () => {
+    const done = status.classList.toggle("done");
+    status.textContent = done ? "Done" : "Open";
+  };
+</script>
+```
+
+`classList.add` and `remove` accept one or two tokens. `contains` checks membership and `toggle` returns the new state. Pass a second boolean to force that state. Assign a string to `className` to replace the entire list. An earlier `classList` reference stays live. New queries and `matches` see changes immediately. Existing node lists keep their membership. Names accept ASCII letters, hyphens, underscores and noninitial digits, up to 64 bytes each and 512 bytes for the full attribute. Disabling scripts or hitting a script error restores the original classes.
+
+The following example updates all counters from a shared button handler.
 
 ```js
 const counters = document.querySelectorAll("p.counter");

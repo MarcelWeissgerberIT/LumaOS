@@ -1,4 +1,4 @@
-# Zunder · Der Browser in LumaOS 0.10.11
+# Zunder · Der Browser in LumaOS 0.10.12
 
 [Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
@@ -6,7 +6,7 @@
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.11** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.12** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -83,6 +83,10 @@ Ein Klick auf einen internen Link öffnet die Anleitung sofort. Ein externes Zie
 Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifikat geprüft** bestätigt eine vom Kernel über eine unterstützte Zertifikatskette oder ein vorgegebenes Serverzertifikat geprüfte Verbindung. Eine eingetippte HTTPS-Adresse allein bestätigt noch keine Verbindung. Die Prüfung gilt für den Transport. Der Inhalt kann trotzdem irreführend sein.
 
 ## HTML und CSS
+
+Die [Projektübersicht](test_zunder_workspace.py) zeigt den Stand von 0.10.12. JavaScript verschiebt die Klasse `active` auf den gewählten Filter und ändert den Text in allen Karten. Das Grid steht in einer zentrierten Spalte mit einer Höchstbreite von 708 Pixeln. Zunder ordnet die Karten mit `:first-child` und `:nth-child()` farblich zu. Die Zuordnung bleibt beim Umbruch erhalten.
+
+![Lokale Aufgabenübersicht im laufenden Gast](../Desktop/Zunder-0.10.12.png)
 
 Im [Wochenplan](test_zunder_portal.py) steuert ein JavaScript-Ereignis alle drei Karten. Beim Wechsel zur nächsten Woche bleibt der Netzwerkzähler unverändert. Im schmaleren Browserfenster rutscht der letzte Termin unter die ersten beiden. Über `:enabled` und `:disabled` erhält die Exporttaste eine eigene Farbe. Auch mit zugewiesenem Klickhandler bleibt sie inaktiv.
 
@@ -197,6 +201,7 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_webauthn.py`](test_webauthn.py) | Registrierung, Anmeldung nach Neustart, Signaturprüfung, anderer Host, abgelaufene Anfrage und zweites Laufwerk. |
 | [`python3 test_zunder_oauth.py`](test_zunder_oauth.py) | Zwei HTTPS-Dienste, Anmeldung, Rücksprung, PKCE und geschützter Bereich. |
 | [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
+| [`python3 test_zunder_workspace.py`](test_zunder_workspace.py) | Projektfilter mit `classList`, `className`, Positionsselektoren, Neuberechnung ohne Netzabruf und Rückkehr zum Ausgangszustand mit F7. `--screen projekte.ppm` speichert den Zustand nach dem ersten Klick. |
 | [`python3 test_zunder_portal.py`](test_zunder_portal.py) | Wochenplan mit `querySelectorAll()`, `for…of`, gemeinsamem Klickhandler, drei aktualisierten Textknoten, deaktivierter Taste und Spaltenumbruch. `--screen plan.ppm` speichert den Zustand nach dem ersten Klick. |
 | [`python3 test_zunder_inline.py`](test_zunder_inline.py) | Lokale Navigation, Textsuche über mehrere Formatierungen, getrennte Linkziele, Formularbreiten, Umbruch und Klicks nach dem Verkleinern. Mit `--screen seewind.ppm` wird der Gastbildschirm gespeichert. |
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
@@ -210,6 +215,8 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_https.py`](test_https.py) | Zwei lokale TLS-Server, Tabwechsel, Zertifikatsprüfung sowie eingebettetes und externes JavaScript über HTTPS. Auf dem Host werden zusätzlich Node.js und OpenSSL benötigt. |
 
 ## English
+
+The [project board](test_zunder_workspace.py) changes three cards and the active button with `classList.toggle()` and `className`. Try `python3 -B test_zunder_workspace.py --screen projects.ppm`. It checks the rendered pixels, restores classes and text on script shutdown and verifies the grid at a narrower width. Native single-choice controls in simple forms respond to the arrow keys. Review the URL for GET and the destination for POST before confirming.
 
 The [weekly planner](test_zunder_portal.py) uses a shared event handler to change three appointments and the heading. Try `python3 -B test_zunder_portal.py --screen plan.ppm` after building the guest. The test clicks inside a button’s padding, checks that a disabled button and the gap are inert, restores the first week, then resizes the window. All changes happen locally. See [responsive CSS](CSS.md) and [JavaScript](JavaScript.md#english).
 

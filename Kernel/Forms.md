@@ -1,4 +1,4 @@
-# Formulare in Zunder 0.10.11
+# Formulare in Zunder 0.10.12
 
 [Zunder](Browser.md) unterstützt einfache Suchformulare und Anmeldungen. Bei **GET** stehen die Eingaben in der Adresse und können im Tabverlauf und im Serverprotokoll auftauchen. Gib hier keine vertraulichen Daten ein. Für **POST** prüft Zunder die HTTPS-Verbindung und zeigt vor dem Senden das Ziel an. Prüfe auch selbst, ob du der Website vertraust.
 
@@ -45,13 +45,31 @@ Das Beispiel zentriert die Eingaben und stellt die beiden Schaltflächen nebenei
 
 Die Pfeiltasten nach links und rechts bewegen den Cursor. Rücktaste und Entf löschen jeweils ein Zeichen. Die Leertaste schaltet ein fokussiertes Kontrollkästchen um oder wählt eine Option der aktuellen Gruppe.
 
+## Einen Eintrag auswählen
+
+Klicke in die Mitte der [Auswahlliste](apps/browser/forms/select.rs) oder wechsle mit **Tab** dorthin. Die Pfeile am Rand und die Pfeiltasten blättern in beide Richtungen. Die **Leertaste** wählt den nächsten Eintrag. **Zurücksetzen** stellt die Anfangsauswahl wieder her. Ein leerer Platzhalter in einem Pflichtfeld muss vor der Vorschau durch eine Auswahl ersetzt werden.
+
+```html
+<form method="post" action="/choose">
+  <select name="team" required>
+    <option value="" disabled selected>Choose a team</option>
+    <option value="north">North</option>
+    <option value="south">South</option>
+  </select>
+  <button>Continue</button>
+</form>
+```
+
+Das Formular sendet nach Wahl von **South** und der Bestätigung `team=south`. Ohne `value` liefert der Text des Eintrags den Wert. Dabei wird aufeinanderfolgender Leerraum zusammengefasst. `label` ändert nur die Beschriftung.
+
 ## Unterstützter Umfang
 
 - Die [Formularerkennung](apps/browser/forms.rs) arbeitet auf Webantworten mit Status 200. Protokoll, Host und effektiver Port des Ziels müssen mit der geladenen Seite übereinstimmen. Fehlt `action`, bleibt der aktuelle Pfad erhalten. Lokale Dateien können keine Formularanfragen auslösen.
 - GET funktioniert über HTTP und HTTPS und ersetzt die Abfrage im Ziel. Ohne Methode gilt GET. Bei HTTP wird die Adresse im Klartext übertragen. Versteckte Felder entfallen bei GET, Passwortfelder sind gesperrt. Ein POST-Formular braucht eine ausdrückliche Bestätigung. Bei unzulässigen Zielen bleibt die Übertragung gesperrt.
 - POST erfordert verifiziertes HTTPS und unterstützt `application/x-www-form-urlencoded`. Die [Bedienelemente](apps/browser/forms/fields.rs) unterstützen Text, Suche, Kontrollkästchen, Optionsgruppen, Absenden und Zurücksetzen. Bei POST kommen Passwortfelder und einfache E-Mail-Felder ohne Prüfung des Adressformats hinzu. Die Tastatur liefert druckbare ASCII-Zeichen. Die Bearbeitung vorhandener Werte und die [Kodierung der Anfrage](apps/browser/forms/query.rs) berücksichtigen UTF-8.
 - Nur benannte Felder des aktuellen Formulars werden berücksichtigt. Bei Auswahlen zählen die markierten Einträge, bei Schaltflächen die zum Absenden verwendete. Deaktivierte Eingaben werden ausgelassen. Bei den Namen der Optionsgruppen zählt die Groß- und Kleinschreibung.
-- Bei geschlossenen Einfachauswahlen zeigt Zunder den aktuellen Eintrag an. Die Auswahl ist nur lesbar. Formulare mit Auswahllisten lassen sich weiterhin nicht abschicken. Eine unabhängige Anmeldung auf derselben Seite bleibt bedienbar. Verschachtelte Formulare blockieren den Versand des Dokuments.
+- Ein `<select>` im Formular unterstützt eine flache Liste mit bis zu 256 Optionen in 32 KiB, einer Beschriftung von höchstens 96 Byte und einem Wert von höchstens 160 Byte. Die letzte gültige Vorauswahl gilt, sonst der erste aktive Eintrag. Die Pfeile überspringen deaktivierte und versteckte Optionen. Eine deaktivierte erste Option mit `selected` und leerem `value` kann als Platzhalter dienen.
+- Mehrfachauswahl, Gruppen und andere nicht unterstützte Auswahllisten blockieren das zugehörige Formular. Eine separate Anmeldung auf derselben Seite bleibt bedienbar. Verschachtelte Formulare blockieren den Versand des Dokuments.
 - [Schaltflächentexte](apps/browser/forms/button.rs) dürfen `span`, `b`, `strong`, `i`, `em` und `small` enthalten. Zunder prüft bis zu acht Ebenen, 4 KiB Quelltext und 96 Byte Beschriftung. Unvollständige oder verschachtelte Bedienelemente sperren das betroffene Formular.
 - Dezimale und hexadezimale HTML-Zeichenreferenzen mit Semikolon werden in Werten und Zieladressen einmal ausgewertet. Für das Ziel gelten anschließend dieselben Protokoll- und Herkunftsprüfungen.
 - Datei-Uploads, mehrzeilige Eingaben, formularübergreifende Zuordnungen und abweichende Methoden oder Ziele an Schaltflächen werden nicht unterstützt. Der [Skriptinterpreter](JavaScript.md) hat keine Schnittstelle für Formulardaten oder das Absenden.

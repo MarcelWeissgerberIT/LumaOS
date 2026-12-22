@@ -1,5 +1,5 @@
 //! Small JavaScript interpreter in the EL0 browser. Its only visible effects
-//! are text, click bindings and pending request proposals for the current page.
+//! are text, CSS classes, click bindings and proposals for the current page.
 //! Source stays intact. The interpreter never generates code or calls the host.
 use super::*;
 #[path = "javascript/dom.rs"]
@@ -30,7 +30,8 @@ const DOM: u64 = 1344; // 16 * 64
 const SCRIPT: u64 = 2368; // 16 * 16
 const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
 const INLINE_FUNCTION: u64 = FUNCTION + 16 * 48; // 4 * 48, synchronous array calls
-const META: u64 = INLINE_FUNCTION + 4 * 48; // 16 * 16, immutable tag and class
+const META: u64 = INLINE_FUNCTION + 4 * 48; // 16 * 16, tag and class
+const CLASS_STATE: u64 = META + 16 * 16; // bit 0: refresh styles, bit 1: overrides active
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
@@ -58,6 +59,7 @@ const SUSPENDED: u64 = PROMISED + 2;
 const EVENT: u64 = 1u64 << 58; // 16 button indices, then DOMContentLoaded
 const FUNC: u64 = 1u64 << 59;
 const NODE: u64 = 1u64 << 61;
+const CLASS_LIST: u64 = NODE + (1u64 << 59);
 const NODE_LIST: u64 = NODE + (1u64 << 60);
 const STR: u64 = 1u64 << 62;
 const MASK: u64 = 0xffffffff;
@@ -76,6 +78,13 @@ const ENTRIES: u64 = 11;
 const FROM_ENTRIES: u64 = 12;
 const HAS_OWN: u64 = 13;
 const FOR_EACH: u64 = 14;
+const CLASS_ADD: u64 = 1;
+const CLASS_REMOVE: u64 = 2;
+const CLASS_TOGGLE: u64 = 3;
+const CLASS_CONTAINS: u64 = 4;
+fn class_list(v: u64) -> bool {
+    v >= CLASS_LIST && v < CLASS_LIST + 16
+}
 fn node_list(v: u64) -> bool {
     v >= NODE_LIST && v < STR
 }
@@ -107,6 +116,28 @@ fn wipe(mut p: u64, end: u64) {
 pub(super) fn on(ui: &App) -> bool {
     get(ui.d + STATE) == ON
 }
+// Only committed strings can reach CSS. An empty override has a valid
+// pointer and zero length. Zero alone means use the original attribute.
+pub(super) fn class_override(ui: &App, tag: u64) -> u64 {
+    if !on(ui) || get(ui.d + CLASS_STATE) & 2 == 0 {
+        return 0;
+    }
+    let mut i = 0u64;
+    while i < get(ui.d + NODES) {
+        let meta = ui.d + META + i * 16;
+        if get(meta) & MASK == tag {
+            let value = get(meta + 8);
+            return if value >= STR { value - STR } else { 0 };
+        }
+        i = i + 1;
+    }
+    0
+}
+pub(super) fn classes_changed(ui: &App) -> bool {
+    let flags = get(ui.d + CLASS_STATE);
+    set(ui.d + CLASS_STATE, flags & 2);
+    flags & 1 != 0
+}
 pub(super) fn pending(ui: &App) -> bool {
     fetch::pending(ui)
 }
@@ -126,7 +157,11 @@ pub(super) fn discard(base: u64) {
     fetch::discard(base)
 }
 pub(super) fn reset(ui: &App) {
+    let refresh = get(ui.d + CLASS_STATE) != 0;
     wipe(ui.d + STATE, ui.d + 4096);
+    if refresh {
+        set(ui.d + CLASS_STATE, 1);
+    }
     wipe(ui.d + LIVE, ui.d + FIELD);
     fetch::reset(ui);
     let values = assets::js_values(ui);
@@ -431,11 +466,14 @@ impl Engine {
         let mut used = 0u64;
         let vars = get(self.d + VARS);
         let mut i = 0u64;
-        while i < vars + get(self.d + NODES) {
+        let nodes = get(self.d + NODES);
+        while i < vars + 2 * nodes {
             let loc = if i < vars {
                 self.d + VAR + i * 32 + 16
-            } else {
+            } else if i < vars + nodes {
                 self.d + DOM + (i - vars) * 64 + 24
+            } else {
+                self.d + META + (i - vars - nodes) * 16 + 8
             };
             let v = get(loc);
             if v >= STR {

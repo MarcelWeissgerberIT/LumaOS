@@ -21,6 +21,9 @@ const SCROLLED: u64 = BASE + 6496;
 const DIMENSIONS: u64 = BASE + 6504;
 const DOCUMENT: u64 = BASE + 6512;
 const OWNER: u64 = BASE + 6520;
+// 24 pairs of u16 in the gap before the click targets. Rebuilt on
+// every pass so sizing, wrapping, find and clicks see identical bounds.
+const COLUMNS: u64 = BASE + 6528;
 const HITS: u64 = BASE + 6656;
 const FIRST: u64 = BASE + 8192;
 const LIMIT: u64 = BASE + 8 * 4096;
@@ -39,6 +42,74 @@ const DISPLAY: u64 = 112;
 const ROW: u64 = 112;
 const INVALID: u64 = 120;
 const SHADE: u64 = 120;
+impl Layout {
+    pub(super) fn available(&self, ui: &App) -> u64 {
+        ui.w - self.margin - self.right
+    }
+    pub(super) fn center(&self, ui: &App) -> u64 {
+        self.margin + (self.available(ui) >> 1)
+    }
+}
+pub(super) fn enter_column(ui: &App, line: &mut Layout, depth: u64, block: bool, style: u64) {
+    let dst = COLUMNS + 4 * depth;
+    put(dst, line.margin);
+    put(dst + 1, line.margin >> 8);
+    put(dst + 2, line.right);
+    put(dst + 3, line.right >> 8);
+    if line.native
+        || !block
+        || line.flow != 0
+        || line.cell != 0
+        || style & (css::HIDDEN | css::DISPLAY) != 0
+    {
+        return;
+    }
+    let space = line.available(ui);
+    let bounds = column(CURRENT, space);
+    if bounds.width < 240 || bounds.width >= space {
+        return;
+    }
+    line.margin = line.margin + bounds.offset;
+    line.right = line.right + space - bounds.width - bounds.offset;
+}
+
+struct Column {
+    width: u64,
+    offset: u64,
+}
+
+// Use the same horizontal limits for a line block and a flex/grid parent.
+// Percentages refer to the containing column, before fixed margins.
+fn column(style: u64, space: u64) -> Column {
+    let left = value(style, MARGIN_LEFT, 0);
+    let right = value(style, MARGIN_RIGHT, 0);
+    let fixed = (if left == AUTO { 0 } else { left }) + (if right == AUTO { 0 } else { right });
+    let raw = value(style, WIDTH, AUTO);
+    let preferred = if raw == AUTO {
+        space - min(space, fixed)
+    } else {
+        dimension(raw, space)
+    };
+    let mut width = min(preferred, dimension(value(style, MAX_W, AUTO), space));
+    let floor = value(style, MIN_W, 0);
+    if width < floor {
+        width = min(space, floor);
+    }
+    let extra = space - width;
+    let offset = if left != AUTO {
+        min(left, extra)
+    } else if right == AUTO {
+        extra >> 1
+    } else {
+        extra - min(right, extra)
+    };
+    Column { width, offset }
+}
+pub(super) fn leave_column(line: &mut Layout) {
+    let src = COLUMNS + 4 * line.depth;
+    line.margin = byte(src) | (byte(src + 1) << 8);
+    line.right = byte(src + 2) | (byte(src + 3) << 8);
+}
 fn matches_page(ui: &App) -> bool {
     let index = tabs::index(ui);
     get(OWNER) == index + 1 && get(DOCUMENT) == get(ui.d + WEB_DOCS + index * 8)
@@ -52,7 +123,7 @@ pub(super) fn reset(ui: &App) {
 // Modal overlays and loading screens may return before document layout.
 // Discard their previous hit targets even on those early return paths.
 pub(super) fn begin_draw(ui: &App) {
-    if !matches_page(ui) || css::viewport_changed(ui) {
+    if javascript::classes_changed(ui) || !matches_page(ui) || css::viewport_changed(ui) {
         css::prepare(ui);
     }
     set(LINKS, 0);
@@ -219,8 +290,7 @@ fn close(ui: &App, line: &mut Layout) {
         return;
     }
     if line.mode == 5 {
-        if get(parent + INVALID) != 0
-            || !boxes::horizontal(parent, line.margin, ui.w - 2 * line.margin)
+        if get(parent + INVALID) != 0 || !boxes::horizontal(parent, line.margin, line.available(ui))
         {
             line.cursor = parent;
         }
@@ -248,9 +318,9 @@ pub(super) fn direct_item(line: &Layout, tag: u64) -> bool {
 pub(super) fn width(ui: &App, line: &Layout) -> u64 {
     if line.card == 0 {
         if line.cell > 0 {
-            return ui.w - line.cell - 30;
+            return ui.w - line.cell - line.right;
         }
-        return ui.w - 2 * line.margin;
+        return line.available(ui);
     }
     if line.mode == 5 {
         return 65535;

@@ -51,7 +51,8 @@ pub(super) fn metrics() -> u64 {
     let width = g::value(g::CURRENT, g::WIDTH, g::AUTO);
     let radius = g::value(g::CURRENT, g::RADIUS, g::AUTO);
     let height = g::value(g::CURRENT, g::MIN_H, 0);
-    width | (radius << 16) | (height << 32)
+    let cap = g::value(g::CURRENT, g::MAX_W, g::AUTO);
+    width | (radius << 16) | (height << 32) | (cap << 48)
 }
 fn radius(size: u64, fallback: u64) -> u64 {
     let v = (size >> 16) & 65535;
@@ -150,21 +151,21 @@ fn show_text(
     }
 }
 pub(super) fn width(size: u64, max_w: u64) -> u64 {
-    let specified = size != 0 && size & 65535 != css::geometry::AUTO;
-    if specified {
-        let v = size & 65535;
-        let width = if v & css::geometry::FR != 0 {
-            div((v & 32767) * max_w, 100)
-        } else {
-            v
-        };
-        if width < 64 {
-            64
-        } else {
-            min(max_w, width)
-        }
-    } else {
+    use css::geometry as g;
+    let width = if size == 0 || size & 65535 == g::AUTO {
         min(448, max_w)
+    } else {
+        g::dimension(size & 65535, max_w)
+    };
+    let capped = if size == 0 {
+        width
+    } else {
+        min(width, g::dimension(size >> 48, max_w))
+    };
+    if capped < 64 {
+        64
+    } else {
+        capped
     }
 }
 pub(super) fn draw(
@@ -188,17 +189,21 @@ pub(super) fn draw(
         return;
     }
     let y = TOP + (row - line.skip) * STEP;
-    let max_w = if side == 0 { ui.w - 60 } else { 218 };
-    let specified = size != 0 && size & 65535 != css::geometry::AUTO;
-    let mut w = width(size, max_w);
-    let mut x = if side == 1 {
-        (ui.w - 448) >> 1
-    } else if side == 2 {
-        (ui.w >> 1) + 6
-    } else {
-        css::left(ui, align, w)
-    };
+    let max_w = if side == 0 { line.available(ui) } else { 218 };
+    let specified =
+        size != 0 && (size & 65535 != css::geometry::AUTO || size >> 48 != css::geometry::AUTO);
     let kind = get(r + KIND);
+    let mut w = width(size, max_w);
+    if kind == SELECT && w < 128 {
+        w = min(128, max_w);
+    }
+    let mut x = if side == 1 {
+        line.center(ui) - 224
+    } else if side == 2 {
+        line.center(ui) + 6
+    } else {
+        css::left(ui, line, align, w)
+    };
     let issue = error(d, i);
     if kind == BLOCKED || issue == 1 || issue == 2 {
         let p = if issue == 2 {
@@ -208,7 +213,7 @@ pub(super) fn draw(
         };
         w = max_w;
         if side == 0 {
-            x = css::left(ui, align, w);
+            x = css::left(ui, line, align, w);
         }
         ui.panel(x, y, w, 36, 10, 0xffeee6);
         ui.words(
@@ -222,7 +227,40 @@ pub(super) fn draw(
         );
     } else {
         let focus = get(d + FOCUS) == i + 1;
-        if text_field(kind) {
+        if kind == SELECT {
+            let edge = if issue == 3 {
+                CAUTION
+            } else if focus {
+                MINT
+            } else {
+                LINE
+            };
+            let bg = if style & css::BG != 0 {
+                (style >> 24) & css::RGB
+            } else {
+                0xf6f9fa
+            };
+            let ink = if style & css::FG != 0 {
+                style & css::RGB
+            } else {
+                WHITE
+            };
+            let round = radius(size, 10);
+            ui.control(x, y, w, 38, round, edge);
+            ui.panel(x + 1, y + 1, w - 2, 36, round, bg);
+            ui.label(x + 12, y + 11, ink, ptr!(b"<\0"));
+            ui.label(x + w - 22, y + 11, ink, ptr!(b">\0"));
+            let p = r + HINT;
+            ui.words(
+                CENTER,
+                x,
+                y + 11,
+                ink,
+                p,
+                fit(p, get(r + LABEL_LEN), w - 56),
+                w,
+            );
+        } else if text_field(kind) {
             show_text(
                 ui,
                 d,
@@ -253,7 +291,7 @@ pub(super) fn draw(
                     SOFT
                 };
                 w = width + 42;
-                x = css::left(ui, align, w);
+                x = css::left(ui, line, align, w);
                 let radius = if kind == RADIO { 11u64 } else { 6 };
                 ui.control(x, y + 8, 22, 22, radius, edge);
                 ui.panel(x + 2, y + 10, 18, 18, radius - 2, INK);
@@ -270,16 +308,16 @@ pub(super) fn draw(
                     0,
                 );
             } else {
-                let styled = specified || size >> 32 != 0 || style & css::BG != 0;
+                let styled = specified || (size >> 32) & 65535 != 0 || style & css::BG != 0;
                 if !specified && (side == 0 || styled) {
                     w = if width < 78 { 120 } else { width + 42 };
                 }
                 x = if side == 0 {
-                    css::left(ui, align, w)
+                    css::left(ui, line, align, w)
                 } else if side == 1 {
-                    (ui.w >> 1) - 6 - w
+                    line.center(ui) - 6 - w
                 } else {
-                    (ui.w >> 1) + 6
+                    line.center(ui) + 6
                 };
                 let bg = if style & css::BG != 0 {
                     (style >> 24) & css::RGB
@@ -391,6 +429,11 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
                 // A click on a blocked password or POST field must never
                 // redirect subsequent typing to the address bar.
                 set(d + FOCUS, i + 1);
+            } else if kind == SELECT {
+                set(d + FOCUS, i + 1);
+                if ui.a < x + 32 || ui.a >= x + get(r + WIDTH) - 32 {
+                    select::step(r, ui.a < x + 32);
+                }
             } else if text_field(kind) {
                 set(d + FOCUS, i + 1);
                 caret(d, r, x, ui.a, prev == i + 1);
@@ -438,7 +481,7 @@ fn advance(ui: &App, d: u64, current: u64, reverse: bool) {
         let r = slot(d, at);
         let kind = get(r + KIND);
         if get(r + GROUP) == group
-            && (kind == TEXT || kind == PASSWORD || choice(kind) || kind == SEND)
+            && (kind == TEXT || kind == PASSWORD || kind == SELECT || choice(kind) || kind == SEND)
         {
             set(d + FOCUS, at + 1);
             set(d + ERROR, 0);
@@ -474,6 +517,11 @@ pub(super) fn handle(ui: &App, d: u64, rows: u64) -> bool {
     let key = ui.a;
     if key == 9 || key == 151 {
         advance(ui, d, f - 1, key == 151);
+        return true;
+    }
+    if get(r + KIND) == SELECT && (key == 32 || (key >= 140 && key <= 143)) {
+        select::step(r, key == 140 || key == 141);
+        set(d + ERROR, 0);
         return true;
     }
     if key == 13 || (key == 32 && get(r + KIND) == SEND) {

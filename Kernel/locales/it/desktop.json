@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Effetto vetro",
   "GLASS_EFFECT_HINT": "Mostra lo sfondo sfocato attraverso le finestre.",
   "APPEARANCE_DURATION": "Le modifiche durano fino al riavvio.",
-  "OS_VERSION": "LumaOS 0.10.11",
+  "OS_VERSION": "LumaOS 0.10.12",
   "DEVICE_SUMMARY": "ARM64  ·  Quattro core  ·  Sei app isolate",
   "FREE_MEMORY": "Memoria libera",
   "MEMORY_UNIT": "MiB",

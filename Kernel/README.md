@@ -1,10 +1,10 @@
-# LumaOS 0.10.11 · ARM64-Kernel
+# LumaOS 0.10.12 · ARM64-Kernel
 
 Dieser freistehende Kernel startet auf dem [virtuellen ARM64-Board von QEMU](https://www.qemu.org/docs/master/system/arm/virt.html). Die vier virtuellen CPUs führen jeweils eigene Timer, Prozesswarteschlangen, Kernelstacks und Seitenvorräte. Benutzerprogramme werden im unprivilegierten Modus EL0 unterbrochen. Der Kernel arbeitet im privilegierten Modus EL1.
 
-## Desktop 0.10.11
+## Desktop 0.10.12
 
-Mit `python3 -B test_zunder_portal.py` öffnet der ARM64-Gast eine [lokale Web-App](test_zunder_portal.py). Er prüft das Zusammenspiel von [CSS](CSS.md), [JavaScript](JavaScript.md), Klicks und Fenstergrößen. Der [Anmeldetest](test_zunder_login.py) durchläuft zwei HTTPS-Formulare mit einem Wegwerfkonto. Die [OAuth-Tests](OAuth.md) verwenden zwei lokale Anbieter. Echte Google- und GitHub-Konten bleiben ungeprüft.
+Mit `python3 -B test_zunder_workspace.py` öffnet der ARM64-Gast eine [lokale Web-App](test_zunder_workspace.py). Das Skript prüft den Klassenwechsel per [JavaScript](JavaScript.md), die sichtbaren [CSS](CSS.md)-Änderungen und die Spaltenbreiten vor und nach dem Verkleinern. Der [Anmeldetest](test_zunder_login.py) prüft Auswahllisten, die Vorschau und zwei aufeinanderfolgende HTTPS-Formulare. Die [OAuth-Tests](OAuth.md) verwenden zwei lokale Anbieter. Echte Google- und GitHub-Konten bleiben ungeprüft.
 
 **F11** schaltet in Zunder zwischen Fenster und Vollbild um. **Passkeys** oder **Strg+Umschalt+P** öffnet die [lokale Verwaltung](WebAuthn.md#passkeys-verwalten). Bei aktivem Browser blättert das Mausrad durch die Seite. Der Desktop bleibt bei Abbruch, App-Wechsel und Bildschirmsperre für die Eingabeverteilung zuständig.
 

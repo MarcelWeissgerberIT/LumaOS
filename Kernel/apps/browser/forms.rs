@@ -9,6 +9,8 @@ mod dialog;
 mod fields;
 #[path = "forms/query.rs"]
 mod query;
+#[path = "forms/select.rs"]
+mod select;
 
 // Pages 22..27. Each tab keeps 1 KiB of state and sixteen records.
 // Form and control identities are positions in the immutable HTML source.
@@ -61,6 +63,7 @@ const RADIO: u64 = 6;
 const PASSWORD: u64 = 7;
 const HIDDEN: u64 = 8;
 const READ_ONLY: u64 = 9;
+const SELECT: u64 = 10;
 
 fn tab(ui: &App, idx: u64) -> u64 {
     ui.d + BASE + idx * SPAN
@@ -473,9 +476,8 @@ impl Scope {
         mut p: u64,
         end: u64,
     ) -> u64 {
-        // A closed single-choice control has one visible label. Keep using
-        // the HTML tokenizer for comments and quoted tags. This is read-only,
-        // so the normal unsupported-field check below still blocks submission.
+        // Unsupported or standalone selections keep the read-only label.
+        // Never skip nested controls unless a complete flat list validates.
         let select = eq(start, n, ptr!(b"select\0"));
         if self.option != 0 {
             if closing && select {
@@ -508,10 +510,16 @@ impl Scope {
             }
             return p;
         }
+        let mut options = 0u64;
         if select && !closing && attribute(attrs, stop, ptr!(b"multiple\0")) == 0 {
             let size = attribute(attrs, stop, ptr!(b"size\0"));
             if size == 0 || is(size, ptr!(b"1\0")) {
-                self.option = 1;
+                if self.group != 0 && self.scanned < 64 && stop - attrs <= 4096 {
+                    options = select::read(p, end, 0, 0);
+                }
+                if options == 0 {
+                    self.option = 1;
+                }
             }
         }
         // A span can wrap an inline control. Other boundaries, including
@@ -546,7 +554,7 @@ impl Scope {
             return 0;
         }
         let button = eq(start, n, ptr!(b"button\0"));
-        if !button && !eq(start, n, ptr!(b"input\0")) {
+        if options == 0 && !button && !eq(start, n, ptr!(b"input\0")) {
             if select
                 || eq(start, n, ptr!(b"textarea\0"))
                 || eq(start, n, ptr!(b"fieldset\0"))
@@ -571,6 +579,15 @@ impl Scope {
             tabs::erase(self.d + TARGET, URL_LIMIT);
         }
         let mut kind = control_kind(attrs, stop, button, self.post);
+        let first_option = p;
+        if options != 0 {
+            p = options;
+            if kind == TEXT {
+                kind = SELECT;
+            } else if kind != 0 {
+                kind = BLOCKED;
+            }
+        }
         let hidden = kind == HIDDEN;
         if button {
             let dst = self.d + BUTTON_LABEL;
@@ -628,15 +645,16 @@ impl Scope {
         // Only pair consecutive submit/reset controls separated by whitespace.
         // No lookahead into unparsed markup. Measurement and paint use the
         // same rule, even when a particular submitted value fails validation.
-        let candidate =
-            css::alignment(style) == css::CENTER && (kind == SEND || kind == RESET) && ui.w >= 508;
+        let candidate = css::alignment(style) == css::CENTER
+            && (kind == SEND || kind == RESET)
+            && line.available(ui) >= 448;
         let paired = candidate && self.pending_button && line.row == self.pending_row + 2;
         if !paired {
             self.finish(ui, line);
             if !hidden && !candidate {
                 line.form_row = 0;
                 if text_field(kind) && css::alignment(style) == css::CENTER && line.card == 0 {
-                    let width = fields::width(size, ui.w - 60);
+                    let width = fields::width(size, line.available(ui));
                     line.form_row = (line.row + 1) | (width << 32);
                 }
             }
@@ -661,6 +679,9 @@ impl Scope {
                 set(r + POST, if self.post { 1 } else { 0 });
                 set(r + END, self.stop);
                 if kind != BLOCKED && !init(r, attrs, stop, kind, label) {
+                    kind = BLOCKED;
+                }
+                if kind == SELECT && select::read(first_option, options, r, 0) == 0 {
                     kind = BLOCKED;
                 }
                 set(r + KIND, kind);

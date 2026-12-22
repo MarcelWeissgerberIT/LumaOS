@@ -167,6 +167,8 @@ fn from_end(p: u64, end: u64, area: u64) -> u64 {
 struct Layout {
     row: u64,
     margin: u64,
+    right: u64,
+    native: bool,
     width: u64,
     used: u64,
     rows: u64,
@@ -422,6 +424,8 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     let mut line = Layout {
         row: 0,
         margin,
+        right: margin,
+        native: local,
         width: ui.w - margin * 2,
         used: 0,
         rows,
@@ -454,6 +458,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
         set(ui.s + ROWS + i * 8, 0);
         i = i + 1;
     }
+    css::start_tree(ui);
     while p < end {
         let mut c = byte(p);
         if c == 60 && p + 1 < end && !space(byte(p + 1)) {
@@ -497,6 +502,9 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             // Drawing and the small DOM share one token stream.
             // Script sources are always raw text ranges.
             if !close {
+                if hide == 0 && n > 0 && byte(start) != 33 && byte(start) != 63 {
+                    css::child(ui, line.depth);
+                }
                 let script = eq(start, n, ptr!(b"script\0"));
                 let raw = if script {
                     ptr!(b"script\0")
@@ -557,7 +565,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             }
             if mode == 7 {
                 if !close {
-                    css::classes(body, attrs, stop);
+                    css::classes(ui, start, attrs, stop);
                 }
                 continue;
             }
@@ -649,10 +657,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     && n <= 64
                     && !rule
                     && !newline
-                    && !eq(start, n, ptr!(b"img\0"))
-                    && !eq(start, n, ptr!(b"input\0"))
-                    && !eq(start, n, ptr!(b"meta\0"))
-                    && !eq(start, n, ptr!(b"link\0"))
+                    && !css::void_tag(start, n)
                     && !eq(start, n, ptr!(b"!doctype\0"))
                     && byte(stop - 1) != 47
                 {
@@ -688,7 +693,19 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     let e = inline::edges();
                     line.inset = min(128, line.inset + (e & 255) + ((e >> 16) & 255));
                 }
+                if line.depth > old_depth {
+                    layout::enter_column(
+                        ui,
+                        &mut line,
+                        old_depth,
+                        !link && !button && (natural_block || next & css::BLOCK != 0),
+                        next,
+                    );
+                }
                 layout::transition(ui, &mut line, old_depth, start, next);
+                if line.depth < old_depth {
+                    layout::leave_column(&mut line);
+                }
                 line.style = next;
                 if eq(start, n, ptr!(b"tr\0")) || eq(start, n, ptr!(b"table\0")) {
                     line.form_row = 0;
@@ -742,9 +759,9 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     layout::unsupported(&line);
                     if line.row >= line.skip && line.row - line.skip < rows {
                         ui.panel(
-                            30,
+                            line.margin,
                             TOP + (line.row - line.skip) * STEP + 7,
-                            ui.w - 60,
+                            line.available(ui),
                             1,
                             0,
                             LINE,

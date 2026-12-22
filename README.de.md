@@ -1,20 +1,20 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.11
+# LumaOS 0.10.12
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.11/LumaOS-0.10.11-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.12/LumaOS-0.10.12-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.11** · Im [Wochenplan](Kernel/test_zunder_portal.py) aktualisiert ein Klick die Überschrift und alle drei Termine. [Zunder](Kernel/Browser.md) führt das eingebettete JavaScript aus und ordnet die Karten bei schmalerem Fenster neu an. Das Bild zeigt die lokale Testseite im ARM64-Gast.
+**Neu in 0.10.12** · In der [Projektübersicht](Kernel/test_zunder_workspace.py) aktualisiert ein Klick auf **Erledigt** den aktiven Filter, drei Karten und die Zusammenfassung. [Zunder](Kernel/Browser.md) berechnet die Darstellung neu, wenn JavaScript eine CSS-Klasse ändert. Bei viel Platz steht die Übersicht mittig, bei wenig Platz rutschen Karten in die nächste Reihe. Das Bild zeigt die lokale Testseite im ARM64-Gast.
 
-![Der Wochenplan nach einem Klick auf Nächste Woche in Zunder](Desktop/Zunder-0.10.11.png)
+![Abgeschlossene Aufgaben in der lokalen Projektübersicht in Zunder](Desktop/Zunder-0.10.12.png)
 
-**F9** öffnet Zunder, **F11** wechselt ins Vollbild. Mit **Strg+S** holst du externe [Stylesheets](Kernel/CSS.md), mit **F8** Bilder und mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md#mehrere-elemente-auswählen) für das aktuelle Dokument. Zunder unterstützt jetzt unter anderem `:is()`, `:where()`, `:not()`, `querySelectorAll()` und `for…of`. Komplexe Web-Apps können weiterhin unvollständig erscheinen.
+**F9** öffnet Zunder, **F11** wechselt ins Vollbild. Mit **Strg+S** holst du externe [Stylesheets](Kernel/CSS.md), mit **F8** Bilder und mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md) für das aktuelle Dokument. Neu sind unter anderem `classList.toggle()`, `className`, `:first-child` und `:nth-child()`. Komplexe Web-Apps können weiterhin unvollständig erscheinen.
 
-Bei [mehrstufigen Anmeldungen](Kernel/Forms.md) wechselst du mit **Tab** und **Umschalt+Tab** innerhalb des gewählten Formulars. Zunder hat die öffentlichen Anmeldeseiten von Google und GitHub ohne Eingaben geladen. Die [OAuth-Tests](Kernel/OAuth.md) mit Zustimmung, Profilabruf, Abmeldung und erneuter Anmeldung liefen mit zwei lokalen Testdiensten. **Echte Anmeldungen mit Google- und GitHub-Konten bleiben offen.**
+Bei [Formularen](Kernel/Forms.md) kannst du mit den Pfeiltasten durch eine Auswahlliste gehen. Prüfe das Ziel vor jedem POST. Zunder hat die öffentlichen Anmeldeseiten von Google und GitHub ohne Eingaben geladen. Die [OAuth-Tests](Kernel/OAuth.md) mit Zustimmung, Weiterleitung zum Dashboard, Profilabruf, Abmeldung und erneuter Anmeldung liefen mit zwei lokalen Testdiensten. **Echte Anmeldungen mit Google- und GitHub-Konten bleiben offen.**
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 

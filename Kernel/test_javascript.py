@@ -247,6 +247,57 @@ CASES = {
             out.textContent = 'Wert ' + values.reduce((total,n) => total + n,extra);
         };
     </script>""",
+    '/classes': """<style>
+        p.base {background:#dcffec}
+        p.ready {background:#aaffcc}
+        p[class~="active"] {background:#88ffef}
+        p[class=""] {background:#ffff99}
+        </style>
+        <p id="out" class="base  base">Statisch</p><button id="inc">Plus</button>
+        <script>
+        const out = document.querySelector('#out');
+        const flags = out.classList;
+        const before = document.querySelectorAll('p.base');
+        flags.add('base', 'extra');
+        const snapshot = out.className;
+        flags.remove('base', 'extra');
+        before[0].classList.add('theme','ready');
+        document.querySelector('#absent')?.classList.add(missing());
+        let score = 42;
+        if (snapshot === 'base extra' && flags === out.classList
+            && before.length === 1 && document.querySelectorAll('.base').length === 0
+            && document.querySelector('.ready') === out && !flags.contains('Ready')
+            && flags.toggle('theme', true) && !flags.toggle('active', false)
+            && out.classList.add('ready') === undefined && out.className === 'theme ready') {
+            out.textContent = 'Wert 42';
+        }
+        document.querySelector('#inc').onclick = event => {
+            score++;
+            event.currentTarget.classList.toggle('used', true);
+            if (score === 43 && flags.toggle('active') && flags.contains('active')
+                && out.matches('P.active') && document.querySelectorAll('.active')[0] === out
+                && document.querySelector('button.used') === event.target) {
+                out.textContent = 'Wert 43';
+            } else if (score === 44 && !flags.toggle('active')) {
+                out.className = '';
+                if (!flags.contains('ready') && !out.matches('.theme')) {
+                    out.textContent = 'Wert 44';
+                }
+            } else {
+                out.className = 'theme';
+                out.className += ' ready';
+                if (out.matches('p.ready') && snapshot === 'base extra') {
+                    out.textContent = 'Wert 42';
+                }
+            }
+        };
+    </script>""",
+    '/class-error': '<style>.ready {background:#aaffcc}</style>' + BASE + """<script>
+        const out = document.querySelector('#out');
+        out.classList.add('ready');
+        out.textContent='Wert 42';
+        document.querySelector('#inc').onclick = () => out.classList.add('x', 'bad name');
+    </script>""",
     '/nodes': """<style>p.result {background:#bcffde} .hidden {display:none}</style>
         <p id="out" class="result lead">Statisch</p>
         <button class="nav next">Plus</button><button id="back" class="prev nav">Minus</button>
@@ -443,6 +494,10 @@ for path, code in {
     '/bad-keys': "const x=Object.keys(null);",
     '/noop-flatmap': "const x=[1].flatMap(n => {});",
     '/bad-selector': "const nodes=document.querySelectorAll('p,button');",
+    '/bad-token': "document.querySelector('p').classList.remove('');",
+    '/bad-class': "document.querySelector('p').className='ok .not-a-name';",
+    '/class-limit': "document.querySelector('p').className='" + 'a ' * 256 + "x';",
+    '/class-target': "document.querySelector('input').classList.add('ready');",
     '/bad-list-write': "let nodes=document.querySelectorAll('p'); nodes[0]='text';",
     '/bad-node-value': "const value=document.querySelectorAll('p')[0].value;",
     '/node-budget': "document.querySelectorAll('p').forEach(x=>{while(true){}});",
@@ -655,6 +710,34 @@ def run(vm, http):
     click('Wert 44')
     print('JS FOR OF PASS | nested arrays, Unicode scalars, node lists, empty loops and early return')
 
+    def background(color):
+        seen = desktop.crop(desktop.capture(vm), 790, 254, 1, 1).hex()
+        require(seen == color, f'Expected background {color}, got {seen}')
+
+    load('/classes')
+    test()
+    background('dcffec')
+    toggle('Wert 42')
+    background('aaffcc')
+    click('Wert 43')
+    background('88ffef')
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    test('Wert 43', 'F7 JS an')
+    background('88ffef')
+    click('Wert 44')
+    background('ffff99')
+    click('Wert 42')
+    background('aaffcc')
+    toggle(state='F7 JS aus')
+    background('dcffec')
+    load('/class-error')
+    toggle('Wert 42')
+    background('aaffcc')
+    click('Statisch', 'JS blockiert')
+    background('ffffff')
+    print('JS CLASS PASS | classList, className, dynamic CSS, attribute matching, tab restore, reset and rollback')
+
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/insecure', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
@@ -669,6 +752,8 @@ def run(vm, http):
                         ('/bad-keys', 'JS blockiert'), ('/noop-flatmap', 'JS blockiert'),
                         ('/nodes-limit', 'JS Grenze'), ('/node-budget', 'JS Zeitlimit'),
                         ('/bad-selector', 'JS blockiert'), ('/bad-list-write', 'JS blockiert'),
+                        ('/bad-token', 'JS blockiert'), ('/bad-class', 'JS blockiert'),
+                        ('/class-limit', 'JS Grenze'), ('/class-target', 'JS blockiert'),
                         ('/bad-node-value', 'JS blockiert'),
                         ('/bad-iterable', 'JS blockiert'), ('/loop-const', 'JS blockiert'),
                         ('/loop-scope', 'JS blockiert'), ('/loop-empty', 'JS blockiert'),

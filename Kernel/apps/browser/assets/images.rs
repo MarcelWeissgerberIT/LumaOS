@@ -104,7 +104,11 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64, style: u
             if size > 0 && w <= ui.w - 60 {
                 ui.record(
                     WEB_BITMAP,
-                    css::left(ui, css::alignment(style), w),
+                    if w <= line.available(ui) {
+                        css::left(ui, line, css::alignment(style), w)
+                    } else {
+                        (ui.w - w) >> 1
+                    },
                     TOP + y * STEP,
                     tabs::index(ui),
                     w | (size << 16) | (offset << 32),
@@ -120,7 +124,7 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64, style: u
         let y = TOP + row * STEP;
         let alt = attr(body, attrs, stop, ptr!(b"alt\0"));
         let align = css::alignment(style);
-        let mut w = ui.w - 60;
+        let mut w = line.available(ui);
         if align != 0 {
             let span = attr(body, attrs, stop, ptr!(b"width\0"));
             let desired = dimension(body + (span & 0xfffff), span >> 20);
@@ -133,7 +137,7 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64, style: u
                 },
             );
         }
-        let x = css::left(ui, align, w);
+        let x = css::left(ui, line, align, w);
         let loading = get(a + MODE) == 1;
         let actionable = get(document(ui)) != 0
             && !loading

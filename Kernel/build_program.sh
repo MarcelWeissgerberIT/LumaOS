@@ -18,8 +18,11 @@ build_program() {
     entry=$2
     target=$3
     name=$4
+    # Keep the shared desktop image within its fixed 512 KiB mapping.
+    # The model loop has a separate image and stays speed-optimized.
+    opt=$5
     "$rustc_bin" --edition=2021 --target "$target" --crate-type=lib \
-        --emit=obj --crate-name "$name" -C opt-level=2 -C panic=abort \
+        --emit=obj --crate-name "$name" -C opt-level="$opt" -C panic=abort \
         -C relocation-model=static -C overflow-checks=off -C codegen-units=1 \
         -Dwarnings "$folder/main.rs" -o "build/$folder.o"
     "$asm_bin" -target aarch64-none-elf -c -x assembler -o "build/$folder-entry.o" - <<END
@@ -36,8 +39,8 @@ END
         -Map="build/$folder.map" "build/$folder-entry.o" "build/$folder.o" -o "build/$folder.bin"
 }
 
-build_program apps update aarch64-unknown-none-softfloat apps
-build_program llm generate aarch64-unknown-none model
+build_program apps update aarch64-unknown-none-softfloat apps s
+build_program llm generate aarch64-unknown-none model 2
 "$asm_bin" -target aarch64-none-elf -c -x assembler -o build/programs.o - <<'END'
 .section .apps,"a"
 .incbin "build/apps.bin"

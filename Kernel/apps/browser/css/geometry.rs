@@ -24,6 +24,7 @@ pub(crate) const MARGIN_RIGHT: u64 = 25;
 pub(crate) const RADIUS: u64 = 26;
 pub(crate) const PAD_LEFT: u64 = 27;
 pub(crate) const PAD_RIGHT: u64 = 28;
+pub(crate) const MAX_W: u64 = 29;
 const MASK: u64 = 0xffffffff;
 pub(crate) const FR: u64 = 32768;
 pub(crate) const AUTO_FIT: u64 = 16384;
@@ -44,6 +45,11 @@ pub(super) fn clear(at: u64) {
 // hold two 16-bit margins, a 13-bit radius and two 9-bit paddings.
 fn offset(id: u64) -> u64 {
     match id {
+        // Pack the two small enums into one word to make room for
+        // max-width without moving the fixed style and grid tables.
+        WRAP => 20,
+        AXIS => 21,
+        MAX_W => 22,
         MARGIN_LEFT => 4,
         MARGIN_RIGHT => 6,
         _ => 16 + id * 2,
@@ -59,7 +65,7 @@ fn shift(id: u64) -> u64 {
     }
 }
 fn store(at: u64, id: u64, v: u64) {
-    if id >= RADIUS {
+    if id >= RADIUS && id != MAX_W {
         let bits = if id == RADIUS { 8191u64 } else { 511u64 };
         let amount = shift(id);
         set(at + 8, merge(get(at + 8), bits << amount, v << amount));
@@ -67,15 +73,21 @@ fn store(at: u64, id: u64, v: u64) {
     }
     let p = at + offset(id);
     put(p, v);
-    put(p + 1, v >> 8);
+    if id != WRAP && id != AXIS {
+        put(p + 1, v >> 8);
+    }
 }
 pub(crate) fn read(at: u64, id: u64) -> u64 {
-    if id >= RADIUS {
+    if id >= RADIUS && id != MAX_W {
         let bits = if id == RADIUS { 8191u64 } else { 511u64 };
         return (get(at + 8) >> shift(id)) & bits;
     }
     let p = at + offset(id);
-    byte(p) | (byte(p + 1) << 8)
+    if id == WRAP || id == AXIS {
+        byte(p)
+    } else {
+        byte(p) | (byte(p + 1) << 8)
+    }
 }
 pub(crate) fn value(at: u64, id: u64, default: u64) -> u64 {
     if get(at) & (1u64 << id) == 0 {
@@ -162,6 +174,15 @@ fn size(p: u64, n: u64) -> u64 {
     }
     px(p, n)
 }
+pub(crate) fn dimension(raw: u64, space: u64) -> u64 {
+    if raw == AUTO {
+        space
+    } else if raw & FR != 0 {
+        div(space * (raw & 32767), 100)
+    } else {
+        min(raw, space)
+    }
+}
 fn token(mut p: u64, end: u64) -> u64 {
     while p < end && !space(byte(p)) {
         p = p + 1;
@@ -182,6 +203,13 @@ fn pair(p: u64, n: u64, first: u64, second: u64, priority: bool) {
         assign(TEMP, second, x, priority);
     }
 }
+fn margin(p: u64, n: u64) -> u64 {
+    if eq(p, n, ptr!(b"auto\0")) {
+        AUTO
+    } else {
+        px(p, n)
+    }
+}
 fn spacing(mut p: u64, end: u64, priority: bool, padding: bool) {
     let mut left = 0u64;
     let mut right = 0u64;
@@ -189,7 +217,11 @@ fn spacing(mut p: u64, end: u64, priority: bool, padding: bool) {
     let mut top = 0u64;
     while p < end {
         let next = token(p, end);
-        let v = px(p, next - p);
+        let v = if padding {
+            px(p, next - p)
+        } else {
+            margin(p, next - p)
+        };
         if v == INVALID || count == 4 || (padding && v > 256) {
             return;
         }
@@ -372,9 +404,23 @@ pub(super) fn parse(key: u64, n: u64, p: u64, len: u64, priority: bool) {
     } else if eq(key, n, ptr!(b"margin\0")) {
         spacing(p, p + len, priority, false);
     } else if eq(key, n, ptr!(b"margin-left\0")) {
-        assign(TEMP, MARGIN_LEFT, px(p, len), priority);
+        assign(TEMP, MARGIN_LEFT, margin(p, len), priority);
     } else if eq(key, n, ptr!(b"margin-right\0")) {
-        assign(TEMP, MARGIN_RIGHT, px(p, len), priority);
+        assign(TEMP, MARGIN_RIGHT, margin(p, len), priority);
+    } else if eq(key, n, ptr!(b"margin-inline\0")) {
+        let end = p + len;
+        let split = token(p, end);
+        let next = skip(split, end);
+        let left = margin(p, split - p);
+        let right = if next == end {
+            left
+        } else {
+            margin(next, end - next)
+        };
+        if left < INVALID && right < INVALID {
+            assign(TEMP, MARGIN_LEFT, left, priority);
+            assign(TEMP, MARGIN_RIGHT, right, priority);
+        }
     } else if eq(key, n, ptr!(b"border-radius\0")) {
         assign(TEMP, RADIUS, px(p, len), priority);
     } else if eq(key, n, ptr!(b"row-gap\0")) {
@@ -405,9 +451,16 @@ pub(super) fn parse(key: u64, n: u64, p: u64, len: u64, priority: bool) {
         if a < 4 {
             assign(TEMP, ALIGN_ITEMS, a, priority);
         }
-    } else if eq(key, n, ptr!(b"width\0")) {
+    } else if eq(key, n, ptr!(b"width\0")) || eq(key, n, ptr!(b"inline-size\0")) {
         assign(TEMP, WIDTH, size(p, len), priority);
-    } else if eq(key, n, ptr!(b"min-width\0")) {
+    } else if eq(key, n, ptr!(b"max-width\0")) || eq(key, n, ptr!(b"max-inline-size\0")) {
+        let v = if eq(p, len, ptr!(b"none\0")) {
+            AUTO
+        } else {
+            size(p, len)
+        };
+        assign(TEMP, MAX_W, v, priority);
+    } else if eq(key, n, ptr!(b"min-width\0")) || eq(key, n, ptr!(b"min-inline-size\0")) {
         assign(TEMP, MIN_W, px(p, len), priority);
     } else if eq(key, n, ptr!(b"min-height\0")) || eq(key, n, ptr!(b"height\0")) {
         assign(TEMP, MIN_H, px(p, len), priority);

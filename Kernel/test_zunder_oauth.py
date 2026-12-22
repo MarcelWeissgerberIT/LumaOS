@@ -522,15 +522,28 @@ function application(){
                                     user.data.id===100001 && user.data.login==='studio'));
       }
       const session=random();
-      sessions.set(session,{token,filled:false});
+      sessions.set(session,{token,filled:false,repeat:flow.repeat});
       event('session');
-      return send(res,303,'',{Location:fixtureClient?'/finish?tenant=studio':'/dashboard','Set-Cookie':[
+      // The callback is a GET even after the provider's consent POST.
+      // Exercise framework-style relative redirects from both /wp-login.php
+      // and /site/auth. The repeat sign-in keeps the older 303/302 path.
+      const framework=fixtureClient && !flow.repeat;
+      const target=framework?'finish?tenant=studio':fixtureClient?'/finish?tenant=studio':'/dashboard';
+      return send(res,framework?307:303,'',{Location:target,'Set-Cookie':[
           cookie('__Host-flow',''),cookie('__Host-app',session)]});
     }
-    if(fixtureClient && req.url==='/finish?tenant=studio'){
-      check(sessions.has(cookieId(req,'__Host-app')));
-      event('tenant');
-      return send(res,302,'',{Location:'/dashboard?locale=de'});
+    if(fixtureClient && url.pathname.endsWith('/finish')){
+      const session=sessions.get(cookieId(req,'__Host-app'));
+      check(session && !req.headers.origin && req.method==='GET');
+      const path=github && !session.repeat?'/site/finish':'/finish';
+      if(req.url===path+'?tenant=studio'){
+        event('tenant');
+        return session.repeat ? send(res,302,'',{Location:'/dashboard?locale=de'}) :
+                                send(res,308,'',{Location:'?locale=de'});
+      }
+      check(!session.repeat && req.url===path+'?locale=de');
+      event('locale');
+      return send(res,301,'',{Location:'/dashboard'});
     }
     check(req.url==='/dashboard' || req.url==='/api/projects' || (fixtureClient && req.url==='/dashboard?locale=de'));
     if(!req.headers.cookie){
@@ -629,9 +642,30 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
 
     def expect(action, marker):
         offset = len(vm.log())
+        path = tmp / 'events'
+        before = path.stat().st_size if path.exists() else 0
         action()
-        wait(lambda: marker in vm.log()[offset:], f'Missing {marker}')
-        return vm.log()[offset:]
+        # A single confirmation can require several independent TLS
+        # connections. Bound each idle period as well as total elapsed
+        # time. Only fixed guest milestones or new fixture events count.
+        started = time.monotonic()
+        deadline = started + 16
+        seen = (0, 0)
+        while time.monotonic() < deadline:
+            report = vm.log()[offset:]
+            if marker in report:
+                return report
+            queued = report.partition('ZUNDER QUEUED')[2]
+            if marker.startswith('BROWSER HTTP') and 'BROWSER HTTP status=' in queued and ' bytes=' in queued:
+                raise RuntimeError(f'Unexpected HTTP result waiting for {marker}')
+            progress = (sum(report.count(code) for code in (
+                'ZUNDER QUEUED', 'ZUNDER OAUTH STEP', 'ZUNDER OAUTH RETURN')),
+                path.stat().st_size - before if path.exists() else 0)
+            if progress != seen:
+                seen = progress
+                deadline = min(started + 60, time.monotonic() + 16)
+            time.sleep(.025)
+        raise RuntimeError(f'Missing {marker} (guest steps {seen[0]}, fixture progressed {seen[1] > 0})')
 
     def status(code):
         return f'BROWSER HTTP status={code:#x} '
@@ -642,8 +676,12 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     def review():
         return color(390, 185, 'e3f6f1')
 
+    def address_active():
+        return color(700, 169, '00776d')
+
     def visit(path, marker):
         vm.key('l', 'ctrl')
+        wait(address_active, 'Address bar did not gain focus')
         vm.type(origin + path)
         expect(lambda: vm.key('ret'), marker)
 
@@ -682,8 +720,10 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     def login_form(start):
         wait(lambda: color(755, 264, 'f6f9fa'), 'Missing provider login form')
         vm.click(428, 270)
+        wait(lambda: color(755, 264, 'ffffff'), 'Provider user field did not gain focus')
         vm.type(account['user'])
         vm.click(428, 320)
+        wait(lambda: color(755, 315, 'ffffff'), 'Provider password field did not gain focus')
         vm.type(account['password'])
         vm.click(422, 364)
         wait(review, 'Missing POST confirmation')
@@ -749,6 +789,9 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
                 'Provider sign-in did not continue to account selection')
         prefix += ['sign in', 'signed in', 'accounts']
     button()
+    # The account chooser submits a GET. Wait for Zunder's address-preview
+    # border before confirming, just as we wait for the POST review.
+    wait(address_active, 'Missing account-choice preview')
     require(events()[start:] == prefix, 'Premature account choice')
     selection = expect(lambda: vm.key('ret'), status(200))
     require('ZUNDER OAUTH CONTINUE' in selection, 'Provider GET lost the authorization')
@@ -760,9 +803,10 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     result = expect(lambda: vm.click(1160, 190), status(200))
     require('ZUNDER OAUTH RETURN' in result, 'Missing return after consent')
     completed = picker + ['approved', 'callback', 'exchanged']
-    completed += ['profile', 'session', 'tenant'] if profile else ['session', 'profile']
+    completed += ['profile', 'session', 'tenant', 'locale'] if profile else ['session', 'profile']
     require(events()[start:] == completed + ['dashboard'], 'Incomplete sign-in after account choice')
     if profile:
+        print(f'OAUTH {profile.upper()} ROUTING PASS | callback GET, 307 relative path, 308 query, 301, dashboard')
         wait(lambda: color(700, 254, '135855'), 'Missing authenticated dashboard')
         visit('/dashboard', status(200))
         require(events()[-2:] == ['dashboard', 'dashboard'], 'Session cookie missing')

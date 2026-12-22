@@ -1,26 +1,26 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.11
+# LumaOS 0.10.12
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Zunder, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.11/LumaOS-0.10.11-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.12/LumaOS-0.10.12-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
-**New in 0.10.11** · One click in the [weekly planner](Kernel/test_zunder_portal.py) updates the heading and all three appointments. [Zunder](Kernel/Browser.md#english) runs the embedded JavaScript and reflows the cards when you narrow the window. The screenshot shows the local test page in the ARM64 guest.
+**New in 0.10.12** · In the [project board](Kernel/test_zunder_workspace.py), selecting **Erledigt** changes the active filter, three cards and the task count without another request. [Zunder](Kernel/Browser.md#english) recalculates styles when JavaScript changes a class. A wide window centers the board and a narrow window wraps the cards. The screenshot shows this local test page in the ARM64 guest.
 
-![Weekly planner after clicking Next week in Zunder](Desktop/Zunder-0.10.11.png)
+![Completed tasks on a local project board in Zunder](Desktop/Zunder-0.10.12.png)
 
-Open Zunder with **F9** and switch to full screen with **F11**. **Ctrl+S** requests external [stylesheets](Kernel/CSS.md), **F8** loads images and **F7** enables [JavaScript](Kernel/JavaScript.md#english) for this document. New features include `:is()`, `:where()`, `:not()`, `querySelectorAll()` and `for…of`. Complex web apps may still render or behave incorrectly.
+Open Zunder with **F9** and switch to full screen with **F11**. **Ctrl+S** requests external [stylesheets](Kernel/CSS.md#english), **F8** loads images and **F7** enables [JavaScript](Kernel/JavaScript.md#english) for this document. Try `classList.toggle()`, `className`, `:first-child` and `:nth-child()`. Complex web apps may still render or behave incorrectly.
 
-**Tab** and **Shift+Tab** move between controls in a selected [sign-in form](Kernel/Sessions.md#english). Zunder opened the public Google and GitHub sign-in pages without entering or submitting credentials. Two isolated [OAuth providers](Kernel/OAuth.md#english) exercised consent, profile retrieval, sign-out and repeat sign-in. **Sign-in with real Google and GitHub accounts remains unverified.**
+Use the arrow keys to change a selection in a [form](Kernel/Forms.md). Review each POST before sending it. Zunder loaded the public Google and GitHub sign-in pages without entering or submitting credentials. Two isolated [OAuth providers](Kernel/OAuth.md#english) exercised consent, callback redirects to a dashboard, profile retrieval, sign-out and repeat sign-in. **Sign-in with real Google and GitHub accounts remains unverified.**
 
 Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Create a project with `main.rs`, split the program into modules and run it using the [built-in Rust subset compiler](Kernel/Rust.md). Commit entire project trees and [transfer them to and from GitHub](Kernel/Code.md#github-transfer) with macOS Git while the VM is closed.
 
 ![Rust source in Luma Code](Desktop/LumaCode-Rust.png)
 
-Already running the 0.10.2 through 0.10.10 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
+Already running the 0.10.2 through 0.10.11 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
 
 ![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
 

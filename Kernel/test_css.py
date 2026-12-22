@@ -130,7 +130,9 @@ p {background:#412378}
 SIZING = b"""<style>
 main {grid-template-columns:var(--cols); gap:var(--gap)}
 :root {--cols:7.5rem 1fr; --flow:grid; --gap:1em}
-</style><main style="display:var(--flow)"><p style="background:#5adcea">Left</p><p style="background:#391296">Right</p></main>"""
+main > p:first-child {background:#5adcea}
+main > p:nth-child(2) {background:#391296}
+</style><main style="display:var(--flow)"><p>Left</p><p>Right</p></main>"""
 # Fill the transient source list and make the last live block define a
 # full chain of forward references. The 17th name and 513th block lose.
 BOUNDS = (b'<style>/*empty*/</style>' * 511 + b'<style>:root{' +
@@ -192,7 +194,56 @@ p {color:red; background:#623691; font-weight:normal; text-align:right}
 <p class=unset>Weight</p>
 <p class=last>Weight</p>
 </main>"""
+# Count element siblings once per parent and walk, including elements
+# hidden or consumed by the tokenizer before they reach the line renderer.
+CHILDREN = (b"""<!doctype html><html lang=en><head><style>
+p {background:#121314}
+html:first-child > body:nth-child(2) > main:first-child > section:first-child > p:first-child {
+    background:#125684
+}
+section:nth-child(2) > p:first-child {background:#345671}
+section:nth-child(2) > p:nth-child(+3) {background:#872217}
+section:nth-child(2) > p:nth-child(11) {background:#351246}
+.series > p:nth-child(odd) {background:#475133}
+.series > p:nth-child(EVEN) {background:#5a4871}
+.series > p:nth-child(4n - 1) {background:#298771}
+.series > p:nth-child( -2n + 6 ) {background:#754215}
+.series > p:nth-child(-n+2) {background:#187352}
+.series > p:nth-child(0n+5) {background:#556794}
+.series > p:is(:nth-child(+N + 7)):not(:nth-child(odd)) {background:#723541}
+main:lang(en) > section:nth-child(4) p:nth-child(301) {background:#431651}
+form > input:nth-child(2) {display:none}
+form > p:nth-child(3) {background:#387d51}
+p:nth-child(0), p:nth-child(-n), p:nth-child(-3) {display:none!important}
+p:not(:nth-child(2 n+1)) {display:none!important}
+p:not(:nth-child(n+-1)) {display:none!important}
+p:not(:nth-child(2147483648n)) {display:none!important}
+p:not(:nth-child(1 of .item)) {display:none!important}
+</style></head><body><main>
+<section><!--not an element--><p>First</p></section>
+<section><p>Again</p><div hidden><p>Invisible</p></div><p>Third</p>
+<script>/* <p> */</script><style>/* <p> */</style><img hidden><input type=hidden>
+<br hidden><hr hidden><wbr><p>Eleventh</p></section>
+<section class=series>""" + b'<p>Row</p>' * 9 + b'</section><section>' +
+            b'<span hidden></span>' * 300 + b'<p>301</p></section>' +
+            b'<form><input type=hidden><input name=q><p>After controls</p></form></main></body></html>')
+CHILD_COLORS = ['125684', '345671', '872217', '351246',
+                '187352', '187352', '298771', '754215', '556794', '754215', '298771',
+                '723541', '475133', '431651', '387d51']
+CLASS_ROWS = b"""<style>
+p {background:#143142}
+section:first-child > p.active:first-child {background:#4088aa}
+section > p[class~="ready"]:nth-child(even) {background:#cc82ac}
+section > p.active:nth-child(n + 3) {background:#25aa51}
+</style><main><section><p id=a>A</p><p id=b>B</p><p id=c>C</p></section></main>
+<script>
+document.querySelector('#a').classList.add('active');
+document.querySelector('#b').className='ready';
+document.querySelector('#c').classList.toggle('active');
+</script>"""
 REPLIES = {
+    '/class-rows': ('text/html', CLASS_ROWS),
+    '/children': ('text/html', CHILDREN),
     '/resets': ('text/html', RESETS),
     '/functions': ('text/html', FUNCTIONS),
     '/states': ('text/html', STATES),
@@ -254,6 +305,21 @@ def responsive(vm, server, origin):
     load(vm, origin + '/attrs', ok)
     colors(vm, ['145fc7', '412378', '321fa5', '274886', '412378'])
     print('ZUNDER CSS PASS | word, language, prefix, suffix, substring, case modifiers')
+    load(vm, origin + '/children', ok)
+    colors(vm, CHILD_COLORS)
+    print('ZUNDER CSS PASS | first-child, signed An+B, hidden siblings, invalid expressions')
+    load(vm, origin + '/class-rows', ok)
+    before = ['143142'] * 3
+    after = ['4088aa', 'cc82ac', '25aa51']
+    colors(vm, before)
+    vm.key('f7')
+    colors(vm, after)
+    vm.key('t', 'ctrl')
+    vm.key('w', 'ctrl')
+    colors(vm, after)
+    vm.key('f7')
+    colors(vm, before)
+    print('ZUNDER CSS PASS | live classes, child positions, tab restoration, script reset')
     load(vm, origin + '/functions', ok)
     colors(vm, ['123456', '581694', '3a4765', '553322', '874921', '234698', '565611'])
     print('ZUNDER CSS PASS | is, where, not, specificity, strict and forgiving lists, depth')
@@ -294,9 +360,9 @@ def responsive(vm, server, origin):
     colors(vm, NARROW)
     desktop.expect_event(vm, lambda: vm.drag(962, 667, 1214, 667), 'WM RESIZE w=')
     colors(vm, THEME)
-    require(server.paths[start:] == ['/attrs', '/functions', '/states', '/resets', '/bounds',
-                                    '/sizes', '/responsive', '/theme.css', '/full'],
-            'Unexpected requests after resize or tab restore')
+    expected = ['/attrs', '/children', '/class-rows', '/functions', '/states', '/resets',
+                '/bounds', '/sizes', '/responsive', '/theme.css', '/full']
+    require(server.paths[start:] == expected, f'Unexpected requests {server.paths[start:]}')
     print('ZUNDER CSS PASS | aliases, fallback, cycles, units, responsive rules, full screen and restore')
 
 

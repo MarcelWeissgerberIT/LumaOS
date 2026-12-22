@@ -524,6 +524,10 @@ impl Engine {
                     let node = self.node(v);
                     v = self.content(node);
                 }
+            } else if class_list(v) {
+                v = self.class_call(v, depth, run);
+            } else if self.named(ptr!(b"classList\0")) {
+                v = self.tokens(v);
             } else if self.word(ptr!(b"id\0")) || self.word(ptr!(b"className\0")) {
                 let class = self.word(ptr!(b"className\0"));
                 self.next();
@@ -588,6 +592,42 @@ impl Engine {
     fn method_start(&mut self) {
         self.eat(OPTIONAL);
         self.need(40);
+    }
+    fn class_op(&self) -> u64 {
+        if self.word(ptr!(b"add\0")) {
+            CLASS_ADD
+        } else if self.word(ptr!(b"remove\0")) {
+            CLASS_REMOVE
+        } else if self.word(ptr!(b"toggle\0")) {
+            CLASS_TOGGLE
+        } else if self.word(ptr!(b"contains\0")) {
+            CLASS_CONTAINS
+        } else {
+            0
+        }
+    }
+    fn class_call(&mut self, list: u64, depth: u64, run: bool) -> u64 {
+        let op = self.class_op();
+        if op == 0 {
+            return self.fail(ERROR);
+        }
+        self.next();
+        self.method_start();
+        let first = self.expr(depth + 1, 1, run);
+        let second = if op != CLASS_CONTAINS && self.eat(44) {
+            self.expr(depth + 1, 1, run)
+        } else {
+            UNSET
+        };
+        self.need(41);
+        if !run || self.err != 0 {
+            return UNDEFINED;
+        }
+        let result = self.update_token(list, op, first, second);
+        if op != CLASS_TOGGLE && second != UNSET && self.err == 0 {
+            self.update_token(list, op, second, UNSET);
+        }
+        result
     }
     fn sequence_method(&mut self, v: u64, depth: u64, run: bool) -> u64 {
         let matches = self.named(ptr!(b"matches\0"));
@@ -937,6 +977,7 @@ impl Engine {
         }
         let mut slot = 0u64;
         let mut node = 0u64;
+        let mut class_slot = 0u64;
         let mut v = ZERO;
         if self.named(ptr!(b"document\0")) {
             self.need(46);
@@ -974,6 +1015,12 @@ impl Engine {
             return if active { result } else { UNDEFINED };
         }
         if optional {
+            if self.named(ptr!(b"classList\0")) {
+                self.need(46);
+                let active = run && !nullish(v);
+                let list = if active { self.tokens(v) } else { ZERO };
+                return self.class_call(list, depth, active);
+            }
             if !self.named(ptr!(b"addEventListener\0")) {
                 return self.fail(ERROR);
             }
@@ -983,6 +1030,9 @@ impl Engine {
             return UNDEFINED;
         }
         if self.eat(46) {
+            if class_list(v) || (!run && self.class_op() != 0) {
+                return self.class_call(v, depth, run);
+            }
             if self.word(ptr!(b"forEach\0")) {
                 return self.sequence_method(v, depth, run);
             }
@@ -996,6 +1046,11 @@ impl Engine {
                     v = self.event_target(v);
                 }
             }
+            if self.named(ptr!(b"classList\0")) {
+                self.need(46);
+                let list = if run { self.tokens(v) } else { ZERO };
+                return self.class_call(list, depth, run);
+            }
             if run && self.err == 0 {
                 node = self.node(v);
             }
@@ -1007,11 +1062,17 @@ impl Engine {
                 self.callback(node, true, false, depth, run);
                 return UNDEFINED;
             }
-            if !self.named(ptr!(b"textContent\0")) && !self.named(ptr!(b"innerText\0")) {
+            let class = self.named(ptr!(b"className\0"));
+            if !class && !self.named(ptr!(b"textContent\0")) && !self.named(ptr!(b"innerText\0")) {
                 self.fail(ERROR);
                 return UNDEFINED;
             }
-            if run && node != 0 && self.tok != 61 {
+            if class && node != 0 {
+                class_slot = self.d + META + (v - NODE) * 16 + 8;
+                if self.tok != 61 {
+                    v = self.property_label(v, true);
+                }
+            } else if run && node != 0 && self.tok != 61 {
                 v = self.content(node);
             }
         } else if run
@@ -1048,7 +1109,9 @@ impl Engine {
         if self.err != 0 {
             return UNDEFINED;
         }
-        if node != 0 {
+        if class_slot != 0 {
+            self.set_classes(class_slot, rhs);
+        } else if node != 0 {
             let result = self.string(rhs);
             if self.err == 0 {
                 set(node + 24, result);

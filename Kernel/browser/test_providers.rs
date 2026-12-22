@@ -194,6 +194,7 @@ mod oauth;
 
 const SIZE: u64 = 16;
 const METHOD: u64 = 88;
+const PAYLOAD: u64 = 96;
 const CROSS: u64 = 104;
 const URL: u64 = 128;
 const URL_LIMIT: u64 = 512;
@@ -249,7 +250,7 @@ mod net {
     pub const AUTH_URL: u64 = 2048;
     thread_local! {
         static NEXT: RefCell<String> = RefCell::default();
-        pub static FOLLOW: RefCell<std::collections::VecDeque<String>> = RefCell::default();
+        pub static FOLLOW: RefCell<std::collections::VecDeque<(u64, String)>> = RefCell::default();
         pub static REQUESTS: RefCell<Vec<String>> = RefCell::default();
     }
     pub fn time() -> u64 {
@@ -267,6 +268,14 @@ mod net {
             n
         })
     }
+    // URL resolution runs in the real HTTP parser in the ARM64 tests.
+    // Hand the broker the corresponding absolute target here.
+    pub fn navigation_location(dst: u64) -> u64 {
+        location(dst)
+    }
+    pub fn redirect_status(code: u64) -> bool {
+        matches!(code, 301 | 302 | 303 | 307 | 308)
+    }
     // Only canonical HTTPS fixture URLs on default ports in this unit
     // test. Actual host/port checks run via test_zunder_oauth.py in QEMU.
     pub fn same_origin(a: u64, na: u64, b: u64, nb: u64) -> bool {
@@ -277,12 +286,19 @@ mod net {
             && a[8..].split('/').next() == b[8..].split('/').next()
     }
 }
-fn download(url: u64, n: u64, _destination: u64, secure: bool) -> Page {
+fn download(url: u64, n: u64, destination: u64, secure: bool) -> Page {
     assert!(secure);
+    let slot = destination - BODY;
+    if !oauth::provider(slot + FLOW) {
+        assert_eq!(at(slot + METHOD), 0);
+        assert_eq!(at(slot + PAYLOAD), 0);
+        assert_eq!(at(slot + CROSS), 1);
+        assert!((FLOW..POST_BODY).all(|offset| get(slot + offset) == 0));
+    }
     net::REQUESTS.with(|requests| requests.borrow_mut().push(text(url, n)));
-    if let Some(target) = net::FOLLOW.with(|list| list.borrow_mut().pop_front()) {
+    if let Some((status, target)) = net::FOLLOW.with(|list| list.borrow_mut().pop_front()) {
         net::redirect(&target);
-        return Page { status: 303, n: 0 };
+        return Page { status, n: 0 };
     }
     Page { status: 200, n: 0 }
 }
@@ -386,9 +402,17 @@ fn routed(
         return;
     }
     let target = format!("{callback}?{answer}");
+    // The consent POST has completed. The callback and any subsequent
+    // requests must be fresh GETs with no provider permission or payload.
+    save(next + METHOD, WEB_POST);
+    save(next + PAYLOAD, 42);
     net::redirect(&target);
     net::FOLLOW.with(|list| {
-        *list.borrow_mut() = redirects.iter().map(|s| s.to_string()).collect();
+        *list.borrow_mut() = redirects
+            .iter()
+            .zip([307, 308, 301, 302, 303])
+            .map(|(s, code)| (code, s.to_string()))
+            .collect();
     });
     let page = oauth::finish(next);
     let requests = net::REQUESTS.with(|log| log.take());
@@ -635,6 +659,36 @@ fn app_completion_gets_have_no_authorization_permission() {
     routed(GITHUB, "opaque_test_state", "", reply, true, &next);
     next.push("https://studio.example/extra");
     routed(GITHUB, "opaque_test_state", "", reply, false, &next);
+}
+#[test]
+fn temporary_and_permanent_app_redirects_preserve_origin_and_routing() {
+    let reply = Some("code=test_grant&state=opaque_test_state");
+    for profile in [GOOGLE, GITHUB] {
+        let mut chain = Vec::new();
+        for step in [
+            "https://studio.example/a",
+            "https://studio.example/b?tenant=home",
+            "https://studio.example/c?locale=de",
+        ] {
+            for bad in [
+                "http://studio.example/downgrade",
+                "https://studio.example:8443/wrong-port",
+                "https://github.com/login",
+                "https://accounts.google.com/login",
+                "https://studio.example/home?state=opaque_test_state",
+                "https://studio.example/home?access_token=hidden",
+                "https://studio.example/home?locale=en&locale=fr",
+                "https://studio.example/home?authclient=github",
+                "https://studio.example/a/../home",
+            ] {
+                chain.push(bad);
+                routed(profile, "opaque_test_state", "", reply, false, &chain);
+                chain.pop();
+            }
+            chain.push(step);
+            routed(profile, "opaque_test_state", "", reply, true, &chain);
+        }
+    }
 }
 #[test]
 fn github_configuration_errors_are_exclusive_to_github() {
