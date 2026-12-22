@@ -1,4 +1,4 @@
-"""Headless guest test. External access only with the explicit --public flag."""
+"""Headless guest test. External access only with --public or --provider-pages."""
 import argparse
 from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -151,12 +151,30 @@ def public(vm, output):
     toggle(vm, 'OFFLINE')
 
 
+def provider_pages(vm):
+    """Public pages only. Never authenticate, submit, or follow a redirect."""
+    toggle(vm, 'ONLINE')
+    for address in ('https://accounts.google.com/', 'https://github.com/login'):
+        pos = len(vm.log())
+        load(vm, address, 'BROWSER HTTP status=')
+        report = vm.log()[pos:]
+        require('BROWSER TLS1.3 CA PASS' in report, 'Provider TLS validation failed')
+        code = int(report.split('BROWSER HTTP status=')[1].split()[0], 16)
+        require(code in (200, 302, 303), f'Unexpected HTTP status {code}')
+        print(f'ZUNDER PROVIDER PAGE PASS | {address} HTTP {code}, TLS verified, no account')
+        desktop.expect_event(vm, lambda: vm.key('k', 'ctrl'), 'ZUNDER COOKIES CLEARED')
+    toggle(vm, 'OFFLINE')
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--public', action='store_true', help='also open two public HTTPS sites')
+    parser.add_argument('--provider-pages', action='store_true', help='open public Google and GitHub sign-in origins without credentials')
     parser.add_argument('--screens', type=Path, help='existing output folder for public guest frames')
     args = parser.parse_args()
     with tempfile.TemporaryDirectory() as tmp, guest(Path(tmp)) as vm:
+        if args.provider_pages:
+            provider_pages(vm)
         if args.public:
             public(vm, args.screens)
         with ThreadingHTTPServer(('127.0.0.1', 0), Site) as server:

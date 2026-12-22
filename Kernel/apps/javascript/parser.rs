@@ -17,7 +17,7 @@ fn ident(c: u64) -> bool {
 }
 fn precedence(t: u64) -> u64 {
     match t {
-        OR => 1,
+        OR | COALESCE => 1,
         AND => 2,
         EQ | NE | STRICT_EQ | STRICT_NE => 3,
         60 | 62 | LE | GE => 4,
@@ -130,6 +130,10 @@ impl Engine {
                     AND
                 } else if c == 124 && b == 124 {
                     OR
+                } else if c == 63 && b == 46 {
+                    OPTIONAL
+                } else if c == 63 && b == 63 {
+                    COALESCE
                 } else if c == 43 && b == 61 {
                     ADD
                 } else if c == 45 && b == 61 {
@@ -188,7 +192,10 @@ impl Engine {
             && !self.word(ptr!(b"null\0"))
             && !self.word(ptr!(b"undefined\0"))
             && !self.word(ptr!(b"function\0"))
+            && !self.word(ptr!(b"async\0"))
+            && !self.word(ptr!(b"await\0"))
             && !self.word(ptr!(b"fetch\0"))
+            && !self.word(ptr!(b"JSON\0"))
             && !self.word(ptr!(b"return\0"))
     }
     fn binding(&mut self, run: bool) -> u64 {
@@ -229,6 +236,66 @@ impl Engine {
             ZERO
         }
     }
+    fn literal_group(&mut self, depth: u64, run: bool, object: bool) -> u64 {
+        let first = self.pairs;
+        self.next();
+        let close = if object { 125u64 } else { 93u64 };
+        while self.err == 0 && self.tok != close {
+            let mut key = UNDEFINED;
+            let mut value = UNDEFINED;
+            let mut shorthand = false;
+            if object {
+                if self.tok == IDENT {
+                    key = text(self.start, self.p - self.start);
+                    self.next();
+                    if self.tok == 44 || self.tok == close {
+                        shorthand = true;
+                        if run {
+                            let slot = self.find(key & MASK, size(key));
+                            if slot == 0 {
+                                return self.fail(ERROR);
+                            }
+                            value = get(slot + 16);
+                        }
+                    }
+                } else if self.tok == STRING_TOKEN {
+                    if run {
+                        key = self.literal(self.start + 1, self.p - 1, false);
+                    }
+                    self.next();
+                } else {
+                    return self.fail(ERROR);
+                }
+                if !shorthand {
+                    self.need(58);
+                }
+            }
+            if !shorthand {
+                value = self.expr(depth + 1, 1, run);
+            }
+            if run && self.err == 0 {
+                if self.pairs >= 256 {
+                    return self.fail(SPACE);
+                }
+                let slot = self.d + PACK + self.pairs * 16;
+                set(slot, key);
+                set(slot + 8, value);
+                self.pairs = self.pairs + 1;
+            }
+            if !self.eat(44) {
+                break;
+            }
+        }
+        self.need(close);
+        let value = if run && self.err == 0 {
+            self.aggregate(first, object)
+        } else {
+            ZERO
+        };
+        self.pairs = first;
+        value
+    }
+
     fn atom(&mut self, depth: u64, run: bool) -> u64 {
         let t = self.tok;
         if t == 33 || t == 43 || t == 45 {
@@ -268,6 +335,24 @@ impl Engine {
             self.next();
         } else if t == 96 {
             v = self.template(depth, run);
+        } else if t == 123 || t == 91 {
+            v = self.literal_group(depth, run, t == 123);
+        } else if self.named(ptr!(b"JSON\0")) {
+            self.need(46);
+            let parse = self.named(ptr!(b"parse\0"));
+            if !parse && !self.named(ptr!(b"stringify\0")) {
+                return self.fail(ERROR);
+            }
+            self.need(40);
+            let value = self.expr(depth + 1, 1, run);
+            self.need(41);
+            if run && self.err == 0 {
+                v = if parse {
+                    self.parse_json(value)
+                } else {
+                    self.stringify(value)
+                };
+            }
         } else if self.named(ptr!(b"null\0")) {
             v = NULL;
         } else if self.named(ptr!(b"undefined\0")) {
@@ -289,7 +374,14 @@ impl Engine {
                 v = self.call(v, depth, run);
             }
         }
+        let mut active = run;
         loop {
+            let optional = self.eat(OPTIONAL);
+            if optional && active && (v == NULL || v == UNDEFINED) {
+                v = UNDEFINED;
+                active = false;
+            }
+            let run = active;
             if self.eat(91) {
                 let key = self.expr(depth + 1, 1, run);
                 self.need(93);
@@ -298,7 +390,7 @@ impl Engine {
                 }
                 continue;
             }
-            if !self.eat(46) {
+            if !optional && !self.eat(46) {
                 break;
             }
             if run && v >= JSON && v < RESPONSE && self.tok == IDENT {
@@ -409,9 +501,16 @@ impl Engine {
         while self.err == 0 && precedence(self.tok) >= min_prec {
             let op = self.tok;
             self.next();
-            let use_right = run && !(op == AND && !truth(v)) && !(op == OR && truth(v));
+            let use_right = run
+                && !(op == AND && !truth(v))
+                && !(op == OR && truth(v))
+                && !(op == COALESCE && v != NULL && v != UNDEFINED);
             let right = self.expr(depth + 1, precedence(op) + 1, use_right);
-            if run {
+            if op == COALESCE {
+                if use_right {
+                    v = right;
+                }
+            } else if run {
                 v = self.calc(v, op, right);
             }
         }
@@ -489,7 +588,29 @@ impl Engine {
                 UNDEFINED
             } else {
                 self.need(61);
-                if self.named(ptr!(b"function\0")) {
+                if self.named(ptr!(b"async\0")) {
+                    self.async_expression(depth, run)
+                } else if self.named(ptr!(b"await\0")) {
+                    if !self.awaiting {
+                        self.fail(ERROR);
+                        return;
+                    }
+                    let value = self.expr(depth + 1, 1, run);
+                    if run && self.err == 0 {
+                        if value != PROMISED {
+                            self.fail(ERROR);
+                            return;
+                        }
+                        if self.resolved == REJECTED {
+                            self.returned = true;
+                            self.result = REJECTED;
+                            return;
+                        }
+                        self.resolved
+                    } else {
+                        ZERO
+                    }
+                } else if self.named(ptr!(b"function\0")) {
                     self.function(false, depth, run)
                 } else if self.arrow() {
                     self.function(true, depth, run)
@@ -667,8 +788,14 @@ impl Engine {
         if self.eat(59) {
             return;
         }
-        if self.named(ptr!(b"function\0")) {
-            self.named_function(depth, run);
+        if self.named(ptr!(b"async\0")) {
+            if !self.named(ptr!(b"function\0")) {
+                self.fail(ERROR);
+                return;
+            }
+            self.named_function(depth, run, true);
+        } else if self.named(ptr!(b"function\0")) {
+            self.named_function(depth, run, false);
         } else if self.named(ptr!(b"throw\0")) {
             let reason = self.expr(depth + 1, 1, run);
             if self.tok != 0 && self.tok != 125 {

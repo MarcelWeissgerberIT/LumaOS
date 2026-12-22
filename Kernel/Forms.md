@@ -1,4 +1,4 @@
-# Formulare in Zunder 0.10.5
+# Formulare in Zunder 0.10.6
 
 [Zunder](Browser.md) unterstützt einfache Suchformulare und Anmeldungen. Bei **GET** stehen die Eingaben in der Adresse und können im Tabverlauf und im Serverprotokoll auftauchen. Gib hier keine vertraulichen Daten ein. Für **POST** prüft Zunder die HTTPS-Verbindung und zeigt vor dem Senden das Ziel an. Prüfe auch selbst, ob du der Website vertraust.
 

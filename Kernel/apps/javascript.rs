@@ -1,5 +1,5 @@
 //! Small JavaScript interpreter in the EL0 browser. Its only visible effects
-//! are text, click bindings and pending GET proposals for the current page.
+//! are text, click bindings and pending request proposals for the current page.
 //! Source stays intact. The interpreter never generates code or calls the host.
 use super::*;
 #[path = "javascript/fetch.rs"]
@@ -28,7 +28,7 @@ const FUNCTION: u64 = 2624; // 16 * 48, source spans and parameters
 const LIVE: u64 = 4096 + 1280; // 2816 bytes up to page 2
 const TMP: u64 = 20480; // drawing buffer during a KEY/CLICK event
 const PACK: u64 = 28672; // 4096 bytes up to the end of the last private page
-const LIMIT: u64 = 512;
+const LIMIT: u64 = 1024;
 
 const IDLE: u64 = 0;
 const ON: u64 = 1;
@@ -88,6 +88,9 @@ pub(super) fn pending(ui: &App) -> bool {
 pub(super) fn target(ui: &App, dst: u64) -> u64 {
     fetch::target(ui, dst)
 }
+pub(super) fn post(ui: &App, dst: u64) -> u64 {
+    fetch::post(ui, dst)
+}
 pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
     fetch::respond(ui, status, src, n)
 }
@@ -98,6 +101,9 @@ pub(super) fn reset(ui: &App) {
     wipe(ui.d + STATE, ui.d + 4096);
     wipe(ui.d + LIVE, ui.d + FIELD);
     fetch::reset(ui);
+    let values = assets::js_values(ui);
+    wipe(values, values + 4096);
+    set(values, 8);
 }
 fn allowed(ui: &App) -> bool {
     let code = get(ui.s + STATUS_CODE);
@@ -297,8 +303,11 @@ struct Engine {
     returned: bool,
     result: u64,
     fetch: u64,
+    values: u64,
+    pairs: u64,
     parsing_chain: bool,
     settling: bool,
+    awaiting: bool,
     resolved: u64,
     reason: u64,
 }
@@ -409,8 +418,11 @@ fn engine(ui: &App) -> Engine {
         returned: false,
         result: UNDEFINED,
         fetch: assets::fetch_base(ui),
+        values: assets::js_values(ui),
+        pairs: 0,
         parsing_chain: false,
         settling: false,
+        awaiting: false,
         resolved: UNDEFINED,
         reason: UNDEFINED,
     }
@@ -458,6 +470,7 @@ pub(super) fn run(ui: &App, button: u64) {
 fn finish(ui: &App, js: &mut Engine) {
     let d = ui.d;
     if js.err == 0 {
+        js.compact_values();
         js.commit();
     }
     if js.err != 0 {
@@ -485,3 +498,5 @@ const SUB: u64 = 268;
 const INC: u64 = 269;
 const DEC: u64 = 270;
 const ARROW: u64 = 271;
+const OPTIONAL: u64 = 272;
+const COALESCE: u64 = 273;

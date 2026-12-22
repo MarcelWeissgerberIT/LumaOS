@@ -6,6 +6,8 @@ use super::*;
 const BLOCK: u64 = 1;
 const EXPRESSION: u64 = 2;
 const ACTION: u64 = 3;
+const ASYNC: u64 = 4;
+const RESUME: u64 = 5;
 const MAX_CALLS: u64 = 4;
 const MAX_FUNCTIONS: u64 = 16;
 
@@ -43,10 +45,22 @@ impl Engine {
     }
 
     pub(super) fn function(&mut self, arrow: bool, depth: u64, run: bool) -> u64 {
-        self.definition(arrow, depth, run, false)
+        self.definition(arrow, depth, run, false, false)
     }
 
-    fn definition(&mut self, arrow: bool, depth: u64, run: bool, promise: bool) -> u64 {
+    pub(super) fn async_expression(&mut self, depth: u64, run: bool) -> u64 {
+        let arrow = !self.named(ptr!(b"function\0"));
+        self.definition(arrow, depth, run, false, true)
+    }
+
+    fn definition(
+        &mut self,
+        arrow: bool,
+        depth: u64,
+        run: bool,
+        promise: bool,
+        asynchronous: bool,
+    ) -> u64 {
         if !promise && (depth != 0 || self.level != 0 || self.parsing_body) {
             return self.fail(ERROR);
         }
@@ -73,7 +87,14 @@ impl Engine {
         let mut start = self.start;
         let end: u64;
         let mode: u64;
-        if self.tok == 123 {
+        if asynchronous {
+            if a != 0 || self.tok != 123 {
+                return self.fail(ERROR);
+            }
+            self.async_body(false);
+            end = self.start;
+            mode = ASYNC;
+        } else if self.tok == 123 {
             start = self.p;
             end = self.block(1, false);
             mode = BLOCK;
@@ -120,7 +141,7 @@ impl Engine {
         token
     }
 
-    pub(super) fn named_function(&mut self, depth: u64, run: bool) {
+    pub(super) fn named_function(&mut self, depth: u64, run: bool, asynchronous: bool) {
         if !self.valid_name() {
             self.fail(ERROR);
             return;
@@ -128,7 +149,7 @@ impl Engine {
         let start = self.start;
         let len = self.p - start;
         self.next();
-        let value = self.function(false, depth, run);
+        let value = self.definition(false, depth, run, false, asynchronous);
         if run && self.err == 0 {
             self.declare(start, len, value, false);
         }
@@ -197,6 +218,7 @@ impl Engine {
         let saved_end = self.end;
         let saved_token = self.tok;
         let previous_floor = self.floor;
+        let previous_awaiting = self.awaiting;
         let vars = get(self.d + VARS);
         if self.level == 0 {
             self.globals = vars;
@@ -207,7 +229,16 @@ impl Engine {
         self.bind_parameter(get(f + 24), a);
         self.bind_parameter(get(f + 32), b);
         let mode = get(f + 16);
-        let result = if mode == BLOCK {
+        self.awaiting = mode == RESUME;
+        if mode == RESUME && self.err == 0 {
+            set(self.d + VAR + vars * 32 + 24, 1);
+        }
+        let result = if mode == ASYNC {
+            self.end = end;
+            self.seek(start);
+            self.async_body(true);
+            UNDEFINED
+        } else if mode == BLOCK || mode == RESUME {
             self.range(start, end);
             self.result
         } else {
@@ -226,6 +257,7 @@ impl Engine {
         set(self.d + VARS, vars);
         self.level = self.level - 1;
         self.floor = previous_floor;
+        self.awaiting = previous_awaiting;
         self.result = UNDEFINED;
         self.returned = false;
         self.p = saved_p;
@@ -237,9 +269,9 @@ impl Engine {
 
     fn continuation(&mut self, run: bool) -> u64 {
         if self.named(ptr!(b"function\0")) {
-            self.definition(false, 0, run, true)
+            self.definition(false, 0, run, true, false)
         } else if self.arrow() {
-            self.definition(true, 0, run, true)
+            self.definition(true, 0, run, true, false)
         } else {
             let slot = self.binding(run);
             if slot == 0 {
@@ -255,19 +287,99 @@ impl Engine {
         }
     }
 
+    fn fetch_arguments(&mut self, depth: u64, run: bool) {
+        self.need(40);
+        let url = self.expr(depth + 1, 1, run);
+        let options = if self.eat(44) {
+            self.expr(depth + 1, 1, run)
+        } else {
+            UNDEFINED
+        };
+        self.need(41);
+        if run && self.err == 0 {
+            self.proposal(url, options);
+        }
+    }
+
+    fn continuation_span(&mut self, start: u64, end: u64, param: u64, mode: u64) -> u64 {
+        let value = self.reserve_handler();
+        let f = self.handler(value);
+        if f == 0 || !self.valid_span(start, end) {
+            return self.fail(ERROR);
+        }
+        set(f, self.keep(start));
+        set(f + 8, self.keep(end));
+        set(f + 16, mode);
+        set(f + 24, param);
+        set(f + 32, 0);
+        value
+    }
+
+    // Suspending a function keeps only its validated continuation spans.
+    // The first statement must await Fetch, so no local stack survives.
+    // Each continuation gets its own parameter once the broker replies.
+    fn async_body(&mut self, run: bool) {
+        if self.parsing_chain || self.settling {
+            self.fail(ERROR);
+            return;
+        }
+        self.parsing_chain = true;
+        self.need(123);
+        let guarded = self.named(ptr!(b"try\0"));
+        if guarded {
+            self.need(123);
+        }
+        if !self.named(ptr!(b"const\0")) {
+            self.fail(ERROR);
+            return;
+        }
+        let name = self.parameter();
+        self.need(61);
+        if !self.named(ptr!(b"await\0")) || !self.named(ptr!(b"fetch\0")) {
+            self.fail(ERROR);
+            return;
+        }
+        self.fetch_arguments(1, run);
+        self.need(59);
+        let start = self.start;
+        self.awaiting = true;
+        while self.err == 0 && self.tok != 0 && self.tok != 125 {
+            self.statement(1, false);
+        }
+        self.awaiting = false;
+        let end = self.start;
+        self.need(125);
+        if run && self.err == 0 {
+            let success = self.continuation_span(start, end, name, RESUME);
+            self.step(success, 0);
+        }
+        if guarded {
+            if !self.named(ptr!(b"catch\0")) {
+                self.fail(ERROR);
+                return;
+            }
+            self.need(40);
+            let error = self.parameter();
+            self.need(41);
+            let start = self.p;
+            let end = self.block(1, false);
+            self.need(125);
+            if run && self.err == 0 {
+                let failure = self.continuation_span(start, end, error, BLOCK);
+                self.step(0, failure);
+            }
+        }
+        self.parsing_chain = false;
+    }
+
     // The entire chain must parse before the page can request a review.
-    // No nested fetch or options object can add capabilities to a request.
+    // Unknown options are rejected before exposing a pending request.
     pub(super) fn chain(&mut self, depth: u64, run: bool) -> u64 {
         if self.parsing_chain || self.settling {
             return self.fail(ERROR);
         }
         self.parsing_chain = true;
-        self.need(40);
-        let url = self.expr(depth + 1, 1, run);
-        self.need(41);
-        if run && self.err == 0 {
-            self.proposal(url);
-        }
+        self.fetch_arguments(depth, run);
         let mut steps = 0u64;
         while self.eat(46) {
             let then = self.named(ptr!(b"then\0"));
@@ -316,7 +428,9 @@ impl Engine {
         } else {
             self.need(61);
         }
-        let handler = if self.named(ptr!(b"function\0")) {
+        let handler = if self.named(ptr!(b"async\0")) {
+            self.async_expression(depth, run)
+        } else if self.named(ptr!(b"function\0")) {
             self.function(false, depth, run)
         } else if self.arrow() {
             self.function(true, depth, run)

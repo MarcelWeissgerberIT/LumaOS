@@ -864,6 +864,11 @@ impl Desktop {
             } else {
                 7
             };
+            if op == WEB_FETCH_API {
+                crate::vault::clear(self.web.proc.page(WEB_POST_PAGE), WEB_POST_LIMIT);
+                set(d + WEB_POST_LEN, 0);
+                set(d + WEB_FETCH_TYPE, 0);
+            }
             set(d + WEB_PROOF, 0);
             if status == 0 {
                 return;

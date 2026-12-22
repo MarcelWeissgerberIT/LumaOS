@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "Sign in with this provider?",
   "OAUTH_RETURN": "Return to",
   "REVIEW_HINT": "Enter to continue. Esc to cancel.",
-  "APPROVE": "Allow"
+  "APPROVE": "Allow",
+  "FETCH_POST_CONFIRM": "Send this data and site cookies over HTTPS?",
+  "FETCH_TARGET": "Destination",
+  "FETCH_PAYLOAD": "Data",
+  "FETCH_EMPTY": "Empty body",
+  "FETCH_PAGING": "Use arrow keys to review. Esc cancels.",
+  "FETCH_SEND_HINT": "Enter sends. Esc cancels."
 }

@@ -1,4 +1,4 @@
-"""LumaOS 0.10.5 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
+"""LumaOS 0.10.6 auf QEMU starten. Netzwerk nur auf ausdrücklichen Wunsch."""
 import argparse
 import base64
 import time

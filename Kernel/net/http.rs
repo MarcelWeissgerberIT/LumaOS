@@ -4,7 +4,7 @@
 pub(super) mod session;
 use super::*;
 const BODY: u64 = RESPONSE + WINDOW;
-const HEAD_MAX: u64 = 8192;
+const HEAD_MAX: u64 = 16384;
 
 pub(super) struct Target {
     pub secure: bool,
@@ -180,9 +180,20 @@ impl Target {
             copy(p, self.host, self.authority);
             p = append(
                 p + self.authority,
-                b"\r\nContent-Type: application/x-www-form-urlencoded\r\nContent-Length: \0"
-                    as *const _ as u64,
+                b"\r\nContent-Type: \0" as *const _ as u64,
             );
+            let format = crate::browser::api_type();
+            p = append(
+                p,
+                if format == 1 {
+                    b"text/plain;charset=UTF-8\0" as *const _ as u64
+                } else if format == 2 {
+                    b"application/json\0" as *const _ as u64
+                } else {
+                    b"application/x-www-form-urlencoded\0" as *const _ as u64
+                },
+            );
+            p = append(p, b"\r\nContent-Length: \0" as *const _ as u64);
             let mut k = 1000u64;
             let mut left = count;
             while k > 1 && k > count {
@@ -196,7 +207,9 @@ impl Target {
                 k = crate::paint::div(k, 10);
             }
         }
-        let accept = if crate::browser::busy() {
+        let accept = if crate::browser::api_active() {
+            b"\r\nAccept: application/json, text/plain\r\nAccept-Encoding: gzip, identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
+        } else if crate::browser::busy() {
             b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: gzip, identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
         } else {
             b"\r\nAccept: text/html, text/plain, */*;q=0.1\r\nAccept-Encoding: identity\r\nConnection: close\r\n\r\n\0" as *const _ as u64
@@ -288,9 +301,8 @@ impl Reader {
         if code < 100 || code > 599 {
             return 5;
         }
-        let with_body = code == 200
-            || (crate::browser::api_active()
-                && (code == 400 || code == 401 || code == 403 || code == 404));
+        let with_body =
+            code == 200 || (crate::browser::api_active() && (api_success(code) || api_error(code)));
         if !with_body && code != 302 && code != 303 && code != 204 && code != 401 {
             return code;
         }

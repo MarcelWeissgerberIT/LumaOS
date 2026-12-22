@@ -119,6 +119,38 @@ CASES = {
         button.addEventListener('click', e => score = increment(score));
         const seed = 41;
     </script>""",
+    '/objects': BASE + r"""<script>
+        const out = document.querySelector('#out');
+        const name = "Aurora", count = 40;
+        const task = {name, count, tags:['Studio','Review'], title:'Titelseite prüfen'};
+        const wire = JSON.stringify(task);
+        const restored = JSON.parse(wire);
+        const tags = restored.tags;
+        let current = {project:restored, count:42};
+        const clone = current;
+        if (wire === '{"name":"Aurora","count":40,"tags":["Studio","Review"],"title":"Titelseite prüfen"}'
+            && restored?.tags?.[1] === "Review" && (restored.nothing?.text ?? "ok") === "ok"
+            && (false ?? missing) === false && (0 ?? missing) === 0
+            && (null?.[missing] ?? 7) === 7 && (undefined ?? 1+1) === 2) {
+            out.textContent = "Wert " + current.count;
+        }
+        document.querySelector('#inc').onclick = () => {
+            if (tags[0] === 'Studio' && clone.project.name === 'Aurora') {
+                current = {count: current.count + 1};
+                out.textContent = "Wert " + current.count;
+            }
+        };
+    </script>""",
+    '/encoding': BASE + r"""<script>
+        const data = JSON.parse(' { "text" : "\\u0057ert", "n" : 42 } ');
+        const value = 'A"\n\\B';
+        const nested = JSON.parse(JSON.stringify({ value, flags:[true,false,null] }));
+        if (nested.value === value && nested.flags.length === 3 && nested.flags[2] === null
+            && JSON.stringify({ignored:undefined,list:[undefined]}) === '{"list":[null]}'
+            && JSON.stringify(data) === '{"text":"Wert","n":42}') {
+            document.querySelector('#out').textContent = data.text + ' ' + data.n;
+        }
+    </script>""",
     '/returns': BASE + """<script>
         const el = document.getElementById('out');
         const add = function(x, y) { return x + y; };
@@ -159,6 +191,8 @@ for path, code in {
     '/html': "document.getElementById('out').innerHTML='net';",
     '/leak': WRITE + "name + n;",
     '/const': "const v=8; v++;",
+    '/bad-json': """const obj = JSON.parse('{"a":1,}');""",
+    '/bad-write': "let obj={name:'A'}; obj.name='B';",
     '/deep': "let x=" + '(' * 700 + '7' + ')' * 700 + ';',
     '/memory': "let s='x'; while(true){s+=s;}",
     '/bad': "let x='nicht geschlossen",
@@ -300,11 +334,19 @@ def run(vm, http):
     load('/escape')
     toggle('<a>Text</a>')
     print('JS MODERN PASS | declarations, arrow functions, returns, events, templates, text methods')
+    load('/objects')
+    toggle('Wert 42')
+    click('Wert 43')
+    click('Wert 44')
+    load('/encoding')
+    toggle('Wert 42')
+    print('JS VALUES PASS | literals, JSON roundtrip, optional chaining, nullish fallback, retained objects')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
                         ('/insecure', 'JS blockiert'),
                         ('/file', 'JS blockiert'), ('/eval', 'JS blockiert'),
                         ('/html', 'JS blockiert'), ('/const', 'JS blockiert'),
+                        ('/bad-json', 'JS blockiert'), ('/bad-write', 'JS blockiert'),
                         ('/bad', 'JS blockiert'), ('/deep', 'JS Grenze'),
                         ('/memory', 'JS Grenze'), ('/range', 'JS Grenze'),
                         ('/cookie', 'JS blockiert'), ('/form', 'JS blockiert'),

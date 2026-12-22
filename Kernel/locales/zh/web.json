@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "使用此服务登录？",
   "OAUTH_RETURN": "返回到",
   "REVIEW_HINT": "按回车键继续，按 Esc 取消。",
-  "APPROVE": "允许"
+  "APPROVE": "允许",
+  "FETCH_POST_CONFIRM": "通过 HTTPS 发送这些数据和此网页的 Cookie？",
+  "FETCH_TARGET": "目标地址",
+  "FETCH_PAYLOAD": "请求数据",
+  "FETCH_EMPTY": "内容为空",
+  "FETCH_PAGING": "按方向键查看，按 Esc 取消。",
+  "FETCH_SEND_HINT": "按回车键发送，按 Esc 取消。"
 }

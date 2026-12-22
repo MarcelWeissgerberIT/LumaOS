@@ -112,7 +112,9 @@ Auf einer Webseite lädt **F8** bis zu vier [Bilder](../Kernel/Image.md). **F7**
 
 Bei [Anmeldungen](../Kernel/Sessions.md) gibt Zunder das Passwort erst nach der Bestätigung an den HTTPS-Dienst weiter. In der Vorschau siehst du Methode und Zieladresse. **Strg+S** ruft [Stylesheets](../Kernel/CSS.md) der Seite ab. Über **Strg+K** löschst du alle lokalen Cookies und brichst laufende Anfragen ab. Melde dich vorher auch auf der Website ab. Nutze ausschließlich Testkonten.
 
-[Flexbox und Grid](../Kernel/CSS.md) richten Karten und Navigation am verfügbaren Platz aus. Bei `fetch` prüfst du die HTTPS-Adresse vor dem Abruf. Bei [OAuth](../Kernel/OAuth.md) zeigt Zunder den Anmeldeanbieter und den Rückweg zur Web-App. Bestätige mit **Enter** oder brich mit **Esc** ab.
+[Flexbox und Grid](../Kernel/CSS.md) richten Karten und Navigation am verfügbaren Platz aus. Bei `fetch` prüfst du vor dem Abruf die HTTPS-Adresse. Bei POST siehst du zusätzlich den Inhaltstyp und die Daten. Lies längere Angaben mit den Pfeiltasten bis zum Ende, um **Senden** freizuschalten. Bei [OAuth](../Kernel/OAuth.md) zeigt Zunder den Anmeldeanbieter und den Rückweg zur Web-App. Bestätige mit **Enter** oder brich mit **Esc** ab.
+
+![Aufgabe nach einem Fetch-POST in Zunder](Zunder-0.10.6.png)
 
 ![Flexbox und Grid im Zunder-Fenster](Zunder-0.10.5.png)
 

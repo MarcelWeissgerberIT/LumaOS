@@ -251,7 +251,10 @@ impl Client {
                     // response without a length field.
                     let closed = if secure { session.closed } else { fin };
                     if reader.consume(received, closed, dst, cap) {
-                        if status() == 200 {
+                        if status() == 200
+                            || (crate::browser::api_active()
+                                && (api_success(status()) || api_error(status())))
+                        {
                             if secure && sent == size {
                                 let size = tls::goodbye();
                                 if size > 0 && self.send(PSH | ACK, source, size) {

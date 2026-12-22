@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "Kirjaudutaanko tämän palvelun kautta?",
   "OAUTH_RETURN": "Paluu",
   "REVIEW_HINT": "Jatka painamalla Enter. Peruuta painamalla Esc.",
-  "APPROVE": "Salli"
+  "APPROVE": "Salli",
+  "FETCH_POST_CONFIRM": "Lähetetäänkö tiedot ja sivuston evästeet HTTPS-yhteydellä?",
+  "FETCH_TARGET": "Osoite",
+  "FETCH_PAYLOAD": "Tiedot",
+  "FETCH_EMPTY": "Ei tietoja",
+  "FETCH_PAGING": "Selaa nuolinäppäimillä. Esc peruu.",
+  "FETCH_SEND_HINT": "Enter lähettää. Esc peruu."
 }

@@ -1,4 +1,4 @@
-# CSS in Zunder 0.10.5
+# CSS in Zunder 0.10.6
 
 Mit Flexbox und Grid lassen sich Textkarten und Links nebeneinander anordnen. Zunder misst die Textbreite, bricht den Inhalt in den zugeteilten Spalten um und berechnet daraus die Höhe jeder Reihe. Schon ein lokales HTML-Dokument kann eingebettete Regeln und Inline-Stile verwenden.
 

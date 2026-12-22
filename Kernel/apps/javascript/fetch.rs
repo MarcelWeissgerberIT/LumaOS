@@ -1,5 +1,5 @@
 //! A single deferred promise chain belongs to the active tab. The interpreter
-//! only proposes a URL. Confirmation, origin checks, transport and response
+//! only proposes a request. Confirmation, origin checks, transport and response
 //! filtering belong to the browser and the kernel.
 use super::*;
 
@@ -19,10 +19,14 @@ pub(super) const BODY: u64 = 4096;
 const MAX_REQUESTS: u64 = 8;
 const MAX_STEPS: u64 = 8;
 const FIRST_HANDLER: u64 = FUNC + 16;
+// The first half of the review page belongs to browser chrome.
+const POST: u64 = 8192 + 2048;
+const POST_BYTES: u64 = POST + 8;
 
 pub(super) fn reset(ui: &App) {
     let area = assets::fetch_base(ui);
     wipe(area, area + 8192);
+    wipe(area + POST, area + POST + 2048);
 }
 
 // A global cancellation can include background tabs. Their handlers must
@@ -32,6 +36,7 @@ pub(super) fn discard(at: u64) {
     set(at + COUNT, 0);
     set(at + FUNCTIONS, 0);
     wipe(at + URL, at + BODY);
+    wipe(at + POST, at + POST + 2048);
 }
 
 pub(super) fn pending(ui: &App) -> bool {
@@ -47,6 +52,19 @@ pub(super) fn target(ui: &App, dst: u64) -> u64 {
     copy(dst, area + URL, len);
     len
 }
+pub(super) fn post(ui: &App, dst: u64) -> u64 {
+    let area = assets::fetch_base(ui);
+    if !pending(ui) {
+        return 0;
+    }
+    let meta = get(area + POST);
+    let n = meta & MASK;
+    if n > 1024 || meta >> 32 > 3 {
+        return 0;
+    }
+    copy(dst, area + POST_BYTES, n);
+    meta
+}
 
 // Exactly one reply consumes the proposal, including a refusal or cancellation.
 // A failed transport cannot provide a body or read a previous one.
@@ -57,6 +75,7 @@ pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
     let mut js = engine(ui);
     let at = js.fetch;
     set(at + PENDING, 0);
+    wipe(at + POST, at + POST + 2048);
     set(at + USED, 0);
     set(at + STATUS, 0);
     set(at + SIZE, 0);
@@ -66,11 +85,16 @@ pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
     let mut value = text(ptr!(b"TypeError"), 9);
     wipe(at + BODY, at + BODY + 4096);
     if (status == 200
+        || status == 201
+        || status == 202
         || status == 204
         || status == 400
         || status == 401
         || status == 403
-        || status == 404)
+        || status == 404
+        || status == 409
+        || status == 422
+        || status == 500)
         && n <= 4096
         && (n == 0 || src != 0)
     {
@@ -131,7 +155,7 @@ pub(super) fn respond(ui: &App, status: u64, src: u64, n: u64) {
 }
 
 impl Engine {
-    pub(super) fn proposal(&mut self, url: u64) {
+    pub(super) fn proposal(&mut self, url: u64, options: u64) {
         if self.settling
             || get(self.d + TLS_OK) != 1
             || get(self.fetch + PENDING) != 0
@@ -147,6 +171,15 @@ impl Engine {
             self.fail(SPACE);
             return;
         }
+        let body = if options == UNDEFINED {
+            0
+        } else {
+            self.options(options, self.fetch + POST_BYTES)
+        };
+        if self.err != 0 {
+            return;
+        }
+        set(self.fetch + POST, body);
         set(self.fetch + REQUESTS, requests + 1);
         set(self.fetch + COUNT, 0);
         set(self.fetch + FUNCTIONS, 0);
@@ -209,7 +242,8 @@ impl Engine {
         }
         if get(self.fetch + USED) != 0 {
             self.reason = text(ptr!(b"TypeError"), 9);
-            return REJECTED;
+            self.resolved = REJECTED;
+            return PROMISED;
         }
         self.resolved = if json {
             self.reason = text(ptr!(b"SyntaxError"), 11);

@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "Accedere con questo provider?",
   "OAUTH_RETURN": "Torna a",
   "REVIEW_HINT": "Invio per continuare. Esc per annullare.",
-  "APPROVE": "Avanti"
+  "APPROVE": "Avanti",
+  "FETCH_POST_CONFIRM": "Inviare questi dati e i cookie del sito via HTTPS?",
+  "FETCH_TARGET": "Indirizzo",
+  "FETCH_PAYLOAD": "Dati",
+  "FETCH_EMPTY": "Nessun dato",
+  "FETCH_PAGING": "Scorri con le frecce. Esc per annullare.",
+  "FETCH_SEND_HINT": "Invio per inviare. Esc per annullare."
 }

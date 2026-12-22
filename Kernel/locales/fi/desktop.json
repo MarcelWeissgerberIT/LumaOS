@@ -135,7 +135,7 @@
   "GLASS_EFFECT": "Lasitehoste",
   "GLASS_EFFECT_HINT": "Näytä sumennettu tausta ikkunoiden läpi.",
   "APPEARANCE_DURATION": "Muutokset säilyvät uudelleenkäynnistykseen asti.",
-  "OS_VERSION": "LumaOS 0.10.5",
+  "OS_VERSION": "LumaOS 0.10.6",
   "DEVICE_SUMMARY": "ARM64  ·  4 ydintä  ·  6 eristettyä sovellusta",
   "FREE_MEMORY": "Vapaa muisti",
   "MEMORY_UNIT": "MiB",

@@ -119,6 +119,10 @@ function provider(account){
     }
 
     check(url.origin===providerOrigin && !req.headers.authorization);
+    if(req.method==='GET' && url.pathname==='/cycle'){
+      event('cycle');
+      return send(res,302,'',{Location:'/cycle'});
+    }
     if(req.method==='GET' && url.pathname==='/authorize'){
       const q=url.searchParams;
       check(!req.headers.cookie && exact(q,['response_type','client_id','redirect_uri','scope',
@@ -134,6 +138,16 @@ function provider(account){
       forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
                     client:q.get('client_id'),redirect:q.get('redirect_uri')});
       event('authorize');
+      // Keep the entire private continuation out of EL0. It is longer
+      // than the public 512-byte address bar and needs an origin cookie.
+      return send(res,302,'',{Location:'/signin?continue='+random(480),
+          'Set-Cookie':cookie('__Host-provider',id)});
+    }
+    if(req.method==='GET' && url.pathname==='/signin'){
+      const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
+      check(pending && url.searchParams.get('continue').length===640);
+      event('sign in');
+      const csrf=pending.csrf;
       const html='<title>Nordlicht ID</title><form method="post" action="/login">'+
           '<input type="hidden" name="csrf" value="'+csrf+'">'+
           '<input type="text" name="user" required placeholder="Benutzername">'+
@@ -209,7 +223,8 @@ function application(){
   const flows=new Map(), sessions=new Map();
   return peer(appKeys,async(req,res,url)=>{
     check(url.origin===appOrigin && req.method==='GET' && !req.headers.authorization);
-    if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port'].includes(req.url)){
+    if(['/start','/invalid-state','/invalid-verifier','/duplicate','/plain','/wrong-port',
+        '/google','/github','/bad-option','/wrong-endpoint','/cycle'].includes(req.url)){
       check(!req.headers.cookie);
       const id=random(), state=random(24), verifier=random();
       // One negative trial loses the verifier on the application side.
@@ -220,8 +235,30 @@ function application(){
           redirect_uri:req.url==='/wrong-port'?providerOrigin+'/callback':callback,
           scope:'profile',state,code_challenge:s256(verifier),
           code_challenge_method:req.url==='/plain'?'plain':'S256'});
+      // A pinned fixture cannot connect to either public endpoint. The
+      // browser checks their real URL formats and we cancel before the GET.
+      let target=providerOrigin+'/authorize';
+      if(req.url==='/google' || req.url==='/wrong-endpoint'){
+        target='https://accounts.google.com/o/oauth2/v2/auth';
+        if(req.url==='/wrong-endpoint')target+='/other';
+        query.set('client_id','sample.apps.googleusercontent.com');
+        query.set('scope','openid email profile');
+        query.set('nonce',random());
+        query.set('prompt','consent select_account');
+        query.set('include_granted_scopes','true');
+        query.set('access_type','online');
+        query.set('login_hint','user@example.invalid');
+      }else if(req.url==='/github' || req.url==='/bad-option'){
+        target='https://github.com/login/oauth/authorize';
+        query.delete('response_type');
+        query.set('scope','read:user user:email');
+        query.set('allow_signup',req.url==='/github'?'false':'maybe');
+        query.set('prompt','select_account');
+      }else if(req.url==='/cycle'){
+        target=providerOrigin+'/cycle';
+      }
       event('start');
-      return send(res,302,'',{Location:providerOrigin+'/authorize?'+query,
+      return send(res,302,'',{Location:target+'?'+query,
                               'Set-Cookie':cookie('__Host-flow',id)});
     }
     if(url.pathname==='/callback'){
@@ -351,7 +388,10 @@ def exercise(tmp, vm, origin, account, screens):
 
     def begin(path):
         start = len(events()) if (tmp / 'events').exists() else 0
+        log = len(vm.log())
         visit(path, 'ZUNDER OAUTH REVIEW')
+        if path in ('/google', '/github'):
+            require('ZUNDER OAUTH ' + path[1:].upper() in vm.log()[log:], 'Missing provider profile')
         wait(review, 'Missing authorization review')
         require(events()[start:] == ['start'], 'Provider contacted before user consent')
         return start
@@ -373,7 +413,7 @@ def exercise(tmp, vm, origin, account, screens):
         vm.type(account['password'])
         vm.click(422, 364)
         wait(review, 'Missing POST confirmation')
-        require(events()[start:] == ['start', 'authorize'], 'Unexpected request before login confirmation')
+        require(events()[start:] == ['start', 'authorize', 'sign in'], 'Unexpected request before login confirmation')
         reply = expect(lambda: vm.key('ret'), result)
         if result == 'ZUNDER OAUTH BLOCKED':
             require('ZUNDER OAUTH RETURN' not in reply, 'Returned to the app with unverified state')
@@ -390,12 +430,26 @@ def exercise(tmp, vm, origin, account, screens):
     require(events() == ['start'], 'Cancellation contacted the provider')
     print('OAUTH CANCEL PASS | declined before provider navigation')
 
-    for path in ('/plain', '/wrong-port'):
+    for path in ('/google', '/github'):
+        start = begin(path)
+        if screens:
+            (screens / ('Zunder-' + path[1:] + '.ppm')).write_bytes(vm.snap())
+        vm.key('esc')
+        wait(lambda: not review(), 'Cannot cancel provider review')
+        clear()
+        require(events()[start:] == ['start'], 'Provider cancellation')
+    print('OAUTH PROFILES PASS | Google and GitHub URL review only, no public sign-in')
+    start = begin('/cycle')
+    expect(lambda: vm.key('ret'), 'ZUNDER OAUTH BLOCKED')
+    require(events()[start:] == ['start'] + ['cycle'] * 5, 'Unexpected redirect budget')
+    clear()
+    print('OAUTH STEPS PASS | four intermediate redirects, loop stopped')
+    for path in ('/plain', '/wrong-port', '/wrong-endpoint', '/bad-option'):
         start = len(events())
         visit(path, 'ZUNDER OAUTH BLOCKED')
         clear()
         require(events()[start:] == ['start'], 'Invalid authorization attempt reached provider')
-    accepted = ['start', 'authorize', 'approved']
+    accepted = ['start', 'authorize', 'sign in', 'approved']
     for path in ('/invalid-state', '/duplicate'):
         rejected = sign_in(path, 'ZUNDER OAUTH BLOCKED')
         require(rejected == accepted, 'Mismatched or duplicate state reached the callback')

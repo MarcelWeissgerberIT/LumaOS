@@ -1,4 +1,4 @@
-# LumaOS 0.10.5 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.6 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 
@@ -70,16 +70,17 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 
 | Eigenschaft | VirtIO-Ethernet |
 |---|---|
-| URL | `http://` und `https://`, bis 512 Byte, druckbares ASCII ohne Leerzeichen und Benutzerinformationen |
+| URL | `http://` und `https://`, bis 512 Byte (private [OAuth-Weiterleitungen](OAuth.md) bis 2.048 Byte), druckbares ASCII ohne Leerzeichen und Benutzerinformationen |
 | Ziel | DNS-Name oder IPv4-Adresse, optionaler Port von 1 bis 65.535. Pfad und Suchparameter werden übertragen. Der Teil ab `#` bleibt lokal. |
-| HTTP-Kopf | Bis 8.192 Byte |
+| HTTP-Antwortkopf | Bis 16.384 Byte |
 | Dokument | Bis 262.144 Byte nach Entfernen der Chunk-Kodierung und höchstens 262.144 Byte nach dem Entpacken von gzip |
 | Empfangspuffer | Bis 524.288 Byte für die HTTP-Nachricht einschließlich Kopf und Chunk-Rahmen. Bei HTTPS zählen die entschlüsselten HTTP-Daten. |
 | Netzwerk | Ein VirtIO-Netzgerät, IPv4, Ethernet ohne VLAN, keine IP-Fragmentierung |
 | Abrufe | Eine aktive Anfrage, drei Auftragsplätze. Stylesheets, Bilder und externe Skripte nur nach Freigabe. |
 | Formulare | GET über HTTP oder HTTPS. POST nur im Desktop über geprüftes HTTPS mit bis zu 4.096 Byte kodierten Daten. |
 | Sitzung | Höchstens 24 Cookies im Arbeitsspeicher für alle Tabs zusammen. Nur HTTPS auf dem Desktop. |
-| Weiterleitung | Nach bestätigtem POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. Separater [OAuth-Ablauf](OAuth.md) mit geprüften Zielen. |
+| Fetch | Bestätigtes GET oder POST an dieselbe HTTPS-Herkunft. POST bis 1.024 Byte mit festgelegtem Inhaltstyp. Keine Weiterleitung. |
+| Weiterleitung | Nach bestätigtem Formular-POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. Separater [OAuth-Ablauf](OAuth.md) mit geprüften Zielen. |
 | Nicht unterstützt | IPv6, HTTP-Basic-Authentifizierung, Datei-Uploads, Brotli und mehrere verkettete gzip-Elemente |
 
 Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Mit **Esc** oder **Stopp** brichst du im Desktop den aktuellen Auftrag ab. Der Server kann bereits gesendete Anfragen trotzdem erhalten haben.
@@ -92,11 +93,13 @@ Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die fol
 |---|---|
 | **Strg+S** oder Klick auf die CSS-Schaltfläche | Bis zu vier externe [Stylesheets](CSS.md) mit zusammen höchstens 32 KiB nach dem Entpacken. |
 | **F8** oder Klick auf einen aktiven Bildplatzhalter | Die ersten vier zulässigen [Bildquellen](Image.md) der Seite. Erneutes **F8** startet einen neuen Abruf. |
-| **F7** | Bis zu vier externe [JavaScript-Dateien](JavaScript.md) mit insgesamt bis zu 64 KiB nach dem Entpacken. Die Skriptausführung beginnt erst nach erfolgreichem Abruf. Jeder `fetch`-Aufruf benötigt eine eigene Freigabe für einen GET an dieselbe HTTPS-Herkunft. |
+| **F7** | Bis zu vier externe [JavaScript-Dateien](JavaScript.md) mit insgesamt bis zu 64 KiB nach dem Entpacken. Die Skriptausführung beginnt erst nach erfolgreichem Abruf. Jeder `fetch`-Aufruf benötigt eine eigene Freigabe für GET oder POST an dieselbe HTTPS-Herkunft. |
 | [GET-Formular](Forms.md) | Erst **Enter** oder **Los** in der Vorschau löst die Anfrage aus. Die Werte werden Teil der URL. Keine vertraulichen Angaben eingeben. |
 | [POST-Formular](Forms.md) | Erst **Senden** oder **Enter** in der Bestätigung übermittelt die Felder im Anfragekörper. Die Vorschau zeigt nur das Ziel. |
 
 Der [HTTP-Parser](net/http.rs) prüft beim Nachladen den Medientyp. Stylesheets erfordern `text/css`. Bilder benötigen `image/png`, `image/jpeg`, `image/gif`, `image/bmp` oder `image/x-ms-bmp`. Für externe Skripte sind `text/javascript` und `application/javascript` vorgesehen. Zunder verarbeitet nur nicht leere Antworten mit Status 200 für diese Abrufe. Beim Neuladen oder Öffnen einer anderen Seite endet die Freigabe.
+
+Bei [Fetch](JavaScript.md) übernimmt der Kernel die Bytes des bestätigten POST in den privaten Auftrag. Nur der Kernel erzeugt die Kopfzeilen, einschließlich `Origin`, `Content-Type` und `Content-Length`. Die Antwort kann JSON oder Text enthalten. Der Browser stellt die Statuscodes 200, 201, 202 und 204 sowie 400, 401, 403, 404, 409, 422 und 500 für die Skriptauswertung bereit. Die bis zu 2.048 Byte langen [OAuth-Weiterleitungen](OAuth.md) bleiben im Kernel und sind von der 512-Byte-Adresszeile getrennt.
 
 ## Anmeldungen im Desktop
 
@@ -143,6 +146,6 @@ Zunder sends one HTTP/1.1 request per connection. Three tab slots share one acti
 
 **Ctrl+S** requests up to four [stylesheets](CSS.md) totaling 32 KiB after decompression. **F8** requests up to four [images](Image.md). **F7** enables [scripts](JavaScript.md) and can request up to four external files totaling 64 KiB after decompression. The targets of these requests and of [forms](Forms.md) must match the document's scheme, host and effective port. **Esc** stops a pending transfer.
 
-Keep private information out of GET query strings. Confirmed POST forms require verified HTTPS and accept up to 4,096 bytes of URL-encoded data. A 302 or 303 following a confirmed POST can trigger a single same-origin GET. [OAuth](OAuth.md#english) uses a separate, bounded navigation flow. The browser asks before each scripted HTTPS GET. The kernel keeps up to 24 [cookies](Sessions.md) in memory, scoped to HTTPS host, port and path. **Ctrl+K** clears cookies across all tabs and cancels pending requests. Use test accounts only.
+Keep private information out of GET query strings. Confirmed POST forms require verified HTTPS and accept up to 4,096 bytes of URL-encoded data. A 302 or 303 following a confirmed POST can trigger a single same-origin GET. [OAuth](OAuth.md#english) uses a separate, bounded navigation flow. The browser asks before each scripted HTTPS GET or POST. Fetch supports POST bodies up to 1,024 bytes and does not follow redirects. The kernel keeps up to 24 [cookies](Sessions.md) in memory, scoped to HTTPS host, port and path. **Ctrl+K** clears cookies across all tabs and cancels pending requests. Use test accounts only.
 
 After building, run `python3 -B test_network.py` for monitor and transport checks. The desktop fixtures `test_zunder_assets.py`, `test_css.py` and `test_zunder_login.py` cover combined pages, external CSS and a local HTTPS session. These tests use no public websites.

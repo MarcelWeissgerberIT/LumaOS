@@ -1,4 +1,4 @@
-# Sitzungen in Zunder 0.10.5
+# Sitzungen in Zunder 0.10.6
 
 [Deutsch](#deutsch) · [English](#english) · [Formulare](Forms.md) · [HTTPS](HTTPS.md) · [Zunder](Browser.md)
 
@@ -34,7 +34,7 @@ Der [Sitzungsspeicher](net/session.rs) liegt in einem eigenen EL1-Bereich. Im Ja
 | Beschränkungen | `__Host-` erfordert Secure, Path=/ und keine Domain-Angabe. `SameSite=Strict` wird beim direkten Wechsel zwischen verschiedenen Webherkünften zurückgehalten. `SameSite=None` verlangt Secure. Keine partitionierten Cookies. |
 | Größe | Bis zu 3.264 Byte für Name, Gleichheitszeichen und Wert. Der Browser bricht eine zu große kombinierte Anfrage ab. |
 
-Dies ist ein begrenztes Profil der [Cookie-Regeln aus RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html) mit zusätzlicher Portbindung. Bei bestätigten [Fetch-Anfragen](JavaScript.md) sendet der Browser passende Cookies mit. WebAuthn und Datei-Uploads bleiben offen.
+Dies ist ein begrenztes Profil der [Cookie-Regeln aus RFC 6265](https://www.rfc-editor.org/rfc/rfc6265.html) mit zusätzlicher Portbindung. Bei bestätigten [Fetch-Anfragen](JavaScript.md) per GET oder POST sendet der Browser passende Cookies mit. Skripte können die Antwort lesen. Bei Fetch bleibt jede Weiterleitung gesperrt. WebAuthn und Datei-Uploads bleiben offen.
 
 ### Test
 

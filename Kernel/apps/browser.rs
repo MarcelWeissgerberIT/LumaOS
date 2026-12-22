@@ -1013,7 +1013,7 @@ fn event(ui: &App) {
         draw(ui, rows);
     } else if forms::reviewing(ui) {
         forms::handle(ui, rows);
-    } else if ui.key(11) || clear_hit(ui) {
+    } else if ui.key(11) || (clear_hit(ui) && !review::active(ui)) {
         tabs::cancel_all(ui);
         set(ui.d + COOKIES_CLEARED, 1);
         ui.request(WEB_CLEAR, 0, 0);

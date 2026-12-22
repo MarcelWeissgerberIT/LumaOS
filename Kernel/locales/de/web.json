@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "Bei diesem Anbieter anmelden?",
   "OAUTH_RETURN": "Zurück zu",
   "REVIEW_HINT": "Eingabe zum Fortfahren. Esc zum Abbrechen.",
-  "APPROVE": "Weiter"
+  "APPROVE": "Weiter",
+  "FETCH_POST_CONFIRM": "Diese Daten und die Cookies der Seite per HTTPS senden?",
+  "FETCH_TARGET": "Zieladresse",
+  "FETCH_PAYLOAD": "Daten",
+  "FETCH_EMPTY": "Keine Daten",
+  "FETCH_PAGING": "Mit Pfeiltasten blättern. Esc bricht ab.",
+  "FETCH_SEND_HINT": "Eingabe sendet. Esc bricht ab."
 }

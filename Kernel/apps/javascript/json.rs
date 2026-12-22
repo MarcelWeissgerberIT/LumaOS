@@ -1,6 +1,8 @@
-//! Reader for JSON responses. Containers keep a generation and offsets
-//! within this tab's validated body. Property names are always inert data.
+//! Read-only JSON values. Generation zero points at immutable local values.
+//! Other generations refer to the current validated Fetch response.
 use super::*;
+#[path = "serialize.rs"]
+mod serialize;
 
 fn whitespace(c: u64) -> bool {
     c == 32 || c == 9 || c == 10 || c == 13
@@ -243,14 +245,18 @@ impl Reader {
 }
 
 impl Engine {
-    fn reader(&self, from: u64, to: u64) -> Reader {
-        let base = self.fetch + fetch::BODY;
+    fn reader(&self, from: u64, to: u64, generation: u64) -> Reader {
+        let base = if generation == 0 {
+            self.values
+        } else {
+            self.fetch + fetch::BODY
+        };
         Reader {
             base,
             p: base + from,
             end: base + to,
             scratch: self.fetch + fetch::SCRATCH,
-            generation: get(self.fetch + fetch::GENERATION),
+            generation,
         }
     }
     fn own(&mut self, value: u64) -> u64 {
@@ -264,7 +270,7 @@ impl Engine {
         if !self.tick(n) {
             return REJECTED;
         }
-        let mut reader = self.reader(0, n);
+        let mut reader = self.reader(0, n, get(self.fetch + fetch::GENERATION));
         let value = reader.read(0);
         reader.skip();
         if value == REJECTED || reader.p != reader.end {
@@ -272,23 +278,185 @@ impl Engine {
         }
         self.own(value)
     }
-    pub(super) fn field(&mut self, v: u64, key: u64) -> u64 {
+    fn valid(&mut self, v: u64) -> bool {
+        if v < JSON || v >= RESPONSE {
+            return false;
+        }
         let from = v & 65535;
         let to = (v >> 16) & 65535;
-        if v < JSON
-            || v >= RESPONSE
-            || ((v - JSON) >> 32) != get(self.fetch + fetch::GENERATION)
-            || from >= to
-            || to > get(self.fetch + fetch::SIZE)
-            || !self.tick(2 * (to - from))
-        {
+        let generation = (v - JSON) >> 32;
+        let limit = if generation == 0 {
+            if from < 8 {
+                return false;
+            }
+            get(self.values)
+        } else {
+            if generation != get(self.fetch + fetch::GENERATION) {
+                return false;
+            }
+            get(self.fetch + fetch::SIZE)
+        };
+        from < to && to <= limit && limit <= 4096 && self.tick(2 * (to - from))
+    }
+    fn container(&self, v: u64) -> Reader {
+        self.reader(v & 65535, (v >> 16) & 65535, (v - JSON) >> 32)
+    }
+    pub(super) fn field(&mut self, v: u64, key: u64) -> u64 {
+        if !self.valid(v) {
             return self.fail(ERROR);
         }
-        let mut reader = self.reader(from, to);
+        let mut reader = self.container(v);
         let value = reader.get(key);
         if value == REJECTED {
             return self.fail(ERROR);
         }
         self.own(value)
+    }
+    pub(super) fn parse_json(&mut self, v: u64) -> u64 {
+        if v < STR || !self.tick(size(v)) {
+            return self.fail(ERROR);
+        }
+        let start = get(self.values);
+        let end = start + size(v);
+        if start < 8 || end > 4096 {
+            return self.fail(SPACE);
+        }
+        copy(self.values + start, v & MASK, size(v));
+        self.save_value(start, end)
+    }
+    fn save_value(&mut self, start: u64, end: u64) -> u64 {
+        let mut r = self.reader(start, end, 0);
+        let value = r.read(0);
+        r.skip();
+        if value == REJECTED || r.p != r.end {
+            return self.fail(ERROR);
+        }
+        if value >= JSON && value < RESPONSE {
+            set(self.values, end);
+        }
+        self.own(value)
+    }
+    pub(super) fn options(&mut self, v: u64, dst: u64) -> u64 {
+        if !self.valid(v) {
+            return self.fail(ERROR);
+        }
+        let mut reader = self.container(v);
+        let info = reader.options(dst);
+        if info == REJECTED {
+            return self.fail(ERROR);
+        }
+        info
+    }
+}
+
+// Parse the complete options object, including duplicates. The broker gets
+// a media-type code and a byte count. No script-supplied header is emitted.
+impl Reader {
+    fn header(&mut self) -> u64 {
+        if !self.take(123) {
+            return 0;
+        }
+        self.skip();
+        let k = self.quoted();
+        if k < STR || !eq(k & MASK, size(k), ptr!(b"content-type\0")) {
+            return 0;
+        }
+        self.skip();
+        if !self.take(58) {
+            return 0;
+        }
+        self.skip();
+        let value = self.quoted();
+        self.skip();
+        if value < STR || !self.take(125) {
+            return 0;
+        }
+        let p = value & MASK;
+        let n = size(value);
+        if eq(p, n, ptr!(b"text/plain\0")) {
+            1
+        } else if eq(p, n, ptr!(b"application/json\0")) {
+            2
+        } else if eq(p, n, ptr!(b"application/x-www-form-urlencoded\0")) {
+            3
+        } else {
+            0
+        }
+    }
+    fn options(&mut self, dst: u64) -> u64 {
+        if !self.take(123) {
+            return REJECTED;
+        }
+        self.skip();
+        if self.take(125) {
+            return 0;
+        }
+        let mut seen = 0u64;
+        let mut post = false;
+        let mut kind = 1u64;
+        let mut n = 0u64;
+        loop {
+            self.skip();
+            let key = self.quoted();
+            if key < STR {
+                return REJECTED;
+            }
+            let p = key & MASK;
+            let name = if same(p, size(key), ptr!(b"method"), 6) {
+                1u64
+            } else if same(p, size(key), ptr!(b"headers"), 7) {
+                2
+            } else if same(p, size(key), ptr!(b"body"), 4) {
+                4
+            } else {
+                return REJECTED;
+            };
+            if seen & name != 0 {
+                return REJECTED;
+            }
+            seen = seen | name;
+            self.skip();
+            if !self.take(58) {
+                return REJECTED;
+            }
+            self.skip();
+            if name == 2 {
+                kind = self.header();
+                if kind == 0 {
+                    return REJECTED;
+                }
+            } else {
+                let v = self.quoted();
+                if v < STR {
+                    return REJECTED;
+                }
+                if name == 1 {
+                    post = eq(v & MASK, size(v), ptr!(b"post\0"));
+                    if !post && !eq(v & MASK, size(v), ptr!(b"get\0")) {
+                        return REJECTED;
+                    }
+                } else {
+                    n = size(v);
+                    if n > 1024 {
+                        return REJECTED;
+                    }
+                    copy(dst, v & MASK, n);
+                }
+            }
+            self.skip();
+            if self.take(125) {
+                break;
+            }
+            if !self.take(44) {
+                return REJECTED;
+            }
+        }
+        if post {
+            (kind << 32) | n
+        } else if seen & 6 == 0 {
+            0
+        } else {
+            REJECTED
+        }
     }
 }

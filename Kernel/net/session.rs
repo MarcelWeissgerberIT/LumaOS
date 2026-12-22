@@ -326,6 +326,9 @@ fn remember(t: &Target, start: u64, end: u64) {
     {
         return;
     }
+    if pn > PAIR - PATH {
+        return;
+    }
     if path == 0 {
         path = if pn == 1 {
             b"/" as *const _ as u64
@@ -439,7 +442,7 @@ pub(crate) fn commit(t: &Target) {
         }
         p = e + 2;
     }
-    if (status() != 302 && status() != 303) || location == 0 || length == 0 || length > 512 {
+    if (status() != 302 && status() != 303) || location == 0 || length == 0 || length > AUTH_URL {
         return;
     }
     let mut prefix = 0u64;
@@ -451,7 +454,7 @@ pub(crate) fn commit(t: &Target) {
     } else if length < 9 || !text_eq(location, 8, b"https://\0" as *const _ as u64) {
         return;
     }
-    if prefix + length > 512 {
+    if prefix + length > AUTH_URL {
         return;
     }
     let mut i = 0u64;
@@ -469,11 +472,11 @@ pub(crate) fn commit(t: &Target) {
         save(META + 8, prefix + length);
     }
 }
-// Only the desktop worker consumes cross-origin locations. The ordinary
+// dst has room for AUTH_URL bytes. Only the desktop worker consumes cross-origin locations. The ordinary
 // POST redirect permit below remains restricted to the same origin.
 pub(crate) fn location(dst: u64) -> u64 {
     let n = at(META + 16);
-    if n > 512 {
+    if n > AUTH_URL {
         return 0;
     }
     copy(dst, REDIRECT, n);

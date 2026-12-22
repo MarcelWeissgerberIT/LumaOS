@@ -24,7 +24,11 @@ const STYLE_FOUND: u64 = 56;
 const STYLE_ERROR: u64 = 64;
 const STYLES: u64 = 896;
 const CSS_START: u64 = 84 * 4096;
-const CSS_CAP: u64 = SPAN - CSS_START;
+const CSS_CAP: u64 = 8 * 4096;
+// One private page per tab, after the eight external stylesheet pages.
+pub(super) fn js_values(ui: &App) -> u64 {
+    area(ui) + CSS_START + CSS_CAP
+}
 const IMAGES: u64 = 128;
 const SCRIPTS: u64 = 512;
 const ENTRY: u64 = 64;

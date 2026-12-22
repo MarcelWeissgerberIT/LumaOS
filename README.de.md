@@ -1,16 +1,16 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.5
+# LumaOS 0.10.6
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.5/LumaOS-0.10.5-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.6/LumaOS-0.10.6-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.5** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. [Flexbox und Grid](Kernel/CSS.md) ordnen Navigation und Karten im Fenster an. Mit **F7** aktivierst du [JavaScript](Kernel/JavaScript.md). Vor jedem `fetch` für Text oder JSON zeigt Zunder das Ziel an. Bei einer [OAuth-Anmeldung](Kernel/OAuth.md) prüfst du den Anbieter und die Rücksprungadresse. Verwende nur Testkonten.
+**Neu in 0.10.6** · [Zunder](Kernel/Browser.md) kann eine Aufgabe auf einem Webserver anlegen und die Seite mit der Antwort aktualisieren. Aktiviere [JavaScript](Kernel/JavaScript.md) mit **F7**. Prüfe vor einem Fetch-POST das Ziel, das Format und die Daten. **Enter** sendet einmal, **Esc** bricht ab. Die neuen [OAuth-Profile](Kernel/OAuth.md) erkennen Anfragen für Google und GitHub. Eine vollständige Anmeldung wurde bisher nur mit lokalen Diensten geprüft.
 
-![Zunder mit Flexbox-Navigation und einem Wochenplan in einem CSS-Grid im ARM64-Gast](Desktop/Zunder-0.10.5.png)
+![Der Redaktionsplan nach dem Speichern einer Aufgabe per Fetch-POST in Zunder](Desktop/Zunder-0.10.6.png)
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 

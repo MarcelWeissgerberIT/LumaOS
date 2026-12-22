@@ -135,7 +135,7 @@ class Tools:
             version = params.get('protocolVersion')
             result = {'protocolVersion': version if version in VERSIONS else VERSIONS[0],
                       'capabilities': {'tools': {'listChanged': False}},
-                      'serverInfo': {'name': 'luma', 'version': '0.10.5'}}
+                      'serverInfo': {'name': 'luma', 'version': '0.10.6'}}
             self.initialized = True
             self.ready = False
         elif method == 'ping':

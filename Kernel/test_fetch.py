@@ -23,6 +23,52 @@ def page(source):
 
 PAGES = {
     '/ref': REF,
+    '/async': page("""async function load() {
+        try {
+            const r = await fetch('/items?limit=2');
+            if (!r.ok) { throw 'http'; }
+            const data = await r.json();
+            out.textContent = data.label + ' ' + (data.items[1].number + 2);
+        } catch (e) { out.textContent = 'Error'; }
+    }
+    load();
+    document.getElementById('inc').onclick = async () => {
+        const r = await fetch('/plain');
+        const data = await r.text();
+        out.innerText = data;
+    };"""),
+    '/async-failed': page("""const load = async () => {
+        try {
+            const r = await fetch('/syntax');
+            const data = await r.json();
+            out.textContent = 'Error';
+        } catch (e) { out.textContent = e === 'SyntaxError' ? 'Wert 43' : 'Error'; }
+    }; load();"""),
+    '/async-cancel': page("""async function load() {
+        try {
+            const r = await fetch('/never');
+            out.textContent = 'Error';
+        } catch (e) { out.textContent = e === 'TypeError' ? 'Wert 43' : 'Error'; }
+    } load();"""),
+    '/async-repeat': page("""async function load() {
+        try {
+            const r = await fetch('/plain');
+            const once = await r.text();
+            const twice = await r.text();
+            out.textContent = twice;
+        } catch (e) { out.textContent = e === 'TypeError' ? 'Wert 43' : 'Error'; }
+    } load();"""),
+    '/async-http': page("""async function load() {
+        try {
+            const r = await fetch('/absent');
+            if (!r.ok) { throw 'http ' + r.status; }
+            out.textContent = 'Error';
+        } catch (e) { out.textContent = e === 'http 404' ? 'Wert 43' : 'Error'; }
+    } load();"""),
+    '/async-invalid': page("""async function load() {
+        const r = await fetch('/never');
+        const next = await fetch('/never');
+    } load();"""),
     '/home': page(r"""
         let current;
         function read(r) {
@@ -65,7 +111,7 @@ PAGES = {
                         .catch(() => out.textContent = 'Wert 43');"""),
     '/foreign': page("""fetch('https://10.0.2.2:PEER/never')
                       .then(r => r.text()).catch(() => out.textContent = 'Wert 43');"""),
-    '/options': page("""fetch('/never', {method:'POST'}).then(r => r.text());"""),
+    '/options': page("""fetch('/never', {credentials:'include'}).then(r => r.text());"""),
     '/twice': page("""fetch('/never').then(r => r.text()); fetch('/never').then(r => r.json());"""),
     '/steps': page("fetch('/never')" + ".then(x => x)" * 9 + ";"),
     '/timeout': page("""fetch('/plain').then(r => {
@@ -172,12 +218,25 @@ def exercise(vm, root, origin):
     confirm('/plain', '<a>Text</a>')
     print('FETCH PASS | explicit HTTPS GET, promise chain, gzip, JSON, tab move, click, plain text')
 
-    visit('/cancel')
+    visit('/async')
     review()
-    vm.key('esc')
-    check(vm, expected, 'Wert 43', 'F7 JS an')
-    verify()
+    confirm('/items?limit=2', 'Wert 42')
+    review(click=True)
+    confirm('/plain', '<a>Text</a>')
+    for path, target in [('/async-failed', '/syntax'), ('/async-repeat', '/plain'),
+                         ('/async-http', '/absent')]:
+        visit(path)
+        review()
+        confirm(target, 'Wert 43')
+    for path in ('/cancel', '/async-cancel'):
+        visit(path)
+        review()
+        vm.key('esc')
+        check(vm, expected, 'Wert 43', 'F7 JS an')
+        verify()
+    print('FETCH ASYNC PASS | suspended functions, click, JSON, catch and cancellation')
     for path, body in [('/foreign', 'F7 JS an'), ('/options', 'JS blockiert'),
+                       ('/async-invalid', 'JS blockiert'),
                        ('/twice', 'JS blockiert'), ('/steps', 'JS Grenze')]:
         visit(path)
         vm.key('f7')

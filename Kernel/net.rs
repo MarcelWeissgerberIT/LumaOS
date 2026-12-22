@@ -32,6 +32,9 @@ const IN: u64 = BASE + 0x21000;
 const REQUEST: u64 = BASE + 0x24000;
 const RESPONSE: u64 = BASE + 0x30000;
 const WINDOW: u64 = 524288;
+// Only private Location headers in a reviewed OAuth flow may exceed the
+// normal 512-byte address bar. Still fits the transport's fixed first page.
+pub(crate) const AUTH_URL: u64 = 2048;
 const MIME: u64 = STATE + 48;
 const ENCODING: u64 = STATE + 56;
 const OUR_IP: u64 = 0x0a00_020f;
@@ -187,6 +190,18 @@ pub fn ram_bytes() -> u64 {
         + crate::app_abi::BODY_LIMIT
         + WINDOW
 }
+pub(crate) fn api_success(code: u64) -> bool {
+    code == 200 || code == 201 || code == 202
+}
+pub(crate) fn api_error(code: u64) -> bool {
+    code == 400
+        || code == 401
+        || code == 403
+        || code == 404
+        || code == 409
+        || code == 422
+        || code == 500
+}
 pub fn status() -> u64 {
     at(STATUS)
 }
@@ -254,7 +269,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
     }
     if url == 0
         || len == 0
-        || len > 512
+        || len > AUTH_URL
         || url > LIMIT - len
         || dst == 0
         || cap == 0
@@ -299,6 +314,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
     if target.secure
         && crate::browser::busy()
         && (status() == 200
+            || (crate::browser::api_active() && (api_success(status()) || api_error(status())))
             || status() == 302
             || status() == 303
             || status() == 204

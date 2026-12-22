@@ -1,12 +1,12 @@
-# Zunder · Der Browser in LumaOS 0.10.5
+# Zunder · Der Browser in LumaOS 0.10.6
 
-[Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [JavaScript](JavaScript.md)
+[Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [JavaScript](JavaScript.md)
 
 ## Deutsch
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.5** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.6** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -110,7 +110,7 @@ Auf einer erfolgreich geladenen Webseite müssen Stylesheets, Bildquellen, exter
 
 ## Anmeldung und Sitzungen
 
-Für die [Anmeldung über einen zweiten HTTPS-Dienst](OAuth.md) öffnest du die Startadresse der Web-App und prüfst den angezeigten Anbieter und die Rücksprungadresse. **Enter** öffnet die Anmeldeseite. **Esc** bricht ab. Die Web-App muss den Autorisierungscode mit PKCE auf ihrem eigenen Server einlösen. Der Browser enthält keinen fest eingebauten Anbieter.
+Für die [Anmeldung über einen zweiten HTTPS-Dienst](OAuth.md) öffnest du die Startadresse der Web-App und prüfst den angezeigten Anbieter und die Rücksprungadresse. **Enter** öffnet die Anmeldeseite. **Esc** bricht ab. Die Web-App muss den Autorisierungscode mit PKCE auf ihrem eigenen Server einlösen. Zunder erkennt die Autorisierungsadressen von Google und GitHub. Die Anmeldung mit echten Konten bei diesen Anbietern bleibt ungeprüft. Alle Schritte laufen im Gast.
 
 1. Öffne eine Testseite mit [geprüftem HTTPS](HTTPS.md). Fülle die Felder des [POST-Formulars](Forms.md) aus. Das Passwortfeld zeigt Sternchen.
 2. Drücke **Enter** oder klicke auf die Schaltfläche im Formular. Prüfe in der Vorschau das Ziel. Die eingegebenen Werte bleiben ausgeblendet. **Abbrechen** oder die **Rücktaste** verwirft die Eingaben.
@@ -127,9 +127,21 @@ Zunder hält bis zu 24 [Cookies](Sessions.md) für alle Tabs im Arbeitsspeicher.
 
 Auf Webseiten lädt Zunder nach **F7** bis zu vier klassische externe Skriptdateien mit insgesamt höchstens 64 KiB nach dem Entpacken. Eine fünfte zulässige Quelle sperrt den gesamten Skriptabruf. Eingebettete und externe Skripte laufen in Dokumentreihenfolge, externe Skripte mit `defer` anschließend. Bei lokalen Dateien bleiben nur eingebettete Skripte verfügbar.
 
-Mit benannten Funktionen, Pfeilfunktionen, Textvorlagen und Bedingungen können Seiten ihren Text ändern. Der Interpreter unterstützt `DOMContentLoaded` und bis zu zwei Klickhandler je Schaltfläche. Skripte können keine Formularwerte oder Cookies auslesen und keine Dateizugriffe oder Agentenbefehle auslösen.
+Seiten können mit Funktionen, Pfeilfunktionen und Textvorlagen ihren Text ändern. Für API-Aufrufe gibt es schreibgeschützte Objekte und Arrays, `JSON.parse`, `JSON.stringify`, `?.`, `??` und einen begrenzten [Ablauf mit `async` und `await`](JavaScript.md#daten-mit-post-senden). Der Interpreter unterstützt `DOMContentLoaded` und bis zu zwei Klickhandler je Schaltfläche. Skripte können keine Formularwerte oder Cookies auslesen und keine Dateizugriffe oder Agentenbefehle auslösen.
 
-Mit `fetch` kann die Seite einen GET an ihre eigene HTTPS-Herkunft vorschlagen. Prüfe die **gesamte Adresse** einschließlich der Suchparameter. Der Server erhält auch passende Sitzungscookies. **Enter** erlaubt genau diese Anfrage, **Esc** verwirft sie. Der Browser stellt bis zu 512 Byte Text oder 4 KiB JSON für die Weiterverarbeitung bereit. Erneutes **F7** zeigt die ursprüngliche Seite. Beim Aktualisieren oder Laden eines anderen Dokuments werden Variablen und Schaltflächenbindungen gelöscht. Auch auf demselben Server muss die nächste Seite neu freigegeben werden. Interne Seiten und die Textkonsole bleiben ohne Skriptausführung.
+Mit `fetch` kann die Seite GET und POST an ihre eigene HTTPS-Herkunft vorschlagen. Prüfe die **gesamte Adresse** einschließlich der Suchparameter. Der Server erhält auch passende Sitzungscookies. **Enter** erlaubt genau diese Anfrage, **Esc** verwirft sie. Der Browser stellt bis zu 1.024 Byte Text oder 4 KiB JSON für die Weiterverarbeitung bereit. Erneutes **F7** zeigt die ursprüngliche Seite. Beim Aktualisieren oder Laden eines anderen Dokuments werden Variablen und Schaltflächenbindungen gelöscht. Auch auf demselben Server muss die nächste Seite neu freigegeben werden. Interne Seiten und die Textkonsole bleiben ohne Skriptausführung.
+
+### Mit Fetch Daten speichern
+
+Die [Testanwendung](test_fetch_post.py) legt eine Aufgabe für eine Magazinredaktion an. Nach **F7** zeigt Zunder, was die Seite senden möchte. Die Adresse bleibt auf derselben HTTPS-Herkunft. Bei POST stehen darunter das Format, die Bytezahl und die vollständigen Nutzdaten. Verwende nur Testdaten. Die Vorschau zeigt auch vertrauliche Angaben im Klartext.
+
+![Freigabe einer JSON-Anfrage mit Zieladresse und Daten](../Desktop/Zunder-Fetch-POST.png)
+
+Mit den Pfeiltasten blätterst du durch längere Inhalte. Erst auf der letzten Seite kannst du mit **Senden** oder **Enter** bestätigen. **Esc** oder die Rücktaste bricht ab. Zunder überträgt maximal 1.024 Byte und unterstützt JSON, einfachen Text und URL-kodierte Formulardaten. Eine Weiterleitung verwirft der Browser bei Fetch. Wenn nach dem Senden die Verbindung abbricht, kann der Server die Änderung schon gespeichert haben.
+
+Die App übernimmt die vom Server vergebene Aufgabennummer und den Termin. Der Test vergleicht die aktualisierten Felder mit der erneut vom Server geladenen Seite.
+
+![Der gespeicherte Termin im Redaktionsplan](../Desktop/Zunder-0.10.6.png)
 
 ## Textkonsole und Grenzen
 
@@ -141,7 +153,7 @@ Zunder unterstützt keine Audio- oder Videowiedergabe. Die JavaScript- und CSS-T
 
 ## Ausführung und Tests
 
-Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 796 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 817 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Ab Seite 32 verwendet die [Tabverwaltung](apps/browser/tabs.rs) vier Bereiche zu je 64 Seiten für das aktive Dokument und die drei Tab-Speicherplätze. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 92 Seiten für Metadaten, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) sichert 572 Seiten. Die temporären Puffer bleiben außerhalb dieser Sicherung.
+Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 799 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 820 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Ab Seite 32 verwendet die [Tabverwaltung](apps/browser/tabs.rs) vier Bereiche zu je 64 Seiten für das aktive Dokument und die drei Tab-Speicherplätze. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 93 Seiten für Metadaten, JavaScript-Objekte, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) sichert 575 Seiten. Die temporären Puffer bleiben außerhalb dieser Sicherung.
 
 Der [Fensterdienst](desktop/service.rs) prüft Absender und Eingabeereignis. Der [Browserdienst](browser.rs) prüft die Adresse und kopiert das Dokument seitenweise. Bei POST, `fetch` und beim Nachladen von CSS, Bildern und Skripten vergleicht der Kernel die Herkunft mit der gespeicherten Dokumentadresse. Für nachgeladene Dateien prüft er zusätzlich den Medientyp. Nur die Dateien-App kann ein lokales Dokument zum Lesen auswählen. Alle Seiten derselben Browsersitzung teilen sich eine Browserinstanz. Eine eigene Isolation je Website und eine unabhängige Sicherheitsprüfung stehen aus.
 
@@ -151,12 +163,13 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 |---|---|
 | [`python3 test_layout.py`](test_layout.py) | Flexbox, Grid, Abstände und Klickflächen im Gastfenster. |
 | [`python3 test_fetch.py`](test_fetch.py) | Bestätigte HTTPS-Abrufe, JSON, Text, abgelehnte Ziele und Fehler. |
+| [`python3 test_fetch_post.py`](test_fetch_post.py) | Bestätigtes Speichern, Sitzungscookie, sichtbare Antwort, Seitenwechsel, Abbruch, abgelehnte Ziele. |
 | [`python3 test_zunder_oauth.py`](test_zunder_oauth.py) | Zwei HTTPS-Dienste, Anmeldung, Rücksprung, PKCE und geschützter Bereich. |
 | [`python3 test_zunder_login.py`](test_zunder_login.py) | Lokales HTTPS-Testkonto, maskierte Eingabe, abgelehnte und erfolgreiche Anmeldung, Cookies, 303, CSS und JavaScript der angemeldeten Sitzung, Abmeldung und Zurückweisen einer fremden Weiterleitung. Node.js und OpenSSL laufen auf dem Host. |
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
 | [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
 | [`python3 test_javascript.py`](test_javascript.py) | Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
-| [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--public` zusätzlich zwei echte HTTPS-Abrufe an `example.org` und `www.rfc-editor.org`. |
+| [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--provider-pages` prüft der Gast die öffentlichen Google- und GitHub-Seiten ohne Anmeldung. Mit `--public` zusätzlich zwei echte HTTPS-Abrufe an `example.org` und `www.rfc-editor.org`. |
 | [`python3 test_zunder_assets.py`](test_zunder_assets.py) | Lokale Wetterseite mit gzip, PNG, externem JavaScript und GET-Formular. Prüft auch JPEG, statisches GIF, BMP, Transparenz, späte CSS-Regeln und Links, Herkunft, Medientyp, Abbruch, erneute Freigabe nach Netztrennung und ungültige gzip-Daten. |
 | [`python3 test_forms.py`](test_forms.py) | Eingaben, Auswahl, Vorschau, Bestätigung und beim Server eingegangene Adressen im ARM64-Gast. |
 | [`python3 test_image.py`](test_image.py) | Decoder und Größenlimits auf dem Entwicklungsrechner. |
@@ -171,10 +184,10 @@ Each of the three tabs retains its own document, stylesheets, images, GET entrie
 
 - **Ctrl+S** loads up to four external [stylesheets](CSS.md) totaling 32 KiB after decompression. Zunder supports up to 96 selectors, including compound selectors. Simple media queries can adapt styles to the window width.
 - **F8** or a click on an active placeholder requests the first four eligible [images](Image.md) together. Supported formats include PNG, baseline JPEG, single-frame GIF and uncompressed BMP.
-- **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Scripts cannot read cookies or form values. Local files support inline scripts only.
+- **F7** enables [JavaScript](JavaScript.md) for this document. It can load up to four classic scripts totaling 64 KiB after decompression. Named and arrow functions, template literals, `DOMContentLoaded` and click handlers are available. Fetch supports a limited form of async functions with await, JSON conversion and optional chaining. Scripts cannot read cookies or form values. Local files support inline scripts only.
 - Flexbox and Grid support navigation rows and text cards. See the [layout tests](test_layout.py) for working examples.
-- Each `fetch` requires approval for a same-origin HTTPS GET. The response can contain up to 512 bytes of plain text or 4 KiB of JSON. Matching cookies are sent.
-- For [OAuth](OAuth.md#english), check the provider and callback before pressing **Enter**. The app server redeems the code with PKCE.
+- Each `fetch` requires approval for a same-origin HTTPS GET or POST. Review the full POST body (up to 1,024 bytes) before confirming. Redirects are blocked. The response can contain up to 1,024 bytes of plain text or 4 KiB of JSON. Matching cookies are sent.
+- For [OAuth](OAuth.md#english), check the provider and callback before pressing **Enter**. The app server redeems the code with PKCE. The Google and GitHub profiles were tested without signing in to a public account.
 - For a [GET form](Forms.md), **Enter** previews the URL. **Enter** or **Go** confirms it. Keep private information out of query strings.
 - For a POST form over verified HTTPS, check the destination and press **Enter** to confirm. **Backspace** cancels the preview and discards input. Ordinary POST requests permit one same-origin GET after a 302 or 303.
 

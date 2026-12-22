@@ -11,12 +11,20 @@ const REQUEST_LEN: u64 = 16;
 const ENDPOINT_LEN: u64 = 24;
 const CALLBACK_LEN: u64 = 32;
 const STATE_LEN: u64 = 40;
-const REQUEST: u64 = 64;
-const CALLBACK: u64 = 576;
-const STATE: u64 = 1088;
-const TEMP: u64 = 1280;
-const DECODED: u64 = 1792;
-pub(super) const BYTES: u64 = 1280;
+const PROFILE: u64 = 48;
+const HOPS: u64 = 56;
+const CALLBACK: u64 = 64;
+const STATE: u64 = 576;
+const REQUEST: u64 = 704;
+// Each job and each document has 3072 bytes after FLOW. Reuse the
+// request buffer for the next private redirect once the GET has returned.
+pub(super) const BYTES: u64 = REQUEST + net::AUTH_URL;
+// Per-job scratch overlaps the POST page only after its payload was wiped.
+// It is never copied into the document record.
+const DECODED: u64 = POST_BODY - FLOW;
+#[path = "providers.rs"]
+mod providers;
+use self::providers::token;
 
 fn until(mut p: u64, end: u64, ch: u64) -> u64 {
     while p < end && get(p) != ch {
@@ -33,23 +41,6 @@ fn same(p: u64, q: u64, n: u64) -> bool {
         i = i + 1;
     }
     true
-}
-fn token(p: u64, n: u64, base64: bool) -> bool {
-    let mut i = 0u64;
-    while i < n {
-        let c = get(p + i);
-        if !(c >= 65 && c <= 90
-            || c >= 97 && c <= 122
-            || c >= 48 && c <= 57
-            || c == 45
-            || c == 95
-            || (!base64 && (c == 46 || c == 126)))
-        {
-            return false;
-        }
-        i = i + 1;
-    }
-    n > 0
 }
 fn hex(c: u64) -> u64 {
     if c >= 48 && c <= 57 {
@@ -136,10 +127,7 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
             }
             1u64
         } else if !request {
-            if !starts(p, k, b"code\0" as *const _ as u64, true) || !token(value, n, false) {
-                return false;
-            }
-            2
+            providers::response(at(f + PROFILE), p, k, value, n)
         } else if starts(p, k, b"response_type\0" as *const _ as u64, true) {
             if !starts(value, n, b"code\0" as *const _ as u64, true) {
                 return false;
@@ -172,18 +160,26 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
         } else if starts(p, k, b"nonce\0" as *const _ as u64, true) && token(value, n, false) {
             128
         } else {
-            return false;
+            providers::option(at(f + PROFILE), p, k, value, n)
         };
-        if seen & bit != 0 {
+        if bit == 0 || seen & bit != 0 {
             return false;
         }
         seen = seen | bit;
         p = stop + 1;
     }
     if request {
-        seen & 63 == 63
+        // GitHub defaults to the authorization code grant. If supplied,
+        // response_type must still be "code". All profiles require S256.
+        let required = if at(f + PROFILE) == providers::GITHUB {
+            61u64
+        } else {
+            63
+        };
+        seen & required == required
     } else {
-        seen == 3
+        // Exactly one code or an explicit denial. Never both.
+        seen & 7 == 3 || seen & 7 == 5
     }
 }
 
@@ -212,6 +208,8 @@ pub(super) fn review(slot: u64, page: Page) -> Page {
         return page;
     }
     let q = until(p, p + n, 63);
+    let profile = providers::identify(p, q - p);
+    save(f + PROFILE, profile);
     if q == p + n
         || !endpoint(p, q - p)
         || until(q, p + n, 35) != p + n
@@ -224,6 +222,11 @@ pub(super) fn review(slot: u64, page: Page) -> Page {
         )
     {
         return blocked();
+    }
+    if profile == providers::GOOGLE {
+        say!(b"ZUNDER OAUTH GOOGLE\r\n\0");
+    } else if profile == providers::GITHUB {
+        say!(b"ZUNDER OAUTH GITHUB\r\n\0");
     }
     save(f + REQUEST_LEN, n);
     save(f + ENDPOINT_LEN, q - p);
@@ -245,37 +248,62 @@ pub(super) fn authorize(slot: u64) -> Page {
         return blocked();
     }
     let page = download(f + REQUEST, at(f + REQUEST_LEN), slot + BODY, true);
-    vault::clear(f + REQUEST, 512);
+    vault::clear(f + REQUEST, net::AUTH_URL);
     page
 }
-// A successful provider GET may either show a sign-in form or immediately
-// return to the application. No request body crosses the origin boundary.
+// A provider may use multiple pages before completing sign-in. A 302
+// or 303 starts a fresh GET and never forwards a form body. The callback
+// is the sole exception to the provider origin and is single-use.
 pub(super) fn finish(slot: u64) -> Page {
     let f = slot + FLOW;
-    let p = f + TEMP;
-    let n = net::location(p);
+    let p = f + REQUEST;
     let k = at(f + CALLBACK_LEN);
-    if at(f + EXPIRES) <= net::time()
-        || k == 0
-        || k >= n
-        || get(p + k) != 63
-        || !same(p, f + CALLBACK, k)
-        || !parameters(f, p + k + 1, p + n, false)
-        || at(CANCEL) != 0
-    {
+    let mut n: u64;
+    loop {
+        if at(f + EXPIRES) <= net::time() || at(CANCEL) != 0 {
+            return blocked();
+        }
+        n = net::location(p);
+        if k == 0 || n == 0 || until(p, p + n, 35) != p + n {
+            return blocked();
+        }
+        if k < n && get(p + k) == 63 && same(p, f + CALLBACK, k) {
+            break;
+        }
+        let path = until(p, p + n, 63) - p;
+        if at(f + HOPS) >= 4
+            || !endpoint(p, path)
+            || !net::same_origin(slot + URL, at(slot + SIZE), p, n)
+        {
+            return blocked();
+        }
+        // Only the path is visible to the document and history. Keep
+        // encoded return paths and provider continuation values private.
+        save(f + HOPS, at(f + HOPS) + 1);
+        vault::copy(slot + URL, p, path);
+        save(slot + SIZE, path);
+        say!(b"ZUNDER OAUTH STEP\r\n\0");
+        let page = download(p, n, slot + BODY, true);
+        vault::clear(p, net::AUTH_URL);
+        if page.status != 302 && page.status != 303 {
+            return page;
+        }
+    }
+    if !parameters(f, p + k + 1, p + n, false) {
         return blocked();
     }
     save(slot + CROSS, 1);
     vault::copy(slot + URL, f + CALLBACK, k);
     save(slot + SIZE, k);
-    vault::clear(f, BYTES);
+    // Consume every authorization field before yielding. The current GET
+    // uses bytes in REQUEST and cannot be replayed via history or reload.
+    vault::clear(f, REQUEST);
     say!(b"ZUNDER OAUTH RETURN\r\n\0");
     let page = download(p, n, slot + BODY, true);
+    vault::clear(p, net::AUTH_URL);
     if (page.status != 302 && page.status != 303) || at(CANCEL) != 0 {
         return page;
     }
-    // A final redirect can only strip the callback parameters and select
-    // another clean application path. Never expose the redirect query.
     let m = net::location(p);
     if !endpoint(p, m) || !net::same_origin(slot + URL, k, p, m) {
         return blocked();

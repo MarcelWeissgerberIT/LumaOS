@@ -20,8 +20,8 @@ use store::{load, regular, save, State, Store};
 
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const PUBLIC: &[u8; 32] = include_bytes!("preview.pub");
-const BUNDLED: u64 = 1005;
-const VERSION: &str = "0.10.5";
+const BUNDLED: u64 = 1006;
+const VERSION: &str = "0.10.6";
 const TARGET: &str = "desktop-arm64";
 const LIMIT: u64 = 32 << 20;
 const FEED: &str =

@@ -1,22 +1,22 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.5
+# LumaOS 0.10.6
 
 English · [Deutsch](README.de.md) · [Contributing](CONTRIBUTING.md) · [Translations](Kernel/locales/README.md)
 
 LumaOS is an experimental ARM64 operating system with a freestanding Rust kernel. Use Luma on the desktop or in the terminal to create a project and search its files. [LumaFLY](Kernel/LumaFLY.md#english) uses a local language model to recognize preferences and routines. It can prepare a project handoff across Files, Notes and Zunder, then set a reminder if work remains.
 
-**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.5/LumaOS-0.10.5-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
+**[Apple Silicon desktop preview](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.6/LumaOS-0.10.6-Desktop-Mac.zip)** · The Mac app scales the guest to the full-screen window and runs a virtual machine using Python and QEMU on the host. Create a [local account](Kernel/Accounts.md#english) on first launch. Lock the desktop with **Ctrl+Shift+L**. [Setup](Desktop/FirstRun.png) · [Lock screen](Desktop/Lockscreen.png)
 
-**New in 0.10.5** · Open [Zunder](Kernel/Browser.md) with **F9**. It lays out navigation bars and cards with [Flexbox and Grid](Kernel/CSS.md). Enable [JavaScript](Kernel/JavaScript.md) with **F7** to let a page request text or JSON. Review each `fetch` destination before sending. For [OAuth sign-in](Kernel/OAuth.md#english), check the provider and return address. Use disposable test accounts only.
+**New in 0.10.6** · [Zunder](Kernel/Browser.md) can create a task on a web server and update the page with the result. Enable [JavaScript](Kernel/JavaScript.md) with **F7**. Before a Fetch POST, review the destination, format and exact data. **Enter** sends once, **Esc** cancels. New [OAuth profiles](Kernel/OAuth.md#english) recognize Google and GitHub requests. End-to-end sign-in was verified with local services only.
 
-![Zunder displaying a Flexbox header and a Grid of studio events on ARM64](Desktop/Zunder-0.10.5.png)
+![The editorial calendar in Zunder after saving a task with Fetch POST](Desktop/Zunder-0.10.6.png)
 
 Open [Luma Code](Kernel/Code.md#english) with **Ctrl+E**. Create a project with `main.rs`, split the program into modules and run it using the [built-in Rust subset compiler](Kernel/Rust.md). Commit entire project trees and [transfer them to and from GitHub](Kernel/Code.md#github-transfer) with macOS Git while the VM is closed.
 
 ![Rust source in Luma Code](Desktop/LumaCode-Rust.png)
 
-Already running the 0.10.2, 0.10.3 or 0.10.4 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
+Already running the 0.10.2 through 0.10.5 Mac app? Use [System → Updates](Kernel/update/README.md#english) to install the signed guest kernel. Earlier releases need the full Mac app for the virtual network adapter and bundled trust anchors. Shut down the VM and back up the LumaOS folder in Application Support first.
 
 ![Update preferences on a 16:10 guest display](Desktop/Updates-0.10.png)
 

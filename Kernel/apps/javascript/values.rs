@@ -31,7 +31,7 @@ fn signed(v: u64, negative: bool) -> u64 {
     }
 }
 impl Engine {
-    fn alloc(&mut self, n: u64) -> u64 {
+    pub(super) fn alloc(&mut self, n: u64) -> u64 {
         if self.err != 0 {
             return 0;
         }

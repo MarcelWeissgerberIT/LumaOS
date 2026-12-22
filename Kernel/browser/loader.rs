@@ -28,7 +28,15 @@ const KIND: u64 = 56;
 const ORIGIN: u64 = 64;
 const REMAIN: u64 = 72;
 const GZIP: u64 = 80;
+const CONTENT_TYPE: u64 = 112;
 const URL: u64 = 128;
+pub fn api_type() -> u64 {
+    if api_active() {
+        at(at(ACTIVE) + CONTENT_TYPE)
+    } else {
+        0
+    }
+}
 // Four records let one tab replace its current document atomically.
 // URLs here were authorized by a real foreground navigation.
 const RECORDS: u64 = DESKTOP + 4096;
@@ -119,7 +127,7 @@ extern "C" fn work() -> ! {
             slot + BODY,
             slot + POST_BODY,
             at(slot + PAYLOAD),
-            !provider,
+            !provider && !api_active(),
         );
         vault::clear(slot + POST_BODY, WEB_POST_LIMIT);
         Page {
@@ -150,11 +158,10 @@ extern "C" fn work() -> ! {
     if kind == WEB_FETCH_KIND {
         // Preserve the HTTP error status on a filtered body. An absent
         // response, a redirect or an unusable success rejects the promise.
-        let error =
-            page.status == 400 || page.status == 401 || page.status == 403 || page.status == 404;
+        let error = net::api_error(page.status);
+        let success = net::api_success(page.status);
         let readable = net::mime() == kind && (net::gzip() || page.n <= WEB_FETCH_LIMIT);
-        if (!error && page.status != 200 && page.status != 204) || (page.status == 200 && !readable)
-        {
+        if (!error && !success && page.status != 204) || (success && !readable) {
             page.status = 7;
             page.n = 0;
         } else if page.status == 204 || !readable {
@@ -326,6 +333,20 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
     let d = proc.page(0);
     let posting = kind == WEB_POST;
     let authorize = kind == WEB_AUTHORIZE;
+    // The guest supplies an enum, never a header. A nonzero type is a
+    // POST even for a zero-byte body. Only confirmed API requests use it.
+    let content_type = if kind == WEB_FETCH_KIND {
+        at(d + WEB_FETCH_TYPE)
+    } else {
+        0u64
+    };
+    if kind == WEB_FETCH_KIND
+        && (content_type > 3
+            || at(d + WEB_POST_LEN) > 1024
+            || (content_type == 0 && at(d + WEB_POST_LEN) != 0))
+    {
+        return 7;
+    }
     let url = proc.page(if kind == 0 || posting || authorize {
         2
     } else {
@@ -376,7 +397,8 @@ fn queue(proc: &Program, t: u64, n: u64, kind: u64, token: u64, left: u64) -> u6
             save(free + CROSS, 1);
         }
     }
-    if posting {
+    if posting || content_type != 0 {
+        save(free + CONTENT_TYPE, content_type);
         let length = at(d + WEB_POST_LEN);
         vault::copy(free + POST_BODY, proc.page(WEB_POST_PAGE), length);
         save(free + METHOD, WEB_POST);

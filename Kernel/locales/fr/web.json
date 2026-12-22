@@ -107,5 +107,11 @@
   "OAUTH_CONFIRM": "Se connecter avec ce fournisseur ?",
   "OAUTH_RETURN": "Retour vers",
   "REVIEW_HINT": "Entrée pour continuer. Échap pour annuler.",
-  "APPROVE": "Suite"
+  "APPROVE": "Suite",
+  "FETCH_POST_CONFIRM": "Envoyer ces données et les cookies du site via HTTPS ?",
+  "FETCH_TARGET": "Adresse",
+  "FETCH_PAYLOAD": "Données",
+  "FETCH_EMPTY": "Contenu vide",
+  "FETCH_PAGING": "Flèches pour lire. Échap pour annuler.",
+  "FETCH_SEND_HINT": "Entrée pour envoyer. Échap pour annuler."
 }
