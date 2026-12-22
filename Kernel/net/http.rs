@@ -262,6 +262,46 @@ fn space(c: u64) -> bool {
     c == 32 || c == 9
 }
 
+// Honor an explicit legacy HTML encoding without applying it to scripts,
+// stylesheets, binary assets or API JSON. Only parse a single charset
+// parameter. Other content types and absent declarations remain UTF-8.
+fn latin_html(start: u64, mut p: u64, end: u64) -> bool {
+    if !text_eq(start, p - start, b"text/html\0" as *const _ as u64) {
+        return false;
+    }
+    while p < end && space(b(p)) {
+        p = p + 1;
+    }
+    if p == end || b(p) != 59 {
+        return false;
+    }
+    p = p + 1;
+    while p < end && space(b(p)) {
+        p = p + 1;
+    }
+    if p + 7 >= end || !text_eq(p, 7, b"charset\0" as *const _ as u64) {
+        return false;
+    }
+    p = p + 7;
+    while p < end && space(b(p)) {
+        p = p + 1;
+    }
+    if p == end || b(p) != 61 {
+        return false;
+    }
+    p = p + 1;
+    while p < end && space(b(p)) {
+        p = p + 1;
+    }
+    let mut stop = end;
+    if p + 1 < stop && b(p) == 34 && b(stop - 1) == 34 {
+        p = p + 1;
+        stop = stop - 1;
+    }
+    text_eq(p, stop - p, b"iso-8859-1\0" as *const _ as u64)
+        || text_eq(p, stop - p, b"latin1\0" as *const _ as u64)
+}
+
 pub(super) struct Reader {
     response_code: u64,
     scan: u64,
@@ -303,7 +343,7 @@ impl Reader {
         }
         let with_body =
             code == 200 || (crate::browser::api_active() && (api_success(code) || api_error(code)));
-        if !with_body && code != 302 && code != 303 && code != 204 && code != 401 {
+        if !with_body && !redirect_status(code) && code != 204 && code != 401 {
             return code;
         }
         let mut p = first + 2;
@@ -370,6 +410,9 @@ impl Reader {
                     5
                 };
                 save(MIME, kind);
+                if latin_html(start, e, last) {
+                    save(LATIN1, 1);
+                }
             } else if text_eq(p, sep - p, b"content-length\0" as *const _ as u64) {
                 if self.len != LIMIT {
                     return 5;

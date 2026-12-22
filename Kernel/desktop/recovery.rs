@@ -2,15 +2,16 @@
 //! data in an EL1-only checkpoint until the app returns. A timeout can
 //! leave partial edits or a pending request, neither of which may escape.
 use super::*;
-use crate::memory::{read, write, PAGE};
-use crate::{pulse_watch as watch, vault};
+use crate::memory::{clear_page, copy_region, read, write, PAGE};
+use crate::pulse_watch as watch;
 
-// 0xcd40_0000..0xcd63_f000. Zunder keeps its documents, form fields,
+// 0xcd20_0000..0xcd73_f000. Zunder keeps its documents, form fields,
 // script text, layout state and rendered images. Resource input and decode scratch
 // are disposable and must never be treated as live state on restart.
 // The request slot is empty when captured. Registers, stacks and page
 // tables belong to a single incarnation and never enter this buffer.
-const CHECKPOINT: u64 = 0xcd40_0000;
+const CHECKPOINT: u64 = 0xcd20_0000;
+// Keep clear of the Linux session at 0xcd80_0000.
 
 impl Window {
     // Keep edits across a user-requested replacement but discard pending
@@ -38,14 +39,15 @@ impl Window {
     }
 
     fn transfer_state(&self, pages: u64, restore: bool) {
+        crate::ensure(CHECKPOINT + pages * PAGE <= 0xcd80_0000, 0xb4a);
         let mut i = 0u64;
         while i < pages {
             let addr = self.proc.page(i);
             let copy = CHECKPOINT + i * PAGE;
             if restore {
-                vault::copy(addr, copy, PAGE);
+                copy_region(addr, copy, PAGE);
             } else {
-                vault::copy(copy, addr, PAGE);
+                copy_region(copy, addr, PAGE);
             }
             // Pages 5..7 are ephemeral drawing commands and JS scratch.
             i = if i == 4 { 8 } else { i + 1 };
@@ -120,7 +122,11 @@ impl Window {
 }
 
 fn wipe_checkpoint(pages: u64) {
-    vault::clear(CHECKPOINT, pages * PAGE);
+    let mut i = 0u64;
+    while i < pages {
+        clear_page(CHECKPOINT + i * PAGE);
+        i = i + 1;
+    }
 }
 
 // A failed decoder may have consumed part of an untrusted resource.

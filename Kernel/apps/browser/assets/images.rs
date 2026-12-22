@@ -75,8 +75,8 @@ pub(super) fn store(ui: &App, entry: u64, n: u64) -> bool {
     set(a + PIXEL_COUNT, offset + w * h);
     true
 }
-pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64) {
-    if line.style & css::HIDDEN != 0 || line.mode == 1 {
+pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64, style: u64) {
+    if style & css::HIDDEN != 0 || line.mode == 1 {
         return;
     }
     line.flush(ui);
@@ -104,7 +104,7 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64) {
             if size > 0 && w <= ui.w - 60 {
                 ui.record(
                     WEB_BITMAP,
-                    30,
+                    css::left(ui, css::alignment(style), w),
                     TOP + y * STEP,
                     tabs::index(ui),
                     w | (size << 16) | (offset << 32),
@@ -114,22 +114,45 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64) {
         line.row = line.row + height;
         return;
     }
-    if visible && line.row >= line.skip {
+    // Never leave an invisible image target when the frame is full.
+    if visible && line.row >= line.skip && get(ui.d + NPAINT) + 3 <= ui.command_limit {
         let row = line.row - line.skip;
         let y = TOP + row * STEP;
         let alt = attr(body, attrs, stop, ptr!(b"alt\0"));
-        let w = ui.w - 60;
+        let align = css::alignment(style);
+        let mut w = ui.w - 60;
+        if align != 0 {
+            let span = attr(body, attrs, stop, ptr!(b"width\0"));
+            let desired = dimension(body + (span & 0xfffff), span >> 20);
+            w = min(
+                w,
+                if desired < 264 {
+                    264
+                } else {
+                    min(desired, 420)
+                },
+            );
+        }
+        let x = css::left(ui, align, w);
         let loading = get(a + MODE) == 1;
         let actionable = get(document(ui)) != 0
             && !loading
             && target(ui, attr(body, attrs, stop, ptr!(b"src\0"))) != 0;
         let failed = rec < end && get(rec + FAILED) != 0;
-        ui.panel(30, y - 4, w, 23, 6, 0xeaf3f3);
+        ui.panel(x, y, w, STEP, 6, 0xeaf3f3);
         if alt != 0 {
             let p = body + (alt & 0xfffff);
-            ui.words(CAPTION, 41, y, SOFT, p, fit(p, alt >> 20, w - 188), 0);
+            ui.words(
+                CAPTION,
+                x + 11,
+                y + 4,
+                SOFT,
+                p,
+                fit(p, alt >> 20, w - 188),
+                0,
+            );
         } else {
-            ui.small(41, y, SOFT, web::IMAGE_ALT.addr());
+            ui.small(x + 11, y + 4, SOFT, web::IMAGE_ALT.addr());
         }
         let caption = if loading {
             web::ASSET_LOADING.addr()
@@ -138,10 +161,15 @@ pub(crate) fn paint(ui: &App, line: &mut Layout, attrs: u64, stop: u64) {
         } else {
             web::MEDIA_HINT.addr()
         };
-        ui.small(ui.w - 181, y, if actionable { MINT } else { SOFT }, caption);
+        ui.small(
+            x + w - 151,
+            y + 4,
+            if actionable { MINT } else { SOFT },
+            caption,
+        );
         if actionable {
             set(ui.s + ROWS + row * 8, ACTION | (w << 32));
-            set(ui.s + ROW_X + row * 8, 30);
+            set(ui.s + ROW_X + row * 8, x);
         }
     }
     line.row = line.row + 1;

@@ -69,6 +69,17 @@ PAGES = {
         const r = await fetch('/never');
         if (r.ok) { const next = await fetch('/never'); }
     } load();"""),
+    '/dashboard': page("""async function show() {
+        const response = await fetch('/items?limit=2');
+        const data = await response.json();
+        const open = data.items.flatMap(row => row.done ? [] : [row.number]);
+        const totals = {points: open.reduce((sum,n) => sum + n,0), adjustment: -data.offset};
+        const labels = Object.keys(totals);
+        const copy = Object.fromEntries(Object.entries({...totals, title: data.label}));
+        if (labels.join() === 'points,adjustment' && Object.hasOwn(copy,'title')) {
+            out.textContent = copy.title + ' ' + Object.values(totals).reduce((a,b) => a+b);
+        }
+    } show();"""),
     '/sequence': page("""async function load() {
         try {
             const endpoint = '/items?limit=2';
@@ -307,6 +318,10 @@ def exercise(vm, root, origin):
         check(vm, expected, 'Wert 43', 'F7 JS an')
         verify()
     print('FETCH ASYNC PASS | suspended functions, click, JSON, catch and cancellation')
+    visit('/dashboard')
+    review()
+    confirm('/items?limit=2', 'Wert 42')
+    print('FETCH COLLECTIONS PASS | gzip JSON, flatMap, reduce, object projection and spread')
     for path, cancel in [('/sequence', False), ('/sequence', True), ('/chained', False)]:
         visit(path)
         review()

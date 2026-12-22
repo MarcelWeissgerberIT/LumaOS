@@ -1,4 +1,4 @@
-# HTTPS mit Zunder · LumaOS 0.10.8
+# HTTPS mit Zunder · LumaOS 0.10.9
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [Netzwerk](Netzwerk.md) · [Sitzungen](Sessions.md)
 
@@ -36,6 +36,12 @@ Beim Öffnen einer Adresse fordert Zunder zunächst nur das Dokument an. Die HTT
 - Bei [POST-Formularen](Forms.md) zeigt der Browser das Ziel ohne die eingegebenen Werte an. **Senden** oder **Enter** bestätigt den POST. Mit der **Rücktaste** verwirfst du die Eingaben.
 
 Für diese Anfragen müssen HTTPS, Hostname und effektiver Port mit der Seite übereinstimmen. Ein zweiter freigegebener Dienst mit einem anderen Port zählt als andere Herkunft. Der [Ladedienst](browser/loader.rs) vergleicht die Ziele für POST, Stylesheets, Bilder und Skripte mit der gespeicherten Dokumentadresse. Jede HTTPS-Anfrage durchläuft einen neuen TLS-Verbindungsaufbau mit derselben Zertifikatsprüfung. Status 200 und ein unterstützter Medientyp sind für Stylesheets, Bilder und externe Skripte erforderlich. Die HTTPS-Anzeige sagt nichts über die Vertrauenswürdigkeit des Seiteninhalts aus.
+
+## Weiterleitungen bei Dokumenten
+
+Beim Aufruf einer HTTPS-Seite akzeptiert die [Navigation](browser/navigation.rs) die Statuscodes 301, 302, 303, 307 und 308. Der Gast löst relative Ziele auf, prüft jede Verbindung erneut und wählt die Cookies für das jeweilige Ziel aus. Das endgültige Dokument erhält die zuletzt geprüfte Adresse als Grundlage für Ressourcen und Formulare. Der Auftrag bleibt über **Esc** abbrechbar. Nach fünf Weiterleitungen, bei wiederholten Zielen oder beim Wechsel auf HTTP endet er mit einer Fehlermeldung. Führt der Wechsel zu einer fremden Herkunft mit URL-Parametern, kommt bei 302 oder 303 nur der getrennte [OAuth-Dialog](OAuth.md) infrage.
+
+Das betrifft GET-Aufrufe von Dokumenten im Desktop. `fetch`, Bilder, Stylesheets und externe Skripte folgen weiterhin keinen Weiterleitungen. [Lokale Tests](test_zunder_redirects.py) prüfen sowohl zulässige Wege als auch abgelehnte Ziele.
 
 ## Anmeldung mit einem Testkonto
 
@@ -103,7 +109,7 @@ Für einen zusätzlichen [Desktop-Test mit Internetzugriff](test_zunder.py) `pyt
 
 | Bereich | Umfang |
 |---|---|
-| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 256 KiB Dokumentinhalt. Der Desktop akzeptiert ein einzelnes gzip-Element mit je maximal 256 KiB vor und nach dem Entpacken. Die Textkonsole fordert unkomprimierte Daten an. |
+| Transport | [VirtIO-Ethernet und IPv4](Netzwerk.md), eine HTTP/1.1-Anfrage je Verbindung, höchstens 256 KiB pro HTTP-Antwortkörper vor dem Entpacken. Beim Entpacken eines einzelnen gzip-Elements darf ein Dokument auf dem Desktop bis zu 1 MiB erreichen. Die Textkonsole fordert unkomprimierte Daten an. |
 | Protokoll | [TLS 1.3](https://www.rfc-editor.org/rfc/rfc8446.html) mit `TLS_CHACHA20_POLY1305_SHA256`, ohne Sitzungswiederaufnahme, 0-RTT oder Protokollwechsel |
 | Schlüssel | [X25519](net/tls/x25519.rs) nach [RFC 7748](https://www.rfc-editor.org/rfc/rfc7748.html), [HMAC und HKDF](net/tls/hash.rs) nach [RFC 5869](https://www.rfc-editor.org/rfc/rfc5869.html), [ChaCha20-Poly1305](crypto.rs) nach [RFC 8439](https://www.rfc-editor.org/rfc/rfc8439.html) |
 | Servernachweis | [CertificateVerify](net/tls/rsa.rs) mit [RSA-PSS](https://www.rfc-editor.org/rfc/rfc8017.html) und SHA-256 sowie ein gültiges Finished sind vor der HTTP-Anfrage erforderlich. |
@@ -126,9 +132,9 @@ Die TLS-Daten beginnen im privaten Kernelbereich bei `0xc9000000`. Die Pin-Tabel
 
 Start the desktop with `python3 -B desktop.py --network` in `Kernel`. Press **F9**, enter `example.org` and press **Enter**. The guest verifies TLS 1.3 using the [bundled roots](net/Roots.md) and a limited RSA certificate profile. A configured `--tls-pin HOST[:PORT]=FILE` switches the entire session to an exclusive list of up to eight pinned HTTPS targets. Pins do not restrict plain HTTP. Failed HTTPS requests never fall back to HTTP automatically.
 
-The [OAuth flow](OAuth.md#english) verifies both the provider and the original application. Each `fetch` requires approval for a same-origin HTTPS GET or POST. The preview shows the entire POST payload before sending. Every HTTPS request opens a fresh TLS connection, including [stylesheets](CSS.md) requested with **Ctrl+S**, [images](Image.md) requested with **F8**, external [scripts](JavaScript.md) requested with **F7** and confirmed [forms](Forms.md). These targets must match the page's scheme, host and effective port. Documents can be up to 256 KiB before and after gzip decompression on the desktop.
+The [OAuth flow](OAuth.md#english) verifies both the provider and the original application. Each `fetch` requires approval for a same-origin HTTPS GET or POST. The preview shows the entire POST payload before sending. Every HTTPS request opens a fresh TLS connection, including [stylesheets](CSS.md) requested with **Ctrl+S**, [images](Image.md) requested with **F8**, external [scripts](JavaScript.md) requested with **F7** and confirmed [forms](Forms.md). These targets must match the page's scheme, host and effective port. A response body can be up to 256 KiB before decompression. A desktop document can expand to 1 MiB with gzip.
 
-Use test accounts only. GET fields are part of the URL and can appear in history and server logs. POST requires verified HTTPS and a separate confirmation. It accepts up to 4,096 bytes of URL-encoded fields. Only a 302 or 303 following that confirmed POST can trigger a single same-origin GET. The browser never resends the form body on that GET.
+Use test accounts only. GET fields are part of the URL and can appear in history and server logs. POST requires verified HTTPS and a separate confirmation. It accepts up to 4,096 bytes of URL-encoded fields. For forms, only a 302 or 303 following that confirmed POST can trigger a single same-origin GET. Ordinary HTTPS document GETs follow up to five HTTPS redirects with separate certificate checks. Cross-origin queries are restricted to the OAuth flow. The browser never resends the form body on that GET.
 
 Up to 24 [cookies](Sessions.md) are shared across tabs in memory. Matching HTTPS requests may carry cookies, including requests for stylesheets, images and scripts. JavaScript has no access to cookies or form values. Use the website's logout first. **Ctrl+K** clears all local cookies and cancels pending requests. Loaded pages may remain visible. DNS and the TLS server name remain visible on the network. The client lacks revocation checks and independent review.
 

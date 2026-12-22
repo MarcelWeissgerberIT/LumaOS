@@ -122,5 +122,13 @@
   "AUTH_CREATE": "Crea",
   "AUTH_SIGN_IN": "Accedi",
   "AUTH_LOCAL": "Legata al disco LumaOS. Senza PIN o dati biometrici.",
-  "AUTH_UNKNOWN": "LumaOS può richiedere un PIN per questa chiave."
+  "AUTH_UNKNOWN": "LumaOS può richiedere un PIN per questa chiave.",
+  "REDIRECT_BLOCKED": "Reindirizzamento bloccato. Verifica la destinazione.",
+  "REDIRECT_UNAVAILABLE": "Reindirizzamento non disponibile.",
+  "PAGE_NO_LAYOUT": "Zunder non può mostrare la pagina caricata.",
+  "PAGE_NO_CONTENT": "Il server non ha inviato contenuti.",
+  "PAGE_SIGN_IN": "Accedi per visualizzare questa pagina.",
+  "PAGE_DENIED": "Il server ha negato l'accesso.",
+  "PAGE_RATE_LIMIT": "Troppe richieste. Riprova più tardi.",
+  "PAGE_SERVICE_ERROR": "Errore del server. Riprova più tardi."
 }

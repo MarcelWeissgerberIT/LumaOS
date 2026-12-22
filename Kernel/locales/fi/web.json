@@ -122,5 +122,13 @@
   "AUTH_CREATE": "Luo avain",
   "AUTH_SIGN_IN": "Kirjaudu",
   "AUTH_LOCAL": "Sidottu LumaOS-levyyn. Ei PIN-koodia tai biometriaa.",
-  "AUTH_UNKNOWN": "LumaOS voi pyytää avaimen PIN-koodia."
+  "AUTH_UNKNOWN": "LumaOS voi pyytää avaimen PIN-koodia.",
+  "REDIRECT_BLOCKED": "Uudelleenohjaus estetty. Tarkista osoite.",
+  "REDIRECT_UNAVAILABLE": "Uudelleenohjaus ei onnistu.",
+  "PAGE_NO_LAYOUT": "Zunder ei voi näyttää ladattua sivua.",
+  "PAGE_NO_CONTENT": "Palvelin ei lähettänyt sisältöä.",
+  "PAGE_SIGN_IN": "Kirjaudu sisään nähdäksesi sivun.",
+  "PAGE_DENIED": "Palvelin esti pääsyn.",
+  "PAGE_RATE_LIMIT": "Liikaa pyyntöjä. Yritä myöhemmin uudelleen.",
+  "PAGE_SERVICE_ERROR": "Palvelinvirhe. Yritä myöhemmin uudelleen."
 }

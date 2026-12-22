@@ -8,6 +8,13 @@ use crate::virtio;
 const COUNT: u64 = 0xc2800000;
 const TURN: u64 = COUNT + 8;
 const LOGIN: u64 = COUNT + 16;
+const POSITION: u64 = COUNT + 24;
+
+// Keep only the last committed physical coordinates across modal views.
+// Bit 63 distinguishes an event at the origin from an untouched device.
+pub fn position() -> u64 {
+    unsafe { read(POSITION) }
+}
 
 // Preserve Unicode in credential fields. Apps still receive their existing
 // console transliterations. The mode cannot be set by an EL0 app.
@@ -29,6 +36,7 @@ const X: u64 = 32;
 const Y: u64 = 40;
 const LEFT: u64 = 48;
 const DIRTY: u64 = 56;
+const WHEEL: u64 = 64;
 // Modes correspond to EV_KEY, EV_REL and EV_ABS event types.
 const KEYBOARD: u64 = 1;
 const MOUSE: u64 = 2;
@@ -87,6 +95,7 @@ pub fn init() -> u64 {
             write(at + X, 16384);
             write(at + Y, 16384);
             write(at + LEFT, 0);
+            write(at + WHEEL, 0);
             write(at + DIRTY, 0);
         }
         let mut id = 0u64;
@@ -100,6 +109,7 @@ pub fn init() -> u64 {
     }
     unsafe {
         write(LOGIN, 0);
+        write(POSITION, 0);
         write(COUNT, count);
         write(TURN, 0);
     }
@@ -216,12 +226,13 @@ fn key(at: u64, code: u64, value: u64) -> u64 {
                 101 => 5,  // Luma Code
                 115 => 19, // Save
                 108 if shift && crate::desktop::login::active() => crate::desktop::login::LOCK,
-                108 => 12, // Address bar
-                116 => 20, // New tab
-                119 => 23, // Close tab
-                102 => 6,  // Find
-                107 => 11, // Clear Zunder session cookies
-                112 => 16, // Luma Pulse
+                108 => 12,           // Address bar
+                116 => 20,           // New tab
+                119 => 23,           // Close tab
+                102 => 6,            // Find
+                107 => 11,           // Clear Zunder session cookies
+                112 if shift => 152, // Passkey manager (handled by EL1)
+                112 => 16,           // Luma Pulse
                 _ => 0,
             };
         }
@@ -330,10 +341,34 @@ fn decode(at: u64, raw: u64) -> u64 {
         } else if event == 1 && code == 0x110 && value <= 1 {
             write(at + LEFT, value);
             write(at + DIRTY, 1);
-        } else if event == 0 && code == 0 && read(at + DIRTY) != 0 {
-            // SYN_REPORT groups X, Y and the current button state.
-            write(at + DIRTY, 0);
-            return (1u64 << 63) | (read(at + LEFT) << 32) | (read(at + Y) << 16) | read(at + X);
+        } else if event == 2 && code == 8 && value != 0 {
+            // Both VirtIO tablets and mice use signed EV_REL / REL_WHEEL.
+            // Ignore REL_WHEEL_HI_RES to avoid counting the same detent twice.
+            let down = value >> 31;
+            let n = if down != 0 {
+                (1u64 << 32) - value
+            } else {
+                value
+            };
+            let ticks = if n > 4 { 4 } else { n };
+            write(at + WHEEL, ((1 + down) << 33) | (ticks << 35));
+        } else if event == 0 && code == 0 {
+            // Commit the final coordinates at SYN_REPORT. Never synthesize
+            // a button transition for wheel input, or scroll while dragging.
+            let pos = (1u64 << 63) | (read(at + Y) << 16) | read(at + X);
+            let held = read(at + LEFT);
+            let wheel = read(at + WHEEL);
+            write(at + WHEEL, 0);
+            if read(at + DIRTY) != 0 {
+                write(at + DIRTY, 0);
+                if wheel != 0 && held == 0 {
+                    write(at + EXTRA, pos | wheel);
+                }
+                return pos | (held << 32);
+            }
+            if wheel != 0 && held == 0 {
+                return pos | wheel;
+            }
         }
     }
     0
@@ -382,6 +417,29 @@ fn next(q: u64) -> u64 {
 /// 0 when idle, ASCII, F1–F12 (128–139), left/up/right/down (140–143).
 /// Bit 63 indicates pointer data. Bit 32 holds the left button, Y and X use 16 bits each.
 pub fn poll() -> u64 {
+    // Existing dialogs and account prompts must not interpret a wheel
+    // impulse as a release, a key or a reason to extend a timeout.
+    let mut n = 0u64;
+    while n < N {
+        let e = poll_ui();
+        if wheel(e) == 0 {
+            return e;
+        }
+        n = n + 1;
+    }
+    0
+}
+
+/// Only wheel-aware views opt in. 1 = up, 2 = down. Bits 35..37 hold 1..4 ticks.
+pub fn wheel(e: u64) -> u64 {
+    (e >> 33) & 3
+}
+
+pub fn ticks(e: u64) -> u64 {
+    (e >> 35) & 7
+}
+
+pub fn poll_ui() -> u64 {
     unsafe {
         let count = read(COUNT);
         let mut index = read(TURN);
@@ -391,6 +449,9 @@ pub fn poll() -> u64 {
             index = if index + 1 == count { 0 } else { index + 1 };
             if result != 0 {
                 write(TURN, index);
+                if result >> 63 != 0 {
+                    write(POSITION, result & 0x8000_0000_ffff_ffff);
+                }
                 return result;
             }
             left = left - 1;

@@ -81,7 +81,11 @@ pub(super) fn receive(ui: &App) {
     copy(d + 512, d, n);
     set(s + CURRENT, n);
     let size = assets::unpack(ui, ui.d + BODY);
-    set(s + SIZE, min(size, BODY_LIMIT));
+    if size == 0 && ui.a > 0 {
+        // None of a rejected expansion can enter saved tab state.
+        tabs::erase(ui.d + BODY, DOCUMENT_LIMIT);
+    }
+    set(s + SIZE, min(size, DOCUMENT_LIMIT));
     set(
         s + STATUS_CODE,
         if ui.b == 200 && ui.a > 0 && size == 0 {

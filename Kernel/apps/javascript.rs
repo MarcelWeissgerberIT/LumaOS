@@ -62,6 +62,13 @@ const FIND: u64 = 3;
 const FIND_INDEX: u64 = 4;
 const SOME: u64 = 5;
 const EVERY: u64 = 6;
+const REDUCE: u64 = 7;
+const FLAT_MAP: u64 = 8;
+const KEYS: u64 = 9;
+const VALUES: u64 = 10;
+const ENTRIES: u64 = 11;
+const FROM_ENTRIES: u64 = 12;
+const HAS_OWN: u64 = 13;
 fn text(p: u64, n: u64) -> u64 {
     STR | (n << 32) | p
 }
@@ -417,7 +424,7 @@ fn engine(ui: &App) -> Engine {
     let d = ui.d;
     Engine {
         d,
-        html_end: d + BODY + min(get(ui.s + SIZE), BODY_LIMIT),
+        html_end: d + BODY + min(get(ui.s + SIZE), DOCUMENT_LIMIT),
         scripts: assets::script_base(ui),
         scripts_end: assets::script_end(ui),
         p: 0,
@@ -530,3 +537,4 @@ const DEC: u64 = 270;
 const ARROW: u64 = 271;
 const OPTIONAL: u64 = 272;
 const COALESCE: u64 = 273;
+const SPREAD: u64 = 274;

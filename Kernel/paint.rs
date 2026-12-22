@@ -24,6 +24,38 @@ pub fn div(a: u64, b: u64) -> u64 {
     }
     v
 }
+// Only CPU 0 can change the active composition target, between frames.
+// The full-size target follows the 120 MiB staging area at 0xd1800000
+// and ends before the vault test area at 0xda000000. No EL0 mappings.
+const FULL_BUFFER: u64 = 0xd900_0000;
+const TARGET: u64 = 0xc300_d0a0;
+const THEME: u64 = TARGET + 8;
+struct Surface {
+    base: u64,
+    width: u64,
+    height: u64,
+}
+impl Surface {
+    fn at(&self, x: u64, y: u64) -> u64 {
+        self.base + (y * self.width + x) * 4
+    }
+}
+fn surface() -> Surface {
+    let size = unsafe { crate::memory::read(TARGET) };
+    if size == 0 {
+        Surface {
+            base: BACK,
+            width: WIDTH,
+            height: HEIGHT,
+        }
+    } else {
+        Surface {
+            base: FULL_BUFFER,
+            width: size >> 32,
+            height: size & 0xffff_ffff,
+        }
+    }
+}
 fn pix(x: u64, y: u64) -> u64 {
     (y * WIDTH + x) * 4
 }
@@ -65,10 +97,14 @@ fn sample(x: u64, y: u64) -> u64 {
     let row = if y >= 96 { 95 } else { y };
     GRID + (row * 170 + col) * 4
 }
+pub(crate) fn reset_target() {
+    unsafe { write(TARGET, 0) };
+}
 pub fn has_evening() -> bool {
     unsafe { crate::memory::read(0xc300d040) == 1 }
 }
 pub fn wallpaper(evening: bool) {
+    unsafe { write(THEME, if evening { 1 } else { 0 }) };
     let source = if evening && has_evening() {
         0xc5000000
     } else {
@@ -210,7 +246,8 @@ fn cutout(row: u64, h: u64, r: u64) -> u64 {
 // Small chrome controls sit on the current surface. Tint that surface
 // directly so the landscape never shines through an opaque window.
 pub fn lens(x: u64, y: u64, w: u64, h: u64, r: u64, tint: u64, alpha: u64) {
-    if x + w > WIDTH || y + h > HEIGHT || r == 0 || w < 2 * r || h < 2 * r {
+    let buf = surface();
+    if x + w > buf.width || y + h > buf.height || r == 0 || w < 2 * r || h < 2 * r {
         return;
     }
     let mut j = 0u64;
@@ -218,7 +255,7 @@ pub fn lens(x: u64, y: u64, w: u64, h: u64, r: u64, tint: u64, alpha: u64) {
         let row = if j < r { j } else { h - 1 - j };
         let light = div(26 * (h - j) * (h - j), h * h);
         let rim = if j < h >> 1 { 122 } else { 42 };
-        let mut p = BACK + pix(x, y + j);
+        let mut p = buf.at(x, y + j);
         let mut i = 0u64;
         while i < w {
             let col = if i < r { i } else { w - 1 - i };
@@ -242,6 +279,10 @@ pub fn lens(x: u64, y: u64, w: u64, h: u64, r: u64, tint: u64, alpha: u64) {
 }
 // The border follows the curve. A bright upper edge catches the light.
 pub fn glass(x: u64, y: u64, w: u64, h: u64, r: u64, c: u64, alpha: u64) {
+    if surface().base == FULL_BUFFER {
+        lens(x, y, w, h, r, c, alpha);
+        return;
+    }
     if x + w > WIDTH || y + h > HEIGHT || w < 2 * r || h < 2 * r {
         return;
     }
@@ -335,12 +376,13 @@ pub fn shadow(x: u64, y: u64, w: u64, h: u64, r: u64) {
     }
 }
 pub fn shade(x: u64, y: u64, w: u64, h: u64, c: u64, alpha: u64) {
-    if x + w > WIDTH || y + h > HEIGHT {
+    let buf = surface();
+    if x + w > buf.width || y + h > buf.height {
         return;
     }
     let mut row = 0u64;
     while row < h {
-        let mut p = BACK + pix(x, y + row);
+        let mut p = buf.at(x, y + row);
         let end = p + w * 4;
         while p < end {
             set(p, mix(rgb(p), c, alpha));
@@ -428,13 +470,44 @@ pub fn preview(x: u64, y: u64, w: u64, h: u64, blue: bool) {
         j = j + 1;
     }
 }
+pub fn begin_full() {
+    let frame = layout();
+    if surface().base != FULL_BUFFER {
+        let bytes = frame.width * frame.height * 4;
+        crate::ensure(bytes <= 16 * 1024 * 1024, 0x806);
+        unsafe { write(TARGET, (frame.width << 32) | frame.height) };
+        crate::pulse_ram::full_surface(bytes, true);
+    }
+    rect(0, 0, frame.width, frame.height, CARD);
+}
 pub fn begin() {
+    let prev = surface();
+    if prev.base == FULL_BUFFER {
+        // Also runs when a lock or credential dialog interrupts the page.
+        // Restore the outer margins before handing control to the dialog.
+        unsafe { write(TARGET, 0) };
+        let bytes = prev.width * prev.height * 4;
+        crate::vault::clear(FULL_BUFFER, bytes);
+        crate::pulse_ram::full_surface(bytes, false);
+        if prev.width != WIDTH || prev.height != HEIGHT {
+            wallpaper(unsafe { crate::memory::read(THEME) } != 0);
+        }
+    }
     copy(BACK, WALL, WIDTH * HEIGHT * 4);
 }
 pub fn present() {
     let frame = layout();
     let dst = SCREEN + (frame.top * frame.width + frame.left) * 4;
-    if frame.width == WIDTH {
+    if surface().base == FULL_BUFFER {
+        let bytes = frame.width * frame.height * 4;
+        let mut i = (bytes >> 5) << 5;
+        copy(SCREEN, FULL_BUFFER, i);
+        // Even dimensions do not imply a multiple of 32 bytes.
+        while i < bytes {
+            set(SCREEN + i, rgb(FULL_BUFFER + i));
+            i = i + 4;
+        }
+    } else if frame.width == WIDTH {
         copy(dst, BACK, WIDTH * HEIGHT * 4);
     } else {
         let mut y = 0u64;
@@ -448,15 +521,21 @@ pub fn present() {
     }
 }
 pub fn pointer(x: u64, y: u64, show: bool) {
+    let buf = surface();
     let frame = layout();
+    let origin = if buf.base == FULL_BUFFER {
+        SCREEN
+    } else {
+        SCREEN + (frame.top * frame.width + frame.left) * 4
+    };
     let mut j = 0u64;
-    while j < 21 && y + j < HEIGHT {
+    while j < 21 && y + j < buf.height {
         let mut i = 0u64;
-        while i < 16 && x + i < WIDTH {
-            let at = pix(x + i, y + j);
-            let dst = SCREEN + ((frame.top + y + j) * frame.width + frame.left + x + i) * 4;
+        while i < 16 && x + i < buf.width {
+            let at = buf.at(x + i, y + j);
+            let dst = origin + ((y + j) * frame.width + x + i) * 4;
             if !show {
-                set(dst, rgb(BACK + at));
+                set(dst, rgb(at));
             } else {
                 // Supersample the arrow outline to smooth diagonal edges.
                 let mut n = 0u64;
@@ -481,7 +560,7 @@ pub fn pointer(x: u64, y: u64, show: bool) {
                     set(
                         dst,
                         mix(
-                            rgb(BACK + at),
+                            rgb(at),
                             mix(0xffffff, 0x142534, div(inner * 256, outer)),
                             outer * 16,
                         ),
@@ -494,14 +573,15 @@ pub fn pointer(x: u64, y: u64, show: bool) {
     }
 }
 pub fn rect(x: u64, y: u64, w: u64, h: u64, c: u64) {
-    if x >= WIDTH || y >= HEIGHT {
+    let buf = surface();
+    if x >= buf.width || y >= buf.height {
         return;
     }
-    let end = if x + w > WIDTH { WIDTH } else { x + w };
+    let end = if x + w > buf.width { buf.width } else { x + w };
     let mut j = y;
-    while j < y + h && j < HEIGHT {
-        let mut at = BACK + pix(x, j);
-        let stop = BACK + pix(end, j);
+    while j < y + h && j < buf.height {
+        let mut at = buf.at(x, j);
+        let stop = buf.at(end, j);
         while at + 8 <= stop {
             unsafe {
                 write(at, c | (c << 32));
@@ -543,8 +623,9 @@ mod icons;
 mod typeface;
 
 fn blend(x: u64, y: u64, c: u64, a: u64) {
-    if x < WIDTH && y < HEIGHT && a != 0 {
-        let p = BACK + pix(x, y);
+    let buf = surface();
+    if x < buf.width && y < buf.height && a != 0 {
+        let p = buf.at(x, y);
         set(p, if a >= 255 { c } else { mix(rgb(p), c, a) });
     }
 }
@@ -818,14 +899,15 @@ pub fn bitmap(
     w: u64,
     h: u64,
 ) {
-    if x + w > WIDTH || y + h > HEIGHT {
+    let buf = surface();
+    if x + w > buf.width || y + h > buf.height {
         return;
     }
     let mut at = offset;
     let mut base = proc.page(first + (at >> 10));
     let mut j = 0u64;
     while j < h {
-        let mut dst = BACK + pix(x, y + j);
+        let mut dst = buf.at(x, y + j);
         let mut i = 0u64;
         while i < w {
             if at & 1023 == 0 {

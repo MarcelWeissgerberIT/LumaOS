@@ -1,6 +1,8 @@
 //! Read-only JSON values. Generation zero points at immutable local values.
 //! Other generations refer to the current validated Fetch response.
 use super::*;
+#[path = "collections.rs"]
+mod collections;
 #[path = "credentials.rs"]
 mod credentials;
 #[path = "serialize.rs"]
@@ -309,7 +311,7 @@ impl Engine {
     // The parser validated the array span. Keep one cursor across calls,
     // copying strings before any nested expression reuses JSON scratch.
     // map/filter share the literal stack with enclosing and nested arrays.
-    pub(super) fn array_apply(&mut self, v: u64, method: u64, f: u64) -> u64 {
+    pub(super) fn array_apply(&mut self, v: u64, method: u64, f: u64, mut total: u64) -> u64 {
         let mut r = self.container(v);
         r.take(91);
         r.skip();
@@ -320,22 +322,30 @@ impl Engine {
             if item == REJECTED {
                 return self.fail(ERROR);
             }
-            let value = self.invoke(f, item, index);
+            let value = if method != REDUCE {
+                self.invoke(f, item, index)
+            } else if total == UNSET {
+                item
+            } else {
+                self.invoke(f, total, item)
+            };
             if self.err != 0 || (value >= PROMISED && value < EVENT) {
                 return self.fail(ERROR);
             }
             let yes = values::truth(value);
-            if method == MAP || (method == FILTER && yes) {
-                if self.pairs >= 256 {
-                    return self.fail(SPACE);
-                }
-                if method == MAP && value == UNDEFINED {
+            if method == REDUCE {
+                total = value;
+            } else if method == MAP || method == FLAT_MAP {
+                if value == UNDEFINED {
                     return self.fail(ERROR);
                 }
-                let slot = self.d + PACK + self.pairs * 16;
-                set(slot, UNDEFINED);
-                set(slot + 8, if method == MAP { value } else { item });
-                self.pairs = self.pairs + 1;
+                if method == FLAT_MAP && self.array_value(value) {
+                    self.spread(value, false);
+                } else {
+                    self.push_pair(UNDEFINED, value);
+                }
+            } else if method == FILTER && yes {
+                self.push_pair(UNDEFINED, item);
             } else if method == FIND && yes {
                 return item;
             } else if method == FIND_INDEX && yes {
@@ -345,6 +355,9 @@ impl Engine {
             } else if method == EVERY && !yes {
                 return FALSE;
             }
+            if self.err != 0 {
+                return ZERO;
+            }
             index = index + 1;
             r.skip();
             if !r.take(44) {
@@ -353,7 +366,9 @@ impl Engine {
             r.skip();
         }
         match method {
-            MAP | FILTER => self.aggregate(first, false),
+            MAP | FILTER | FLAT_MAP => self.aggregate(first, false),
+            REDUCE if total == UNSET => self.fail(ERROR),
+            REDUCE => total,
             FIND => UNDEFINED,
             FIND_INDEX => ZERO - 1,
             SOME => FALSE,

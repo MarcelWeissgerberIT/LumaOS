@@ -122,6 +122,8 @@ These keys apply only during `pulse run` and require the host to forward them. B
 
 ## CPU measurements
 
+On QEMU with GICv3, the [worker cores](smp.rs) sleep between jobs. CPU 0 notifies them with a software-generated interrupt after publishing all three requests. GICv2 retains its event-based wait. To measure idle usage on the Mac separately from the guest counters, run `python3 -B test_accel.py --require-hvf --runs 5 --idle-seconds 10`. The [test](test_accel.py) measures the headless QEMU process, checks that a four-core model still responds after the idle interval and then opens Pulse. It uses no model download, user drive or external service. The numbers include emulator overhead and vary with the host.
+
 [CPU accounting](pulse_cpu.rs) uses the ARM generic counter. It takes a snapshot about once a second when CPU 0 has joined the other workers. The terminal prints the actual interval as `window_us`. A dash means the first interval is incomplete. A slow synchronous call can lengthen the sample. Percentages are rounded to tenths.
 
 - **CPU 0** measures elapsed ticks minus the kernel's timed idle and worker-wait intervals. **CPU 1–3** measure the time between taking a job and publishing completion. This includes kernel work such as database replay. Active polling consumes CPU time.
@@ -161,7 +163,7 @@ Look for the LumaFLY badge, open its highlighted Pulse button or enter `fly puls
 
 A **500 ms hardware timer deadline per desktop dispatch** bounds work in user mode. When a Notes, Files, System, Help, Zunder, Luma or LumaScript window exceeds this deadline, the [window manager](desktop/recovery.rs) asks the LumaFLY watcher whether it may restart the program. High CPU usage, a slow sample, a normal error and a trapped instruction do not authorize a restart.
 
-1. Before delivery, EL1 copies the window's private state to a single temporary area at `0xcd400000` (up to 2,256 KiB for Zunder). The checkpoint preserves tab contents, form fields, stylesheets, scripts and displayed pixels. It skips disposable network and decoder buffers. The app cannot access that area. The copy is scrubbed when the event finishes.
+1. Before delivery, EL1 copies the window's private state to a single temporary area at `0xcd200000` (5,372 KiB reserved for Zunder, with up to 5,360 KiB copied). The checkpoint preserves tab contents, form fields, stylesheets, scripts and displayed pixels. It skips disposable network and decoder buffers. The app cannot access that area. The copy is scrubbed when the event finishes.
 2. On timeout, the kernel discards any pending action, invalidates the old translations, scrubs and reuses the process's own frames, and builds a fresh address space, stack and register set. The process receives a new serial. It recovers the previous window state, including edits made before the failed event.
 3. Only a passive load, reply or view notification can be redelivered. The interrupted keystroke or click is dropped. A redraw under the normal deadline must succeed. The kernel ignores any action requested by the recovery calls.
 4. Two attempts are allowed per role in a rolling 60-second window. A third timeout in that window or a failed recovery blocks further automatic restarts for the role until reboot. Acknowledgment and toggling the watcher do not reset this limit. Pulse counts successful restarts, including manual restarts, as **+N** by the row when space permits. **Details** reports session totals.
@@ -173,6 +175,16 @@ Ten dedicated EL1 pages starting at `0xce010000` contain session counters and mo
 ## Deutsch
 
 **Strg+P** öffnet Luma Pulse als große Übersicht. Alternativ wählst du **F3 → Luma Pulse** oder tippst `pulse` in Luma. **↑ / ↓** wechselt die Seite, **F11** die Fenstergröße. Die sichtbare Ansicht aktualisiert sich etwa einmal pro Sekunde.
+
+### Leerlauf unter QEMU
+
+Bei GICv3 warten die drei [Nebenkerne](smp.rs) im Ruhezustand auf einen gemeinsamen Interrupt von CPU 0. Bei GICv2 bleibt das bisherige Warten auf ein Ereignis bestehen. Der [Leerlauftest](test_accel.py) misst die CPU-Zeit des QEMU-Prozesses auf macOS. Die Messung läuft ohne sichtbares Fenster, Benutzerlaufwerk oder Netzwerk. Sie erfasst auch Aufwand des Emulators. Pulse selbst misst die Arbeit im Gast.
+
+```sh
+python3 -B test_accel.py --require-hvf --runs 5 --idle-seconds 10
+```
+
+Nach jedem Messintervall erzeugt das Testmodell mit vier Kernen eine Antwort. Anschließend öffnet der Test Pulse und wechselt die Arbeitsfläche. Ein Wert von 100 Prozent entspricht einem ausgelasteten CPU-Kern des Macs.
 
 ### Ressourcen pro Prozess
 

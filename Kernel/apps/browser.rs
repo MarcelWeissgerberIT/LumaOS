@@ -1,4 +1,4 @@
-//! Zunder runs in EL0. Pages 32 through 95 hold the active document.
+//! Zunder runs in EL0. Pages 32 through 287 hold the active document.
 //! Visible lines store only offsets into that document.
 //! F7 enables classic scripts. F8 requests images on the same origin.
 use super::*;
@@ -43,8 +43,11 @@ const HISTORY: u64 = 72;
 const AHEAD: u64 = 160;
 const FUTURE: u64 = 168;
 const CARET: u64 = 216;
-const ROW_X: u64 = 512;
-const ROWS: u64 = 256;
+// Only the active document needs hit targets. Reserve 128 rows in
+// page 8 after the tab header, clear them on every layout. A 2912px
+// portrait scanout can show 112 rows, exceeding page 1's old 32 slots.
+const ROWS: u64 = 7 * 4096 + 512; // relative to ui.s (page 1)
+const ROW_X: u64 = ROWS + 128 * 8;
 const LINE_BUF: u64 = 1024;
 const TOP: u64 = 154;
 const STEP: u64 = 24;
@@ -249,7 +252,7 @@ impl Layout {
             } else {
                 WHITE
             };
-            let draws_text = get(ui.d + NPAINT) < MAX_CMDS;
+            let draws_text = get(ui.d + NPAINT) < ui.command_limit;
             if big && !found {
                 ui.words(HEADING, x, y + 3, ink, ui.s + LINE_BUF, n, 0);
             } else if !found
@@ -421,6 +424,11 @@ fn entity(p: u64, end: u64) -> u64 {
             117 => 252,
             _ => return 0,
         }
+    } else if eq(p + 1, n, ptr!(b"copy\0"))
+        || eq(p + 1, n, ptr!(b"#169\0"))
+        || eq(p + 1, n, ptr!(b"#xa9\0"))
+    {
+        169
     } else if eq(p + 1, n, ptr!(b"szlig\0")) {
         223
     } else if eq(p + 1, n, ptr!(b"amp\0")) {
@@ -449,7 +457,7 @@ fn layout(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
 }
 fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
     let body = ui.d + BODY;
-    let end = body + min(get(ui.s + SIZE), BODY_LIMIT);
+    let end = body + min(get(ui.s + SIZE), DOCUMENT_LIMIT);
     let mut p = body;
     let mut hide = 0u64;
     let local = get(ui.s + STATUS_CODE) == LOCAL_PAGE;
@@ -590,6 +598,12 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 assets::stylesheet(ui, attrs, stop, mode);
                 continue;
             }
+            if mode == 7 {
+                if !close {
+                    css::classes(body, attrs, stop);
+                }
+                continue;
+            }
             if mode == 4 {
                 if !close && eq(start, n, ptr!(b"img\0")) {
                     assets::discover(ui, 1, attrs, stop);
@@ -616,7 +630,8 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 if !close && eq(start, n, ptr!(b"img\0")) {
                     layout::unsupported(&line);
                     if mode != 5 && mode != 6 {
-                        assets::paint(ui, &mut line, attrs, stop);
+                        let style = css::leaf(ui, &line, start, n, attrs, stop);
+                        assets::paint(ui, &mut line, attrs, stop, style);
                     }
                     continue;
                 }
@@ -629,6 +644,10 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                 let pre = eq(start, n, ptr!(b"pre\0"));
                 let blockquote = eq(start, n, ptr!(b"blockquote\0"));
                 let rule = eq(start, n, ptr!(b"hr\0"));
+                let newline = eq(start, n, ptr!(b"br\0"));
+                if !close && (rule || newline) && forms::hidden_attribute(attrs, stop) {
+                    continue;
+                }
                 let block = link
                     || heading
                     || list
@@ -637,12 +656,15 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     || rule
                     || eq(start, n, ptr!(b"p\0"))
                     || eq(start, n, ptr!(b"div\0"))
+                    || eq(start, n, ptr!(b"center\0"))
                     || eq(start, n, ptr!(b"article\0"))
                     || eq(start, n, ptr!(b"tr\0"))
                     || eq(start, n, ptr!(b"section\0"))
                     || eq(start, n, ptr!(b"header\0"))
                     || eq(start, n, ptr!(b"footer\0"))
-                    || eq(start, n, ptr!(b"br\0"))
+                    || newline
+                    || eq(start, n, ptr!(b"select\0"))
+                    || eq(start, n, ptr!(b"option\0"))
                     || eq(start, n, ptr!(b"button\0"));
                 let old_depth = line.depth;
                 let mut next = line.style;
@@ -656,7 +678,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
                     && n > 0
                     && n <= 64
                     && !rule
-                    && !eq(start, n, ptr!(b"br\0"))
+                    && !newline
                     && !eq(start, n, ptr!(b"img\0"))
                     && !eq(start, n, ptr!(b"input\0"))
                     && !eq(start, n, ptr!(b"meta\0"))
@@ -736,7 +758,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
             }
             continue;
         }
-        if hide == 0 && mode != 2 && mode != 4 {
+        if hide == 0 && mode != 2 && mode != 4 && mode != 7 && form.option == 0 {
             let ch = next_text(p, end);
             c = ch.code;
             p = p + ch.len - 1;
@@ -746,6 +768,7 @@ fn walk(ui: &App, skip: u64, rows: u64, mode: u64) -> u64 {
         }
         p = p + 1;
     }
+    form.finish(ui, &line);
     line.flush(ui);
     line.row
 }
@@ -792,7 +815,7 @@ fn matches_network(ui: &App) -> bool {
 fn link(ui: &App, meta: u64) {
     let n = (meta >> 20) & 4095;
     let offset = meta & 0xfffff;
-    if n == 0 || n > URL_LIMIT || n + offset > get(ui.s + SIZE) || n + offset > BODY_LIMIT {
+    if n == 0 || n > URL_LIMIT || n + offset > get(ui.s + SIZE) || n + offset > DOCUMENT_LIMIT {
         return;
     }
     let src = ui.d + BODY + offset;
@@ -941,7 +964,15 @@ fn draw(ui: &App, rows: u64) {
                 10 => web::CHECK_CERTIFICATE.addr(),
                 11 => web::SECURE_CONNECTION_FAILED.addr(),
                 12 => web::ETHERNET_REQUIRED.addr(),
+                13 => web::REDIRECT_BLOCKED.addr(),
+                301 | 302 | 303 | 307 | 308 => web::REDIRECT_UNAVAILABLE.addr(),
+                200 if get(s + SIZE) > 0 => web::PAGE_NO_LAYOUT.addr(),
+                204 => web::PAGE_NO_CONTENT.addr(),
+                401 => web::PAGE_SIGN_IN.addr(),
+                403 => web::PAGE_DENIED.addr(),
                 404 => web::PAGE_NOT_FOUND.addr(),
+                429 => web::PAGE_RATE_LIMIT.addr(),
+                _ if code >= 500 && code <= 599 => web::PAGE_SERVICE_ERROR.addr(),
                 _ => web::NO_READABLE_CONTENT.addr(),
             },
         );
@@ -1015,6 +1046,22 @@ fn event(ui: &App) {
         }
     } else if ui.ev == DRAW {
         draw(ui, rows);
+    } else if ui.ev == WEB_SCROLL {
+        if get(s + EDIT) == 0
+            && !find::active(ui)
+            && !forms::focused(ui)
+            && !forms::reviewing(ui)
+            && !review::active(ui)
+            && !tabs::loading(ui)
+            && !start::visible(ui)
+        {
+            let step = 3 * min(ui.b, 4);
+            if ui.a == 1 {
+                set(s + SCROLL, off - min(step, off));
+            } else if ui.a == 2 {
+                set(s + SCROLL, min(off + step, get(s + LAST)));
+            }
+        }
     } else if forms::reviewing(ui) {
         forms::handle(ui, rows);
     } else if ui.key(11) || (clear_hit(ui) && !review::active(ui)) {

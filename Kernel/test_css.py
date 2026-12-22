@@ -65,8 +65,27 @@ SHEET = b""".before,.after { background: #cde1ef }
 """
 # The last 64 entries occupy a separate page. The 97th must be ignored.
 FULL = (b'<style>' + b'.other {background:#123}' * 95 +
-        b'p {background:#632eab} p {background:red!important}</style><p>Limit</p>')
+        b'p {background:#632eab} p {background:red!important}</style><div class=other></div><p>Limit</p>')
+# No author rule such as [hidden] supplies the browser default here.
+HIDDEN = b"""<div hidden="hidden">Inactive alert <span hidden>Reload</span></div>
+<div HiDdEn><p style="display:block!important">Inactive fallback</p></div>
+<section hidden=""><form><input name=q></form></section>
+<img hidden src="/unused"><hr hidden><p hidden="false">Boolean attribute</p>
+<p data-hidden aria-hidden="true" title="hidden" style="background:#5adcea">Visible</p>"""
+# Unused classes must not crowd a matching display rule out of the index.
+# A non-focusable, aria-hidden element is still visible without that rule.
+CHOICE = (b'<style>' + b'.absent {color:#333}' * 100 +
+          b""".later {display:none} .visible {display:none} .visible {display:block}</style>
+<form><input type=password tabindex=-1 aria-hidden=true class=later></form>
+<select style="background:#5adcea"><option>Wrong</option><option selected>A &amp; B</option>
+<option>Wrong again</option></select>
+<select><option disabled>Skip<option label="Second">Wrong</select>
+<p class=visible tabindex=-1 aria-hidden=true>Visible sibling</p>""")
+LABELS = b"""<p style="background:#5adcea">A &amp; B</p><p>Second</p><p>Visible sibling</p>"""
 REPLIES = {
+    '/choice': ('text/html', CHOICE),
+    '/labels': ('text/html', LABELS),
+    '/hidden': ('text/html', HIDDEN),
     '/style': ('text/html', PAGE),
     '/first.css': ('text/css; charset=UTF-8', SHEET),
     '/second.css': ('text/css', gzip.compress(b'.tone {background: #13579bff}')),
@@ -125,6 +144,18 @@ def check(vm, server):
     rows(vm, AFTER)
     require(server.paths == paths + ['/full'], 'Stylesheet repeated on tab restoration')
     print('ZUNDER CSS PASS | 96 rules, restored tab, no implicit stylesheet request')
+    load(vm, origin + '/hidden', 'BROWSER HTTP status=0xc8 ')
+    pixel(vm, '5adcea')
+    require(server.paths == paths + ['/full', '/hidden'], 'Unexpected resource request')
+    print('ZUNDER CSS PASS | HTML hidden attribute, inherited visibility, visible sibling')
+    load(vm, origin + '/labels', 'BROWSER HTTP status=0xc8 ')
+    pixel(vm, '5adcea')
+    expected = desktop.crop(desktop.capture(vm), 390, 249, 235, 96)
+    load(vm, origin + '/choice', 'BROWSER HTTP status=0xc8 ')
+    pixel(vm, '5adcea')
+    require(desktop.crop(desktop.capture(vm), 390, 249, 235, 96) == expected,
+            'Wrong select label or visibility')
+    print('ZUNDER CSS PASS | late display rule, aria-hidden, read-only select labels')
 
 
 if __name__ == '__main__':

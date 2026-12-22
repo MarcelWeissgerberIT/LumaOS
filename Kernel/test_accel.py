@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import statistics
 import subprocess
+import sys
 import tempfile
 import time
 from unittest.mock import patch
@@ -68,14 +69,31 @@ def selection():
     print('ACCEL SELECTION PASS | default TCG, auto probe, fallback, explicit errors')
 
 
-def desktop(mode, tmp):
+def idle_load(vm, seconds):
+    # The guest counts no work while waiting for a job. Detect host spin
+    # independently by sampling only this headless child's CPU time on macOS.
+    def sample():
+        value = subprocess.check_output(
+            ['/bin/ps', '-p', str(vm.proc.pid), '-o', 'time='], text=True).strip()
+        minutes, elapsed = value.split(':')
+        return time.monotonic(), int(minutes) * 60 + float(elapsed)
+
+    start, before = sample()
+    time.sleep(seconds)
+    stop, after = sample()
+    require(after >= before and vm.proc.poll() is None, 'Invalid QEMU CPU sample')
+    return 100 * (after - before) / (stop - start)
+
+
+def desktop(mode, tmp, idle_seconds=0):
     start = time.monotonic()
+    cores = 4 if idle_seconds else 0
     if mode == 'tcg-gic3':
         # Exercise the same GICv3 kernel path even on machines without HVF.
-        args = boot.machine() + boot.flag(0xc300d070, 3)
+        args = boot.machine(cores=cores) + boot.flag(0xc300d070, 3)
         args[args.index('-machine') + 1] = 'virt,gic-version=3'
     else:
-        args = boot.machine(accel=mode)
+        args = boot.machine(accel=mode, cores=cores)
     require(args[args.index('-accel') + 1].split(',')[0] == mode.split('-')[0], 'Wrong backend')
     args += ['-global', 'virtio-mmio.force-legacy=false', '-device', 'ramfb',
              '-device', 'virtio-keyboard-device', '-device', 'virtio-tablet-device']
@@ -96,18 +114,27 @@ def desktop(mode, tmp):
         model_us = int(timing[1], 16) * 1_000_000 / int(timing[2], 16)
         # Two distinct interactions after the CPU has entered its idle loop.
         time.sleep(.1)
+        load = idle_load(vm, idle_seconds) if idle_seconds else None
+        if idle_seconds:
+            vm.type('kernel')
+            vm.key('ret')
+            vm.wait('WM TEXT bytes=0x31', 5)
         vm.key('p', 'ctrl')
         vm.wait('WM PULSE')
         vm.key('f6')
         vm.wait('WM SPACE id=0x2')
-    return elapsed, model_us
+    return elapsed, model_us, load
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--require-hvf', action='store_true')
     parser.add_argument('--runs', type=int, default=1)
+    parser.add_argument('--idle-seconds', type=int, default=0,
+                        help='on macOS, measure QEMU host CPU use during desktop idle before wakeup')
     opts = parser.parse_args()
+    if opts.idle_seconds < 0 or (opts.idle_seconds and sys.platform != 'darwin'):
+        parser.error('--idle-seconds needs a positive duration and macOS')
     if opts.runs < 1:
         parser.error('--runs requires a positive count')
     selection()
@@ -122,13 +149,19 @@ def main():
     with tempfile.TemporaryDirectory() as folder:
         for _ in range(opts.runs):
             for mode in modes:
-                timings[mode].append(desktop(mode, Path(folder)))
+                timings[mode].append(desktop(mode, Path(folder), opts.idle_seconds))
     for mode, results in timings.items():
-        ms, us = zip(*results)
+        ms, us, loads = zip(*results)
         print(f'{mode} PASS | 4 cores, EL0 timer IRQs, IPC, LM, Pulse, workspace | '
               f'headless desktop, no assets or disk, readiness median {statistics.median(ms):.1f} ms '
               f'over {len(ms)} run(s), including backend selection | '
               f'4-core LumaLM self-test median {statistics.median(us):.1f} us')
+
+        if opts.idle_seconds:
+            load = statistics.median(loads)
+            print(f'{mode} IDLE | median {load:.2f}% of one host core over '
+                  f'{opts.runs} x {opts.idle_seconds}s, 4-core model response after wake')
+            require(load < 100, f'{mode} guest occupies at least one host core during idle')
 
 
 if __name__ == '__main__':

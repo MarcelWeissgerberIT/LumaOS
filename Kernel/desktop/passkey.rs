@@ -4,6 +4,11 @@ use super::*;
 use crate::memory::{put, read};
 use crate::{pulse, vault};
 
+#[path = "passkey_list.rs"]
+mod list;
+pub(crate) use self::list::{choose, unavailable};
+pub(super) use self::list::{hit, toolbar};
+
 const LEFT: u64 = 426;
 const W: u64 = 508;
 const Y: u64 = 491;
@@ -82,8 +87,9 @@ fn field(url: u64, len: u64, dst: u64, stage: u64, mut err: u64, deadline: u64) 
     vault::clear(dst, 16);
     let mut n = 0u64;
     let lock_at = pulse::now() + pulse::hz() * login::IDLE_SECONDS;
-    let mut x = 992u64;
-    let mut y = 566u64;
+    let pos = crate::display::last_cursor(false, 992, 566);
+    let mut x = pos.x;
+    let mut y = pos.y;
     let mut held = false;
     let mut dirty = true;
     loop {

@@ -36,7 +36,7 @@ pub fn check_policy() {
         sample(unsafe { read(START) } + 1000, used);
         opt::sample(16384);
     }
-    pulse::created(10, 820, 1);
+    pulse::created(10, 1590, 1);
     clear(10, 1000);
     let mut i = 0u64;
     while i < 3 {
@@ -57,10 +57,16 @@ pub fn check_policy() {
     window(650, io::RX, 8 << 20, 0, 0);
     ensure(opt::reason() == 3 && opt::target() == 10, 0xdf0);
     pulse::released(10);
-    pulse::created(10, 820, 1);
+    pulse::created(10, 1590, 1);
     ensure(opt::target() == 0, 0xdf1);
     window(850, io::RX, 0, 850, 0);
     ensure(opt::reason() == 1 && opt::target() == 10, 0xdf2);
+    window(850, io::RX, 0, 850, 900000);
+    // A full browser is above 4 MiB. A smaller replacement just below
+    // the same threshold must not inherit that attribution.
+    ensure(opt::reason() == 2 && opt::target() == 10, 0xdf6);
+    pulse::released(10);
+    pulse::created(10, 1023, 1);
     window(850, io::RX, 0, 850, 900000);
     ensure(opt::reason() == 2 && opt::target() == 0, 0xdf3);
     window(0, io::RX, 0, 0, 800000);

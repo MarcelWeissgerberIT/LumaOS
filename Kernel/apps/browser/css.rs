@@ -23,7 +23,7 @@ const VIEW: u64 = 0xffffffff00000000;
 pub(super) const FG: u64 = 1u64 << 48;
 pub(super) const BG: u64 = 1u64 << 49;
 const ALIGN: u64 = 3u64 << 50;
-const CENTER: u64 = 1u64 << 50;
+pub(super) const CENTER: u64 = 1u64 << 50;
 const RIGHT: u64 = 2u64 << 50;
 pub(super) const UNDER: u64 = 1u64 << 52;
 pub(super) const HIDDEN: u64 = 1u64 << 53;
@@ -215,7 +215,12 @@ pub(super) fn prepare(ui: &App) {
     set(ui.d + CACHE + 8, 0);
     layout::reset(ui);
     tabs::reset_title(ui);
+    // Discard impossible class selectors before spending the 96-rule budget.
+    walk(ui, 0, 0, 7);
     layout(ui, 0, 0, 2);
+}
+pub(super) fn classes(body: u64, attrs: u64, end: u64) {
+    selectors::index(body, 0, attrs, end);
 }
 pub(super) fn sheet(ui: &App, p: u64, end: u64) {
     rules(ui, p, end, VIEW, 0);
@@ -293,6 +298,17 @@ fn insert(ui: &App, key: u64, end: u64, view: u64) {
     put(order + j, count);
     set(ui.d + CACHE, count + 1);
 }
+pub(super) fn alignment(style: u64) -> u64 {
+    style & ALIGN
+}
+// Replaced elements participate in the cascade but cannot become ancestors.
+pub(super) fn leaf(ui: &App, line: &Layout, tag: u64, n: u64, attrs: u64, end: u64) -> u64 {
+    if line.depth >= 24 {
+        return line.style;
+    }
+    push(ui, line.depth, tag, n, line.style);
+    apply(ui, tag, n, attrs, end, line.style, line.depth + 1)
+}
 pub(super) fn left(ui: &App, style: u64, pixels: u64) -> u64 {
     let indent = if style & BAR != 0 { 16u64 } else { 0 };
     match style & ALIGN {
@@ -326,6 +342,29 @@ pub(super) fn apply(
         style = style | UNDER;
     }
     let body = ui.d + BODY;
+    // HTML presentational hints precede author rules, including inline styles.
+    // The presence of hidden counts even without a value. A descendant
+    // cannot undo the display state inherited from a hidden ancestor.
+    if forms::hidden_attribute(attrs, end) {
+        style = style | HIDDEN;
+    }
+    if eq(tag, n, ptr!(b"center\0")) {
+        style = (style & (ALL - ALIGN)) | CENTER;
+    } else if eq(tag, n, ptr!(b"div\0"))
+        || eq(tag, n, ptr!(b"td\0"))
+        || eq(tag, n, ptr!(b"th\0"))
+        || eq(tag, n, ptr!(b"p\0"))
+    {
+        let span = attr(body, attrs, end, ptr!(b"align\0"));
+        let p = body + (span & 0xfffff);
+        if eq(p, span >> 20, ptr!(b"center\0")) {
+            style = (style & (ALL - ALIGN)) | CENTER;
+        } else if eq(p, span >> 20, ptr!(b"right\0")) {
+            style = (style & (ALL - ALIGN)) | RIGHT;
+        } else if eq(p, span >> 20, ptr!(b"left\0")) {
+            style = style & (ALL - ALIGN);
+        }
+    }
     let count = get(ui.d + CACHE);
     let mut important = 0u64;
     if count > 0 {

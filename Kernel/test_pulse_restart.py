@@ -78,7 +78,9 @@ def build(tree):
             crate::ensure(current.serial != prev.serial && current.starts == prev.starts + 1
                 && current.frames == prev.frames && current.frames != 0, 0xd80);
 ''')
-    scrub = 'vault::clear(CHECKPOINT, pages * PAGE);'
+    scrub = '''        clear_page(CHECKPOINT + i * PAGE);
+        i = i + 1;
+    }'''
     replace_once(recovery, scrub, scrub + '''
         let mut i = 0u64;
         while i < pages {

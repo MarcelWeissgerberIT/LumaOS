@@ -122,5 +122,13 @@
   "AUTH_CREATE": "Create key",
   "AUTH_SIGN_IN": "Sign in",
   "AUTH_LOCAL": "Bound to this LumaOS drive. No PIN or biometrics.",
-  "AUTH_UNKNOWN": "A PIN may be required for keys on this drive."
+  "AUTH_UNKNOWN": "A PIN may be required for keys on this drive.",
+  "REDIRECT_BLOCKED": "Redirect blocked. Check the destination.",
+  "REDIRECT_UNAVAILABLE": "Cannot follow this redirect.",
+  "PAGE_NO_LAYOUT": "Zunder could not display the downloaded page.",
+  "PAGE_NO_CONTENT": "The server returned no content.",
+  "PAGE_SIGN_IN": "Sign in to access this page.",
+  "PAGE_DENIED": "The server denied access.",
+  "PAGE_RATE_LIMIT": "Too many requests. Try again later.",
+  "PAGE_SERVICE_ERROR": "Server error. Try again later."
 }

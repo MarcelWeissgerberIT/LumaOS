@@ -91,6 +91,10 @@ class Site(BaseHTTPRequestHandler):
             content, data = b'image/png', CHART[:-1]
         elif self.path == '/link':
             data = LINK
+        elif self.path == '/last':
+            # Exercise the high bits of the CSS and link source offsets.
+            data = b'<!--' + b'z'*(1048576 - 7 - len(LINK)) + b'-->' + LINK
+            encoding = 'gzip'
         elif self.path == '/slow':
             data = b'<img src="/wait"><img src="/cancelled">'
         elif self.path == '/wait':
@@ -98,7 +102,7 @@ class Site(BaseHTTPRequestHandler):
             self.server.release.wait(10)
             content, data = b'image/png', CHART
         elif self.path in ('/crc', '/huge'):
-            data, encoding = DOCUMENT + (b'x'*150000 if self.path == '/huge' else b''), 'gzip'
+            data, encoding = DOCUMENT + (b'x'*(1048577 - len(DOCUMENT)) if self.path == '/huge' else b''), 'gzip'
         self.send_response(code)
         self.send_header('Content-Type', content.decode())
         if encoding:
@@ -171,11 +175,12 @@ def check(vm, server, screens):
     pixels(vm, 398, 296, '102030')
     print('ZUNDER FORMAT PASS | static GIF palette, bottom-up BMP, scaled pixels')
 
-    load(vm, origin + '/link', ok)
-    pixels(vm, 700, 254, '9cd5fa')
-    vm.click(407, 260)
-    event(lambda: vm.key('ret'), ok)
-    require(server.urls[-1] == '/finish', 'Late link offset')
+    for path in ('/link', '/last'):
+        load(vm, origin + path, ok)
+        pixels(vm, 700, 254, '9cd5fa')
+        vm.click(407, 260)
+        event(lambda: vm.key('ret'), ok)
+        require(server.urls[-1] == '/finish', 'Late link offset')
     for case in ('crc', 'huge'):
         load(vm, origin + '/' + case, ok)
         count = len(server.urls)

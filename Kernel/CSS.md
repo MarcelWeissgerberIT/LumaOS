@@ -1,4 +1,4 @@
-# CSS in Zunder 0.10.8
+# CSS in Zunder 0.10.9
 
 Mit Flexbox und Grid lassen sich Textkarten und Links nebeneinander anordnen. Zunder misst die Textbreite, bricht den Inhalt in den zugeteilten Spalten um und berechnet daraus die Höhe jeder Reihe. Schon ein lokales HTML-Dokument kann eingebettete Regeln und Inline-Stile verwenden.
 
@@ -62,6 +62,12 @@ Die Anordnung gilt für direkte Kindelemente einer Layoutgruppe. Darin kann Text
 
 Auf einer geladenen Webseite fordert **Strg+S** bis zu vier über `<link rel="stylesheet">` referenzierte Stylesheets derselben Herkunft an. Pro Tab sind insgesamt 32 KiB für den entpackten CSS-Text reserviert. Zugelassen sind `text/css` und Link-Medien ohne Einschränkung oder mit `screen` bzw. `all`. Für die Kaskade zählt die Position des Links im Dokument. Beim Zurückwechseln in einen geöffneten Tab verwendet Zunder die geladenen Daten erneut. CSS selbst löst keine weiteren Netzabrufe aus. `@import`, externe Schriften und Hintergrundbilder bleiben unberücksichtigt.
 
+## Ausrichtung von Bildern und Formularen
+
+Im Zeilenlayout gilt `text-align` auch für [Formularfelder und Schaltflächen](Forms.md) sowie für [Bilder](Image.md) und ihre Platzhalter. Für eine mittig angeordnete Suche genügt `<form style="text-align: center">`. Zunder übernimmt außerdem die Ausrichtung aus `<center>` und aus `align="left"`, `align="center"` oder `align="right"` an `div`, `p`, `td` und `th`. CSS-Regeln können diese Vorgaben überschreiben.
+
+Ein Klick auf den Bildplatzhalter oder **F8** fordert die zugelassenen Bilder der Seite an. Die Neuanordnung beim Ändern der Fenstergröße arbeitet mit den bereits geladenen Daten.
+
 ## Selektoren und Text
 
 | Bereich | Unterstützt |
@@ -73,7 +79,7 @@ Auf einer geladenen Webseite fordert **Strg+S** bis zu vier über `<link rel="st
 | Text | Links, mittig oder rechts, Unterstreichung, normale oder fette Schrift ab Gewicht 600, normaler oder vorformatierter Leerraum. `b`, `strong`, `u` und `pre` erhalten passende Vorgaben. |
 | Medien | `screen`, `all`, `min-width` und `max-width` mit ganzen Pixelzahlen, verknüpft durch `and`. Bis zu drei verschachtelte Medienblöcke. |
 
-Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
+Die Auswertung erfolgt im Rust-Code der Browser-App in EL0. Acht zusätzliche Seiten mit insgesamt 32 KiB halten Größenangaben, bis zu 192 Einträge für Layoutgruppen und Karten zusammen sowie die sichtbaren Klickbereiche. Beim Dokument- oder Tabwechsel wird dieser Speicher neu aufgebaut. Zwei getrennte Speicherseiten enthalten den Index, die Regelwerte und bis zu 24 offene Elemente. Ein Vorlauf markiert verwendete Klassen in 16 KiB des vorübergehend freien Layoutspeichers. Regeln für eindeutig fehlende Klassen belegen keinen Platz im Index. Bei einer Hash-Kollision prüft Zunder den vollständigen Selektor. Maximal 96 unterstützte Selektoren mit jeweils bis zu 160 Byte und sechs Teilselektoren gelangen in den Index. Zunder sortiert sie beim Einlesen stabil nach Spezifität. Beim Zeichnen vergleicht es Kandidaten mit den noch offenen Elementen. Klassen und IDs unterscheiden Groß- und Kleinschreibung. Tag- und Attributnamen werden im ASCII-Bereich unabhängig davon verglichen.
 
 Zunder implementiert einen Ausschnitt von CSS. Unterschiedlich gestaltete Textteile können einen Zeilenwechsel auslösen. `display: none` blendet Text aus. Ein vollständiges Boxmodell, frei positionierbare Rasterzellen, dynamische Pseudoklassen, Geschwisterselektoren, allgemeine Variablenvererbung, Transparenz und Animationen fehlen. Formularfelder, Bilder und große Überschriften haben eigene Zeichenwege. Das Verbergen von Text ist keine Zugriffskontrolle.
 
@@ -84,8 +90,9 @@ Nach dem Kernel-Build im Verzeichnis `Kernel` starten.
 ~~~sh
 python3 -Bu test_css.py
 python3 -Bu test_layout.py
+python3 -Bu test_forms.py
 ~~~
 
-Beide Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, das Regellimit, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
+Die drei Tests starten jeweils einen ARM64-Gast mit temporärem Laufwerk und lokalem HTTP-Dienst. Sie prüfen die gezeichneten Pixel, die Reihenfolge externer Stile, gzip, abgewiesene MIME-Typen, das Regellimit, die Spaltenbreiten und Zeilenabstände, die Linkziele nach einem Tabwechsel und die Neuanordnung beim Verkleinern des Fensters. Mit `python3 -Bu test_layout.py --screen layout.ppm` lässt sich das Beispiel als unveränderter Gastbildschirm speichern. Die Tests benötigen kein Konto und keine öffentliche Website.
 
 Zur Einordnung dienen die W3C-Spezifikationen zu [Selektoren](https://www.w3.org/TR/selectors-4/), [Kaskade](https://www.w3.org/TR/css-cascade-5/), [Farben](https://www.w3.org/TR/css-color-4/) und [Medienabfragen](https://www.w3.org/TR/mediaqueries-4/).

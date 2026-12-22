@@ -208,19 +208,20 @@ class WorkspaceTest(unittest.TestCase):
                  ['ask', '--online'], ['login'])
         with patch.object(ws, 'Tree') as create:
             for args in cases:
-                opts = codex.options().parse_args([*args, '--project', 'test'])
+                opts = codex.options().parse_args([*args, '--project', 'test', '--language', 'en'])
                 with self.assertRaises(ValueError):
                     codex.start(opts, disk=Mock())
             create.assert_not_called()
 
     def agent(self, allowed, status, invoke=True):
-        opts = codex.options().parse_args(['agent', '--online', '--project', 'test', '--write', 'b/x.txt'])
+        opts = codex.options().parse_args(['agent', '--online', '--project', 'test', '--write', 'b/x.txt', '--language', 'de'])
         project = Mock()
         project.execute.return_value = (0, 'OK')
         project.review.return_value = 1
         display = Mock()
 
-        def run(disk, password, mode, action, command, online, results, tools):
+        def run(disk, password, mode, action, command, online, results, tools, language):
+            self.assertEqual(language, 'de')
             self.assertEqual((mode, command), codex.COMMANDS['agent'])
             self.assertEqual((action, online), ('agent', True))
             self.assertNotIn(b'Lesen', results.question)
@@ -248,7 +249,7 @@ class WorkspaceTest(unittest.TestCase):
         approve.assert_not_called()
 
     def test_local_shell_never_starts_model(self):
-        opts = codex.options().parse_args(['shell', '--project', 'test', '--write', 'b/x.txt'])
+        opts = codex.options().parse_args(['shell', '--project', 'test', '--write', 'b/x.txt', '--language', 'de'])
         project = Mock()
         project.execute.return_value = (0, 'Text\n')
         lines = Mock(side_effect=['', 'cat a/x.txt', 'exit'])

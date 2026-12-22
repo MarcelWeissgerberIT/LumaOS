@@ -118,7 +118,11 @@ impl Engine {
                     self.fail(ERROR);
                     return;
                 }
-                self.tok = if c == 61 && b == 61 {
+                self.tok = if c == 46 && b == 46 && self.p + 1 < self.end && byte(self.p + 1) == 46
+                {
+                    self.p = self.p + 1;
+                    SPREAD
+                } else if c == 61 && b == 61 {
                     EQ
                 } else if c == 33 && b == 61 {
                     NE
@@ -197,6 +201,7 @@ impl Engine {
             && !self.word(ptr!(b"fetch\0"))
             && !self.word(ptr!(b"JSON\0"))
             && !self.word(ptr!(b"Array\0"))
+            && !self.word(ptr!(b"Object\0"))
             && !self.word(ptr!(b"navigator\0"))
             && !self.word(ptr!(b"PublicKeyCredential\0"))
             && !self.word(ptr!(b"return\0"))
@@ -243,7 +248,19 @@ impl Engine {
         let first = self.pairs;
         self.next();
         let close = if object { 125u64 } else { 93u64 };
+        let mut merge = false;
         while self.err == 0 && self.tok != close {
+            if self.eat(SPREAD) {
+                let v = self.expr(depth + 1, 1, run);
+                if run && self.err == 0 {
+                    self.spread(v, object);
+                    merge = object;
+                }
+                if !self.eat(44) {
+                    break;
+                }
+                continue;
+            }
             let mut key = UNDEFINED;
             let mut value = UNDEFINED;
             let mut shorthand = false;
@@ -277,19 +294,16 @@ impl Engine {
                 value = self.expr(depth + 1, 1, run);
             }
             if run && self.err == 0 {
-                if self.pairs >= 256 {
-                    return self.fail(SPACE);
-                }
-                let slot = self.d + PACK + self.pairs * 16;
-                set(slot, key);
-                set(slot + 8, value);
-                self.pairs = self.pairs + 1;
+                self.push_pair(key, value);
             }
             if !self.eat(44) {
                 break;
             }
         }
         self.need(close);
+        if merge && self.err == 0 {
+            self.order_keys(first);
+        }
         let value = if run && self.err == 0 {
             self.aggregate(first, object)
         } else {
@@ -354,6 +368,32 @@ impl Engine {
             self.need(41);
             if run && self.err == 0 && !self.credential_options(v, op, 0) {
                 return self.fail(ERROR);
+            }
+        } else if self.named(ptr!(b"Object\0")) {
+            self.need(46);
+            let method = if self.named(ptr!(b"keys\0")) {
+                KEYS
+            } else if self.named(ptr!(b"values\0")) {
+                VALUES
+            } else if self.named(ptr!(b"entries\0")) {
+                ENTRIES
+            } else if self.named(ptr!(b"fromEntries\0")) {
+                FROM_ENTRIES
+            } else if self.named(ptr!(b"hasOwn\0")) {
+                HAS_OWN
+            } else {
+                return self.fail(ERROR);
+            };
+            self.need(40);
+            let arg = self.expr(depth + 1, 1, run);
+            let mut key = UNDEFINED;
+            if method == HAS_OWN {
+                self.need(44);
+                key = self.expr(depth + 1, 1, run);
+            }
+            self.need(41);
+            if run && self.err == 0 {
+                v = self.object_method(arg, method, key);
             }
         } else if self.named(ptr!(b"Array\0")) {
             self.need(46);
@@ -515,12 +555,21 @@ impl Engine {
             SOME
         } else if self.named(ptr!(b"every\0")) {
             EVERY
+        } else if self.named(ptr!(b"reduce\0")) {
+            REDUCE
+        } else if self.named(ptr!(b"flatMap\0")) {
+            FLAT_MAP
         } else {
             0
         };
         if method != 0 {
             self.need(40);
             let f = self.array_callback(depth, run);
+            let initial = if method == REDUCE && self.eat(44) {
+                self.reduce_initial(f, depth, run)
+            } else {
+                UNSET
+            };
             self.need(41);
             if !run || self.err != 0 {
                 return ZERO;
@@ -531,7 +580,7 @@ impl Engine {
             let first = self.pairs;
             let outer = self.iterating;
             self.iterating = true;
-            let value = self.array_apply(v, method, f);
+            let value = self.array_apply(v, method, f, initial);
             self.iterating = outer;
             self.pairs = first;
             return value;

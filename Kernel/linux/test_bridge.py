@@ -201,14 +201,15 @@ class BridgeTest(unittest.TestCase):
                    ['start', '--write', 'dummy.txt'], ['login', '--write', 'dummy.txt'],
                    ['device', '--online', '--write', 'dummy.txt'])
         for args in actions:
-            opts = codex.options().parse_args(args)
+            # A mock disk has no filesystem-backed language preference.
+            opts = codex.options().parse_args([*args, '--language', 'en'])
             with self.subTest(args=args), self.assertRaises(ValueError):
                 codex.start(opts, disk=disk, prompt=self.prompt, terminal=Screen)
         disk.exists.assert_not_called()
         self.prompt.assert_not_called()
 
     def test_refuse_new_or_missing_volume(self):
-        opts = codex.options().parse_args(['login'])
+        opts = codex.options().parse_args(['login', '--language', 'en'])
         disk = Mock()
         disk.exists.return_value = False
         with patch.object(codex.launch, 'volume') as volume, patch.object(codex.boot, 'machine') as vm:

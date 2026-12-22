@@ -1,4 +1,4 @@
-# Zunder · Der Browser in LumaOS 0.10.8
+# Zunder · Der Browser in LumaOS 0.10.9
 
 [Deutsch](#deutsch) · [English](#english) · [CSS](CSS.md) · [Bilder](Image.md) · [Formulare](Forms.md) · [Sitzungen](Sessions.md) · [OAuth](OAuth.md) · [WebAuthn](WebAuthn.md) · [JavaScript](JavaScript.md)
 
@@ -6,7 +6,7 @@
 
 Drücke **F9** oder wähle **Zunder** in der unteren App-Leiste. Über die App-Suche geht es mit **Strg+Leertaste**, `zu` und **Enter**. In Luma kannst du auch `oeffne Zunder` eingeben.
 
-In der **Mac-App 0.10.8** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
+In der **Mac-App 0.10.9** wählst du unten rechts **Internet aktivieren**. Gib etwa `example.org` ein und bestätige mit **Enter**. Eine vorher eingegebene Adresse musst du danach noch einmal bestätigen. **Internet trennen** bricht alle laufenden Abrufe ab. Die Freigabe endet beim Ausschalten der VM. Die Prüfung auf Systemupdates im Mac-Starter hat eine eigene Einstellung.
 
 ![Zunder vor der Freigabe des Gastnetzes](../Desktop/Zunder-start.png)
 
@@ -37,6 +37,12 @@ Auch die Tastenkürzel unter den Karten lassen sich anklicken. Mit **Strg+L** ma
 | HTTP | Nach der Freigabe ausdrücklich `http://` voranstellen. HTTP überträgt den Inhalt im Klartext. Das externe [ESP-AT-Modul](wifi/README.md) unterstützt ausschließlich HTTP. |
 | HTTPS | Eine Domain mit Punkt oder eine vollständige Adresse eingeben. Die [HTTPS-Anleitung](HTTPS.md) beschreibt das TLS-1.3-Profil, die [Stammzertifikate](net/Roots.md) und die alternative Bindung an einzelne Server. |
 
+## Vollbild und Lesebereich
+
+**Vollbild** in der Titelleiste oder **F11** blendet Leiste und Dock aus. Die Seite erhält die gesamte in QEMU verfügbare Fläche bis zum Bildrand. Die Adresszeile, der Verbindungsstatus und die Systemdialoge bleiben erreichbar. Mit **Fenster** oder nochmals **F11** erhältst du Größe und Position von vorher zurück. Ein App- oder Arbeitsflächenwechsel beendet das Vollbild. Bei einer Sperre blendet LumaOS den Browser aus und zeigt ihn nach dem Entsperren wieder an. Die Vergrößern-Schaltfläche daneben lässt Leiste und Dock sichtbar.
+
+Für den Desktop im Vollbild muss QEMU die Größe beim Start kennen. Die [Mac-App](macos/README.md#deutsch) ermittelt sie automatisch. Starte LumaOS nach dem Wechsel auf einen anderen Bildschirm neu.
+
 ## Tabs, Eingabe und Suche
 
 Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel wechselt zwischen ihnen. Jeder Tab behält sein Dokument, Stylesheets, Bilder, GET-Eingaben, Skriptzustand, Scrollposition und Verlauf. Beim Tabwechsel löscht Zunder die POST-Eingaben. Alle Tabs teilen sich den Cookie-Speicher. Beim Wechsel wird keine Seite erneut abgerufen.
@@ -48,7 +54,7 @@ Bis zu **drei Tabs** können gleichzeitig offen sein. Ein Klick auf den Titel we
 | Neue Adresse | Direkt tippen oder **Strg+L** drücken, um die bisherige Adresse zu markieren. |
 | Adresse bearbeiten | In die Adresszeile klicken. Mit den Pfeiltasten nach links und rechts den Cursor bewegen. Rücktaste löscht links, Entf rechts vom Cursor. |
 | Öffnen oder neu laden | **Enter** oder **Los** bestätigt das Ziel. Bei einer bereits geöffneten Webadresse löst Enter einen erneuten Abruf aus. |
-| Scrollen | Pfeil nach oben oder unten drücken oder die gewünschte Stelle am rechten Scrollbalken anklicken. |
+| Scrollen | Mausrad über der Seite, Pfeiltasten oder Klick auf die gewünschte Stelle am rechten Scrollbalken. Ein Radschritt bewegt drei Zeilen. Trackpads funktionieren, wenn QEMU vertikale Radimpulse überträgt. |
 | Im Dokument suchen | **Suche** oder **Strg+F**. Enter und Pfeil nach unten zeigen die nächste passende Zeile, Pfeil nach oben die vorherige. Mit **x** oder erneutem **Strg+F** die Suche schließen. |
 
 Die [Textsuche](apps/browser/find.rs) vergleicht bis zu 48 ASCII-Zeichen ohne Beachtung der Großschreibung. Sie durchsucht auch dynamisch eingefügten Text. Sie zählt treffende Zeilen und hebt jeweils das erste Vorkommen pro Zeile hervor. Über Zeilenumbrüche hinweg findet sie keine Treffer. Beim Vergrößern des Fensters berechnet Zunder den Umbruch neu.
@@ -70,14 +76,15 @@ Unter [Netzwerk](Netzwerk.md) stehen die Startbefehle und ein Beispielserver fü
 Ein Klick auf einen internen Link öffnet die Anleitung sofort. Ein externes Ziel erscheint zunächst zur Prüfung. Ein Klick in die Adresszeile oder die Rücktaste verwirft die Vorschau. Lange Ziele zeigt Zunder über dem Dokument an. Falls das Ziel nicht vollständig in die Vorschau passt, vor dem Bestätigen das Fenster vergrößern. Auch ein Link in einer lokalen Datei löst erst mit **Enter** oder **Los** einen Netzabruf aus.
 
 - Einfache relative Weblinks behalten Protokoll, Host und Port der geladenen Seite bei. Unterstützt sind Pfade ab dem aktuellen Verzeichnis und ab dem Serverstamm. Ein Link aus einer lokalen Datei ins Netz braucht eine vollständige Adresse.
-- Bei einer absoluten Adresse vor dem Bestätigen das Protokoll prüfen. Ein ausdrücklich gewählter `http://`-Link bleibt auch nach einer HTTPS-Seite unverschlüsselt. Bei einem TLS-Fehler gibt es keinen automatischen Wechsel auf HTTP. Bei GET folgt Zunder keiner Weiterleitung. Für einen bestätigten HTTPS-POST gibt es eine [eng begrenzte Ausnahme](#anmeldung-und-sitzungen).
+- Bei einer absoluten Adresse vor dem Bestätigen das Protokoll prüfen. Ein ausdrücklich gewählter `http://`-Link bleibt auch nach einer HTTPS-Seite unverschlüsselt. Bei einem TLS-Fehler gibt es keinen automatischen Wechsel auf HTTP. Bei einem **HTTPS-GET für ein Dokument** folgt Zunder bis zu fünf Weiterleitungen mit Status 301, 302, 303, 307 oder 308. Er prüft das Zertifikat für jede neue Verbindung und zeigt am Ende die Zieladresse. Schleifen, unzulässige Ziele und ein Wechsel von HTTPS auf HTTP brechen den Abruf ab.
+- Führt eine Weiterleitung zu einer anderen Herkunft mit Abfrageparametern, muss sie die gesonderte [OAuth-Prüfung](OAuth.md) bestehen. Für [POST-Formulare](#anmeldung-und-sitzungen) gilt eine eigene Regel. Bei Fetch, Bildern, Skripten und Stylesheets folgt Zunder keiner Weiterleitung.
 - **<** und **>** führen zurück und vor. Außerhalb der Adresseingabe und der Suche funktionieren dafür auch die Pfeiltasten nach links und rechts. Für HTTP und HTTPS ist wieder eine Bestätigung erforderlich. Der [Verlauf](apps/browser/controls.rs) speichert im Arbeitsspeicher bis zu fünf Adressen pro Richtung und Tab. Lokale Dateien erneut über **F4** öffnen.
 
 Die Fußzeile zeigt die Herkunft der geöffneten Seite. Erst **HTTPS / Zertifikat geprüft** bestätigt eine vom Kernel über eine unterstützte Zertifikatskette oder ein vorgegebenes Serverzertifikat geprüfte Verbindung. Eine eingetippte HTTPS-Adresse allein bestätigt noch keine Verbindung. Die Prüfung gilt für den Transport. Der Inhalt kann trotzdem irreführend sein.
 
 ## HTML und CSS
 
-Der [HTML-Parser](apps/browser.rs) unterstützt Überschriften, Absätze, einfache Listen, Zitate, vorformatierten Text, Trennlinien, ausgewählte HTML-Zeichenreferenzen und Links. Zunder liest UTF-8 und zeigt die im Desktop enthaltenen lateinischen und [chinesischen Zeichen](../Desktop/fonts/README.md) an. Bei fehlenden Zeichen erscheint ein Fragezeichen.
+Der [HTML-Parser](apps/browser.rs) unterstützt Überschriften, Absätze, einfache Listen, Zitate, vorformatierten Text, Trennlinien, ausgewählte HTML-Zeichenreferenzen und Links. Zunder liest UTF-8 und wandelt als ISO-8859-1 oder Latin1 ausgewiesenes HTML vor dem Anzeigen in UTF-8 um. Das Ergebnis muss in den 1-MiB-Dokumentpuffer passen. Die Schrift zeigt die im Desktop enthaltenen lateinischen und [chinesischen Zeichen](../Desktop/fonts/README.md) an. Bei fehlenden Zeichen erscheint ein Fragezeichen. Gibt die Verbindung einen HTTP-Status ohne darstellbaren Inhalt zurück, unterscheidet Zunder unter anderem leere Antworten, erforderliche Anmeldung, verweigerten Zugriff, zu viele Anfragen und Serverfehler.
 
 Zunder setzt Fließtext in einer Proportionalschrift. Zeilenumbruch, anklickbare Links und markierte Suchtreffer verwenden dieselben [Zeichenbreiten](apps/widths.rs). In `<pre>` bleibt die Breite jedes Zeichens gleich, damit Spalten ausgerichtet bleiben.
 
@@ -109,6 +116,8 @@ Auf einer erfolgreich geladenen Webseite müssen Stylesheets, Bildquellen, exter
 **Suche per GET.** Die [Formularansicht](Forms.md) bietet Text- und Suchfelder, Kontrollkästchen, Optionsgruppen und Schaltflächen zum Absenden oder Zurücksetzen. Die Rücktaste verwirft die Vorschau und erhält die Suchbegriffe. **Gib bei GET keine vertraulichen Daten ein.** Die Angaben stehen auch bei HTTPS in der Adresse und können im Verlauf sowie in Serverprotokollen auftauchen.
 
 ## Anmeldung und Sitzungen
+
+**Passkeys** oder **Strg+Umschalt+P** öffnet die [lokale Verwaltung](WebAuthn.md#passkeys-verwalten) mit Liste, PIN-Wechsel und Einzelentfernung. Das funktioniert auch ohne Internet.
 
 Bei [WebAuthn](WebAuthn.md) zeigt der Browser die Website, die einen lokalen Schlüssel anlegen oder verwenden möchte. Prüfe den Host und gegebenenfalls den Port. **Leertaste** oder der grüne Knopf bestätigt den Vorgang. **Esc** bricht ab. Für einen Passkey wechselt LumaOS in einen eigenen PIN-Dialog. Bei der ersten Einrichtung gibst du die PIN mit 6 bis 12 Ziffern zweimal ein. Die danach angeforderte Übertragung der Antwort per Fetch braucht eine eigene Freigabe.
 
@@ -149,13 +158,13 @@ Die App übernimmt die vom Server vergebene Aufgabennummer und den Termin. Der T
 
 Im Agenten `ende` eingeben oder den [Kernelmonitor](Netzwerk.md) direkt starten. Im Monitor **f** drücken und bei `URL>` eine Adresse mit Enter bestätigen. Die Konsole zeigt den Status und den ersten Bildschirmausschnitt als Text. Im Verlauf des Host-Terminals können auch bei HTTPS die eingegebene Adresse und der angezeigte Inhalt sichtbar bleiben. Keine Zugangsdaten oder vertraulichen URLs eingeben.
 
-Die Adresse fasst bis zu 512 Byte. Lokale HTML-Dateien und Dokumente über VirtIO dürfen einschließlich eingebetteter Stile und Skripte **256 KiB** umfassen. Im Desktop unterstützt Zunder über VirtIO auch ein einzelnes gzip-Element mit höchstens 256 KiB vor und nach dem Entpacken. Die Textkonsole fordert unkomprimierte Antworten an. Sie bietet keine interaktiven Formulare und lädt keine externen Stylesheets, Bilder oder Skripte. Beim ESP-AT-Modul ist der Empfang auf 64 KiB begrenzt.
+Die Adresse fasst bis zu 512 Byte. Für lokale HTML-Dateien und den Empfang einer Antwort über VirtIO gelten **256 KiB**. Auf dem Desktop darf ein einzelnes gzip-Element nach dem Entpacken als Dokument einschließlich eingebetteter Stile und Skripte bis zu **1 MiB** groß sein. Zunder prüft die vollständige Ausgabe und ihre CRC vor der Anzeige. Ein Fehler oder eine Überschreitung verwirft die ganze Seite. Für Bilder und andere externe Ressourcen bleiben es auch entpackt höchstens 256 KiB. Die Textkonsole fordert unkomprimierte Antworten an. Sie bietet keine interaktiven Formulare und lädt keine externen Stylesheets, Bilder oder Skripte. Beim ESP-AT-Modul ist der Empfang auf 64 KiB begrenzt.
 
 Zunder unterstützt keine Audio- oder Videowiedergabe. Die JavaScript- und CSS-Teilmenge reicht für einfache interaktive Seiten. Große Webanwendungen und Anmeldungen über Drittanbieter können scheitern.
 
 ## Ausführung und Tests
 
-Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 799 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 820 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Ab Seite 32 verwendet die [Tabverwaltung](apps/browser/tabs.rs) vier Bereiche zu je 64 Seiten für das aktive Dokument und die drei Tab-Speicherplätze. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 93 Seiten für Metadaten, JavaScript-Objekte, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) sichert 575 Seiten. Die temporären Puffer bleiben außerhalb dieser Sicherung.
+Zunder läuft als eigene EL0-Instanz mit ASID 137, Fenster-ID 6 und Programm-ID 10. Die [Speicheraufteilung](app_abi.rs) umfasst 1.567 private Datenseiten zu je 4 KiB. Mit Stack und Verwaltungsseiten belegt der Prozess 1.590 Seitenrahmen. Auf den ersten 32 Seiten liegen unter anderem Adressen, Verlauf, Formular- und Skriptzustand. Das aktive Dokument belegt die Seiten 32 bis 287. Die [Tabverwaltung](apps/browser/tabs.rs) hält hinter dem Stack drei separate Speicherplätze zu je 256 Seiten. Der Platz des aktiven Tabs dient beim Entpacken als temporärer Speicher. Beim Wechsel liest sie die CSS-Regeln neu ein. Der [Ressourcendienst](apps/browser/assets.rs) verwaltet zusätzlich je Tab 93 Seiten für Metadaten, JavaScript-Objekte, Skriptquellen, Bildpixel und Stylesheets sowie acht gemeinsam genutzte Layoutseiten und drei temporäre Puffer mit zusammen 224 Seiten. Die [Wiederherstellung](desktop/recovery.rs) reserviert 1.343 Seiten und kopiert bis zu 1.340 davon. Drei Seiten für Zeichenbefehle und die temporären Decoderpuffer werden ausgelassen. Beim Zeichnen nutzt Zunder 13 gerade freie Seiten des Bilddecoders für bis zu 416 weitere Zeichenbefehle. Zusammen mit den 96 ursprünglichen Befehlen passen damit auch lange Absätze und Links in ein hohes Browserfenster. Andere Apps behalten ihre bisherige Grenze.
 
 Der [Fensterdienst](desktop/service.rs) prüft Absender und Eingabeereignis. Der [Browserdienst](browser.rs) prüft die Adresse und kopiert das Dokument seitenweise. Bei POST, `fetch` und beim Nachladen von CSS, Bildern und Skripten vergleicht der Kernel die Herkunft mit der gespeicherten Dokumentadresse. Für nachgeladene Dateien prüft er zusätzlich den Medientyp. Nur die Dateien-App kann ein lokales Dokument zum Lesen auswählen. Alle Seiten derselben Browsersitzung teilen sich eine Browserinstanz. Eine eigene Isolation je Website und eine unabhängige Sicherheitsprüfung stehen aus.
 
@@ -166,6 +175,13 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_layout.py`](test_layout.py) | Flexbox, Grid, Abstände und Klickflächen im Gastfenster. |
 | [`python3 test_fetch.py`](test_fetch.py) | Bestätigte HTTPS-Abrufe, JSON, Text, abgelehnte Ziele und Fehler. |
 | [`python3 test_fetch_post.py`](test_fetch_post.py) | Bestätigtes Speichern, Sitzungscookie, sichtbare Antwort, Seitenwechsel, Abbruch, abgelehnte Ziele. |
+| [`python3 test_aspect.py`](test_aspect.py) | Bildschirmgeometrie, Vollbild, Wiederherstellen, Leisten, Sperre und Speichernutzung. |
+| [`python3 test_zunder_portrait.py`](test_zunder_portrait.py) | 112 sichtbare Zeilen im Hochformat, Link am Ende des Dokuments und Rückkehr aus der Passkey-Verwaltung. |
+| [`python3 test_zunder_scroll.py`](test_zunder_scroll.py) | Radimpulse über relative Maus und Tablet, Fokus und Formulare. |
+| [`python3 test_zunder_redirects.py`](test_zunder_redirects.py) | Lokale HTTPS-Weiterleitungen, Zielwechsel, Cookie-Grenzen, Latin-1, Fehlerfälle und Abbruch. |
+| [`python3 test_zunder_documents.py`](test_zunder_documents.py) | Drei gleichzeitig geöffnete gzip-Dokumente bis genau 1 MiB. Prüft den letzten Absatz und die Adresse nach Tabwechsel und Schließen sowie die Ablehnung fehlerhafter oder übergroßer Antworten. |
+| [`python3 test_zunder_endurance.py`](test_zunder_endurance.py) | Lokaler Dauerlauf mit großen und kleinen Antworten, Tabwechsel, Abbruch, Vollbild und Netzfreigabe. Mit `--cycles 64` lädt Zunder 128 Dokumente ohne Lesepausen. Mit `--accel auto --seconds 5100` läuft dieselbe Sitzung mindestens 85 Minuten. `--viewport 1736 1093` prüft zusätzlich die Ränder eines Mac-Displays und den Speicherverbrauch bei Vollbildwechseln. |
+| [`python3 test_passkeys.py --manage`](test_passkeys.py) | PIN ändern und Schlüssel entfernen. Mit `--capacity` werden alle 16 Plätze getestet. Die separaten Läufe `--idle`, `--pages` und `--languages` prüfen Zeitlimit, Blättern und alle Sprachpakete. |
 | [`python3 test_passkeys.py`](test_passkeys.py) | PIN-Einrichtung, auffindbare Passkeys, Sperre über Neustart, erneute Freigabe und beschädigter Speicher. Mit `--multi` zwei Konten beim selben Dienst. |
 | [`python3 test_zunder_providers.py`](test_zunder_providers.py) | Beide OAuth-Anbieterprofile im isolierten Testnetz mit simulierten Konten, Profilprüfung und Abmeldung. |
 | [`python3 test_webauthn.py`](test_webauthn.py) | Registrierung, Anmeldung nach Neustart, Signaturprüfung, anderer Host, abgelaufene Anfrage und zweites Laufwerk. |
@@ -174,7 +190,7 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 | [`python3 test_css.py`](test_css.py) | Vergleich der Gastpixel vor und nach **Strg+S**, Kaskade, Schriftgewicht, Breitenabfragen, gzip, Medientyp, 96 Regeln und Tabwechsel. |
 | [`python3 test_browser.py`](test_browser.py) | Textausgabe, Dokumentgrenzen, Klick auf die erste Anleitung der Startseite, Linkvorschau, drei Tabs, Adresskorrektur, Vor- und Zurückblättern, CSS-Farben im Gastbild, Suche und lokale Dateien |
 | [`python3 test_javascript.py`](test_javascript.py) | JSON-Listen, Funktionen, Vorlagen, Klicks, eingebettete und externe Skripte, gzip, Tabwechsel und Ausführungsgrenzen |
-| [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--provider-pages` prüft der Gast die öffentlichen Google- und GitHub-Seiten ohne Anmeldung. Mit `--public` zusätzlich zwei echte HTTPS-Abrufe an `example.org` und `www.rfc-editor.org`. |
+| [`python3 test_zunder.py`](test_zunder.py) | Lokaler Server mit verzögerter Antwort, weitere App, Tabwechsel, 256 KiB, Abbruch und Freigabe. Mit `--provider-pages` prüft der Gast die öffentlichen Google- und GitHub-Seiten ohne Anmeldung. Mit `--public` öffnet Zunder außerdem `example.org`, `www.rfc-editor.org` und `google.de` und prüft, ob die Google-Suche sichtbar ist. |
 | [`python3 test_zunder_assets.py`](test_zunder_assets.py) | Lokale Wetterseite mit gzip, PNG, externem JavaScript und GET-Formular. Prüft auch JPEG, statisches GIF, BMP, Transparenz, späte CSS-Regeln und Links, Herkunft, Medientyp, Abbruch, erneute Freigabe nach Netztrennung und ungültige gzip-Daten. |
 | [`python3 test_forms.py`](test_forms.py) | Eingaben, Auswahl, Vorschau, Bestätigung und beim Server eingegangene Adressen im ARM64-Gast. |
 | [`python3 test_image.py`](test_image.py) | Decoder und Größenlimits auf dem Entwicklungsrechner. |
@@ -183,9 +199,13 @@ Nach dem [Build](README.md) können im Verzeichnis `Kernel` die folgenden Prüfu
 
 ## English
 
+**Full screen** or **F11** lets Zunder use the complete guest framebuffer. **Window** or **F11** restores the previous size and position. Scroll the active page with the wheel or arrow keys. Trackpad scrolling requires QEMU to pass through vertical wheel events. **Passkeys** or **Ctrl+Shift+P** opens [local key management](WebAuthn.md#english) even when offline.
+
+Ordinary HTTPS page requests follow at most five redirects, with a new certificate check on every connection. A cross-origin redirect with a query requires the separate OAuth flow. HTTP downgrade, loops and redirects for fetch or subresources are blocked. HTML labelled ISO-8859-1 is converted to UTF-8 within the document size limit.
+
 Open Zunder with **F9**. In the Mac app, choose **Enable internet**, enter a domain such as `example.org` and press **Enter**. From the `Kernel` directory, `python3 -B desktop.py --zunder` offers the same switch. **Ctrl+L** selects the address, **Ctrl+T** opens a tab, **Ctrl+W** closes one and **Ctrl+F** searches the page. **Esc** stops a pending request.
 
-Each of the three tabs retains its own document, stylesheets, images, GET entries and script state. Switching tabs clears POST input. Local HTML files and web documents over VirtIO can be up to **256 KiB**. The desktop accepts a single gzip member with that limit on both input and output.
+Each of the three tabs retains its own document, stylesheets, images, GET entries and script state. Switching tabs clears POST input. Local HTML files and network responses over VirtIO are capped at **256 KiB**. A single gzip member can expand to **1 MiB** for a desktop document. Other resources retain the 256 KiB output limit. A size or checksum mismatch discards the entire response.
 
 - **Ctrl+S** loads up to four external [stylesheets](CSS.md) totaling 32 KiB after decompression. Zunder supports up to 96 selectors, including compound selectors. Simple media queries can adapt styles to the window width.
 - **F8** or a click on an active placeholder requests the first four eligible [images](Image.md) together. Supported formats include PNG, baseline JPEG, single-frame GIF and uncompressed BMP.
@@ -199,4 +219,4 @@ Each of the three tabs retains its own document, stylesheets, images, GET entrie
 
 External resources require VirtIO. Their URLs and form targets must match the page's scheme, host and effective port. Up to 24 [cookies](Sessions.md) are shared across tabs in memory and scoped to HTTPS host, port and path. Use the site's logout first. **Ctrl+K** clears all local cookies and stops pending requests. Loaded pages may remain visible. Close their tabs separately.
 
-Use test data only. This experimental browser shares one process across tabs and lacks general redirects, file uploads, module scripts and full layout support. Run `python3 -B test_zunder_login.py`, `python3 -B test_css.py` and `python3 -B test_zunder_assets.py` after building to exercise the ARM64 desktop against local servers.
+Use test data only. This experimental browser shares one process across tabs and lacks file uploads, module scripts and full layout support. Run `python3 -B test_zunder_login.py`, `python3 -B test_css.py` and `python3 -B test_zunder_assets.py` after building to exercise the ARM64 desktop against local servers.

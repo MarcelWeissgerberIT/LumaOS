@@ -123,7 +123,7 @@ def run(profile, host):
                     if network.error:
                         raise network.error
                 require(not worker.is_alive() and network.queries == network.names, 'Incomplete private NIC test')
-    print(f'OAUTH {profile.upper()} LOCAL PASS | isolated DNS, TLS, choice, consent, S256, profile, cookie clear')
+    print(f'OAUTH {profile.upper()} LOCAL PASS | isolated DNS, TLS, login, choice, consent, S256, profile, tenant, logout, cookie clear')
 
 
 if __name__ == '__main__':

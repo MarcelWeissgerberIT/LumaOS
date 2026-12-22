@@ -1,4 +1,4 @@
-# Sitzungen in Zunder 0.10.8
+# Sitzungen in Zunder 0.10.9
 
 [Deutsch](#deutsch) · [English](#english) · [Formulare](Forms.md) · [HTTPS](HTTPS.md) · [Zunder](Browser.md)
 
@@ -45,6 +45,8 @@ python3 -B test_zunder_login.py
 ```
 
 Der [Gasttest](test_zunder_login.py) startet zwei lokale HTTPS-Endpunkte, verwendet ein Wegwerfkonto für die Testseite und bindet das temporäre Zertifikat an die beiden Ports. Als Gegenstelle dienen die eingebauten HTTPS-Funktionen von Node auf dem Testrechner. Der ARM64-Gast verarbeitet Formular, TLS, Cookies, Darstellung und Skripte selbst. Die Tests verwenden keine persönlichen Konten. Sie prüfen unter anderem ein falsches Passwort, die Anmeldung mit verstecktem Formularwert, eine 303-Antwort, geschützte CSS- und Skriptdateien, getrennte Ports, eine Abmeldung und den anschließenden Fehler 401.
+
+Bei gewöhnlichen [HTTPS-Seitenaufrufen](HTTPS.md#weiterleitungen-bei-dokumenten) kann sich die Zieladresse über mehrere Antworten ändern. Der Kernel wählt die Cookies für jedes Ziel neu aus. Ein Aufruf über eine andere Herkunft bleibt bei der Prüfung der strengen Cookie-Regel berücksichtigt.
 
 ## English
 

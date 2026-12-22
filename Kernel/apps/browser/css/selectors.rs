@@ -17,13 +17,22 @@ fn bit(p: u64, n: u64, kind: u64) -> u64 {
     }
     1u64 << ((lower(byte(p)) * 13 + lower(byte(p + n - 1)) * 7 + n * 5 + kind) & 63)
 }
+// These 16 KiB belong to layout boxes only after CSS preparation.
+// The prepass starts on the cleared layout region. A hash collision
+// merely retains a rule for the normal exact selector comparison.
+fn class_slot(mut p: u64, end: u64) -> u64 {
+    let mut hash = 0u64;
+    while p < end {
+        hash = hash * 131 + byte(p);
+        p = p + 1;
+    }
+    WEB_BASE + (WEB_LAYOUT - WEB_EXTRA) * 4096 + 8192 + (hash & 16383)
+}
+
 pub(super) fn index(body: u64, node: u64, attrs: u64, end: u64) -> u64 {
     let id = attr(body, attrs, end, ptr!(b"id\0"));
     let class = attr(body, attrs, end, ptr!(b"class\0"));
-    set(node + 24, id);
-    set(node + 32, class);
-    set(node + 40, end);
-    let mut mask = bit(get(node), get(node + 8), 0) | bit(body + (id & 0xfffff), id >> 20, 35);
+    let mut mask = 0u64;
     let mut p = body + (class & 0xfffff);
     let stop = p + (class >> 20);
     while p < stop {
@@ -32,9 +41,19 @@ pub(super) fn index(body: u64, node: u64, attrs: u64, end: u64) -> u64 {
         while p < stop && !space(byte(p)) {
             p = p + 1;
         }
-        mask = mask | bit(start, p - start, 46);
+        if node == 0 {
+            put(class_slot(start, p), 1);
+        } else {
+            mask = mask | bit(start, p - start, 46);
+        }
     }
-    set(node + 48, mask);
+    if node != 0 {
+        set(node + 24, id);
+        set(node + 32, class);
+        set(node + 40, end);
+        mask = mask | bit(get(node), get(node + 8), 0) | bit(body + (id & 0xfffff), id >> 20, 35);
+        set(node + 48, mask);
+    }
     mask
 }
 // [attr] and [attr=value]. Return zero for malformed or unsupported tests.
@@ -168,6 +187,9 @@ pub(super) fn compile(rec: u64, key: u64, end: u64) -> bool {
             } else if (c == 35 || c == 46) && p < end && ident(byte(p)) {
                 let k = p;
                 p = name(p, end);
+                if c == 46 && byte(class_slot(k, p)) == 0 {
+                    return false;
+                }
                 mask = mask | bit(k, p - k, c);
                 rank = rank + if c == 35 { 65536 } else { 256 };
             } else {

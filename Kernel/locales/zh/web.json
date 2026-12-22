@@ -122,5 +122,13 @@
   "AUTH_CREATE": "创建",
   "AUTH_SIGN_IN": "登录",
   "AUTH_LOCAL": "仅限此 LumaOS 磁盘。无需 PIN 或生物识别。",
-  "AUTH_UNKNOWN": "LumaOS 可能会要求输入本地 PIN 码。"
+  "AUTH_UNKNOWN": "LumaOS 可能会要求输入本地 PIN 码。",
+  "REDIRECT_BLOCKED": "已阻止重定向。请检查目标地址。",
+  "REDIRECT_UNAVAILABLE": "无法跟随此重定向。",
+  "PAGE_NO_LAYOUT": "页面已加载，Zunder 无法显示内容。",
+  "PAGE_NO_CONTENT": "服务器没有返回内容。",
+  "PAGE_SIGN_IN": "请先登录以访问此页面。",
+  "PAGE_DENIED": "服务器拒绝访问。",
+  "PAGE_RATE_LIMIT": "请求过多，请稍后重试。",
+  "PAGE_SERVICE_ERROR": "服务器错误，请稍后重试。"
 }

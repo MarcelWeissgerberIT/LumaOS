@@ -86,6 +86,7 @@ macro_rules! label {
     };
 }
 struct App {
+    command_limit: u64,
     d: u64,
     s: u64,
     w: u64,
@@ -108,10 +109,14 @@ impl App {
     }
     fn record(&self, op: u64, x: u64, y: u64, c: u64, params: u64) -> u64 {
         let n = get(self.d + NPAINT);
-        if n >= MAX_CMDS {
+        if n >= self.command_limit {
             return 0;
         }
-        let cmd = self.d + 20480 + n * CMD_BYTES;
+        let cmd = if n < MAX_CMDS {
+            self.d + 20480 + n * CMD_BYTES
+        } else {
+            WEB_BASE + (WEB_PAINT - WEB_EXTRA) * 4096 + (n - MAX_CMDS) * CMD_BYTES
+        };
         set(cmd, op | (x << 16) | (y << 32));
         set(cmd + 8, c);
         set(cmd + 16, params);
@@ -1028,10 +1033,16 @@ pub extern "C" fn update(id: u64, data: u64) -> u64 {
         }
         return planner::plan(data);
     }
+    let ev = get(data + EVENT);
     let ui = App {
+        command_limit: if id == WEB_PROCESS && ev == DRAW {
+            WEB_MAX_CMDS
+        } else {
+            MAX_CMDS
+        },
         d: data,
         s: data + 4096,
-        ev: get(data + EVENT),
+        ev,
         w: get(data + WIDTH_IN),
         h: get(data + HEIGHT_IN),
         a: get(data + A),
@@ -1040,7 +1051,14 @@ pub extern "C" fn update(id: u64, data: u64) -> u64 {
     if ui.ev == 0 {
         return 0;
     }
-    if ui.w < 560 || ui.h < 390 || ui.w > 1220 || ui.h > 630 {
+    // Full-screen Zunder can use the entire 16 MiB scanout. Other apps
+    // retain their original window bounds and command budgets.
+    let large = if id == WEB_PROCESS {
+        ui.w > 5180 || ui.h > 2912 || ui.w * ui.h > 4194304
+    } else {
+        ui.w > 1220 || ui.h > 630
+    };
+    if ui.w < 560 || ui.h < 390 || large {
         return 1;
     }
     match id {

@@ -122,5 +122,13 @@
   "AUTH_CREATE": "Erstellen",
   "AUTH_SIGN_IN": "Anmelden",
   "AUTH_LOCAL": "An das LumaOS-Laufwerk gebunden. Ohne PIN oder Biometrie.",
-  "AUTH_UNKNOWN": "Je nach Schlüssel fragt LumaOS nach deiner PIN."
+  "AUTH_UNKNOWN": "Je nach Schlüssel fragt LumaOS nach deiner PIN.",
+  "REDIRECT_BLOCKED": "Weiterleitung blockiert. Prüfe die Zieladresse.",
+  "REDIRECT_UNAVAILABLE": "Die Weiterleitung ist nicht verfügbar.",
+  "PAGE_NO_LAYOUT": "Inhalt geladen. Zunder kann ihn nicht anzeigen.",
+  "PAGE_NO_CONTENT": "Der Server hat keinen Inhalt gesendet.",
+  "PAGE_SIGN_IN": "Für diese Seite ist eine Anmeldung nötig.",
+  "PAGE_DENIED": "Der Server verweigert den Zugriff.",
+  "PAGE_RATE_LIMIT": "Zu viele Anfragen. Versuche es später erneut.",
+  "PAGE_SERVICE_ERROR": "Serverfehler. Versuche es später erneut."
 }

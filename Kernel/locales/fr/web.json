@@ -122,5 +122,13 @@
   "AUTH_CREATE": "Créer",
   "AUTH_SIGN_IN": "Connexion",
   "AUTH_LOCAL": "Liée au disque LumaOS. Sans code PIN ni biométrie.",
-  "AUTH_UNKNOWN": "LumaOS peut demander un code PIN selon la clé."
+  "AUTH_UNKNOWN": "LumaOS peut demander un code PIN selon la clé.",
+  "REDIRECT_BLOCKED": "Redirection bloquée. Vérifiez la destination.",
+  "REDIRECT_UNAVAILABLE": "Redirection indisponible.",
+  "PAGE_NO_LAYOUT": "Zunder ne peut pas afficher la page chargée.",
+  "PAGE_NO_CONTENT": "Le serveur n'a renvoyé aucun contenu.",
+  "PAGE_SIGN_IN": "Connectez-vous pour accéder à cette page.",
+  "PAGE_DENIED": "Le serveur refuse l'accès.",
+  "PAGE_RATE_LIMIT": "Trop de requêtes. Réessayez plus tard.",
+  "PAGE_SERVICE_ERROR": "Erreur du serveur. Réessayez plus tard."
 }

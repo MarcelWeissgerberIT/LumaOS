@@ -63,17 +63,33 @@ impl Window {
         set(d + OP, 0);
         set(d + NPAINT, 0);
     }
+    fn command_limit(&self) -> u64 {
+        // Only a browser owns the additional private scratch pages.
+        if self.proc.mode() == WEB_PROCESS && val(self.proc.page(0) + EVENT) == DRAW {
+            WEB_MAX_CMDS
+        } else {
+            MAX_CMDS
+        }
+    }
+    fn command(&self, i: u64) -> u64 {
+        let page = if i < MAX_CMDS {
+            5 + (i >> 5)
+        } else {
+            WEB_PAINT + ((i - MAX_CMDS) >> 5)
+        };
+        self.proc.page(page) + (i & 31) * CMD_BYTES
+    }
     pub(super) fn control_at(&self, x: u64, y: u64) -> u64 {
         if self.failed || self.stopped() {
             return 0;
         }
         let mut i = val(self.proc.page(0) + NPAINT);
-        if i > MAX_CMDS {
+        if i > self.command_limit() {
             return 0;
         }
         while i > 0 {
             i = i - 1;
-            let at = self.proc.page(5 + (i >> 5)) + (i & 31) * CMD_BYTES;
+            let at = self.command(i);
             let header = val(at);
             if header & 65535 == CONTROL {
                 let arg = val(at + 16);
@@ -98,12 +114,12 @@ impl Window {
             return;
         }
         let count = val(d + NPAINT);
-        if count > MAX_CMDS {
+        if count > self.command_limit() {
             return;
         }
         let mut i = 0u64;
         while i < count {
-            let at = self.proc.page(5 + (i >> 5)) + (i & 31) * CMD_BYTES;
+            let at = self.command(i);
             let header = val(at);
             let x = (header >> 16) & 65535;
             let y = (header >> 32) & 65535;

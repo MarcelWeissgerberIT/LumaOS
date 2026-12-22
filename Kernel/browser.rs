@@ -14,7 +14,7 @@ mod authenticator;
 mod loader;
 pub use self::loader::{
     api_active, api_type, approved, asset, auth_finish, auth_prompt, busy, cancel, cooperate,
-    cross_site, enqueue, init, poll, post, ram_bytes, stop,
+    cross_site, document_get, enqueue, init, poll, post, ram_bytes, stop,
 };
 
 const STAGE: u64 = 0xcd00_0000;
@@ -59,6 +59,13 @@ fn starts(src: u64, n: u64, word: u64, exact: bool) -> bool {
 }
 fn deliver(proc: &Program, src: u64, n: u64) {
     transfer(proc, src, n, WEB_BODY_PAGE);
+    // The transport clears BODY_LIMIT bytes. The rest of the active
+    // document may still contain an older tab's decompressed HTML.
+    let mut i = BODY_LIMIT >> 12;
+    while i < (DOCUMENT_LIMIT >> 12) {
+        crate::memory::clear_page(proc.page(WEB_BODY_PAGE + i));
+        i = i + 1;
+    }
 }
 fn transfer(proc: &Program, src: u64, n: u64, first: u64) {
     let mut i = 0u64;

@@ -1,16 +1,18 @@
 <img src="Desktop/LumaOS.svg" alt="LumaOS" width="92" height="92">
 
-# LumaOS 0.10.8
+# LumaOS 0.10.9
 
 [English](README.md) · Deutsch
 
 LumaOS ist ein experimentelles ARM64-Betriebssystem mit eigenem Rust-Kernel. Auf dem Desktop und im Terminal kannst du mit Luma Projekte anlegen und durchsuchen. [LumaFLY](Kernel/LumaFLY.md#deutsch) erkennt Vorlieben und Routinen mit einem lokalen Sprachmodell. Es kann eine Projektübergabe in Dateien, Notizen und Web vorbereiten und bei offenen Aufgaben daran erinnern. Der Standardstart ist offline. Kernel, Treiber, eingebettete Apps, Browser und Modelllaufzeit kommen ohne externe Zielbibliotheken aus.
 
-**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.8/LumaOS-0.10.8-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
+**[Desktop für Apple Silicon](https://github.com/MarcelWeissgerberIT/LumaOS/releases/download/v0.10.9/LumaOS-0.10.9-Desktop-Mac.zip)** · Öffne die experimentelle Mac-App im automatisch skalierten Vollbild, lege ein [lokales Konto](Kernel/Accounts.md#deutsch) an und sperre LumaOS mit **Strg+Umschalt+L**. Die App benötigt Python und QEMU auf dem Mac. Sie startet als virtuelle Maschine. [Vorschau der Einrichtung](Desktop/FirstRun.png) · [Sperrbildschirm](Desktop/Lockscreen.png)
 
-**Neu in 0.10.8** · [Zunder](Kernel/Browser.md) unterstützt [lokale Passkeys mit PIN](Kernel/WebAuthn.md). Kompatible Seiten finden den Schlüssel auch nach einem Neustart ohne Eingabe des Benutzernamens. Mit [JavaScript](Kernel/JavaScript.md#listen-verarbeiten) können Web-Apps JSON-Listen filtern, umwandeln und durchsuchen. Beide [OAuth-Abläufe](Kernel/OAuth.md) wurden bis zur Abmeldung im isolierten Testnetz geprüft. **Anmeldungen mit echten Google- und GitHub-Konten bleiben offen.**
+**Neu in 0.10.9** · Öffne [Zunder](Kernel/Browser.md) mit **F9**. **F11** nutzt die gesamte Anzeige. Zunder folgt HTTPS-Weiterleitungen und richtet Suchformulare und Bilder am Seitenlayout aus. In der Titelleiste öffnet **Passkeys** die [lokale Verwaltung](Kernel/WebAuthn.md). Dort kannst du deine PIN ändern und einzelne Schlüssel entfernen. Die [JavaScript-Engine](Kernel/JavaScript.md#objekte-auswerten-und-zusammenführen) unterstützt weitere Objekt- und Listenfunktionen.
 
-![LumaOS fragt im Systemdialog nach der PIN für die lokale Testseite](Desktop/Zunder-0.10.8.png)
+Die öffentlichen Startseiten von Google und GitHub sind erreichbar. Beide [OAuth-Abläufe](Kernel/OAuth.md) wurden mit lokalen Testdiensten bis zur Abmeldung geprüft. **Anmeldungen mit echten Google- und GitHub-Konten bleiben offen.**
+
+![Lokale Passkeys im geschützten Systemdialog des ARM64-Gasts](Desktop/Zunder-0.10.9.png)
 
 Öffne [Luma Code](Kernel/Code.md#deutsch) mit **Strg+E** und lege unter **Projekt** einen Ordner mit `main.rs` an. Verteile deinen Code auf mehrere Dateien und starte ihn mit dem [eigenen Compiler für eine Rust-Teilmenge](Kernel/Rust.md). Git erfasst den ganzen Ordner. [GitHub-Transfer](Kernel/Code.md#github) nutzt bei geschlossener VM Git auf dem Mac.
 
@@ -165,7 +167,7 @@ python3 -B demo_apps.py
 
 - **[Desktop](Desktop/README.md)** · Die drei Arbeitsflächen liegen oben und alle sechs Apps unten. Der Gast zeichnet die Glasflächen, Schatten, Schrift und Bedienelemente selbst. Die Dateien zeigen passende Aktionen zur Auswahl.
 - **[Systemagent](Kernel/Agent.md)** · Luma sucht lokal nach Textstellen und bezieht Folgefragen auf die Treffer der laufenden Sitzung. Die Projektsuche und die Planung von Projektzielen folgen festen Regeln. Für freie Fragen und für das Erkennen von Routinen nutzt Luma eigene lokale Modelle.
-- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess und einen flüchtigen Cookie-Speicher. Jeder Tab behält Seite, Verlauf, Scrollposition, GET-Eingaben und Skriptzustand. Zunder verarbeitet bis zu 256 KiB HTML pro Tab sowie jeweils vier Stylesheets, Bilder und klassische Skriptdateien. Für OAuth braucht die Web-App einen eigenen Server für den Code-Austausch mit PKCE. Der WebAuthn-Teilumfang unterstützt Ed25519 mit lokaler Bestätigung und optionaler PIN-Prüfung. Komplexe Web-Apps können weiterhin scheitern. Verwende nur Testkonten.
+- **[Zunder](Kernel/Browser.md)** · Drei Tabs teilen einen Browserprozess und einen flüchtigen Cookie-Speicher. Jeder Tab behält Seite, Verlauf, Scrollposition, GET-Eingaben und Skriptzustand. Pro Tab zeigt Zunder bis zu 1 MiB entpacktes HTML an. Jede Übertragung bleibt auf 256 KiB begrenzt. Dazu kommen je vier Stylesheets, Bilder und klassische Skriptdateien. Für OAuth braucht die Web-App einen eigenen Server für den Code-Austausch mit PKCE. Der WebAuthn-Teilumfang unterstützt Ed25519 mit lokaler Bestätigung und optionaler PIN-Prüfung. Komplexe Web-Apps können weiterhin scheitern. Verwende nur Testkonten.
 - **[HTTPS](Kernel/HTTPS.md)** · Der Gast prüft unterstützte RSA-Ketten gegen [14 ausgewählte Stammzertifikate](Kernel/net/Roots.md). Alternativ lassen sich bis zu acht einzelne Serverzertifikate festlegen. HTTP bleibt unverschlüsselt. Für den experimentellen Netzwerkbetrieb nur Testdaten verwenden.
 
 ![Luma und das neue Projekt Aurora im Gast](Desktop/LumaOS-0.9.5-Projekt.png)

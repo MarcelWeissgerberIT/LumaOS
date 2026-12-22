@@ -194,6 +194,59 @@ CASES = {
             if (next[0].name === 'A0') { out.textContent = 'Wert ' + next[1].n; }
         };
     </script>""",
+    '/projection': BASE + r"""<script>
+        const out = document.querySelector('#out');
+        const src = JSON.parse('{"a":"X","10":10,"2":20,"b":"Y","a":"Z","01":"é","empty":null}');
+        const names = Object.keys(src);
+        const vals = Object.values(src);
+        const pairs = Object.entries(src);
+        const copy = Object.fromEntries(pairs);
+        const details = Object.fromEntries([['x',41], ['x',42], [5,true], ['__proto__','data']]);
+        const labels = Object.entries(['A','B']).map(p => p[0] + p[1]);
+        if (names.join() === '2,10,a,b,01,empty' && vals.join() === '20,10,Z,Y,é,'
+            && Object.hasOwn(copy,'empty') && Object.hasOwn(copy,2)
+            && !Object.hasOwn(copy,'other') && !Object.hasOwn(copy,'toString')
+            && Object.hasOwn(names,0) && Object.hasOwn(names,'length')
+            && !Object.hasOwn(names,'01') && !Object.hasOwn(names,10)
+            && copy['01'] === 'é' && copy.a === 'Z' && copy.b === 'Y'
+            && Object.keys({}).length === 0 && labels.join() === '0A,1B'
+            && details['5'] && details.__proto__ === 'data') {
+            out.textContent = 'Wert ' + details.x;
+        }
+        document.querySelector('#inc').onclick = () => {
+            const updated = {...copy, ...details, x:details.x + 1};
+            const entries = Object.entries(updated);
+            if (updated.a === 'Z' && details.x === 42 && pairs[0][1] === 20
+                && Object.keys(updated).join() === '2,5,10,a,b,01,empty,x,__proto__'
+                && entries.at(-1)[1] === 'data') {
+                out.textContent = 'Wert ' + updated.x;
+            }
+        };
+    </script>""",
+    '/reduce': BASE + """<script>
+        const out = document.querySelector('#out');
+        const board = [{ids:[10,20]}, {ids:[]}, {ids:[12]}];
+        const ids = board.flatMap(task => task.ids);
+        const items = [1,...ids, ...[2,3],4];
+        const sum = (a,b) => a + b;
+        const obj = {a:1, ...null, ...{a:3}, ...undefined, b:2};
+        const aggregates = ids.reduce((state,n) => ({...state, total:state.total+n}), {total:0});
+        if (ids.join() === '10,20,12' && ids.reduce(sum) === 42
+            && items.join() === '1,10,20,12,2,3,4' && obj.a === 3 && obj.b === 2
+            && [].reduce(sum,0) === 0 && [].reduce(sum,undefined) === undefined
+            && [42].reduce(sum) === 42 && [3,4].flatMap(n => n).join() === '3,4'
+            && [[['a']]].flatMap(n => n)[0][0] === 'a'
+            && [3,4].flatMap((n,i) => [i,n]).join() === '0,3,1,4'
+            && [40].reduce((x,y) => x + y,[1].map(n => n + 1)[0]) === 42
+            && (false ? Object.entries(missing) : true)) {
+            out.textContent = 'Wert ' + aggregates.total;
+        }
+        document.querySelector('#inc').onclick = () => {
+            const extra = 1;
+            const values = board.flatMap(row => row.ids.map(n => n));
+            out.textContent = 'Wert ' + values.reduce((total,n) => total + n,extra);
+        };
+    </script>""",
     '/returns': BASE + """<script>
         const el = document.getElementById('out');
         const add = function(x, y) { return x + y; };
@@ -245,6 +298,12 @@ for path, code in {
     '/closure': "function outer() { let hidden=4; return read(); }"
                 "function read(){return hidden;} " + WRITE + "outer();",
     '/recursion': "function loop(n) { return loop(n + 1); } " + WRITE + "loop(0);",
+    '/no-seed': "const n=[].reduce((a,b) => a+b);",
+    '/bad-spread': "const x=[...{x:1}];",
+    '/spread-limit': "const chunk=[" + '1,' * 128 + "];const x=[0,...chunk,...chunk];",
+    '/bad-entries': "const x=Object.fromEntries([['a',1],['key']]);",
+    '/bad-keys': "const x=Object.keys(null);",
+    '/noop-flatmap': "const x=[1].flatMap(n => {});",
     '/bad-map': "const rows=[1, 2]; const bad=rows.map(7);",
     '/async-map': "async function send(){const r=await fetch('/never');} const bad=[1].map(send);",
     '/bad-join': "const bad=[{}, 1].join();",
@@ -397,6 +456,12 @@ def run(vm, http):
     click('Wert 43')
     click('Wert 43')
     print('JS LIST PASS | map, filter, join, find, findIndex, some, every, nesting and local scope')
+    for path in ('/projection', '/reduce'):
+        load(path)
+        toggle('Wert 42')
+        click('Wert 43')
+        click('Wert 43')
+    print('JS COLLECTIONS PASS | own keys, entries, overwrite order, spread, flatMap, reduce and nested seed')
     print('JS VALUES PASS | literals, JSON roundtrip, optional chaining, nullish fallback, retained objects')
 
     for path, state in [('/source', 'Kein Skript'), ('/net', 'JS blockiert'),
@@ -408,6 +473,9 @@ def run(vm, http):
                         ('/memory', 'JS Grenze'), ('/range', 'JS Grenze'),
                         ('/cookie', 'JS blockiert'), ('/form', 'JS blockiert'),
                         ('/closure', 'JS blockiert'), ('/recursion', 'JS Grenze'),
+                        ('/no-seed', 'JS blockiert'), ('/bad-spread', 'JS blockiert'),
+                        ('/spread-limit', 'JS Grenze'), ('/bad-entries', 'JS blockiert'),
+                        ('/bad-keys', 'JS blockiert'), ('/noop-flatmap', 'JS blockiert'),
                         ('/bad-map', 'JS blockiert'), ('/bad-join', 'JS blockiert'),
                         ('/async-map', 'JS blockiert'), ('/deep-map', 'JS Grenze'),
                         ('/large-join', 'JS Grenze'), ('/map-budget', 'JS Zeitlimit'),

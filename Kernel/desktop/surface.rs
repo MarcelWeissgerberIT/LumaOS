@@ -116,6 +116,7 @@ fn status_left(status: u64, minute: u64) -> u64 {
 }
 impl Desktop {
     pub(super) fn toggle_search(&mut self) {
+        self.leave_full();
         self.control.clear();
         self.search = !self.search;
         self.query = 0;
@@ -275,37 +276,45 @@ impl Desktop {
         }
     }
     pub(super) fn hover(&self) -> u64 {
-        if login::active() && inside(self.mx, self.my, 177, 10, 42, 42) {
-            return 16;
-        }
         let x = self.mx;
         let y = self.my;
-        if self.search {
-            return 40 + self.search_index();
-        }
-        if inside(x, y, APPS_X, APPS_Y, PITCH * DOCK_COUNT, 70) {
-            return 1 + div(x - APPS_X, PITCH);
-        }
-        if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
-            return 11 + div(x - TABS_X, TAB_W);
-        }
-        if inside(x, y, 16, 10, 148, 42) {
-            return 14;
-        }
-        if inside(x, y, 1068, 10, 276, 42)
-            && x + 38 >= status_left(network_label(crate::browser::network()), local_minute())
-        {
-            return 15;
+        if !self.full() {
+            if login::active() && inside(self.mx, self.my, 177, 10, 42, 42) {
+                return 16;
+            }
+            if self.search {
+                return 40 + self.search_index();
+            }
+            if inside(x, y, APPS_X, APPS_Y, PITCH * DOCK_COUNT, 70) {
+                return 1 + div(x - APPS_X, PITCH);
+            }
+            if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
+                return 11 + div(x - TABS_X, TAB_W);
+            }
+            if inside(x, y, 16, 10, 148, 42) {
+                return 14;
+            }
+            if inside(x, y, 1068, 10, 276, 42)
+                && x + 38 >= status_left(network_label(crate::browser::network()), local_minute())
+            {
+                return 15;
+            }
         }
         let win = self.window(self.front());
         if self.front() != 0 && inside(x, y, win.x, win.y, win.w, win.h) {
             let a = x - win.x;
             let b = y - win.y;
+            if self.front() == WEB && passkey::hit(a, b, win.w) {
+                return 27;
+            }
+            if self.front() == WEB && fullscreen::hit(a, b, win.w) {
+                return 28;
+            }
             let handle = button_at(a, b, win.w);
             if handle != 0 {
                 return 20 + handle;
             }
-            if a + 28 >= win.w && b + 28 >= win.h {
+            if !self.full() && a + 28 >= win.w && b + 28 >= win.h {
                 return 25;
             }
             if self.front() == SYSTEM_APP && win.updates_open() && self.updates.hit(win, x, y) {

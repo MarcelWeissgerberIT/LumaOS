@@ -101,6 +101,51 @@ fn endpoint(p: u64, n: u64) -> bool {
     }
     path
 }
+// RFC 6749 §3.1.2. A registered callback may already carry application
+// routing fields. Keep its exact spelling for the return GET but never
+// expose the query to the address bar, scripts or history. Limit
+// the keys to single-use routing selectors, with no URL-valued parameters
+// and no overlap with OAuth response fields. The query has already been
+// decoded once as part of redirect_uri. Do not decode its values again.
+fn route(p: u64, n: u64) -> u64 {
+    let end = p + n;
+    let q = until(p, end, 63);
+    if n > URL_LIMIT || !endpoint(p, q - p) {
+        return 0;
+    }
+    if q == end {
+        return n;
+    }
+    let mut name = q + 1;
+    let mut seen = 0u64;
+    loop {
+        let stop = until(name, end, 38);
+        let eq = until(name, stop, 61);
+        if eq == stop || !token(eq + 1, stop - eq - 1, false) {
+            return 0;
+        }
+        let k = eq - name;
+        let bit = if starts(name, k, b"provider\0" as *const _ as u64, true) {
+            1u64
+        } else if starts(name, k, b"tenant\0" as *const _ as u64, true) {
+            2
+        } else if starts(name, k, b"locale\0" as *const _ as u64, true) {
+            4
+        } else if starts(name, k, b"connection\0" as *const _ as u64, true) {
+            8
+        } else {
+            return 0;
+        };
+        if seen & bit != 0 {
+            return 0;
+        }
+        seen = seen | bit;
+        if stop == end {
+            return q - p;
+        }
+        name = stop + 1;
+    }
+}
 // Compare opaque state after form decoding. A literal '+' is a space,
 // so clients carrying standard Base64 must escape it as %2B. Keep
 // delimiters out and allow at most two trailing padding characters.
@@ -159,7 +204,7 @@ fn parameters(f: u64, mut p: u64, end: u64, request: bool) -> bool {
             }
             4
         } else if starts(p, k, b"redirect_uri\0" as *const _ as u64, true) {
-            if !endpoint(value, n) {
+            if route(value, n) == 0 {
                 return false;
             }
             vault::copy(f + CALLBACK, value, n);
@@ -274,11 +319,13 @@ pub(super) fn review(slot: u64, page: Page) -> Page {
     let dst = slot + BODY;
     vault::copy(dst, p, q - p);
     set(dst + (q - p), 10);
-    vault::copy(dst + (q - p) + 1, f + CALLBACK, at(f + CALLBACK_LEN));
+    let callback = f + CALLBACK;
+    let visible = until(callback, callback + at(f + CALLBACK_LEN), 63) - callback;
+    vault::copy(dst + (q - p) + 1, callback, visible);
     say!(b"ZUNDER OAUTH REVIEW\r\n\0");
     Page {
         status: WEB_REVIEW_CODE,
-        n: q - p + 1 + at(f + CALLBACK_LEN),
+        n: q - p + 1 + visible,
     }
 }
 pub(super) fn authorize(slot: u64) -> Page {
@@ -297,6 +344,9 @@ pub(super) fn finish(slot: u64) -> Page {
     let f = slot + FLOW;
     let p = f + REQUEST;
     let k = at(f + CALLBACK_LEN);
+    let callback = f + CALLBACK;
+    let visible = until(callback, callback + k, 63) - callback;
+    let delimiter = if visible == k { 63u64 } else { 38 };
     let mut n: u64;
     let mut automatic = 0u64;
     loop {
@@ -307,7 +357,7 @@ pub(super) fn finish(slot: u64) -> Page {
         if k == 0 || n == 0 || until(p, p + n, 35) != p + n {
             return blocked();
         }
-        if k < n && get(p + k) == 63 && same(p, f + CALLBACK, k) {
+        if k < n && get(p + k) == delimiter && same(p, callback, k) {
             break;
         }
         let path = until(p, p + n, 63) - p;
@@ -335,22 +385,33 @@ pub(super) fn finish(slot: u64) -> Page {
         return blocked();
     }
     save(slot + CROSS, 1);
-    vault::copy(slot + URL, f + CALLBACK, k);
-    save(slot + SIZE, k);
+    vault::copy(slot + URL, callback, visible);
+    save(slot + SIZE, visible);
     // Consume every authorization field before yielding. The current GET
     // uses bytes in REQUEST and cannot be replayed via history or reload.
     vault::clear(f, REQUEST);
     say!(b"ZUNDER OAUTH RETURN\r\n\0");
-    let page = download(p, n, slot + BODY, true);
-    vault::clear(p, net::AUTH_URL);
-    if (page.status != 302 && page.status != 303) || at(CANCEL) != 0 {
-        return page;
+    // A framework may still have to establish the session and choose
+    // a tenant or locale before serving the final document. This phase
+    // has no OAuth permit. Only follow bounded app-local GETs without
+    // grant parameters. Preserve the cross-site cookie restrictions.
+    let mut remaining = 4u64;
+    loop {
+        let page = download(p, n, slot + BODY, true);
+        vault::clear(p, net::AUTH_URL);
+        if (page.status != 302 && page.status != 303) || at(CANCEL) != 0 {
+            return page;
+        }
+        if remaining == 0 {
+            return blocked();
+        }
+        n = net::location(p);
+        let path = route(p, n);
+        if path == 0 || !net::same_origin(slot + URL, at(slot + SIZE), p, n) {
+            return blocked();
+        }
+        remaining = remaining - 1;
+        vault::copy(slot + URL, p, path);
+        save(slot + SIZE, path);
     }
-    let m = net::location(p);
-    if !endpoint(p, m) || !net::same_origin(slot + URL, k, p, m) {
-        return blocked();
-    }
-    vault::copy(slot + URL, p, m);
-    save(slot + SIZE, m);
-    download(p, m, slot + BODY, true)
 }

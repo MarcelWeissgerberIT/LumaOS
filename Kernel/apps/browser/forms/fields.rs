@@ -2,7 +2,8 @@
 //! moves and deletes whole UTF-8 characters, including prefilled values.
 use super::*;
 
-const X: u64 = 30;
+// Sixteen left edges in the space between the password mask and URL buffer.
+const LEFT_X: u64 = 224;
 const CAUTION: u64 = 0xab442a;
 
 fn error(d: u64, i: u64) -> u64 {
@@ -43,7 +44,7 @@ fn display(d: u64, r: u64) -> u64 {
     }
     d + MASK
 }
-fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bool) {
+fn show_text(ui: &App, d: u64, r: u64, x: u64, y: u64, w: u64, focus: bool, required: bool) {
     let edge = if required {
         CAUTION
     } else if focus {
@@ -51,9 +52,9 @@ fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bo
     } else {
         LINE
     };
-    ui.control(X, y, w, 38, 10, edge);
+    ui.control(x, y, w, 38, 10, edge);
     ui.panel(
-        X + 1,
+        x + 1,
         y + 1,
         w - 2,
         36,
@@ -79,7 +80,7 @@ fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bo
         };
         ui.words(
             CAPTION,
-            X + 14,
+            x + 14,
             y + 11,
             if required { CAUTION } else { SOFT },
             p,
@@ -89,7 +90,7 @@ fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bo
     } else {
         ui.words(
             CAPTION,
-            X + 14,
+            x + 14,
             y + 11,
             WHITE,
             text,
@@ -98,21 +99,29 @@ fn show_text(ui: &App, d: u64, r: u64, y: u64, w: u64, focus: bool, required: bo
         );
     }
     if focus {
-        ui.panel(X + 13 + measure(text, at - first), y + 9, 2, 20, 1, MINT);
+        ui.panel(x + 13 + measure(text, at - first), y + 9, 2, 20, 1, MINT);
     }
 }
-pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
+pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64, row: u64, align: u64, side: u64) {
     let r = slot(d, i);
     set(r + TOP_Y, 0);
-    set(r + ROW, line.row);
-    if line.row < line.skip
-        || line.row - line.skip + 1 >= line.rows
-        || get(ui.d + NPAINT) + 6 > MAX_CMDS
+    set(r + ROW, row);
+    if row < line.skip
+        || row - line.skip + 1 >= line.rows
+        || get(ui.d + NPAINT) + 6 > ui.command_limit
     {
         return;
     }
-    let y = TOP + (line.row - line.skip) * STEP;
-    let max_w = ui.w - 60;
+    let y = TOP + (row - line.skip) * STEP;
+    let max_w = if side == 0 { ui.w - 60 } else { 218 };
+    let mut w = min(448, max_w);
+    let mut x = if side == 1 {
+        (ui.w - 448) >> 1
+    } else if side == 2 {
+        (ui.w >> 1) + 6
+    } else {
+        css::left(ui, align, w)
+    };
     let kind = get(r + KIND);
     let issue = error(d, i);
     if kind == BLOCKED || issue == 1 || issue == 2 {
@@ -121,19 +130,24 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
         } else {
             web::FORM_BLOCKED.addr()
         };
-        ui.panel(X, y, max_w, 36, 10, 0xffeee6);
-        ui.small(X + 13, y + 11, CAUTION, p);
-        if kind == BLOCKED {
-            set(r + WIDTH, max_w);
-            set(r + TOP_Y, y);
-            return;
+        w = max_w;
+        if side == 0 {
+            x = css::left(ui, align, w);
         }
-    }
-    let focus = get(d + FOCUS) == i + 1;
-    let mut w = min(448, max_w);
-    if issue != 1 && issue != 2 {
+        ui.panel(x, y, w, 36, 10, 0xffeee6);
+        ui.words(
+            CAPTION,
+            x + 13,
+            y + 11,
+            CAUTION,
+            p,
+            fit(p, string(p), w - 24),
+            0,
+        );
+    } else {
+        let focus = get(d + FOCUS) == i + 1;
         if text_field(kind) {
-            show_text(ui, d, r, y, w, focus, issue == 3);
+            show_text(ui, d, r, x, y, w, focus, issue == 3);
         } else {
             let p = caption(r, kind);
             let len = fit(p, caption_size(r, p), max_w - 46);
@@ -148,15 +162,16 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
                     SOFT
                 };
                 w = width + 42;
+                x = css::left(ui, align, w);
                 let radius = if kind == RADIO { 11u64 } else { 6 };
-                ui.control(X, y + 8, 22, 22, radius, edge);
-                ui.panel(X + 2, y + 10, 18, 18, radius - 2, INK);
+                ui.control(x, y + 8, 22, 22, radius, edge);
+                ui.panel(x + 2, y + 10, 18, 18, radius - 2, INK);
                 if on {
-                    ui.panel(X + 5, y + 13, 12, 12, radius - 5, MINT);
+                    ui.panel(x + 5, y + 13, 12, 12, radius - 5, MINT);
                 }
                 ui.words(
                     CAPTION,
-                    X + 33,
+                    x + 33,
                     y + 11,
                     if issue == 3 { CAUTION } else { WHITE },
                     p,
@@ -164,11 +179,14 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
                     0,
                 );
             } else {
-                w = if width < 78 { 120 } else { width + 42 };
-                ui.control(X, y, w, 38, 11, if kind == SEND { PEACH } else { LIT });
+                if side == 0 {
+                    w = if width < 78 { 120 } else { width + 42 };
+                    x = css::left(ui, align, w);
+                }
+                ui.control(x, y, w, 38, 11, if kind == SEND { PEACH } else { LIT });
                 ui.words(
                     CENTER,
-                    X,
+                    x,
                     y + 11,
                     if kind == SEND { INK } else { WHITE },
                     p,
@@ -178,11 +196,12 @@ pub(super) fn draw(ui: &App, line: &Layout, d: u64, i: u64) {
             }
         }
     }
+    set(d + LEFT_X + i * 8, x);
     set(r + WIDTH, w);
     set(r + TOP_Y, y);
 }
 
-fn caret(d: u64, r: u64, x: u64, focused: bool) {
+fn caret(d: u64, r: u64, origin: u64, x: u64, focused: bool) {
     let p = display(d, r);
     let n = get(r + LENGTH);
     let width = get(r + WIDTH) - 30;
@@ -192,7 +211,7 @@ fn caret(d: u64, r: u64, x: u64, focused: bool) {
         0
     };
     let stop = i + fit(p + i, n - i, width);
-    let mut left = X + 14;
+    let mut left = origin + 14;
     while i < stop {
         let ch = utf8::decode(p + i, stop - i);
         let advance = widths::advance(ch.code);
@@ -254,7 +273,8 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
     while i < get(d + USED) {
         let r = slot(d, i);
         let y = get(r + TOP_Y);
-        if y != 0 && ui.hit(X, y, get(r + WIDTH), 38) {
+        let x = get(d + LEFT_X + i * 8);
+        if y != 0 && ui.hit(x, y, get(r + WIDTH), 38) {
             let kind = get(r + KIND);
             restore_address(ui);
             find::cancel(ui);
@@ -264,7 +284,7 @@ fn click(ui: &App, d: u64, rows: u64) -> bool {
                 set(d + FOCUS, i + 1);
             } else if text_field(kind) {
                 set(d + FOCUS, i + 1);
-                caret(d, r, ui.a, prev == i + 1);
+                caret(d, r, x, ui.a, prev == i + 1);
             } else if choice(kind) {
                 set(d + FOCUS, i + 1);
                 choose(d, r);

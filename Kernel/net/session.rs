@@ -442,19 +442,7 @@ pub(crate) fn commit(t: &Target) {
         }
         p = e + 2;
     }
-    if (status() != 302 && status() != 303) || location == 0 || length == 0 || length > AUTH_URL {
-        return;
-    }
-    let mut prefix = 0u64;
-    if b(location) == 47 {
-        if length > 1 && b(location + 1) == 47 {
-            return;
-        }
-        prefix = 8 + t.authority;
-    } else if length < 9 || !text_eq(location, 8, b"https://\0" as *const _ as u64) {
-        return;
-    }
-    if prefix + length > AUTH_URL {
+    if !redirect_status(status()) || location == 0 || length == 0 || length > AUTH_URL {
         return;
     }
     let mut i = 0u64;
@@ -464,6 +452,45 @@ pub(crate) fn commit(t: &Target) {
             return;
         }
         i = i + 1;
+    }
+    let mut prefix = 0u64;
+    if b(location) == 47 {
+        if length > 1 && b(location + 1) == 47 {
+            return;
+        }
+        prefix = 8 + t.authority;
+    } else if length < 9 || !text_eq(location, 8, b"https://\0" as *const _ as u64) {
+        // Only top-level HTTPS GETs may resolve path- and query-relative
+        // references. Never expand the POST, API, asset or OAuth rules.
+        if !crate::browser::document_get() {
+            return;
+        }
+        let first = until(location, location + length, 63);
+        let last = until(location, first, 47);
+        if until(location, last, 58) != last {
+            return;
+        }
+        let mut path = path_length(t);
+        if b(location) != 63 {
+            while path > 0 && b(t.path + path - 1) != 47 {
+                path = path - 1;
+            }
+        }
+        prefix = 8 + t.authority + path;
+        if prefix + 1 + length > AUTH_URL {
+            return;
+        }
+        copy(REDIRECT, t.host - 8, prefix);
+        if path == 0 {
+            set(REDIRECT + prefix, 47);
+            prefix = prefix + 1;
+        }
+        copy(REDIRECT + prefix, location, length);
+        save(META + 24, prefix + length);
+        return;
+    }
+    if prefix + length > AUTH_URL {
+        return;
     }
     copy(REDIRECT, t.host - 8, prefix);
     copy(REDIRECT + prefix, location, length);
@@ -481,6 +508,17 @@ pub(crate) fn location(dst: u64) -> u64 {
     }
     copy(dst, REDIRECT, n);
     n
+}
+pub(crate) fn navigation_location(dst: u64) -> u64 {
+    let relative = at(META + 24);
+    if relative == 0 {
+        return location(dst);
+    }
+    if relative > AUTH_URL {
+        return 0;
+    }
+    copy(dst, REDIRECT, relative);
+    relative
 }
 pub(crate) fn redirect(url: u64, length: u64) -> bool {
     let n = at(META + 8);

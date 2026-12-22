@@ -3,7 +3,9 @@
 //! copied into dedicated, cleared frames. Auxiliary vector numbers follow the
 //! Linux ABI.
 //! <https://github.com/torvalds/linux/blob/master/include/uapi/linux/auxvec.h>
-use crate::memory::{byte, put, read, write, Frames, PAGE};
+use crate::memory::{
+    byte, clear_page as clear, copy_region as copy, put, read, write, Frames, PAGE,
+};
 use crate::mmu::{self, USER_RW, USER_RX};
 use crate::text::agent as messages;
 
@@ -99,32 +101,6 @@ pub(super) fn idle(ticks: u64) {
 
 pub(super) fn expired(deadline: u64) -> bool {
     now() >= deadline
-}
-
-fn copy(dst: u64, src: u64, n: u64) {
-    let chunks = n >> 6;
-    if chunks != 0 {
-        unsafe {
-            asm!("2:", "ldp x9,x10,[{s}]", "ldp x11,x12,[{s},#16]",
-                 "ldp x13,x14,[{s},#32]", "ldp x15,x16,[{s},#48]",
-                 "stp x9,x10,[{d}]", "stp x11,x12,[{d},#16]",
-                 "stp x13,x14,[{d},#32]", "stp x15,x16,[{d},#48]",
-                 "add {s},{s},#64","add {d},{d},#64","subs {n},{n},#1","b.ne 2b",
-                 s=inout(reg)src=>_,d=inout(reg)dst=>_,n=inout(reg)chunks=>_,
-                 out("x9") _,out("x10") _,out("x11") _,out("x12") _,out("x13") _,
-                 out("x14") _,out("x15") _,out("x16") _,options(nostack));
-        }
-    }
-    crate::vault::copy(dst + (chunks << 6), src + (chunks << 6), n & 63);
-}
-
-fn clear(pa: u64) {
-    unsafe {
-        asm!("2:", "stp xzr,xzr,[{p}]", "stp xzr,xzr,[{p},#16]",
-            "stp xzr,xzr,[{p},#32]", "stp xzr,xzr,[{p},#48]",
-            "add {p},{p},#64","subs {n},{n},#1","b.ne 2b",
-            p=inout(reg)pa=>_, n=inout(reg)64u64=>_, options(nostack));
-    }
 }
 
 fn flush() {

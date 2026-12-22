@@ -37,6 +37,7 @@ const WINDOW: u64 = 524288;
 pub(crate) const AUTH_URL: u64 = 2048;
 const MIME: u64 = STATE + 48;
 const ENCODING: u64 = STATE + 56;
+const LATIN1: u64 = STATE + 64;
 const OUR_IP: u64 = 0x0a00_020f;
 const GATEWAY: u64 = 0x0a00_0202;
 const DNS: u64 = 0x0a00_0203;
@@ -218,6 +219,14 @@ pub fn has_cookies() -> bool {
     http::session::any()
 }
 
+// GET navigation can follow all five common HTTPS redirects. Other
+// operations retain their existing handling of 302 and 303 only.
+pub(crate) fn redirect_status(code: u64) -> bool {
+    code == 302
+        || code == 303
+        || ((code == 301 || code == 307 || code == 308) && crate::browser::document_get())
+}
+
 pub fn get(url: u64, len: u64, dst: u64, cap: u64) -> u64 {
     exchange(url, len, dst, cap, 0, 0)
 }
@@ -245,6 +254,7 @@ fn exchange(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u6
     }
     save(MIME, 0);
     save(ENCODING, 0);
+    save(LATIN1, 0);
     http::session::begin();
     let n = fetch(url, len, dst, cap, data, count);
     tls::wipe();
@@ -315,8 +325,7 @@ fn fetch(url: u64, len: u64, dst: u64, cap: u64, data: u64, count: u64) -> u64 {
         && crate::browser::busy()
         && (status() == 200
             || (crate::browser::api_active() && (api_success(status()) || api_error(status())))
-            || status() == 302
-            || status() == 303
+            || redirect_status(status())
             || status() == 204
             || status() == 401)
     {
@@ -356,7 +365,7 @@ pub fn same_origin(a: u64, na: u64, b0: u64, nb: u64) -> bool {
     }
     true
 }
-pub(crate) use http::session::{begin as forget_headers, location};
+pub(crate) use http::session::{begin as forget_headers, location, navigation_location};
 pub(crate) fn time() -> u64 {
     tls::now()
 }
@@ -364,6 +373,9 @@ pub fn mime() -> u64 {
     at(MIME)
 }
 
+pub(crate) fn latin1() -> bool {
+    at(LATIN1) == 1
+}
 pub fn gzip() -> bool {
     at(ENCODING) == 2
 }

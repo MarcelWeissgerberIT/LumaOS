@@ -61,6 +61,9 @@ fn tab(ui: &App, idx: u64) -> u64 {
 fn active(ui: &App) -> u64 {
     tab(ui, tabs::index(ui))
 }
+pub(super) fn focused(ui: &App) -> bool {
+    get(active(ui) + FOCUS) != 0
+}
 fn slot(d: u64, index: u64) -> u64 {
     d + FIRST + index * STRIDE
 }
@@ -86,6 +89,10 @@ pub(super) fn close(ui: &App, idx: u64, count: u64) {
     let last = tab(ui, count - 1);
     tabs::move64(first, first + SPAN, last - first);
     tabs::erase(last, SPAN);
+}
+
+pub(super) fn hidden_attribute(attrs: u64, stop: u64) -> bool {
+    attribute(attrs, stop, ptr!(b"hidden\0")) != 0
 }
 
 // Unlike a URL attribute, empty and boolean attributes must be distinguishable
@@ -244,7 +251,7 @@ fn control_kind(attrs: u64, stop: u64, button: bool, post: bool) -> u64 {
     }
     let kind = attribute(attrs, stop, ptr!(b"type\0"));
     let hidden = !button && is(kind, ptr!(b"hidden\0"));
-    if (hidden && !post) || (!hidden && attribute(attrs, stop, ptr!(b"hidden\0")) != 0) {
+    if (hidden && !post) || (!hidden && hidden_attribute(attrs, stop)) {
         return 0;
     }
     // A submitter override can alter the target, method or encoding.
@@ -329,6 +336,9 @@ fn init(r: u64, attrs: u64, stop: u64, kind: u64, label: u64) -> bool {
     if hint == 0 {
         hint = attribute(attrs, stop, ptr!(b"aria-label\0"));
     }
+    if hint == 0 && kind == TEXT {
+        hint = attribute(attrs, stop, ptr!(b"title\0"));
+    }
     if hint == 0 && kind != PASSWORD {
         hint = if kind == RADIO && value != 0 {
             value
@@ -378,6 +388,9 @@ pub(super) struct Scope {
     post: bool,
     checked: bool,
     scanned: u64,
+    pub(super) option: u64, // Zero outside a select, one before its first option.
+    pending_button: bool,
+    pending_row: u64,
 }
 impl Scope {
     pub(super) fn new(ui: &App, mode: u64, rows: u64) -> Self {
@@ -397,7 +410,24 @@ impl Scope {
             post: false,
             checked: false,
             scanned: 0,
+            option: 0,
+            pending_button: false,
+            pending_row: 0,
         }
+    }
+    pub(super) fn finish(&mut self, ui: &App, line: &Layout) {
+        if self.pending_button && self.draw {
+            fields::draw(
+                ui,
+                line,
+                self.d,
+                self.count - 1,
+                self.pending_row,
+                css::CENTER,
+                0,
+            );
+        }
+        self.pending_button = false;
     }
     pub(super) fn tag(
         &mut self,
@@ -411,6 +441,56 @@ impl Scope {
         mut p: u64,
         end: u64,
     ) -> u64 {
+        // A closed single-choice control has one visible label. Keep using
+        // the HTML tokenizer for comments and quoted tags. This is read-only,
+        // so the normal unsupported-field check below still blocks submission.
+        let select = eq(start, n, ptr!(b"select\0"));
+        if self.option != 0 {
+            if closing && select {
+                let mut i = points(self.option);
+                let last = i + (self.option >> 32);
+                while i < last {
+                    let c = next_text(i, last);
+                    line.push(ui, c.code);
+                    i = i + c.len;
+                }
+                self.option = 0;
+                return 0;
+            }
+            if !closing
+                && eq(start, n, ptr!(b"option\0"))
+                && !hidden_attribute(attrs, stop)
+                && (attribute(attrs, stop, ptr!(b"selected\0")) != 0
+                    || self.option == 1 && attribute(attrs, stop, ptr!(b"disabled\0")) == 0)
+            {
+                let label = attribute(attrs, stop, ptr!(b"label\0"));
+                if label != 0 {
+                    self.option = label;
+                } else {
+                    let mut last = p;
+                    while last < end && byte(last) != 60 {
+                        last = last + 1;
+                    }
+                    self.option = p | ((last - p) << 32);
+                }
+            }
+            return p;
+        }
+        if select && !closing && attribute(attrs, stop, ptr!(b"multiple\0")) == 0 {
+            let size = attribute(attrs, stop, ptr!(b"size\0"));
+            if size == 0 || is(size, ptr!(b"1\0")) {
+                self.option = 1;
+            }
+        }
+        // A span can wrap an inline control. Other boundaries, including
+        // form changes, line breaks and table cells, end a potential pair.
+        if self.pending_button
+            && !eq(start, n, ptr!(b"span\0"))
+            && !eq(start, n, ptr!(b"button\0"))
+            && !eq(start, n, ptr!(b"input\0"))
+        {
+            self.finish(ui, line);
+        }
         if eq(start, n, ptr!(b"form\0")) {
             if !closing && self.group != 0 && self.draw {
                 set(self.d + OVERFLOW, 1);
@@ -426,7 +506,7 @@ impl Scope {
                     && enctype != 0
                     && !is(enctype, ptr!(b"application/x-www-form-urlencoded\0"))
                 || get(ui.s + STATUS_CODE) != 200
-                || attribute(attrs, stop, ptr!(b"hidden\0")) != 0;
+                || hidden_attribute(attrs, stop);
             return 0; // keep the enclosing element on the ordinary CSS stack
         }
         if self.group == 0 || closing {
@@ -435,7 +515,7 @@ impl Scope {
         let button = eq(start, n, ptr!(b"button\0"));
         if !button && !eq(start, n, ptr!(b"input\0")) {
             if self.draw
-                && (eq(start, n, ptr!(b"select\0"))
+                && (select
                     || eq(start, n, ptr!(b"fieldset\0"))
                         && attribute(attrs, stop, ptr!(b"disabled\0")) != 0)
             {
@@ -499,14 +579,21 @@ impl Scope {
             }
             return p;
         }
-        if !hidden && line.depth < 24 {
-            // An input is a leaf. Give selectors a temporary node without
-            // altering the nesting of the elements that follow it.
-            css::push(ui, line.depth, start, n, line.style);
-            if css::apply(ui, start, n, attrs, stop, line.style, line.depth + 1) & css::HIDDEN != 0
-            {
+        let mut align = 0u64;
+        if !hidden {
+            let style = css::leaf(ui, line, start, n, attrs, stop);
+            if style & css::HIDDEN != 0 {
                 return p;
             }
+            align = css::alignment(style);
+        }
+        // Only pair consecutive submit/reset controls separated by whitespace.
+        // No lookahead into unparsed markup. Measurement and paint use the
+        // same rule, even when a particular submitted value fails validation.
+        let candidate = align == css::CENTER && (kind == SEND || kind == RESET) && ui.w >= 508;
+        let paired = candidate && self.pending_button && line.row == self.pending_row + 2;
+        if !paired {
+            self.finish(ui, line);
         }
         if self.draw {
             let r = slot(self.d, self.count);
@@ -536,14 +623,23 @@ impl Scope {
                 }
             }
             set(self.d + USED, self.count + 1);
-            if !hidden {
-                fields::draw(ui, line, self.d, self.count);
-            }
         }
-        self.count = self.count + 1;
-        if !hidden {
+        if paired {
+            if self.draw {
+                fields::draw(ui, line, self.d, self.count - 1, self.pending_row, align, 1);
+                fields::draw(ui, line, self.d, self.count, self.pending_row, align, 2);
+            }
+            self.pending_button = false;
+        } else if !hidden {
+            if candidate {
+                self.pending_button = true;
+                self.pending_row = line.row;
+            } else if self.draw {
+                fields::draw(ui, line, self.d, self.count, line.row, align, 0);
+            }
             line.row = line.row + 2;
         }
+        self.count = self.count + 1;
         p
     }
 }

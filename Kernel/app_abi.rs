@@ -12,6 +12,9 @@ pub const CLICK: u64 = 3;
 pub const REPLY: u64 = 4;
 pub const LOAD: u64 = 5;
 pub const SHOW_INFO: u64 = 6;
+// Wheel direction in A (1 up, 2 down), detents in B (1..4).
+pub const WEB_SCROLL: u64 = 7;
+
 // Message header on page 0.
 pub const EVENT: u64 = 0;
 pub const WIDTH_IN: u64 = 8;
@@ -101,15 +104,22 @@ pub const JOBS: u64 = 34;
 pub const STOP: u64 = 35;
 pub const DRAFT: u64 = 36;
 pub const URL_LIMIT: u64 = 512;
+// Transport, local file and asset limit. Only complete document responses
+// can expand further in the browser's own address space. The HTML parser
+// encodes a source offset in 20 bits.
 pub const BODY_LIMIT: u64 = 262144;
+pub const DOCUMENT_LIMIT: u64 = 1 << 20;
 pub const WEB_BODY_PAGE: u64 = 32;
 pub const WEB_PENDING: u64 = 232;
 pub const WEB_LIVE: u64 = 240;
 pub const WEB_CONNECT: u64 = 68;
 pub const WEB_CANCEL: u64 = 69;
-// Page numbers here are logical indices for Program::page. A second L3
-// table above the guarded stack holds assets and disposable decoder buffers.
-pub const WEB_GZIP: u64 = 320;
+// Page numbers here are logical indices for Program::page. Above the
+// guarded stack, three private L3 tables hold styles, assets, saved tabs
+// and disposable decoder buffers. The active document stays below it.
+pub const WEB_ENCODING: u64 = 320;
+pub const WEB_GZIP: u64 = 1;
+pub const WEB_LATIN1: u64 = 2;
 pub const WEB_KIND: u64 = 264;
 pub const WEB_PROOF: u64 = 272;
 pub const WEB_LEFT: u64 = 304;
@@ -119,7 +129,7 @@ pub const WEB_ASSET: u64 = 70;
 pub const WEB_ARRIVED: u64 = 71;
 pub const WEB_BITMAP: u64 = 14;
 pub const WEB_URL_PAGE: u64 = 29;
-pub const WEB_EXTRA: u64 = WEB_BODY_PAGE + 4 * (BODY_LIMIT >> 12);
+pub const WEB_EXTRA: u64 = WEB_BODY_PAGE + (DOCUMENT_LIMIT >> 12);
 pub const WEB_BASE: u64 = 0x80200000;
 pub const WEB_POST: u64 = 72;
 pub const WEB_CLEAR: u64 = 73;
@@ -131,7 +141,8 @@ pub const WEB_SLOT: u64 = 93;
 pub const WEB_FETCH_TYPE: u64 = 352;
 pub const WEB_PIXELS: u64 = 20;
 pub const WEB_LAYOUT: u64 = WEB_EXTRA + 3 * WEB_SLOT;
-pub const WEB_BUFFER: u64 = WEB_LAYOUT + 8;
+pub const WEB_SAVED: u64 = WEB_LAYOUT + 8;
+pub const WEB_BUFFER: u64 = WEB_SAVED + 3 * (DOCUMENT_LIMIT >> 12);
 pub const WEB_FETCH_API: u64 = 74;
 pub const WEB_AUTHORIZE: u64 = 75;
 pub const WEB_FETCH_PROMPT: u64 = 76;
@@ -144,6 +155,12 @@ pub const WEB_REVIEW_CODE: u64 = 90;
 pub const WEB_FETCH_KIND: u64 = 4;
 pub const WEB_FETCH_LIMIT: u64 = 4096;
 pub const WEB_PAGES: u64 = WEB_BUFFER + 64 + 64 + 96;
+pub const WEB_TABLES: u64 = (WEB_PAGES - WEB_EXTRA + 511) >> 9;
+// A portrait frame can contain 112 visible lines. During DRAW only, the
+// decoder is inactive. Reuse 13 of its 96 scratch pages for 416 additional
+// display commands. The kernel resets NPAINT on every new app event.
+pub const WEB_PAINT: u64 = WEB_BUFFER + 64 + 64;
+pub const WEB_MAX_CMDS: u64 = MAX_CMDS + 13 * 32;
 pub const LOCAL_PAGE: u64 = 8;
 pub const LOCAL_FILE: u64 = 9;
 pub const PROGRESS: u64 = 192;

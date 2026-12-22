@@ -122,7 +122,7 @@ pub(super) fn script(ui: &App, attrs: u64, _stop: u64) -> u64 {
 fn target(ui: &App, meta: u64) -> u64 {
     let n = meta >> 20;
     let off = meta & 0xfffff;
-    if n == 0 || off + n > min(get(ui.s + SIZE), BODY_LIMIT) {
+    if n == 0 || off + n > min(get(ui.s + SIZE), DOCUMENT_LIMIT) {
         return 0;
     }
     resolve(ui, ui.d + BODY + off, n, ui.d + TARGET)
@@ -231,17 +231,63 @@ pub(super) fn begin(ui: &App, kind: u64) {
     }
     next(ui);
 }
+fn commit(dst: u64, src: u64, n: u64) {
+    let aligned = (n >> 3) << 3;
+    tabs::move64(dst, src, aligned);
+    copy(dst + aligned, src + aligned, n - aligned);
+}
 // Single-member gzip is decoded in the browser's own address space. A
 // bad trailer, truncated payload or excessive output publishes no bytes.
 pub(super) fn unpack(ui: &App, src: u64) -> u64 {
+    let encoding = get(ui.d + WEB_ENCODING);
     if (ui.b != 200 && !(ui.ev == WEB_ARRIVED && get(ui.d + WEB_KIND) == WEB_FETCH_KIND))
-        || get(ui.d + WEB_GZIP) == 0
+        || encoding == 0
     {
         return ui.a;
     }
-    let n = image::gunzip(src, ui.a, DECODED, BODY_LIMIT, WORK);
-    if n != 0 {
-        copy(src, DECODED, n);
+    // Only the active tab's saved slot is empty. Borrow it for the
+    // validated expansion, leaving the inactive tabs completely untouched.
+    let doc = ui.ev == REPLY;
+    let decoded = if doc {
+        tabs::body(tabs::index(ui))
+    } else {
+        DECODED
+    };
+    let limit = if doc { DOCUMENT_LIMIT } else { BODY_LIMIT };
+    let mut n = ui.a;
+    if encoding & WEB_GZIP != 0 {
+        n = image::gunzip(src, n, decoded, limit, WORK);
+        if n != 0 {
+            commit(src, decoded, n);
+        }
+        if doc {
+            tabs::erase(decoded, DOCUMENT_LIMIT);
+        }
+    }
+    // Convert the fully decoded HTML before parsing. Expansion must stay
+    // inside one tab's document and must never commit a truncated prefix.
+    if ui.ev == REPLY && encoding & WEB_LATIN1 != 0 {
+        let mut i = 0u64;
+        let mut out = 0u64;
+        while i < n {
+            let c = byte(src + i);
+            if out + 1 + (c >= 128) as u64 > DOCUMENT_LIMIT {
+                tabs::erase(decoded, DOCUMENT_LIMIT);
+                return 0;
+            }
+            if c >= 128 {
+                put(decoded + out, 192 | (c >> 6));
+                out = out + 1;
+                put(decoded + out, 128 | (c & 63));
+            } else {
+                put(decoded + out, c);
+            }
+            out = out + 1;
+            i = i + 1;
+        }
+        commit(src, decoded, out);
+        tabs::erase(decoded, DOCUMENT_LIMIT);
+        return out;
     }
     n
 }

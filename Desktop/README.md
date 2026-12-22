@@ -1,4 +1,4 @@
-# LumaOS 0.9.9 · Desktop
+# LumaOS 0.10.9 · Desktop
 
 ![Luma und die untere App-Leiste auf der Arbeitsfläche Studio](LumaOS-0.9.5.png)
 
@@ -106,7 +106,7 @@ Mit `fly script new Karte form` öffnest du ein Formular in einem eigenen Fenste
 
 Mit `wache Aurora` erstellt Luma selbstständig bis zu vier Versionen. Das Fenster darf ausgeblendet sein. Über **Meine Aufgaben** in der Startansicht oder `aufgaben` erfährt man den letzten Stand. Der separate Auftrag `entwurf Text.md Was ist ein Kernel?` speichert eine Modellantwort. Die [Anleitung](../Kernel/Agent.md) beschreibt Grenzen und Abbruch.
 
-**F9** öffnet [Zunder](../Kernel/Browser.md). Die Anleitungen und lokale HTML-Dateien bis 256 KiB kannst du offline lesen. Wähle **Internet aktivieren**, gib eine Domain ein und bestätige mit **Enter**. Zunder ergänzt [HTTPS](../Kernel/HTTPS.md) und lädt die Seite im Hintergrund. Mit **Strg+T** öffnest du einen weiteren Tab und mit **Strg+F** die Seitensuche. **Esc** stoppt einen laufenden Abruf. **F7** schaltet die [JavaScript-Teilmenge](../Kernel/JavaScript.md) für das aktuelle Dokument ein oder aus. Die virtuelle Netzwerkkarte nutzt die Verbindung des Macs, einschließlich [WLAN](../Kernel/Mac-WLAN.md).
+**F9** öffnet [Zunder](../Kernel/Browser.md). Mit **Vollbild** oder **F11** nutzt der Browser auch die Flächen von Dock, Leiste und Hintergrund. **Fenster** oder **F11** stellt die ursprüngliche Größe wieder her. Die Anleitungen und lokale HTML-Dateien bis 256 KiB kannst du offline lesen. Wähle **Internet aktivieren**, gib eine Domain ein und bestätige mit **Enter**. Zunder ergänzt [HTTPS](../Kernel/HTTPS.md) und lädt die Seite im Hintergrund. Mit **Strg+T** öffnest du einen weiteren Tab und mit **Strg+F** die Seitensuche. **Esc** stoppt einen laufenden Abruf. **F7** schaltet die [JavaScript-Teilmenge](../Kernel/JavaScript.md) für das aktuelle Dokument ein oder aus. Die virtuelle Netzwerkkarte nutzt die Verbindung des Macs, einschließlich [WLAN](../Kernel/Mac-WLAN.md).
 
 Auf einer Webseite lädt **F8** bis zu vier [Bilder](../Kernel/Image.md). **F7** kann auch externe klassische Skripte abrufen. Zunder beschränkt beide Abrufe auf dasselbe Protokoll, denselben Host und denselben Port wie die Seite. Bei einem [Suchformular](../Kernel/Forms.md) zeigt der erste Druck auf **Enter** die Adresse. Erst der zweite sendet die Suche. Verwende nur Testdaten.
 
@@ -117,6 +117,10 @@ Bei [Anmeldungen](../Kernel/Sessions.md) gibt Zunder das Passwort erst nach der 
 Für [WebAuthn](../Kernel/WebAuthn.md) prüfst du zuerst die angezeigte Website. **Leertaste** bestätigt die Anfrage, **Esc** bricht ab. Für einen Passkey wechselt LumaOS in einen eigenen Systemdialog. Lege dort beim ersten Mal eine PIN mit 6 bis 12 Ziffern fest. Gib diese PIN nie in ein Webformular ein. Der private Schlüssel ist an das verschlüsselte LumaOS-Laufwerk gebunden. Die folgende Aufnahme stammt von einem lokalen HTTPS-Testdienst.
 
 ![Passkey-PIN im Systemdialog](Zunder-0.10.8.png)
+
+Mit **Passkeys** in der Titelleiste oder **Strg+Umschalt+P** öffnest du die lokale Liste. Nach Eingabe der PIN kannst du einzelne Einträge löschen und mit **P** die PIN ändern. Bei der Website bleibt der öffentliche Schlüssel registriert.
+
+![Lokale Passkey-Verwaltung im Gast](Zunder-0.10.9.png)
 
 ![Aufgabe nach einem Fetch-POST in Zunder](Zunder-0.10.6.png)
 

@@ -2,7 +2,12 @@
 //! for one independently sealed passkey page. A normal file transaction
 //! (including a 256 -> 512 MiB conversion) never touches these pages.
 use super::*;
-use crate::{account_kdf, desktop::passkey, net, pulse};
+use crate::{
+    account_kdf,
+    desktop::{passkey, utc},
+    pulse,
+    text::desktop,
+};
 
 pub(super) const OFFSET: u64 = 0x1f0000;
 const MAGIC_V1: u64 = 0x31304b50554d554c;
@@ -23,6 +28,12 @@ const SALT: u64 = TABLE + 64;
 const RECORD: u64 = TABLE + 128;
 const STRIDE: u64 = 224;
 const LIMIT: u64 = 16;
+// 0.10.8 left each record's last word and the page tail zero. Store
+// complete RP labels only, packed in record order under the outer AEAD.
+// Older entries learn their label on the next verified sign-in.
+const LABELS: u64 = RECORD + LIMIT * STRIDE;
+const END: u64 = TABLE + 4080;
+const NEW_KEY: u64 = TEST + 32;
 
 pub(super) fn wipe() {
     clear(TABLE, BYTES);
@@ -69,7 +80,23 @@ fn read_table() -> bool {
         return false;
     }
     let count = get(COUNT);
-    count != 0 && count <= LIMIT && get(TRIES) <= 7
+    if count == 0 {
+        return zeros(COUNT, END - COUNT);
+    }
+    if count > LIMIT || get(TRIES) > 7 {
+        return false;
+    }
+    let mut r = RECORD;
+    let mut end = LABELS;
+    while r < RECORD + count * STRIDE {
+        let n = get(r + 216);
+        if n > 253 || end + n > END || get(r + 136) > 1 || get(r + 64) == 0 || get(r + 64) > 64 {
+            return false;
+        }
+        end = end + n;
+        r = r + STRIDE;
+    }
+    true
 }
 
 fn publish() -> bool {
@@ -119,7 +146,7 @@ fn unlock(url: u64, len: u64, r: u64, deadline: u64) -> bool {
     }
     let mut retry = false;
     loop {
-        if net::time() < get(AFTER) {
+        if utc() == 0 || utc() < get(AFTER) {
             say!(b"PASSKEY LOCKED\r\n\0");
             passkey::locked(url, len);
             return false;
@@ -135,7 +162,7 @@ fn unlock(url: u64, len: u64, r: u64, deadline: u64) -> bool {
             let count = if prior < 7 { prior + 1 } else { 7u64 };
             set(TRIES, count);
             if count >= 3 {
-                set(AFTER, net::time() + (30u64 << (count - 3)));
+                set(AFTER, utc() + (30u64 << (count - 3)));
             }
             if !publish() {
                 return false;
@@ -201,6 +228,7 @@ fn run(
             return false;
         }
         set(COUNT, count + 1);
+        remember(r, url, len);
     } else {
         let r = find(rp, if named { id } else { 0 });
         if r == 0 || get(r + 64) == 0 || get(r + 64) > 64 || !unlock(url, len, r, deadline) {
@@ -209,6 +237,7 @@ fn run(
         copy(seed, TEST, 32);
         copy(id, r + 32, 32);
         copy(user, r + 64, 72);
+        remember(r, url, len);
     }
     pulse::now() < deadline && publish()
 }
@@ -227,4 +256,168 @@ pub(crate) fn authorize(
     wipe();
     passkey::finish();
     ok
+}
+
+fn label(r: u64) -> u64 {
+    let mut at = LABELS;
+    let mut cursor = RECORD;
+    while cursor < r {
+        at = at + get(cursor + 216);
+        cursor = cursor + STRIDE;
+    }
+    at
+}
+
+fn remember(r: u64, url: u64, len: u64) {
+    // The authenticator has checked https:// and matched the exact RP.
+    if get(r + 216) != 0 || len < 9 {
+        return;
+    }
+    let mut n = 0u64;
+    while n + 8 < len && unsafe { byte(url + 8 + n) != 58 } {
+        n = n + 1;
+    }
+    let end = label(RECORD + get(COUNT) * STRIDE);
+    if n > 253 || end + n > END {
+        return;
+    }
+    let dest = label(r);
+    copy(DISK, dest, end - dest);
+    copy(dest, url + 8, n);
+    copy(dest + n, DISK, end - dest);
+    set(r + 216, n);
+}
+
+// Only the trusted desktop renderer reads these fields. Never render
+// user handles, private seeds, full IDs or text supplied by JavaScript.
+pub(crate) struct Entry {
+    pub host: u64,
+    pub len: u64,
+    pub resident: bool,
+    pub short_id: u64,
+}
+pub(crate) fn entry(index: u64) -> Entry {
+    crate::ensure(index < get(COUNT) && index < LIMIT, 0x6d1);
+    let r = RECORD + index * STRIDE;
+    Entry {
+        host: label(r),
+        len: get(r + 216),
+        resident: get(r + 136) == 1,
+        short_id: r + 32,
+    }
+}
+
+fn remove(index: u64) -> bool {
+    let count = get(COUNT);
+    if index >= count {
+        return false;
+    }
+    let r = RECORD + index * STRIDE;
+    let limit = RECORD + count * STRIDE;
+    let end = label(limit);
+    let start = label(r);
+    let n = get(r + 216);
+    // Both ranges move toward lower addresses. copy advances forward.
+    copy(start, start + n, end - start - n);
+    clear(end - n, n);
+    copy(r, r + STRIDE, limit - r - STRIDE);
+    clear(limit - STRIDE, STRIDE);
+    set(COUNT, count - 1);
+    if count == 1 {
+        clear(COUNT, END - COUNT);
+        clear(UNLOCK, 32);
+    }
+    // Refresh both generations before reporting a completed deletion.
+    // As with PIN rotation, this is not physical erasure of old snapshots.
+    publish() && publish()
+}
+
+fn rotate(n: u64, until: u64) -> bool {
+    if !random32(SALT) {
+        return false;
+    }
+    account_kdf::derive(PIN, n, SALT, NEW_KEY);
+    clear(PIN, 32);
+    let mut r = RECORD;
+    while r < RECORD + get(COUNT) * STRIDE {
+        // Keep private material out of the publish path until every
+        // seed has been authenticated and rewrapped with a fresh nonce.
+        if !crypto::open(UNLOCK, r + 144, r, 144, r + 168, 32, r + 200)
+            || !nonce(r + 144)
+            || !crypto::seal(NEW_KEY, r + 144, r, 144, r + 168, 32, r + 200)
+        {
+            return false;
+        }
+        r = r + STRIDE;
+    }
+    copy(UNLOCK, NEW_KEY, 32);
+    clear(NEW_KEY, 32);
+    pulse::now() < until && publish() && publish()
+}
+
+fn manager() -> bool {
+    if !read_table() {
+        return false;
+    }
+    let title = desktop::KEYS_LOCAL.addr();
+    if get(COUNT) > 0 {
+        if !unlock(title, 104, RECORD, pulse::now() + pulse::hz() * 90) {
+            return true;
+        }
+        clear(TEST, 32);
+        if !publish() {
+            return false;
+        }
+    }
+    let mut selected = 0u64;
+    let mut notice = 0u64;
+    loop {
+        let count = get(COUNT);
+        let action = passkey::choose(count, selected, notice);
+        if action == 0 || count == 0 {
+            return true;
+        }
+        selected = (action & 255) - 1;
+        if selected >= count {
+            return false;
+        }
+        if action & 256 != 0 {
+            let until = pulse::now() + pulse::hz() * 90;
+            let n = passkey::prompt(desktop::KEYS_CHANGE.addr(), 104, PIN, true, false, until);
+            if n == 0 {
+                clear(PIN, 32);
+                if pulse::now() >= until {
+                    return true;
+                }
+                notice = 0;
+                continue;
+            }
+            if !rotate(n, until) {
+                return false;
+            }
+            say!(b"PASSKEY CHANGED\r\n\0");
+            notice = 1;
+        } else {
+            if !remove(selected) {
+                return false;
+            }
+            if selected > 0 && selected == count - 1 {
+                selected = selected - 1;
+            }
+            say!(b"PASSKEY REMOVED\r\n\0");
+            notice = 2;
+        }
+    }
+}
+
+pub(crate) fn manage() {
+    wipe();
+    let ok = manager();
+    wipe();
+    if !ok {
+        say!(b"PASSKEY UNAVAILABLE\r\n\0");
+        passkey::unavailable();
+    }
+    passkey::finish();
+    say!(b"PASSKEY CLOSED\r\n\0");
 }

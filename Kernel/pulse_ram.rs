@@ -57,6 +57,11 @@ pub fn init(total: u64, gui: bool) {
         set(GUI, surfaces + atlas + evening + preview);
     }
 }
+pub fn full_surface(bytes: u64, active: bool) {
+    let n = pages(bytes);
+    let used = get(GUI);
+    set(GUI, if active { used + n } else { used - n });
+}
 pub fn total() -> u64 {
     get(TOTAL)
 }
@@ -127,9 +132,14 @@ pub struct Snapshot {
 pub fn snapshot(free: u64) -> Snapshot {
     let graphics = get(GUI);
     // Jobs, dialog, LumaFLY, Studio and its window projections, Pulse.
-    // The desktop also owns the one reusable 128 KiB restart checkpoint.
-    let kernel =
-        get(IMAGE) + (1 + 1 + 2 + 7 + 10) * PAGE + if graphics != 0 { 32 * PAGE } else { 0 };
+    // The desktop also owns the one reusable browser-sized restart checkpoint.
+    let kernel = get(IMAGE)
+        + (1 + 1 + 2 + 7 + 10) * PAGE
+        + if graphics != 0 {
+            crate::app_abi::WEB_BUFFER * PAGE
+        } else {
+            0
+        };
     let frames = POOL - free * PAGE;
     let models = pages(crate::program::gguf()) + get(MODEL);
     // The exFAT RAM volume remains mounted for the in-kernel model

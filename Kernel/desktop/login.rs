@@ -113,8 +113,9 @@ fn prompt(stage: u64, initial: u64) -> u64 {
     let mut err = initial;
     let mut minute = local_minute();
     let mut held = false;
-    let mut x = 660u64;
-    let mut y = 540u64;
+    let pos = crate::display::last_cursor(false, 660, 540);
+    let mut x = pos.x;
+    let mut y = pos.y;
     let mut dirty = true;
     loop {
         if dirty || local_minute() != minute {

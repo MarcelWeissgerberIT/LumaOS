@@ -309,7 +309,7 @@ fn dimensions(ui: &App) -> u64 {
 }
 fn post_review(ui: &App, a: u64) {
     ui.label(34, 132, WHITE, web::FETCH_POST_CONFIRM.addr());
-    if ui.w < 520 || ui.h < 390 || get(ui.d + NPAINT) + 64 > MAX_CMDS {
+    if ui.w < 520 || ui.h < 390 || get(ui.d + NPAINT) + 64 > ui.command_limit {
         ui.small(34, ui.h - 48, SOFT, web::ENLARGE_TO_VERIFY.addr());
         return;
     }
@@ -405,7 +405,7 @@ fn auth_review(ui: &App, a: u64) {
     ui.panel(18, 62, ui.w - 36, 56, 12, 0xe3f6f1);
     ui.strong(38, 82, MINT, ptr!(b"WebAuthn\0"));
     ui.button(ui.w - 160, 70, 140, web::POST_CANCEL.addr(), false);
-    if ui.w < 536 || ui.h < 430 || get(ui.d + NPAINT) + 32 > MAX_CMDS {
+    if ui.w < 536 || ui.h < 430 || get(ui.d + NPAINT) + 32 > ui.command_limit {
         ui.small(34, ui.h - 48, SOFT, web::ENLARGE_TO_VERIFY.addr());
         return;
     }

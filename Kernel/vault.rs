@@ -149,6 +149,7 @@ pub fn importing() -> bool {
 
 // Only fixed kernel regions and transfers validated by the caller
 // are permitted. Partial final blocks may have arbitrary lengths.
+#[inline(never)]
 pub fn copy(dst: u64, src: u64, n: u64) {
     let mut i = 0u64;
     if (dst | src) & 7 == 0 {
@@ -164,6 +165,7 @@ pub fn copy(dst: u64, src: u64, n: u64) {
         i = i + 1;
     }
 }
+#[inline(never)]
 pub fn clear(dst: u64, n: u64) {
     let mut i = 0u64;
     while i + 8 <= n {

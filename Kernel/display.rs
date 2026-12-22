@@ -17,6 +17,14 @@ pub const BACK: u64 = 0xc7c0_0000;
 pub const WIDTH: u64 = 1360;
 pub const HEIGHT: u64 = 768;
 
+// A size hint is sent only for full-screen launches. Give the logical
+// desktop a little room inside the physical raster on *both* axes, even
+// on a 16:9 panel. The 1440 x 810 minimum leaves 40 columns and 21 rows
+// per side for the same continuous wallpaper. No UI pixels are resampled.
+// Fixed-size launches and diagnostics without a hint stay pixel-identical.
+const FULL_WIDTH: u64 = 1440;
+const FULL_HEIGHT: u64 = 810;
+
 pub struct Layout {
     pub width: u64,
     pub height: u64,
@@ -43,10 +51,12 @@ pub fn layout() -> Layout {
     let mut width = WIDTH;
     let mut height = HEIGHT;
     if w != 0 && h != 0 {
-        if w * HEIGHT > h * WIDTH {
-            width = extent(HEIGHT, w, h);
+        width = FULL_WIDTH;
+        height = FULL_HEIGHT;
+        if w * FULL_HEIGHT > h * FULL_WIDTH {
+            width = extent(FULL_HEIGHT, w, h);
         } else {
-            height = extent(WIDTH, h, w);
+            height = extent(FULL_WIDTH, h, w);
         }
     }
     Layout {
@@ -66,9 +76,34 @@ pub struct Cursor {
 // VirtIO tablet reports span the whole framebuffer, including wallpaper.
 // Outside coordinates are deliberately not clamped onto a live control.
 pub fn cursor(event: u64) -> Cursor {
+    project(event, false)
+}
+
+// Never reinterpret the outside-desktop sentinel as a physical pixel.
+pub fn last_cursor(full: bool, x: u64, y: u64) -> Cursor {
+    let pos = crate::input::position();
+    if pos != 0 {
+        return project(pos, full);
+    }
+    let frame = layout();
+    Cursor {
+        x: if full { x + frame.left } else { x },
+        y: if full { y + frame.top } else { y },
+        inside: true,
+    }
+}
+
+pub fn project(event: u64, full: bool) -> Cursor {
     let frame = layout();
     let x = ((event & 65535) * frame.width) >> 15;
     let y = (((event >> 16) & 65535) * frame.height) >> 15;
+    if full {
+        return Cursor {
+            x,
+            y,
+            inside: x < frame.width && y < frame.height,
+        };
+    }
     if x < frame.left || y < frame.top || x >= frame.left + WIDTH || y >= frame.top + HEIGHT {
         return Cursor {
             x: WIDTH,
@@ -145,6 +180,7 @@ pub fn init(frames: &mut Frames) -> bool {
     }
     let key = directory();
     ensure(key >= 32, 0x800);
+    crate::paint::reset_target();
     let fb = layout();
     ensure(
         fb.width >= WIDTH && fb.height >= HEIGHT && fb.width * fb.height * 4 <= WALL - SCREEN,

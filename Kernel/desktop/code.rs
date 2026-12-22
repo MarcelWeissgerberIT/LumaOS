@@ -89,15 +89,6 @@ fn find(name: u64, len: u64) -> u64 {
     }
     0
 }
-fn stamp() -> u64 {
-    let epoch = word(0xc300d058);
-    let elapsed = div(crate::pulse::now(), crate::pulse::hz());
-    if epoch < 946684800 || epoch > 253402300799 || elapsed >= 253402300800 - epoch {
-        0
-    } else {
-        epoch + elapsed
-    }
-}
 fn line_end(src: u64, n: u64, mut i: u64) -> u64 {
     while i < n && get(src + i) != 10 {
         i = i + 1;
@@ -440,7 +431,7 @@ impl Source {
             if !content || get(msg + m) != 0 {
                 return error(out, desktop::CODE_REQUIRED);
             }
-            let time = stamp();
+            let time = utc();
             set(INDEX + count * 8, end);
             copy(end, SNAPSHOT, width * STRIDE);
             i = 0;

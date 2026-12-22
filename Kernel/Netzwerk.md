@@ -1,4 +1,4 @@
-# LumaOS 0.10.8 · VirtIO-Netz, HTTP und HTTPS
+# LumaOS 0.10.9 · VirtIO-Netz, HTTP und HTTPS
 
 [Deutsch](#deutsch) · [English](#english) · [Zunder](Browser.md) · [HTTPS](HTTPS.md) · [Sitzungen](Sessions.md)
 
@@ -80,7 +80,7 @@ Die [Browser-App](apps/browser.rs) läuft im eigenen EL0-Adressraum. Der [Browse
 | Formulare | GET über HTTP oder HTTPS. POST nur im Desktop über geprüftes HTTPS mit bis zu 4.096 Byte kodierten Daten. |
 | Sitzung | Höchstens 24 Cookies im Arbeitsspeicher für alle Tabs zusammen. Nur HTTPS auf dem Desktop. |
 | Fetch | Bestätigtes GET oder POST an dieselbe HTTPS-Herkunft. POST bis 1.024 Byte mit festgelegtem Inhaltstyp. Keine Weiterleitung. |
-| Weiterleitung | Nach bestätigtem Formular-POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. Separater [OAuth-Ablauf](OAuth.md) mit geprüften Zielen. |
+| Weiterleitung | [HTTPS-Dokumente](browser/navigation.rs) per GET folgen höchstens fünf HTTPS-Zielen. Bei fremder Herkunft mit Abfrageparametern greift ausschließlich die OAuth-Prüfung. Nach bestätigtem Formular-POST bei Status 302 oder 303 einmal per GET an dieselbe Herkunft. Separater [OAuth-Ablauf](OAuth.md) mit geprüften Zielen. |
 | Nicht unterstützt | IPv6, HTTP-Basic-Authentifizierung, Datei-Uploads, Brotli und mehrere verkettete gzip-Elemente |
 
 Der [Ladedienst](browser/loader.rs) gibt die Kontrolle während einer Anfrage immer wieder an den Desktop zurück. Die Textkonsole wartet synchron. Die Auflösung der Ethernet-Adresse, DNS, Verbindungsaufbau und Empfang haben getrennte Zeitgrenzen. Mit **Esc** oder **Stopp** brichst du im Desktop den aktuellen Auftrag ab. Der Server kann bereits gesendete Anfragen trotzdem erhalten haben.
@@ -144,7 +144,7 @@ Der [HTTPS-Test](test_https.py) verwendet lokale TLS-Server mit temporären Zert
 
 From `Kernel`, use `python3 -B desktop.py --zunder` for a guest network adapter that stays offline until you select **F9 → Enable internet**. The `--network` option enables VirtIO networking at startup. A source launch without network options stays offline. The guest handles IPv4, DNS, TCP, HTTP and [TLS](HTTPS.md). QEMU provides the virtual network. Its host gateway is `10.0.2.2`.
 
-Zunder sends one HTTP/1.1 request per connection. Three tab slots share one active transfer. The desktop supports up to 256 KiB per document before and after gzip decompression. The kernel monitor accepts uncompressed responses only. The separate ESP-AT path uses HTTP/1.0 and allows up to 64 KiB including headers.
+Zunder sends one HTTP/1.1 request per connection. A desktop HTTPS document GET can follow up to five HTTPS redirects. Each target has its own TLS and cookie checks. Cross-origin redirects with queries must pass OAuth review. Three tab slots share one active transfer. The desktop accepts up to 256 KiB per HTTP response body before decompression. A gzip document can expand to 1 MiB. The kernel monitor accepts uncompressed responses only. The separate ESP-AT path uses HTTP/1.0 and allows up to 64 KiB including headers.
 
 **Ctrl+S** requests up to four [stylesheets](CSS.md) totaling 32 KiB after decompression. **F8** requests up to four [images](Image.md). **F7** enables [scripts](JavaScript.md) and can request up to four external files totaling 64 KiB after decompression. The targets of these requests and of [forms](Forms.md) must match the document's scheme, host and effective port. **Esc** stops a pending transfer.
 

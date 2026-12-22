@@ -4,6 +4,7 @@ use crate::{ensure, hex, ipc, mmu, newline, tasks};
 extern "C" {
     static __smp_state: u8;
     fn gic_init();
+    fn timer_init();
     fn start_cpu(cpu: u64, root: u64) -> u64;
 }
 const CPUS: u64 = 4;
@@ -38,6 +39,69 @@ fn signal(addr: u64, v: u64) {
         asm!("stlr {}, [{}]","dsb ish","sev",in(reg)v,in(reg)addr,options(nostack));
     }
 }
+// vectors_init records this CPU's private GICv3 SGI page here.
+// TCG with GICv2 keeps its existing WFE/SEV path.
+fn redistributor() -> u64 {
+    let page: u64;
+    unsafe {
+        asm!("mrs {}, tpidr_el1", out(reg) page, options(nostack));
+    }
+    page
+}
+
+// Every batch uses all three workers. Send one SGI after all three
+// release stores. On QEMU virt, Aff1..3 are zero and Aff0 is the CPU ID.
+// The next batch cannot start until each worker acknowledged this SGI
+// and published DONE, so no two notifications can coalesce.
+fn wake_workers() {
+    if redistributor() != 0 {
+        let sgi = (1u64 << 24) | 0x0e; // SGI 1, CPUs 1..3
+        unsafe {
+            asm!("dsb ishst", "msr icc_sgi1r_el1, {}", "isb",
+                 in(reg) sgi, options(nostack));
+        }
+    }
+}
+
+fn enable_wakeup(page: u64) {
+    unsafe {
+        // Wake the redistributor and enable Group 1 before publishing IDLE.
+        timer_init();
+        asm!(
+            "ldr w9, [{0}, #0x80]",  // GICR_IGROUPR0
+            "orr w9, w9, #2",
+            "str w9, [{0}, #0x80]",
+            "mov w9, #0x80",
+            "strb w9, [{0}, #0x401]", // GICR_IPRIORITYR0, SGI 1
+            "mov w9, #2",
+            "str w9, [{0}, #0x100]", // GICR_ISENABLER0
+            "dsb sy",
+            "isb",
+            in(reg) page, out("x9") _, options(nostack)
+        );
+    }
+}
+
+fn wait_wakeup() {
+    // IRQs stay masked in EL1. Consume SGI 1 before running any EL0 code,
+    // even if the request arrived before WFI. Ignore spurious interrupts.
+    unsafe {
+        asm!(
+            "2:",
+            "wfi",
+            "mrs x9, icc_iar1_el1",
+            "cmp x9, #1020",
+            "b.hs 2b",
+            "msr icc_eoir1_el1, x9",
+            "isb",
+            "dsb sy",
+            "cmp x9, #1",
+            "b.ne 2b",
+            out("x9") _, options(nostack)
+        );
+    }
+}
+
 fn await_state(s: u64, state: u64) {
     while load(s) != state {
         let start = crate::pulse::now();
@@ -65,8 +129,15 @@ pub extern "C" fn secondary_main(cpu: u64, root: u64) -> ! {
     mmu::enable(root);
     ensure(cpu == id() && cpu > 0, 0x406);
     let s = slot(cpu);
+    let page = redistributor();
+    if page != 0 {
+        enable_wakeup(page);
+    }
     signal(s, IDLE);
     loop {
+        if page != 0 {
+            wait_wakeup();
+        }
         let job = loop {
             let state = load(s);
             if state == RUN || state == REPLAY {
@@ -99,6 +170,7 @@ pub(crate) fn replay() {
         signal(s, REPLAY);
         cpu = cpu + 1;
     }
+    wake_workers();
     crate::lumadb::worker(0);
     // Always join every worker, including when a sector fails validation.
     // The acquired DONE states precede publishing or wiping the cache.
@@ -212,6 +284,7 @@ fn run_all(frames: &mut Frames, root: u64, page: u64, epoch: u64) {
         signal(slot(cpu), RUN);
         cpu = cpu + 1;
     }
+    wake_workers();
     execute(0, root);
     cpu = 1;
     while cpu < CPUS {
@@ -265,6 +338,7 @@ pub fn start_model(ctx: u64, ttbr: u64, deadline: u64, data: u64) {
         signal(s, RUN);
         cpu = cpu + 1;
     }
+    wake_workers();
 }
 
 fn model_job(cpu: u64, root: u64, s: u64, ctx: u64) {

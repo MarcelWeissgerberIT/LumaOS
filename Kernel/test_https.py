@@ -4,7 +4,6 @@ import contextlib
 import json
 import secrets
 import subprocess
-import socket
 import time
 import tempfile
 
@@ -76,7 +75,7 @@ def visit(uart, url, code):
 
 def desktop_check(tmp, authority, cert, password):
     import desktop
-    from guest import Guest
+    from guest import Guest, logged_console
     import test_javascript as js
     (tmp / 'ref.html').write_text(js.REF, encoding='ascii')
     (tmp / 'js.html').write_text(js.JS, encoding='ascii')
@@ -95,8 +94,7 @@ def desktop_check(tmp, authority, cert, password):
         pos = vm.args.index('-serial')
         vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',
                              '-serial', 'chardev:console']
-        with vm, socket.socket(socket.AF_UNIX) as channel:
-            channel.connect(str(tmp / 'uart.sock'))
+        with vm, logged_console(tmp / 'uart.sock') as channel:
             vm.wait('TLS SEED', 15)
             channel.sendall(secrets.token_bytes(32))
             vm.wait('READY desktop')

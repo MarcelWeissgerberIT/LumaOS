@@ -4,12 +4,43 @@ Ein privater Arbeitsordner enthält das serielle Protokoll und kurzzeitig
 den Bildschirmauszug. Nur QMP über anonyme Pipes steuert die virtuelle
 Tastatur und die virtuellen Zeigegeräte. Alle Koordinaten sind Gastpixel.
 """
+from contextlib import contextmanager
 import json
 import os
 from pathlib import Path
 import select
+import socket
 import subprocess
+import threading
 import time
+
+
+@contextmanager
+def logged_console(path):
+    # QEMU logs to a file AND writes to the connected console. If nobody
+    # consumes that socket, its buffer fills and blocks guest UART writes.
+    with socket.socket(socket.AF_UNIX) as channel:
+        channel.connect(str(path))
+
+        def drain():
+            try:
+                while channel.recv(65536):
+                    pass
+            except ConnectionError:
+                pass  # The guest terminated.
+
+        reader = threading.Thread(target=drain, daemon=True)
+        reader.start()
+        try:
+            yield channel
+        finally:
+            try:
+                channel.shutdown(socket.SHUT_RDWR)
+            except OSError:
+                pass  # Already disconnected.
+            reader.join(2)
+            if reader.is_alive():
+                raise RuntimeError('Console reader did not stop')
 
 
 class Guest:
@@ -138,9 +169,16 @@ class Guest:
             self._button(False)
 
     def key(self, qcode, mod=None):
+        if mod:
+            self.chord(mod, qcode)
+        else:
+            self.chord(qcode)
+
+    def chord(self, *codes):
+        # QMP send-key schedules a delayed release. The next input could
+        # arrive while Ctrl or Shift is still held. Release in this batch.
         def event(code, down):
             return {'type': 'key', 'data': {'key': {'type': 'qcode', 'data': code}, 'down': down}}
-        codes = [mod, qcode] if mod else [qcode]
         self._send(*(event(k, True) for k in codes), *(event(k, False) for k in reversed(codes)))
 
     def type(self, text: str):

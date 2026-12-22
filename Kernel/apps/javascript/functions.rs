@@ -299,6 +299,28 @@ impl Engine {
         self.callback_value(depth, run, INLINE)
     }
 
+    // An expression such as xs.reduce(fn, ys.map(g)[0]) evaluates g at
+    // the same call level as fn. Protect the outer inline source span
+    // while evaluating the seed, without consuming another call level.
+    pub(super) fn reduce_initial(&mut self, f: u64, depth: u64, run: bool) -> u64 {
+        if f != INLINE || !run || self.err != 0 {
+            return self.expr(depth + 1, 1, run);
+        }
+        let p = self.d + INLINE_FUNCTION + self.level * 48;
+        let start = get(p);
+        let end = get(p + 8);
+        let mode = get(p + 16);
+        let a = get(p + 24);
+        let b = get(p + 32);
+        let seed = self.expr(depth + 1, 1, true);
+        set(p, start);
+        set(p + 8, end);
+        set(p + 16, mode);
+        set(p + 24, a);
+        set(p + 32, b);
+        seed
+    }
+
     fn callback_value(&mut self, depth: u64, run: bool, kind: u64) -> u64 {
         if self.named(ptr!(b"function\0")) {
             self.definition(false, depth, run, kind, false)

@@ -2,6 +2,7 @@
 //! Each app handles events and generates drawing commands in EL0.
 mod code;
 mod control;
+mod fullscreen;
 pub(crate) mod login;
 mod login_view;
 pub(crate) mod passkey;
@@ -113,6 +114,7 @@ struct Desktop {
     files: Window,
     agent: Window,
     web: Window,
+    placement: fullscreen::Placement,
     script_a: Script,
     script_b: Script,
     desk: u64,
@@ -230,6 +232,9 @@ impl Desktop {
             return;
         }
         self.control.clear();
+        if id != WEB {
+            self.leave_full();
+        }
         self.serial = self.serial + 1;
         let desk = self.desk;
         let serial = self.serial;
@@ -295,6 +300,9 @@ impl Desktop {
             return;
         }
         self.control.clear();
+        if id == WEB {
+            self.leave_full();
+        }
         self.edit_window(id).order = 0;
         self.drag = NONE;
         say!(b"WM CLOSE id=\0");
@@ -302,12 +310,20 @@ impl Desktop {
         crate::newline();
     }
     fn switch(&mut self, desk: u64) {
+        self.leave_full();
         self.control.clear();
         self.desk = desk;
         self.drag = NONE;
         say!(b"WM SPACE id=\0");
         crate::hex(desk);
         crate::newline();
+    }
+    fn manage_passkeys(&mut self) {
+        self.control.clear();
+        self.drag = NONE;
+        self.resizing = false;
+        self.down = false;
+        crate::vault::passkeys::manage();
     }
     fn secure(&mut self) {
         self.updates.presented = false;
@@ -330,6 +346,12 @@ impl Desktop {
             self.launch(NOTES, frames, kernel);
             if self.front() == NOTES {
                 self.dispatch(NOTES, KEY, k, 0, frames, kernel);
+            }
+            return;
+        }
+        if k == 152 {
+            if !self.search && self.front() == WEB {
+                self.manage_passkeys();
             }
             return;
         }
@@ -369,6 +391,7 @@ impl Desktop {
             }
             132 => self.launch(LUMA, frames, kernel),
             133 => self.switch(if self.desk == 3 { 1 } else { self.desk + 1 }),
+            138 if f == WEB => self.toggle_full(),
             138 => {
                 self.control.clear();
                 if f != 0 {
@@ -386,7 +409,11 @@ impl Desktop {
                 {
                     self.dispatch(f, KEY, k, 0, frames, kernel);
                 } else {
-                    self.request_close(f, frames);
+                    if self.full() {
+                        self.leave_full();
+                    } else {
+                        self.request_close(f, frames);
+                    }
                 }
             }
             _ => self.dispatch(f, KEY, k, 0, frames, kernel),
@@ -410,6 +437,14 @@ impl Desktop {
         let y = self.my;
         if self.search {
             self.search_click(frames, kernel);
+            return;
+        }
+        if self.hover() == 28 {
+            self.toggle_full();
+            return;
+        }
+        if self.full() {
+            self.full_click(frames, kernel);
             return;
         }
         if inside(x, y, TABS_X, 10, 3 * TAB_W, 42) {
@@ -506,9 +541,25 @@ impl Desktop {
     }
     fn pointer_event(&mut self, e: u64, frames: &mut Frames, kernel: u64) -> bool {
         let old_hover = self.hover();
-        let cursor = crate::display::cursor(e);
+        let cursor = crate::display::project(e, self.full());
         self.mx = cursor.x;
         self.my = cursor.y;
+        let wheel = input::wheel(e);
+        if wheel != 0 {
+            let w = &self.web;
+            if cursor.inside
+                && !self.down
+                && !self.search
+                && self.front() == WEB
+                && inside(self.mx, self.my, w.x + 18, w.y + 149, w.w - 36, w.h - 215)
+            {
+                // Wheel input carries no authority to dispatch service requests.
+                self.web
+                    .send(WEB_SCROLL, wheel, input::ticks(e), true, frames.free);
+                return true;
+            }
+            return old_hover != self.hover();
+        }
         let down = (e >> 32) & 1 != 0;
         if !cursor.inside {
             // A press that began in a margin cannot become a click on
@@ -522,6 +573,10 @@ impl Desktop {
         }
         let mut changed = false;
         if down && !self.down {
+            if self.hover() == 27 {
+                self.manage_passkeys();
+                return true;
+            }
             self.click(frames, kernel);
             changed = true;
         } else if self.drag != NONE {
@@ -573,6 +628,21 @@ impl Desktop {
         changed || old_hover != self.hover()
     }
     fn draw(&mut self, free: u64) {
+        if self.full() && (self.front() != WEB || self.search) {
+            self.leave_full();
+        }
+        let cursor = crate::display::last_cursor(self.full(), 798, 551);
+        self.mx = cursor.x;
+        self.my = cursor.y;
+        if self.full() {
+            self.updates.presented = false;
+            self.prepare(WEB);
+            self.web.send(DRAW, 0, 0, true, free);
+            begin_full();
+            self.draw_window(WEB, 0, 0, true);
+            present();
+            return;
+        }
         begin();
         if self.pulse_visible() {
             crate::pulse_ram::project(self.system.proc.page(0), free);
@@ -607,11 +677,13 @@ impl Desktop {
         let w = win.w;
         let h = win.h;
         let hover = if active { self.hover() } else { 0 };
-        shadow(x, y, w, h, 22);
-        if self.appearance & 2 != 0 {
-            panel(x, y, w, h, 22, if active { CARD } else { 0xe7eff1 });
-        } else {
-            glass(x, y, w, h, 22, CARD, if active { 207 } else { 178 });
+        if !self.full() {
+            shadow(x, y, w, h, 22);
+            if self.appearance & 2 != 0 {
+                panel(x, y, w, h, 22, if active { CARD } else { 0xe7eff1 });
+            } else {
+                glass(x, y, w, h, 22, CARD, if active { 207 } else { 178 });
+            }
         }
         if id == LUMA
             && self.appearance & 2 == 0
@@ -645,7 +717,10 @@ impl Desktop {
             } else {
                 name(id)
             };
-            styled(x + 57, y + 21, title, 32, ink, BOLD);
+            // At minimum width the browser icon alone identifies the app.
+            if id != WEB || !active || 57 + measure(title, 32, BOLD) + 10 <= w - 456 {
+                styled(x + 57, y + 21, title, 32, ink, BOLD);
+            }
         }
         let mut i = 0u64;
         while i < 4 {
@@ -676,7 +751,7 @@ impl Desktop {
                 );
                 panel(bx + 10 + i * 7, by + 12, 6, 9, 1, c);
             } else if i == 2 {
-                if win.old_w == 0 {
+                if win.old_w == 0 && !self.full() {
                     panel(bx + 9, by + 9, 14, 14, 3, c);
                     panel(
                         bx + 11,
@@ -706,11 +781,15 @@ impl Desktop {
             rect(x + 20, y + 54, w - 40, 1, LINE);
         }
         win.content(if hover > 100 { hover - 100 } else { 0 });
+        if id == WEB && active {
+            self.full_button(x, y, w, hover == 28);
+            passkey::toolbar(x, y, w, hover == 27);
+        }
         if id == SYSTEM_APP && win.updates_open() {
             self.updates.draw(win, hover == updates::HOVER);
         }
         let mut j = 0u64;
-        while j < 3 {
+        while !self.full() && j < 3 {
             panel(
                 x + w - 14 - j * 4,
                 y + h - 22 + j * 4,
@@ -726,7 +805,7 @@ impl Desktop {
                 21 => desktop::SNAP_LEFT.addr(),
                 22 => desktop::SNAP_RIGHT.addr(),
                 23 => {
-                    if win.old_w == 0 {
+                    if win.old_w == 0 && !self.full() {
                         desktop::MAXIMIZE.addr()
                     } else {
                         desktop::RESTORE.addr()
@@ -748,6 +827,16 @@ impl Desktop {
         }
     }
 }
+pub(crate) fn utc() -> u64 {
+    let epoch = unsafe { crate::memory::read(0xc300d058) };
+    let elapsed = div(crate::pulse::now(), crate::pulse::hz());
+    if epoch < 946684800 || epoch > 253402300799 || elapsed >= 253402300800 - epoch {
+        0
+    } else {
+        epoch + elapsed
+    }
+}
+
 fn local_minute() -> u64 {
     let start = unsafe { crate::memory::read(0xc300d028) };
     if start == 0 || start > 86400 {
@@ -783,6 +872,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
     } else {
         input::init()
     };
+    let origin = crate::display::last_cursor(false, 798, 551);
     let mut ui = Desktop {
         control: Control::empty(),
         updates: updates::Updates::boot(),
@@ -792,6 +882,7 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         files: Window::new(frames, kernel, FILES, 446, 113, 776, 520),
         web: Window::new(frames, kernel, WEB, 364, 99, 862, 576),
         agent: Window::new(frames, kernel, LUMA, 133, 129, 620, 526),
+        placement: fullscreen::Placement::empty(),
         script_a: Script::empty(),
         script_b: Script::empty(),
         desk: 1,
@@ -803,8 +894,8 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         drag: 0,
         dx: 0,
         dy: 0,
-        mx: 798,
-        my: 551,
+        mx: origin.x,
+        my: origin.y,
         down: false,
         resizing: false,
         document: 0,
@@ -868,12 +959,12 @@ pub fn run(frames: &mut Frames, kernel: u64) -> ! {
         let x = ui.mx;
         let y = ui.my;
         while n < 32 {
-            let e = input::poll();
+            let e = input::poll_ui();
             if e == 0 {
                 break;
             }
             if session {
-                if e == login::LOCK || (!ui.down && login::lock_button(e)) {
+                if e == login::LOCK || (!ui.full() && !ui.down && login::lock_button(e)) {
                     ui.secure();
                     activity = crate::pulse::now();
                     dirty = true;

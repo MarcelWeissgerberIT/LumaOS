@@ -226,6 +226,7 @@ mod net {
     pub const AUTH_URL: u64 = 2048;
     thread_local! {
         static NEXT: RefCell<String> = RefCell::default();
+        pub static FOLLOW: RefCell<std::collections::VecDeque<String>> = RefCell::default();
         pub static REQUESTS: RefCell<Vec<String>> = RefCell::default();
     }
     pub fn time() -> u64 {
@@ -256,12 +257,26 @@ mod net {
 fn download(url: u64, n: u64, _destination: u64, secure: bool) -> Page {
     assert!(secure);
     net::REQUESTS.with(|requests| requests.borrow_mut().push(text(url, n)));
+    if let Some(target) = net::FOLLOW.with(|list| list.borrow_mut().pop_front()) {
+        net::redirect(&target);
+        return Page { status: 303, n: 0 };
+    }
     Page { status: 200, n: 0 }
 }
 fn ceremony(provider: u64, answer: &str, accept: bool) {
     flow(provider, "opaque_test_state", Some(answer), accept);
 }
 fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
+    routed(provider, state, "", answer, accept, &[]);
+}
+fn routed(
+    provider: u64,
+    state: &str,
+    suffix: &str,
+    answer: Option<&str>,
+    accept: bool,
+    redirects: &[&str],
+) {
     assert_eq!(FLOW + oauth::BYTES, POST_BODY);
     // All guest reads/writes land in two aligned, zeroed 12 KiB slots.
     let mut memory = vec![0u64; 3072];
@@ -269,6 +284,12 @@ fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
     let next = slot + 12288;
     let app = "https://studio.example/start";
     let callback = "https://studio.example/return";
+    let encoded = suffix
+        .replace('%', "%25")
+        .replace('?', "%3F")
+        .replace('&', "%26")
+        .replace('=', "%3D")
+        .replace('#', "%23");
     let (endpoint, extra, choose) = match provider {
         GOOGLE => (
             "https://accounts.google.com/o/oauth2/v2/auth",
@@ -284,7 +305,7 @@ fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
     };
     let grant = format!(
         "{endpoint}?client_id=client&{extra}&state={state}\
-         &redirect_uri=https%3A%2F%2Fstudio.example%2Freturn\
+         &redirect_uri=https%3A%2F%2Fstudio.example%2Freturn{encoded}\
          &code_challenge={}&code_challenge_method=S256",
         "Z".repeat(43)
     );
@@ -329,19 +350,32 @@ fn flow(provider: u64, state: &str, answer: Option<&str>, accept: bool) {
     }
     let target = format!("{callback}?{answer}");
     net::redirect(&target);
+    net::FOLLOW.with(|list| {
+        *list.borrow_mut() = redirects.iter().map(|s| s.to_string()).collect();
+    });
     let page = oauth::finish(next);
     let requests = net::REQUESTS.with(|log| log.take());
+    assert!(net::FOLLOW.with(|list| list.take()).is_empty());
+    let mut expected = vec![target.as_str()];
     if accept {
         assert_eq!(page.status, 200);
-        assert_eq!(requests, [target.as_str()]);
-        assert_eq!(text(next + URL, at(next + SIZE)), callback);
+        expected.extend(redirects);
+        assert_eq!(requests, expected);
+        let last = expected.last().unwrap().split('?').next().unwrap();
+        assert_eq!(text(next + URL, at(next + SIZE)), last);
         assert!(!oauth::provider(next + FLOW));
         net::redirect(&target);
         assert_eq!(oauth::finish(next).status, 7);
         assert!(net::REQUESTS.with(|log| log.take()).is_empty());
     } else {
         assert_eq!(page.status, 7);
-        assert!(requests.is_empty());
+        if redirects.is_empty() {
+            assert!(requests.is_empty());
+        } else {
+            expected.extend(&redirects[..redirects.len() - 1]);
+            assert_eq!(requests, expected);
+            assert!(!oauth::provider(next + FLOW));
+        }
     }
 }
 #[test]
@@ -403,5 +437,76 @@ fn opaque_state_retains_every_byte_across_documents() {
         ] {
             flow(profile, bad, None, false);
         }
+    }
+}
+
+#[test]
+fn reserved_routing_fields_are_exact_and_private() {
+    let state = "opaque_test_state";
+    let route = "?provider=test&connection=web&tenant=studio&locale=fi";
+    let result = "code=test_grant&state=opaque_test_state";
+    for profile in [GOOGLE, GITHUB] {
+        let reply = format!("{}&{result}", &route[1..]);
+        routed(profile, state, route, Some(&reply), true, &[]);
+        for altered in [
+            result.to_owned(),
+            reply.replace("studio", "other"),
+            reply.replace("&locale=fi", "&locale=fi&locale=fi"),
+            reply.replace("&locale=fi", "&locale=fi-x"),
+            reply.replace(
+                "provider=test&connection=web",
+                "connection=web&provider=test",
+            ),
+            reply.replace("locale=fi&", "locale=fi?"),
+        ] {
+            routed(profile, state, route, Some(&altered), false, &[]);
+        }
+        for suffix in [
+            "?",
+            "?tenant=",
+            "?tenant=x&",
+            "?tenant=a&tenant=b",
+            "?code=grant",
+            "?state=app",
+            "?connection=http://bad.invalid",
+            "?locale=de#hidden",
+            "?connection=web%26state%3Dcopy",
+            "?unknown=field",
+        ] {
+            routed(profile, state, suffix, None, false, &[]);
+        }
+    }
+}
+#[test]
+fn app_completion_gets_have_no_authorization_permission() {
+    let reply = Some("code=test_grant&state=opaque_test_state");
+    let mut next = vec!["https://studio.example/session?tenant=studio"];
+    for target in [
+        "https://other.example/home",
+        "https://studio.example/home?code=echo",
+        "https://studio.example/home#section",
+        "https://studio.example/../home",
+    ] {
+        next.push(target);
+        routed(GOOGLE, "opaque_test_state", "", reply, false, &next);
+        next.pop();
+    }
+    next.extend([
+        "https://studio.example/post-login",
+        "https://studio.example/start",
+        "https://studio.example/dashboard?locale=fi",
+    ]);
+    routed(GITHUB, "opaque_test_state", "", reply, true, &next);
+    next.push("https://studio.example/extra");
+    routed(GITHUB, "opaque_test_state", "", reply, false, &next);
+}
+#[test]
+fn github_configuration_errors_are_exclusive_to_github() {
+    for name in ["application_suspended", "redirect_uri_mismatch"] {
+        let reply = format!("error={name}&state=opaque_test_state&error_description=Check+the+configuration&error_uri=%2Fapps%2Fhelp");
+        ceremony(GITHUB, &reply, true);
+        ceremony(GITHUB, &format!("{reply}&code=unexpected"), false);
+        ceremony(GOOGLE, &reply, false);
+        assert_eq!(mask(GOOGLE, &[("error", name)], true), 0);
     }
 }

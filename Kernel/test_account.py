@@ -124,7 +124,7 @@ def run(tmp, mode):
                 if cycle == 1:
                     vm.click(197, 30)
                 else:
-                    vm._qmp('send-key', keys=[dict(type='qcode', data=k) for k in ('ctrl','shift','l')])
+                    vm.chord('ctrl', 'shift', 'l')
                 vm.until('ACCOUNT LOCKED')
                 vm.until('ACCOUNT AUTH')
                 locked = vm.capture('Locked')

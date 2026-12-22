@@ -108,6 +108,12 @@ impl Engine {
     // Pending member pairs use the otherwise idle commit buffer. Nested
     // literals share it and pop their entries before returning to the parent.
     pub(in super::super) fn aggregate(&mut self, first: u64, object: bool) -> u64 {
+        self.project(first, object, 0)
+    }
+
+    // Write Object.entries directly into a single array. Building one
+    // persistent intermediate array per key would use the value page twice.
+    pub(super) fn project(&mut self, first: u64, object: bool, mode: u64) -> u64 {
         let start = get(self.values);
         if start < 8 || start >= 4096 {
             return self.fail(SPACE);
@@ -134,7 +140,12 @@ impl Engine {
             if object && (!writer.quoted(key) || !writer.byte(58)) {
                 return self.fail(SPACE);
             }
-            if !writer.value(self, v) {
+            if mode == ENTRIES && (!writer.byte(91) || !writer.quoted(key) || !writer.byte(44)) {
+                return self.fail(SPACE);
+            }
+            if !writer.value(self, if mode == KEYS { key } else { v })
+                || (mode == ENTRIES && !writer.byte(93))
+            {
                 return self.fail(SPACE);
             }
         }

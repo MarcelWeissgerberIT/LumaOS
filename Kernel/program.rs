@@ -2,7 +2,7 @@
 //! space, private data pages and a 64 KiB stack with a guard page.
 //! Calls are synchronous. Only svc #0 with x8=0 returns normally.
 //! EL1 never dereferences guest paths or guest addresses.
-use crate::app_abi::{SCRIPT_A_PROCESS, SCRIPT_B_PROCESS, WEB_BASE, WEB_EXTRA};
+use crate::app_abi::{SCRIPT_A_PROCESS, SCRIPT_B_PROCESS, WEB_BASE, WEB_EXTRA, WEB_TABLES};
 use crate::ensure;
 use crate::memory::{read, write, Frames, PAGE};
 use crate::mmu::{self, CODE, USER_RW, USER_RX};
@@ -127,6 +127,12 @@ fn runnable(mode: u64) -> bool {
 }
 fn has_model(mode: u64) -> bool {
     mode == MODEL || mode == TEST_MODEL
+}
+// Translate only checked browser page numbers. Table entries contain
+// EL1-owned frame addresses, independent of EL0-supplied values.
+fn web_entry(l2: u64, index: u64) -> u64 {
+    let table = unsafe { read(l2 + 8 + (index >> 9) * 8) } & MASK;
+    table + (index & 511) * 8
 }
 fn pages(mode: u64) -> u64 {
     // For language models, page() exposes only the input and output page.
@@ -392,7 +398,9 @@ impl Program {
                 _ => 0u64,
             }
         };
-        let extra = if mode == BROWSER || (model && weights & (BLOCK - 1) != 0) {
+        let extra = if mode == BROWSER {
+            WEB_TABLES
+        } else if model && weights & (BLOCK - 1) != 0 {
             1u64
         } else {
             0
@@ -437,17 +445,23 @@ impl Program {
                 ensure(
                     WEB_BASE == TOP
                         && DATA + (WEB_EXTRA + 1 + STACK) * PAGE <= TOP
-                        && count - WEB_EXTRA <= 512,
+                        && WEB_TABLES <= 3
+                        && count - WEB_EXTRA <= 512 * WEB_TABLES,
                     0xb49,
                 );
                 write(l2 + 8, tail | TABLE);
+                let mut table = 2u64;
+                while table <= WEB_TABLES {
+                    write(l2 + table * 8, frames.need(asid) | TABLE);
+                    table = table + 1;
+                }
             }
             let mut i = 0u64;
             while i < count {
                 let entry = if i < WEB_EXTRA {
                     l3 + (((DATA - CODE) >> 12) + i) * 8
                 } else {
-                    tail + (i - WEB_EXTRA) * 8
+                    web_entry(l2, i - WEB_EXTRA)
                 };
                 write(entry, frames.need(asid) | USER_RW);
                 i = i + 1;
@@ -524,7 +538,7 @@ impl Program {
             return 0;
         }
         if n >= WEB_EXTRA {
-            return unsafe { read(self.tail() + (n - WEB_EXTRA) * 8) & MASK };
+            return unsafe { read(web_entry(self.l2(), n - WEB_EXTRA)) & MASK };
         }
         unsafe { read(self.l3() + (((DATA - CODE) >> 12) + n) * 8) & MASK }
     }
@@ -747,6 +761,13 @@ impl Program {
         let partial = unsafe { read(self.ctx + 360) };
         if partial != 0 {
             frames.put(asid, partial);
+        }
+        if self.mode() == BROWSER {
+            let mut table = WEB_TABLES;
+            while table > 1 {
+                frames.put(asid, unsafe { read(self.l2() + table * 8) } & MASK);
+                table = table - 1;
+            }
         }
         if self.tail() != 0 {
             frames.put(asid, self.tail());

@@ -24,6 +24,34 @@ pub fn zero(pa: u64) -> bool {
 
 pub use crate::phys::{byte, put, read, write};
 
+// Shared by the ELF loader and the desktop restart checkpoint. Only for
+// prevalidated, disjoint normal RAM. Keep the kernel's FP/SIMD state untouched.
+pub(crate) fn copy_region(dst: u64, src: u64, n: u64) {
+    let chunks = n >> 6;
+    if chunks != 0 {
+        unsafe {
+            asm!("2:", "ldp x9,x10,[{s}]", "ldp x11,x12,[{s},#16]",
+                 "ldp x13,x14,[{s},#32]", "ldp x15,x16,[{s},#48]",
+                 "stp x9,x10,[{d}]", "stp x11,x12,[{d},#16]",
+                 "stp x13,x14,[{d},#32]", "stp x15,x16,[{d},#48]",
+                 "add {s},{s},#64","add {d},{d},#64","subs {n},{n},#1","b.ne 2b",
+                 s=inout(reg)src=>_,d=inout(reg)dst=>_,n=inout(reg)chunks=>_,
+                 out("x9") _,out("x10") _,out("x11") _,out("x12") _,out("x13") _,
+                 out("x14") _,out("x15") _,out("x16") _,options(nostack));
+        }
+    }
+    crate::vault::copy(dst + (chunks << 6), src + (chunks << 6), n & 63);
+}
+
+pub(crate) fn clear_page(pa: u64) {
+    unsafe {
+        asm!("2:", "stp xzr,xzr,[{p}]", "stp xzr,xzr,[{p},#16]",
+            "stp xzr,xzr,[{p},#32]", "stp xzr,xzr,[{p},#48]",
+            "add {p},{p},#64","subs {n},{n},#1","b.ne 2b",
+            p=inout(reg)pa=>_, n=inout(reg)64u64=>_, options(nostack));
+    }
+}
+
 pub struct Frames {
     head: u64,
     pub free: u64,

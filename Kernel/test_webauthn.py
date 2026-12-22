@@ -102,9 +102,19 @@ const rp='atelier.test';
 const resident=process.argv[1]==='resident';
 const primary={account:resident?'Mira':'Studio',handle:resident?crypto.randomBytes(17).toString('base64url'):'AQIDBA'};
 const second={account:'Noa',handle:crypto.randomBytes(23).toString('base64url')};
+// Visitors 3 through 17 exercise all sixteen slots plus one overflow.
+const extra=Array.from({length:15},(_,i)=>({
+  index:i+3,account:'Reader'+(i+3),handle:crypto.randomBytes(18).toString('base64url')
+}));
+// The same account can enroll again after local removal. The RP keeps
+// the original public key to test that the previous ID is inaccessible.
+const replacement={account:primary.account,handle:primary.handle};
 function options(path,host){
-  const create=['/new','/duplicate','/add'].includes(path);
-  const profile=resident&&['/add','/second'].includes(path)?second:primary;
+  const record=resident&&/^\/(add|key)([3-9]|1[0-7])$/.exec(path);
+  const create=['/new','/duplicate','/add','/renew'].includes(path)||!!(record&&record[1]==='add');
+  const profile=record?extra[Number(record[2])-3]:resident&&['/add','/second'].includes(path)?second:
+    resident&&['/renew','/renewed'].includes(path)?replacement:primary;
+  const discoverable=profile===primary||profile===replacement;
   const {account,handle,id}=profile;
   const challenge=crypto.randomBytes(32).toString('base64url');
   current={create,challenge,profile};
@@ -115,13 +125,12 @@ function options(path,host){
     authenticatorSelection:{userVerification:'discouraged'}
   }:{challenge,rpId:host,allowCredentials:[item],userVerification:'discouraged'};
   if(resident&&create){
-    const discoverable=profile===primary;
     opts.authenticatorSelection={residentKey:discoverable?'required':'discouraged',
       requireResidentKey:discoverable,userVerification:'required'};
   }else if(resident&&path!=='/explicit'){
     opts.userVerification='required';
     if(path==='/empty')opts.allowCredentials=[];
-    else if(profile===primary)delete opts.allowCredentials;
+    else if(discoverable)delete opts.allowCredentials;
   }
   if(path==='/duplicate')opts.excludeCredentials=[item];
   if(path==='/mismatch')opts.rpId='wrong.test';
@@ -157,13 +166,23 @@ function verify(cred,origin){
       check(primary.id&&primary.id!==profile.id&&!primary.key.equals(profile.key));
       return 'registered-second';
     }
+    if(profile===replacement){
+      for(const old of [primary,second])check(old.id&&old.id!==profile.id&&!old.key.equals(profile.key));
+      return 'registered-replacement';
+    }
+    if(profile.index){
+      for(const old of [primary,second,...extra.slice(0,profile.index-3)])
+        check(old.id&&old.id!==profile.id&&!old.key.equals(profile.key));
+      return 'registered-'+profile.index;
+    }
     return 'registered';
   }
   check(id===cred.id&&a.length===37&&(resident?r.userHandle===handle:r.userHandle==null));
   const sig=decode(r.signature);
   check(crypto.verify(null,Buffer.concat([a,sha(client)]),key,sig));
   check(!crypto.verify(null,Buffer.concat([a,sha('different challenge')]),key,sig));
-  return profile===second?'verified-second':'verified';
+  if(profile.index)return 'verified-'+profile.index;
+  return profile===second?'verified-second':profile===replacement?'verified-replacement':'verified';
 }
 const server=https.createServer(tls,async(req,res)=>{
   try{
@@ -188,7 +207,7 @@ const server=https.createServer(tls,async(req,res)=>{
     for await(const chunk of req)chunks.push(chunk);
     const {account}=current.profile;
     const result=verify(JSON.parse(Buffer.concat(chunks)),origin);
-    const ok=result==='verified'||result==='verified-second';
+    const ok=/^verified(?:-(?:second|replacement|[3-9]|1[0-7]))?$/.test(result);
     if(ok)session={account,token:crypto.randomBytes(24).toString('hex')};
     send(res,result,200,JSON.stringify({status:ok?'Angemeldet als '+account:'Schlüssel erstellt',
       detail:ok?'Willkommen zurück. Die neue Ausgabe ist bereit.':'Der Zugang ist eingerichtet.'}),
@@ -222,11 +241,12 @@ def site(tmp, *, resident=False):
             process.terminate()
 
 
-def select_post(vm):
+def select_post(vm, *, fullscreen=False):
+    x, y = (vm.WIDTH - 86, 79) if fullscreen else (1140, 178)
     for _ in range(10):
         time.sleep(.15)
         frame = desktop.capture(vm)
-        if desktop.crop(frame, 1140, 178, 1, 1).hex() in ('006e65', '026b65'):
+        if desktop.crop(frame, x, y, 1, 1).hex() in ('006e65', '026b65'):
             break
         vm.key('right')
 

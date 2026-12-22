@@ -150,14 +150,18 @@ def build(tmp, port):
     files = [ROOT / f for f in (
         'build.sh', 'build_program.sh', 'virt.ld', 'program.ld', 'virt.S', 'cpu.S', 'user.S',
         'weights.inc', 'intent.inc', 'intent_weights.inc', 'ipc.inc', 'llm/model.bin', 'llm/model-en.bin', 'locales/entry.rs',
-        'linux/shell/build.sh', 'linux/shell/start.S', 'locales/compile.py')]
+        'linux/shell/build.sh', 'linux/shell/start.S', 'locales/compile.py',
+        'macos/viewport.rs', 'macos/screen.rs', 'llm/fly-model.bin', 'llm/script-model.bin', 'llm/search-model.bin')]
     for folder in ('locales', *('locales/' + code for code in launch.selection.LANGUAGES)):
         source = ROOT / folder
         require(source.resolve() == source, 'Verlinktes Quellverzeichnis.')
         files.extend(source.glob('*.json'))
-    for folder in ('', 'agent', 'apps', 'apps/browser', 'apps/javascript', 'crypto', 'desktop',
-                   'fs', 'linux', 'linux/shell', 'llm', 'llm/gguf', 'net', 'net/tls', 'tasks',
-                   'vault', 'wifi'):
+    for folder in ('', 'agent', 'apps', 'apps/browser', 'apps/browser/assets',
+                   'apps/browser/css', 'apps/browser/forms', 'apps/browser/image',
+                   'apps/browser/layout', 'apps/javascript', 'browser', 'browser/authenticator',
+                   'crypto', 'desktop', 'fs', 'linux', 'linux/shell', 'llm', 'llm/gguf',
+                   'net', 'net/tls', 'rust_compiler', 'rust_compiler/compile', 'tasks',
+                   'vault', 'vault/lumadb', 'wifi'):
         source = ROOT / folder
         require(source.resolve() == source, 'Verlinktes Quellverzeichnis.')
         files.extend(source.glob('*.rs'))
@@ -283,7 +287,8 @@ def main():
             machine = boot.machine
 
             def isolated(*args, **kwargs):
-                return machine(*args, kernel=kernel, **kwargs)
+                kwargs['kernel'] = kernel
+                return machine(*args, **kwargs)
 
             with patch.object(boot, 'machine', isolated), patch.object(launch, 'KERNEL', kernel), \
                     patch.object(launch, 'ROOT', tmp / 'Kernel'), \

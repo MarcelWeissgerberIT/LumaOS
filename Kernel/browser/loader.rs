@@ -27,7 +27,7 @@ const COUNT: u64 = 48;
 const KIND: u64 = 56;
 const ORIGIN: u64 = 64;
 const REMAIN: u64 = 72;
-const GZIP: u64 = 80;
+const ENCODING: u64 = 80;
 const CONTENT_TYPE: u64 = 112;
 const URL: u64 = 128;
 pub fn api_type() -> u64 {
@@ -44,6 +44,8 @@ const RECORD_END: u64 = RECORDS + 4 * 4096;
 const FLOW: u64 = 1024;
 #[path = "credentials.rs"]
 mod credentials;
+#[path = "navigation.rs"]
+mod navigation;
 #[path = "oauth.rs"]
 mod oauth;
 pub use self::credentials::{auth_finish, auth_prompt};
@@ -52,6 +54,14 @@ pub fn api_active() -> bool {
     slot != 0 && at(slot + KIND) == WEB_FETCH_KIND
 }
 const CROSS: u64 = 104;
+pub fn document_get() -> bool {
+    let slot = at(ACTIVE);
+    slot != 0
+        && at(slot + KIND) == 0
+        && at(slot + METHOD) == 0
+        && at(slot + HTTPS) != 0
+        && !oauth::provider(slot + FLOW)
+}
 pub fn cross_site() -> bool {
     let slot = at(ACTIVE);
     slot != 0 && at(slot + CROSS) != 0
@@ -147,14 +157,16 @@ extern "C" fn work() -> ! {
         )
     };
     let kind = at(slot + KIND);
-    if kind == 0
+    if document_get() && net::redirect_status(page.status) {
+        page = navigation::follow(slot, page);
+    } else if kind == 0
         && at(slot + HTTPS) != 0
         && at(CANCEL) == 0
         && (page.status == 302 || page.status == 303)
     {
         if provider {
             page = oauth::finish(slot);
-        } else if at(slot + METHOD) == 0 || at(slot + METHOD) == WEB_POST {
+        } else if at(slot + METHOD) == WEB_POST {
             // A confirmed form submission may begin sign-in. Fetch and
             // subresources never enter this document-only branch.
             page = oauth::review(slot, page);
@@ -179,14 +191,16 @@ extern "C" fn work() -> ! {
     }
     save(slot + COUNT, page.n);
     save(slot + STATUS, page.status);
-    save(
-        slot + GZIP,
-        if page.n != 0 && net::online() && net::gzip() && page.status != WEB_REVIEW_CODE {
-            1
-        } else {
-            0
-        },
-    );
+    let mut encoding = 0u64;
+    if page.n != 0 && net::online() && page.status != WEB_REVIEW_CODE {
+        if net::gzip() {
+            encoding = WEB_GZIP;
+        }
+        if kind == 0 && page.status == 200 && net::latin1() {
+            encoding = encoding | WEB_LATIN1;
+        }
+    }
+    save(slot + ENCODING, encoding);
     save(slot + DONE, 1);
     unsafe {
         switch(WORKER, DESKTOP);
@@ -469,7 +483,7 @@ pub fn poll(proc: &Program) -> Page {
                 status: if status == 0 { 4 } else { status },
             };
             let kind = at(slot + KIND);
-            save(d + WEB_GZIP, at(slot + GZIP));
+            save(d + WEB_ENCODING, at(slot + ENCODING));
             save(d + WEB_KIND, kind);
             if kind != 0 {
                 save(d + WEB_PROOF, at(slot + ORIGIN));

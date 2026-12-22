@@ -8,7 +8,15 @@ import time
 import desktop
 from test_system import require
 from test_zunder import guest, load, toggle
+from test_zunder_assets import PAIR
 
+CENTERED = b"""<style>.mast {text-align: center} .right {text-align: right}</style>
+<div class=mast><img src=/pair.gif width=32 alt=Logo></div>
+<center><form action=/lookup><input type=search name=q value=42>
+<span><input type=submit name=send value=Find></span>&nbsp;
+<span><button name=send value=Next>Next</button></span></form></center>
+<form style="text-align:center"><input name=other><button>Solo</button>
+<button class=right>Right</button></form>"""
 SEARCH = b'''<form method=get action="/results?stale=yes">
 <label>Find an article</label><input name=q type=search placeholder="Search in Zunder" required>
 <input name=skip value=unused disabled><input type=hidden name=internal value=omit>
@@ -49,9 +57,9 @@ class Site(BaseHTTPRequestHandler):
     def do_GET(self):
         self.server.urls.append(self.path)
         body = {'/form': SEARCH, '/defaults?old': DEFAULTS, '/blocked': BLOCKED, '/choices': CHOICES,
-                '/large': OVERFLOW}.get(self.path, b'<p>OK</p>')
+                '/large': OVERFLOW, '/center': CENTERED, '/pair.gif': PAIR}.get(self.path, b'<p>OK</p>')
         self.send_response(200)
-        self.send_header('Content-Type', 'text/html')
+        self.send_header('Content-Type', 'image/gif' if body == PAIR else 'text/html')
         self.send_header('Content-Length', str(len(body)))
         self.end_headers()
         self.wfile.write(body)
@@ -131,6 +139,40 @@ def check_blocked_post(vm):
     wait_color(vm, 410, 353, 'ffeee6')
     require('ZUNDER QUEUED' not in vm.log()[start:], 'Invalid POST left the guest')
     print('FORM POST REJECT PASS | other origin, HTTP, oversize, multipart, GET password, override')
+
+
+def centered(vm, server, origin):
+    # The 862 px browser starts at x=364. A 448 px search bar and the
+    # pair below it begin at x=571, with 12 px of inert space in between.
+    load(vm, origin + '/center', OK)
+    count = len(server.urls)
+    wait_color(vm, 668, 264, 'eaf3f3')
+    wait_color(vm, 1002, 285, 'f6f9fa')
+    wait_color(vm, 583, 335, '006e65')
+    wait_color(vm, 1000, 335, '006e65')
+    wait_color(vm, 1002, 382, 'f6f9fa')
+    wait_color(vm, 750, 430, '006e65')
+    wait_color(vm, 1160, 478, '006e65')
+    vm.click(420, 265)  # Previous image origin
+    vm.click(420, 294)  # Previous field origin
+    vm.click(795, 339)  # Between buttons
+    wait_color(vm, 1002, 285, 'f6f9fa')
+    require(len(server.urls) == count, 'Unrequested image or submit')
+    desktop.expect_event(vm, lambda: vm.click(832, 265), 'ZUNDER IMAGE PASS')
+    wait_color(vm, 781, 259, 'ff0000')
+    wait_color(vm, 805, 259, '00ff00')
+    vm.click(585, 293)  # At the start of the prefilled field
+    wait_color(vm, 1002, 285, 'ffffff')
+    vm.type('x')
+    desktop.expect_event(vm, lambda: vm.drag(1214, 667, 962, 667), 'WM RESIZE w=')
+    wait_color(vm, 657, 259, 'ff0000')
+    wait_color(vm, 678, 259, '00ff00')
+    wait_color(vm, 464, 335, '006e65')
+    require(server.urls[count:] == ['/pair.gif'], 'Resize or focus produced extra requests')
+    vm.click(719, 343)  # Now the second submitter, previously the first
+    desktop.expect_event(vm, lambda: vm.key('ret'), OK)
+    require(server.urls[count:] == ['/pair.gif', '/lookup?q=x42&send=Next'], server.urls)
+    print('FORM ALIGN PASS | CSS, center, manual GIF, caret, pair gap, resize and chosen submitter')
 
 
 def check(vm, server):
@@ -213,6 +255,7 @@ def check(vm, server):
     require(server.urls[-2:] == ['/blocked', '/large'] and len(server.urls) == 9, server.urls)
     require('Find%2Bme' not in vm.log() and 'Z%C3%BCrich' not in vm.log(), 'Query in serial log')
     print('FORM REJECT PASS | insecure POST, GET password, override, origin and size')
+    centered(vm, server, origin)
 
 
 if __name__ == '__main__':

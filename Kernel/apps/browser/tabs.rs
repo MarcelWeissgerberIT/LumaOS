@@ -1,6 +1,6 @@
 //! Three documents share one EL0 process. Pages 0 to 2 hold active state,
 //! page 8 tracks tabs and page 9 holds forward history. Each tab has a
-//! private copy including JS bindings from page 10 and HTML from page 96.
+//! private copy including JS bindings from page 10 and HTML above the stack.
 //! Kernel events and drawing commands stay in place during tab switches.
 use super::*;
 const INDEX: u64 = 8 * 4096;
@@ -21,8 +21,8 @@ pub(super) fn index(ui: &App) -> u64 {
 fn addr(ui: &App, i: u64) -> u64 {
     ui.d + FIRST + i * SPAN
 }
-fn body(ui: &App, i: u64) -> u64 {
-    ui.d + BODY + (i + 1) * BODY_LIMIT
+pub(super) fn body(i: u64) -> u64 {
+    WEB_BASE + (WEB_SAVED - WEB_EXTRA) * 4096 + i * DOCUMENT_LIMIT
 }
 fn ticket(ui: &App, i: u64) -> u64 {
     ui.d + WEB_LIVE + i * 8
@@ -83,7 +83,7 @@ fn save(ui: &App) {
     forms::leave(ui);
     let i = get(ui.d + INDEX);
     let p = addr(ui, i);
-    move64(body(ui, i), ui.d + BODY, BODY_LIMIT);
+    move64(body(i), ui.d + BODY, DOCUMENT_LIMIT);
     set(p, get(ui.d + TLS_OK));
     move64(p + 512, ui.d + 512, SAVED_FORWARD - 512);
     move64(p + SAVED_FORWARD, ui.d + FORWARD, 4096);
@@ -92,8 +92,8 @@ fn restore(ui: &App, i: u64) {
     let p = addr(ui, i);
     set(ui.d + INDEX, i);
     set(ui.d + WEB_PENDING, get(ticket(ui, i)));
-    move64(ui.d + BODY, body(ui, i), BODY_LIMIT);
-    erase(body(ui, i), BODY_LIMIT);
+    move64(ui.d + BODY, body(i), DOCUMENT_LIMIT);
+    erase(body(i), DOCUMENT_LIMIT);
     set(ui.d + TLS_OK, get(p));
     move64(ui.d + 512, p + 512, SAVED_FORWARD - 512);
     move64(ui.d + FORWARD, p + SAVED_FORWARD, 4096);
@@ -140,12 +140,12 @@ fn close(ui: &App, idx: u64) {
     let mut i = idx;
     while i + 1 < count {
         move64(addr(ui, i), addr(ui, i + 1), SPAN);
-        move64(body(ui, i), body(ui, i + 1), BODY_LIMIT);
+        move64(body(i), body(i + 1), DOCUMENT_LIMIT);
         set(ticket(ui, i), get(ticket(ui, i + 1)));
         i = i + 1;
     }
     erase(addr(ui, count - 1), SPAN);
-    erase(body(ui, count - 1), BODY_LIMIT);
+    erase(body(count - 1), DOCUMENT_LIMIT);
     set(ticket(ui, count - 1), 0);
     if count > 1 {
         set(ui.d + COUNT_TABS, count - 1);

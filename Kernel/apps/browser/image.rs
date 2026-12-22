@@ -130,7 +130,7 @@ pub(super) fn gunzip(src: u64, n: u64, dst: u64, cap: u64, work: u64) -> u64 {
     let flags = byte(src + 3);
     let end = src + n - 8;
     let size = le32(end + 4);
-    if flags & 0xe0 != 0 || size == 0 || size > cap || size > 262144 {
+    if flags & 0xe0 != 0 || size == 0 || size > cap || size > 1048576 {
         return 0;
     }
     let mut p = src + 10;

@@ -97,6 +97,10 @@ const googleScope='openid email profile';
 const githubScope='read:user user:email';
 const grantedScope=()=>google?googleScope:github?'read:user,user:email':'profile';
 const secret=random();
+const chooser='<title>Nordlicht ID</title><form method="get" action="/accounts/select">'+
+    '<button name="account" value="studio">Studio</button></form>';
+const signInPath=()=>google?'/signin/v2/identifier':github?'/login':'/signin';
+const continueKey=()=>github?'return_to':'continue';
 
 // Issuer state never shares objects with the web application. Bind a form
 // to the initiating browser, then bind a short-lived code to this PKCE
@@ -173,12 +177,9 @@ function provider(account){
       forms.set(id,{csrf,state,challenge:q.get('code_challenge'),
                     client:q.get('client_id'),redirect:q.get('redirect_uri')});
       event('authorize');
-      if(picker(q.get('client_id'))){
-        // Simulate an existing provider session with an account chooser.
-        // This form cannot submit credentials or the app's initial POST.
-        return send(res,200,'<title>Nordlicht ID</title><form method="get" action="/accounts/select">'+
-            '<button name="account" value="studio">Studio</button></form>',
-            {'Set-Cookie':cookie('__Host-provider',id,'Strict')});
+      if(q.get('client_id')===pickerClient){
+        // The generic test also exercises a pre-existing sign-in.
+        return send(res,200,chooser,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
       }
       if([denyClient,mixedClient].includes(q.get('client_id'))){
         const answer=new URLSearchParams({error_description:'The user denied access.',state});
@@ -188,12 +189,16 @@ function provider(account){
       }
       // Keep the entire private continuation out of EL0. It is longer
       // than the public 512-byte address bar and needs an origin cookie.
-      return send(res,302,'',{Location:'/signin?continue='+random(480),
-          'Set-Cookie':cookie('__Host-provider',id)});
+      const continuation=fixtureClient?req.url:random(480);
+      forms.get(id).continuation=continuation;
+      const redirect=signInPath()+'?'+new URLSearchParams({[continueKey()]:continuation});
+      check(redirect.length>512 && redirect.length+providerOrigin.length<=2048);
+      return send(res,302,'',{Location:redirect,'Set-Cookie':cookie('__Host-provider',id)});
     }
-    if(req.method==='GET' && url.pathname==='/signin'){
+    if(req.method==='GET' && url.pathname===signInPath()){
       const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
-      check(pending && url.searchParams.get('continue').length===640);
+      check(pending && exact(url.searchParams,[continueKey()]) &&
+            url.searchParams.get(continueKey())===pending.continuation);
       event('sign in');
       const csrf=pending.csrf;
       const html='<title>Nordlicht ID</title><form method="post" action="/login">'+
@@ -203,9 +208,16 @@ function provider(account){
           '<button>Anmelden</button></form>';
       return send(res,200,html,{'Set-Cookie':cookie('__Host-provider',id,'Strict')});
     }
+    if(req.method==='GET' && req.url==='/accounts'){
+      const pending=forms.get(cookieId(req,'__Host-provider'));
+      check(fixtureClient && pending && pending.authenticated);
+      event('accounts');
+      return send(res,200,chooser);
+    }
     if(req.method==='GET' && req.url==='/accounts/select?account=studio'){
       const id=cookieId(req,'__Host-provider'), pending=forms.get(id);
-      check(pending && picker(pending.client) && !pending.selected);
+      check(pending && picker(pending.client) && !pending.selected &&
+            (!fixtureClient || pending.authenticated));
       event('select');
       pending.selected=random(480);
       return send(res,302,'',{Location:'/consent?continue='+pending.selected});
@@ -220,16 +232,22 @@ function provider(account){
     }
     check(req.method==='POST' && req.headers.origin===providerOrigin);
     const id=cookieId(req,'__Host-provider'), form=forms.get(id);
-    forms.delete(id);
     if(req.url===consentPath){
       check(form && picker(form.client) && form.selected &&
             exact(body,['authenticity_token','decision']) && body.get('authenticity_token')===form.csrf &&
             body.get('decision')==='allow');
     }else{
-      check(req.url==='/login' && form && !picker(form.client) &&
+      check(req.url==='/login' && form && !form.authenticated && form.client!==pickerClient &&
             exact(body,['csrf','user','password']) && body.get('csrf')===form.csrf &&
             body.get('user')===account.user && body.get('password')===account.password);
+      if(fixtureClient){
+        form.authenticated=true;
+        form.csrf=random();
+        event('signed in');
+        return send(res,303,'',{Location:'/accounts'});
+      }
     }
+    forms.delete(id);
     const code=(google?'4/0_':'')+random();
     privateValues.add(code);
     codes.set(code,{challenge:form.challenge,client:form.client,redirect:form.redirect,
@@ -243,7 +261,7 @@ function provider(account){
       result.set('prompt','consent');
     }
     if(form.client===duplicateClient)result.append('state',form.state);
-    send(res,303,'',{Location:callback+'?'+result,
+    send(res,303,'',{Location:callback+(fixtureClient?'&':'?')+result,
                      'Set-Cookie':cookie('__Host-provider','','Strict')});
   });
 }
@@ -300,6 +318,23 @@ function application(){
   const flows=new Map(), sessions=new Map();
   return peer(appKeys,async(req,res,url,fields)=>{
     check(url.origin===appOrigin && !req.headers.authorization);
+    if(fixtureClient && (req.url==='/signout' || req.url==='/logout')){
+      const id=cookieId(req,'__Host-app'), session=sessions.get(id);
+      check(session);
+      if(req.url==='/signout'){
+        check(req.method==='GET');
+        session.csrf=random();
+        event('sign out');
+        return send(res,200,'<title>Nordlicht</title><form method="post" action="/logout">'+
+            '<input type="hidden" name="csrf" value="'+session.csrf+'">'+
+            '<button>Abmelden</button></form>');
+      }
+      check(req.method==='POST' && req.headers.origin===appOrigin && session.csrf &&
+            exact(fields,['csrf']) && same(fields.get('csrf'),session.csrf));
+      sessions.delete(id);
+      event('logged out');
+      return send(res,200,'<p>Abgemeldet</p>',{'Set-Cookie':cookie('__Host-app','')});
+    }
     if(req.url==='/connect'){
       check(req.method==='GET' && !req.headers.cookie);
       event('connect');
@@ -359,6 +394,12 @@ function application(){
     }
     if(url.pathname==='/callback'){
       const q=url.searchParams;
+      if(fixtureClient){
+        check(url.href.startsWith(callback+'&') && q.getAll('provider').length===1 &&
+              q.getAll('tenant').length===1);
+        q.delete('provider');
+        q.delete('tenant');
+      }
       const id=cookieId(req,'__Host-flow'), flow=flows.get(id);
       flows.delete(id);
       check(flow && Date.now()<flow.until);
@@ -399,10 +440,15 @@ function application(){
       const session=random();
       sessions.set(session,{token,filled:false});
       event('session');
-      return send(res,303,'',{Location:'/dashboard','Set-Cookie':[
+      return send(res,303,'',{Location:fixtureClient?'/finish?tenant=studio':'/dashboard','Set-Cookie':[
           cookie('__Host-flow',''),cookie('__Host-app',session)]});
     }
-    check(req.url==='/dashboard' || req.url==='/api/projects');
+    if(fixtureClient && req.url==='/finish?tenant=studio'){
+      check(sessions.has(cookieId(req,'__Host-app')));
+      event('tenant');
+      return send(res,302,'',{Location:'/dashboard?locale=de'});
+    }
+    check(req.url==='/dashboard' || req.url==='/api/projects' || (fixtureClient && req.url==='/dashboard?locale=de'));
     if(!req.headers.cookie){
       event('signed out');
       return send(res,401);
@@ -410,7 +456,7 @@ function application(){
     const session=sessions.get(cookieId(req,'__Host-app'));
     check(session);
     if(fixtureClient){
-      check(req.url==='/dashboard');
+      check(url.pathname==='/dashboard');
       event('dashboard');
       return send(res,200,dashboard({},false));
     }
@@ -443,6 +489,7 @@ input.once('line',line=>{
     app.listen(0,loopback,()=>{
       appOrigin=fixtureClient?'https://studio.test:8443':'https://10.0.2.2:'+app.address().port;
       callback=appOrigin+'/callback';
+      if(fixtureClient)callback+='?provider='+(google?'google':'github')+'&tenant=studio';
       console.log(app.address().port,providerPort);
     });
   });
@@ -539,6 +586,15 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
             if screens:
                 (screens / 'Zunder-oauth-review.ppm').write_bytes(vm.snap())
         expect(lambda: vm.key('ret'), status(200))
+        login_form(start)
+        reply = expect(lambda: vm.key('ret'), result)
+        if result == 'ZUNDER OAUTH BLOCKED':
+            require('ZUNDER OAUTH RETURN' not in reply, 'Returned to the app with unverified state')
+        else:
+            require('ZUNDER OAUTH RETURN' in reply, 'Callback validation missing')
+        return events()[start:]
+
+    def login_form(start):
         wait(lambda: color(755, 264, 'f6f9fa'), 'Missing provider login form')
         vm.click(428, 270)
         vm.type(account['user'])
@@ -547,12 +603,6 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         vm.click(422, 364)
         wait(review, 'Missing POST confirmation')
         require(events()[start:] == ['start', 'authorize', 'sign in'], 'Unexpected request before login confirmation')
-        reply = expect(lambda: vm.key('ret'), result)
-        if result == 'ZUNDER OAUTH BLOCKED':
-            require('ZUNDER OAUTH RETURN' not in reply, 'Returned to the app with unverified state')
-        else:
-            require('ZUNDER OAUTH RETURN' in reply, 'Callback validation missing')
-        return events()[start:]
 
     def button():
         # The pointer may hover here after the previous submission.
@@ -581,8 +631,16 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
         wait(review, 'Missing authorization review after POST')
         require(events()[start:] == ['connect', 'start'], 'POST followed to another origin')
     expect(lambda: vm.key('ret'), status(200))
-    button()
     prefix = ['start', 'authorize'] if profile else ['connect', 'start', 'authorize']
+    if profile:
+        # The private test issuer starts signed out. The only account is a
+        # randomly generated fixture. No public account is involved.
+        login_form(start)
+        reply = expect(lambda: vm.key('ret'), status(200))
+        require('ZUNDER OAUTH STEP' in reply and 'ZUNDER OAUTH RETURN' not in reply,
+                'Provider sign-in did not continue to account selection')
+        prefix += ['sign in', 'signed in', 'accounts']
+    button()
     require(events()[start:] == prefix, 'Premature account choice')
     selection = expect(lambda: vm.key('ret'), status(200))
     require('ZUNDER OAUTH CONTINUE' in selection, 'Provider GET lost the authorization')
@@ -594,15 +652,20 @@ def exercise(tmp, vm, origin, account, screens, profile=None):
     result = expect(lambda: vm.click(1160, 190), status(200))
     require('ZUNDER OAUTH RETURN' in result, 'Missing return after consent')
     completed = picker + ['approved', 'callback', 'exchanged']
-    completed += ['profile', 'session'] if profile else ['session', 'profile']
+    completed += ['profile', 'session', 'tenant'] if profile else ['session', 'profile']
     require(events()[start:] == completed + ['dashboard'], 'Incomplete sign-in after account choice')
     if profile:
         wait(lambda: color(700, 254, '135855'), 'Missing authenticated dashboard')
         visit('/dashboard', status(200))
         require(events()[-2:] == ['dashboard', 'dashboard'], 'Session cookie missing')
-        clear()
+        visit('/signout', status(200))
+        button()
+        wait(review, 'Missing sign-out confirmation')
+        require(events()[-1] == 'sign out', 'Sign-out POST sent before approval')
+        expect(lambda: vm.key('ret'), status(200))
         visit('/dashboard', status(401))
-        require(events()[-1] == 'signed out', 'Cookie clearing did not end browser access')
+        require(events()[-2:] == ['logged out', 'signed out'], 'Sign-out did not end browser access')
+        clear()
         return
     clear()
     print('OAUTH PICKER PASS | app POST, review, account GET, consent POST, PKCE and profile')

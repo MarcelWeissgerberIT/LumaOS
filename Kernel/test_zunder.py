@@ -4,7 +4,6 @@ from contextlib import contextmanager
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 import secrets
-import socket
 import struct
 import tempfile
 import threading
@@ -12,7 +11,7 @@ import time
 
 import boot
 import desktop
-from guest import Guest
+from guest import Guest, logged_console
 import launch
 from test_system import require
 
@@ -33,7 +32,11 @@ class Site(BaseHTTPRequestHandler):
             state.started.set()
             state.release.wait(10)
         data = SMALL if self.path == '/next' else BIG
-        self.send_response(200)
+        status = 200
+        if self.path.startswith('/status/'):
+            status = int(self.path[8:])
+            data = b'<head><title>Empty</title></head>' if status == 200 else b''
+        self.send_response(status)
         self.send_header('Content-Type', 'text/html')
         self.send_header('Content-Length', str(len(data)))
         self.end_headers()
@@ -44,15 +47,18 @@ class Site(BaseHTTPRequestHandler):
 
 
 @contextmanager
-def guest(tmp, pins=None, *, test_drive=None, isolated=False):
+def guest(tmp, pins=None, *, test_drive=None, isolated=False, kernel=boot.KERNEL, language='de',
+          accel='tcg', viewport=None):
     # Same gate and roots as the Finder launcher. Use only a temporary disk.
     path, password = test_drive or (tmp / 'test.img', secrets.token_hex(16))
     with launch.volume(path, lambda _: password) as (disk, key, _, publish):
         (tmp / 'control').write_bytes(key + secrets.token_bytes(16))
-        args = (boot.machine(network=True, language='de') + launch.drive(disk)
+        args = (boot.machine(network=True, language=language, kernel=kernel, accel=accel) + launch.drive(disk)
                 + boot.blob(0xc300c008, tmp / 'control') + launch.graphics(tmp)
                 + (launch.pinned_servers(tmp, pins) if pins else launch.public_roots(tmp))
                 + boot.flag(0xc300d098, 1))
+        if viewport:
+            args += boot.flag(0xc300d088, (viewport[0] << 32) | viewport[1])
         if isolated:
             require(bool(pins), 'Private test network requires explicit leaf pins')
             # Replace QEMU user networking entirely. The fixture accepts
@@ -75,8 +81,7 @@ def guest(tmp, pins=None, *, test_drive=None, isolated=False):
         pos = vm.args.index('-serial')
         vm.args[pos:pos+2] = ['-chardev', 'socket,id=console,path=uart.sock,server=on,wait=off,logfile=uart.log',
                              '-serial', 'chardev:console']
-        with vm, socket.socket(socket.AF_UNIX) as channel:
-            channel.connect(str(tmp / 'uart.sock'))
+        with vm, logged_console(tmp / 'uart.sock') as channel:
             vm.wait('TLS SEED', 15)
             channel.sendall(secrets.token_bytes(32))
             vm.wait('READY desktop')
@@ -157,40 +162,95 @@ def check(vm, server):
     print('ZUNDER CANCEL PASS | Escape, tab, window, disconnect and reconnect')
 
 
+def errors(vm, server):
+    origin = f'http://10.0.2.2:{server.server_port}'
+    expected = []
+    messages = set()
+    offset = len(server.paths)
+    for code in (200, 204, 301, 401, 403, 404, 429, 503):
+        path = f'/status/{code}'
+        expected.append(path)
+        load(vm, origin + path, f'BROWSER HTTP status={code:#x} ')
+        # Exclude the address, title, pointer, clock and HTTP status digits.
+        # The explanation itself must change and must contain visible text.
+        deadline = time.monotonic() + 4
+        while time.monotonic() < deadline:
+            msg = desktop.crop(desktop.capture(vm), 406, 333, 700, 24)
+            if msg not in messages and msg.count(bytes.fromhex('506573')) > 6:
+                messages.add(msg)
+                break
+            time.sleep(.04)
+        else:
+            raise RuntimeError(f'Missing distinct in-page explanation for {code}')
+    require(server.paths[offset:] == expected, 'Unexpected automatic retry or redirect')
+    print('ZUNDER STATUS PASS | unsupported layout, empty body, redirect, access and service errors')
+
+
+def form_pixels(vm, area, previous):
+    # The HTTP event precedes decoding and painting. A 200 response may
+    # still turn into an empty or unsupported page. Sample the reading
+    # pane only, excluding Zunder's own text field and navigation button.
+    deadline = time.monotonic() + 10
+    last = previous
+    while time.monotonic() < deadline:
+        pane = desktop.crop(desktop.capture(vm), *area)
+        if (pane != previous and pane == last and pane.count(bytes.fromhex('f6f9fa')) > 1500
+                and pane.count(bytes.fromhex('006e65')) > 600):
+            return
+        last = pane
+        time.sleep(.1)
+    raise RuntimeError('No visible field and submit control on the public page')
+
+
 def public(vm, output):
     if output:
         time.sleep(.35)
         (output / 'Zunder-start.ppm').write_bytes(vm.snap())
     toggle(vm, 'ONLINE')
-    for address in ['example.org', 'https://www.rfc-editor.org/robots.txt']:
+    for address in ['example.org', 'https://www.rfc-editor.org/robots.txt', 'https://google.de']:
         pos = len(vm.log())
+        area = (386, 252, 812, 348)
+        previous = desktop.crop(desktop.capture(vm), *area)
         load(vm, address, 'BROWSER HTTP status=0xc8 ')
-        require('BROWSER TLS1.3 CA PASS' in vm.log()[pos:], 'Missing CA validation')
-        print('ZUNDER PUBLIC PASS |', address, vm.log()[pos:].strip().splitlines()[-1])
-        if output and address == 'example.org':
-            time.sleep(.35)
-            (output / 'Zunder-https.ppm').write_bytes(vm.snap())
+        report = vm.log()[pos:]
+        redirects = report.count('ZUNDER HTTPS REDIRECT')
+        require('BROWSER TLS1.3 CA PASS' in report, 'Missing CA validation')
+        size = report.split('BROWSER HTTP status=0xc8 bytes=')[-1].split()[0]
+        require(int(size, 16) > 0, 'Empty public page')
+        print('ZUNDER PUBLIC PASS |', address, report.strip().splitlines()[-1])
+        if address == 'https://google.de':
+            form_pixels(vm, area, previous)
+            print('ZUNDER NAVIGATION PASS |', redirects, 'HTTPS redirects, search controls painted')
+        if output and address != 'https://www.rfc-editor.org/robots.txt':
+            time.sleep(.75)
+            name = 'Zunder-https.ppm' if address == 'example.org' else 'Zunder-google-de.ppm'
+            (output / name).write_bytes(vm.snap())
     toggle(vm, 'OFFLINE')
 
 
 def provider_pages(vm):
-    """Public pages only. Never authenticate, submit, or follow a redirect."""
+    """Public HTTPS pages only. Never authenticate, submit, or grant access."""
     toggle(vm, 'ONLINE')
+    desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB FULL')
+    area = (22, 154, 1316, 540)
     for address in ('https://accounts.google.com/', 'https://github.com/login'):
+        previous = desktop.crop(desktop.capture(vm), *area)
         pos = len(vm.log())
         load(vm, address, 'BROWSER HTTP status=')
         report = vm.log()[pos:]
         require('BROWSER TLS1.3 CA PASS' in report, 'Provider TLS validation failed')
         code = int(report.split('BROWSER HTTP status=')[1].split()[0], 16)
-        require(code in (200, 302, 303), f'Unexpected HTTP status {code}')
-        print(f'ZUNDER PROVIDER PAGE PASS | {address} HTTP {code}, TLS verified, no account')
+        require(code == 200, f'Unexpected HTTP status {code}')
+        form_pixels(vm, area, previous)
+        print(f'ZUNDER PROVIDER PAGE PASS | {address} HTTP {code}, TLS verified, form painted, no account')
         desktop.expect_event(vm, lambda: vm.key('k', 'ctrl'), 'ZUNDER COOKIES CLEARED')
+    desktop.expect_event(vm, lambda: vm.key('f11'), 'WM WEB WINDOW')
     toggle(vm, 'OFFLINE')
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
-    parser.add_argument('--public', action='store_true', help='also open two public HTTPS sites')
+    parser.add_argument('--public', action='store_true', help='also open example.org, the RFC Editor and google.de over HTTPS')
     parser.add_argument('--provider-pages', action='store_true', help='open public Google and GitHub sign-in origins without credentials')
     parser.add_argument('--screens', type=Path, help='existing output folder for public guest frames')
     args = parser.parse_args()
@@ -206,6 +266,7 @@ if __name__ == '__main__':
             threading.Thread(target=server.serve_forever, daemon=True).start()
             try:
                 check(vm, server)
+                errors(vm, server)
             finally:
                 server.release.set()
                 server.shutdown()

@@ -214,6 +214,18 @@ pub(super) fn response(provider: u64, key: u64, k: u64, value: u64, n: u64) -> u
     }
     if starts(key, k, b"error\0" as *const _ as u64, true) {
         if starts(value, n, b"access_denied\0" as *const _ as u64, true)
+            || (provider == GITHUB
+                && (starts(
+                    value,
+                    n,
+                    b"application_suspended\0" as *const _ as u64,
+                    true,
+                ) || starts(
+                    value,
+                    n,
+                    b"redirect_uri_mismatch\0" as *const _ as u64,
+                    true,
+                )))
             || (provider == GOOGLE
                 && (starts(value, n, b"login_required\0" as *const _ as u64, true)
                     || starts(value, n, b"interaction_required\0" as *const _ as u64, true)

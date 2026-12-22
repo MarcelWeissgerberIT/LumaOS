@@ -1,10 +1,10 @@
-# JavaScript in Zunder · LumaOS 0.10.8
+# JavaScript in Zunder · LumaOS 0.10.9
 
 **F7** erlaubt für das aktuelle Dokument eingebettete Skripte und den Abruf unterstützter externer Skriptdateien derselben Herkunft. Beim Öffnen der Seite bleibt JavaScript aus. Ein zweiter Druck nach der Ausführung löscht ihren Zustand und zeigt wieder den ursprünglichen Inhalt. Beim Neuladen oder Öffnen einer anderen Seite im selben Tab ist JavaScript wieder aus. Ein Wechsel zu einem bereits geöffneten Tab stellt dessen eigenen Zustand wieder her. Inaktive Tabs führen keine Skripte aus. Die Freigabe gilt auch dann nur einmal, wenn zwei Seiten vom selben Server stammen.
 
 F7 funktioniert im Browserfenster bei lokalen HTML-Dateien und bei erfolgreichen HTTP- und HTTPS-Abrufen mit Status 200. Während einer Adresseingabe, Suche oder Linkvorschau ist F7 gesperrt. Ein Klick in die Adresszeile verwirft eine Linkvorschau. Über HTTP kann der Seiteninhalt unterwegs verändert werden. Die Anzeige für eine gesicherte Verbindung setzt ein vom Kernel geprüftes TLS-Ziel voraus. Im Terminal und auf internen Hilfeseiten bleiben Skripte aus.
 
-Mit 0.10.8 können Web-Apps [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) anfordern und [Listen direkt im Browser verarbeiten](#listen-verarbeiten). **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
+Mit 0.10.9 können Web-Apps [Objekte aus JSON aufbereiten](#objekte-auswerten-und-zusammenführen), [Listen zusammenfassen](#listen-verarbeiten) und über die Spread-Syntax neue Daten aus vorhandenen Werten erstellen. Auch [auffindbare Passkeys mit PIN](#webauthn-aus-javascript) lassen sich aus einem Skript anfordern. **F7** allein sendet keine Fetch-Anfrage. Zunder zeigt vor jedem GET und POST das Ziel zur Bestätigung an. Bei POST siehst du auch die zu sendenden Daten.
 
 ## Einen Zähler ausprobieren
 
@@ -78,6 +78,7 @@ Der [Interpreter](apps/javascript.rs) läuft im EL0-Prozess von [Zunder](Browser
 |---|---|
 | Werte | Ganze Zahlen von −1.000.000.000 bis 1.000.000.000, `true`, `false`, `null`, `undefined`, UTF-8-Strings sowie Verweise auf Textknoten, Ereignisse und Funktionen |
 | Daten | Objekte und Arrays wie `{titel, tags: ["A", "B"]}`, Zugriff über Namen, Schlüssel oder Index, `.length` bei Arrays und die Umwandlung mit `JSON.parse(text)` und `JSON.stringify(wert)` |
+| Objekte | `Object.keys`, `Object.values`, `Object.entries`, `Object.fromEntries`, `Object.hasOwn` und Spread in Datenliteralen |
 | Arrays | `Array.isArray(wert)`, `.at(index)` mit ganzzahligem Index, `.includes(wert)` und `.indexOf(wert)` mit einem Argument. `liste.at(-1)` ergibt das letzte Element oder `undefined` bei einer leeren Liste. |
 | Variablen | `let`, `const` und auf oberster Ebene `var`. Mehrere Namen pro Deklaration sind möglich. `const` braucht einen Anfangswert. |
 | Ausdrücke | Klammern, `+`, `-`, `*`, ganzzahlig aufgehende Division, Rest mit `%`, numerische Vergleiche, `===`, `!==`, `==` und `!=` bei gleichem Typ, `!`, `&&`, `\|\|` und `Bedingung ? a : b` |
@@ -108,6 +109,21 @@ document.querySelector("#stand").textContent = plan.titel + " / " + anzahl;
 
 Die Ausgabe lautet **Aurora / 0**. Die Literale übernehmen JSON-Datentypen einschließlich verschachtelter Objekte und Arrays. Ein Feld mit `undefined` entfällt, in Arrays wird daraus `null`. Der [JSON-Leser](apps/javascript/json.rs) akzeptiert nur ganze Zahlen im Bereich des Interpreters. Ungültiger Text in einem direkten Aufruf von `JSON.parse` beendet das Skript. Klassen, dynamische Imports, veränderliche Objektfelder und allgemeine Ausnahmebehandlung fehlen.
 
+### Objekte auswerten und zusammenführen
+
+Eine Web-App kann Werte aus einer JSON-Antwort übernehmen und einzelne Angaben lokal ersetzen. In diesem Beispiel bleibt der ursprüngliche Plan unverändert. Die Ausgabe im Element `stand` lautet **Code 5, Test 1**.
+
+```js
+const plan = {Code: 3, Test: 1};
+const neu = {...plan, Code: 5};
+const zeilen = Object.entries(neu).map(paar => paar[0] + " " + paar[1]);
+document.querySelector("#stand").textContent = zeilen.join(", ");
+```
+
+- [`Object.keys`, `Object.values` und `Object.entries`](apps/javascript/collections.rs) liefern Schlüssel, Werte oder Paare für JSON-Objekte und Arrays. Ganzzahlige Indexschlüssel stehen zuerst in aufsteigender Reihenfolge. Sonstige Schlüssel behalten ihre Reihenfolge. Bei einem mehrfach vorkommenden Schlüssel zählt der letzte Wert. Die Array-Indizes sind in diesen Ergebnissen Strings.
+- `Object.hasOwn(neu, "Code")` prüft, ob der Schlüssel vorhanden ist. Auch ein Wert von `null` zählt. Die schreibgeschützten JSON-Werte haben keine Prototypkette. `Object.fromEntries([["Code", 5], ["Test", 1]])` erwartet ein Array aus Paaren mit jeweils genau zwei Werten. Als Schlüssel sind Strings, ganze Zahlen, boolesche Werte und `null` zulässig.
+- In einem Objektliteral übernimmt `...quelle` die Felder eines Objekts oder die Indexfelder eines Arrays. `null` und `undefined` tragen keine Felder bei. Im Arrayliteral `[0, ...werte, 9]` muss `werte` selbst ein Array sein. Spread in Aufrufargumenten und beliebige Iteratoren fehlen.
+
 ### Listen verarbeiten
 
 Mit `filter`, `map` und `join` kannst du beispielsweise die Namen offener Aufgaben aus einer JSON-Antwort anzeigen. Das folgende Beispiel schreibt **Plan, Test** in das Element mit der ID `stand`.
@@ -125,7 +141,9 @@ document.querySelector("#stand").textContent = namen.join(", ");
 
 - `filter` und `map` erzeugen neue, schreibgeschützte JSON-Arrays. Bei `map` muss jeder Rückgabewert in JSON darstellbar sein. Ein fehlender Rückgabewert oder `undefined` beendet die Ausführung.
 - `find` liefert den ersten Treffer, `findIndex` dessen Index. Fehlt ein Treffer, erhältst du `undefined` bzw. `-1`. Mit `some` und `every` prüfst du, ob mindestens ein Element bzw. alle Elemente die Bedingung erfüllen. Die Suche endet, sobald das Ergebnis feststeht.
-- Die Methoden übergeben der Funktion das Element und optional den bei null beginnenden Index. Erlaubt sind benannte Funktionen, anonyme Funktionen und Pfeilfunktionen. Die Verarbeitung läuft synchron. Diese Funktionen können keine weiteren Fetch- oder WebAuthn-Anfragen starten.
+- `flatMap` fügt die Elemente jedes zurückgegebenen Arrays direkt in die Ergebnisliste ein. Es entfernt genau eine Ebene. Andere JSON-Werte werden als einzelnes Element übernommen. So ergibt `[1, 2].flatMap(n => [n, n])` die Liste `[1, 1, 2, 2]`.
+- Bei diesen Methoden erhält die Funktion das Element und optional den bei null beginnenden Index. `reduce` übergibt stattdessen den bisherigen Ergebniswert und das aktuelle Element. `[10, 20, 12].reduce((summe, n) => summe + n, 0)` ergibt `42`. Ohne Startwert beginnt die Verarbeitung beim ersten Element als Ergebniswert. Bei einer leeren Liste ist ein Startwert erforderlich.
+- Erlaubt sind benannte Funktionen, anonyme Funktionen und Pfeilfunktionen. Die Verarbeitung läuft synchron. Diese Funktionen können keine weiteren Fetch- oder WebAuthn-Anfragen starten.
 - `join` verbindet einfache Werte mit einem Trennzeichen. Der Standard ist ein Komma. `null` ergibt ein leeres Feld. Für Objekte und verschachtelte Arrays musst du zuerst per `map` die gewünschten Werte auswählen.
 
 ## Daten mit Fetch laden
@@ -261,7 +279,7 @@ Der [Parser](apps/javascript/parser.rs) liest nur Skriptbereiche des aktuellen D
 | POST-Daten | 1.024 Byte einschließlich der JSON- oder Formularkodierung |
 | Fetch-Antwort | 4.096 Byte nach dem Entpacken, für `.text()` höchstens 1.024 Byte |
 | JSON | Bis zu 12 Verschachtelungsebenen, bis zu 1.024 UTF-8-Byte je String oder Schlüssel |
-| Lokale Objekte und Arrays | 4.088 Byte pro Tab einschließlich temporärer Kopien. Beim Aufbau von Literalen gleichzeitig bis zu 256 Einträge |
+| Lokale Objekte und Arrays | 4.088 Byte pro Tab einschließlich temporärer Kopien. Beim Aufbau von Literalen, Objektlisten und Array-Ergebnissen zusammen bis zu 256 gleichzeitig offene Einträge |
 | Bezeichner und Element-ID | jeweils 64 Byte |
 | Einzelner String | 1.024 Byte |
 | [Stringspeicher](apps/javascript/values.rs) je Ausführung | 8.192 Byte |
@@ -277,8 +295,8 @@ Ein gelesenes Token kostet drei Einheiten zuzüglich der überlesenen Quellbytes
 
 Nach dem [Kernel-Build](README.md) startet `python3 test_javascript.py` einen ARM64-Gast mit temporärem Laufwerk und einem HTTP-Server auf der Loopback-Adresse. Der [Test](test_javascript.py) vergleicht die Schrift im Gastbild mit statischen Referenzzeilen und prüft die Liste der vom Gast angeforderten Adressen. Er deckt lokale Dateien, bestätigte HTTP-Abrufe, klassische und verzögerte externe Dateien, gzip, UTF-8, vier Skriptdateien, das Ablehnen einer fünften Datei, einen erneuten Abruf nach falschem Medientyp, Klicks nach dem Schließen eines anderen Tabs, einen Knoten am Ende eines 256-KiB-Dokuments, blockierte Operationen und den Abbruch von Endlosschleifen ab. Der Test prüft außerdem Funktionsaufrufe und Rückgabewerte, verschachtelte Textvorlagen, Ereignisreihenfolge, doppelte Klickbindungen, Textmethoden und Abbrüche bei zu tiefer Rekursion. Er prüft keine externen Websites.
 
-Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks, Typprüfung und Suche in Arrays, verkettete und verschachtelte Listenoperationen, lokale Variablen in Array-Funktionen, negative Indizes und die Ablehnung ungültiger Daten.
+Für die lokalen Daten prüft derselbe Test die JSON-Umwandlung einschließlich UTF-8 und Sonderzeichen, den Zugriff auf optionale Werte, Ersatzwerte, gespeicherte Objekte nach mehreren Klicks, Typprüfung und Suche in Arrays, verkettete und verschachtelte Listenoperationen, lokale Variablen in Array-Funktionen, negative Indizes und die Ablehnung ungültiger Daten. Bei den Objektmethoden prüft er zusätzlich die Reihenfolge numerischer Schlüssel, wiederholte Einträge, neue Objekte aus Paaren, Spread bei mehrfacher Verwendung und die Anzeige nach einem Klick. Bei `reduce` prüft er leere Listen, einen verschachtelten Startwert und die Verwendung eines Objekts als Zwischenergebnis.
 
-[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404. Weitere Fälle prüfen die Übergabe lokaler Variablen zwischen Anfragen, die separate Freigabe für jede Stufe einer Kette, die Verarbeitung von JSON-Listen nach `await`, die Passkey-Optionen und die Ablehnung fehlerhafter Eingaben.
+[`python3 -B test_fetch.py`](test_fetch.py) verwendet zwei lokale TLS-Gegenstellen mit temporärem Zertifikat. Node.js und OpenSSL laufen nur auf dem Entwicklungsrechner. Der Test vergleicht die GET-Pfade und die Textausgabe im Gast. Er prüft die Freigabe, JSON und gzip, einen Tabwechsel, einen Klick mit Textantwort, Abbruch, Herkunftsprüfung, doppelte Anfragen, das Limit von acht Anfragen und den Abbruch einer Endlosschleife im Handler. Für `async`/`await` prüft er auch die Fortsetzung nach einem Klick, die Behandlung ungültiger JSON-Antworten, zweifaches Lesen, Abbruch und HTTP 404. Weitere Fälle prüfen die Übergabe lokaler Variablen zwischen Anfragen, die separate Freigabe für jede Stufe einer Kette, die Verarbeitung von JSON-Listen nach `await` mit `flatMap`, `reduce`, Spread und den fünf Objektmethoden, die Passkey-Optionen und die Ablehnung fehlerhafter Eingaben.
 
 [`python3 -B test_fetch_post.py`](test_fetch_post.py) vergleicht die tatsächlich übertragenen Daten mit der erwarteten Aufgabe und prüft das Ergebnis im Gast. Weitere Fälle decken die drei Medientypen, leere und mehrseitige Anfragen, die Bytegrenze, den Abbruch, fehlende Berechtigungen und die Ablehnung von Weiterleitungen ab. Alle Gegenstellen laufen lokal. Es werden keine echten Benutzerkonten benötigt.

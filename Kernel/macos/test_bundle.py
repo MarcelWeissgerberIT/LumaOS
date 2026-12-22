@@ -61,6 +61,12 @@ def qemu(args):
         require(args[display+1] == 'cocoa,full-screen=on,zoom-to-fit=on',
                 'Expected full-screen Cocoa display with guest scaling')
         network_guard(args, tmp)
+        # Preserve the screen hint selected by the real Finder starter.
+        # Replacing Cocoa below only suppresses the physical test window.
+        prefix = 'loader,addr=0xc300d088,data='
+        hints = [int(a[len(prefix):].split(',')[0], 16) for a in args if a.startswith(prefix)]
+        require(len(hints) <= 1, 'Duplicate viewport')
+        (tmp / 'screen-size').write_text(str(hints[0] if hints else 0))
         require(args.count('-blockdev') == 1, 'Expected a single disposable drive')
         image = json.loads(args[args.index('-blockdev') + 1])['file']['filename']
         require(Path(image).resolve().parent == Path.home() / DATA, 'Unexpected volume path')
@@ -124,7 +130,52 @@ def session(exe, env, tmp):
             app.wait(timeout=5)
 
 
-def run(tmp, mode=''):
+def full_screen(vm, tmp, idle_password=None):
+    from test_aspect import wait_mode
+    from desktop import expect_event
+
+    def capture():
+        # Finder starts QEMU in its own temporary working directory.
+        path = tmp / 'browser.ppm'
+        vm._qmp('screendump', filename=str(path))
+        try:
+            return path.read_bytes()
+        finally:
+            path.unlink()
+
+    vm.snap = capture
+    expect_event(vm, lambda: vm.key('f9'), 'WM OPEN id=0x6')
+    expect_event(vm, lambda: vm.key('f11'), 'WM WEB FULL')
+    width, height = map(int, capture().split(b'\n', 2)[1].split())
+    hint = int((tmp / 'screen-size').read_text())
+    w, h = hint >> 32, hint & 0xffffffff
+    if w and h:
+        require(width >= 1440 and height >= 810, 'No safety margins on detected display')
+        if width < 5178 and height < 2912:
+            require(abs(width*h - height*w) <= max(w, h), 'Distorted display proportions')
+    else:
+        require((width, height) == (1360, 768), 'Unexpected fallback geometry')
+    vm.WIDTH, vm.HEIGHT = width, height
+    wait_mode(vm, width, height, True)
+    if idle_password is not None:
+        # Keep the packaged kernel and its normal 300-second timeout.
+        # Neither the launcher nor the tester sends input while waiting.
+        print('BUNDLE IDLE | waiting for automatic lock in full screen', flush=True)
+        started = time.monotonic()
+        vm.wait('ACCOUNT LOCKED', 330)
+        elapsed = time.monotonic() - started
+        require(elapsed >= 295, 'Session locked too early')
+        vm.wait('ACCOUNT AUTH', 10)
+        wait_mode(vm, width, height, False)
+        expect_event(vm, lambda: vm.type(idle_password + '\n'), 'ACCOUNT OPEN')
+        wait_mode(vm, width, height, True)
+        print(f'BUNDLE IDLE PASS | locked after {elapsed:.1f}s and restored full screen')
+    expect_event(vm, lambda: vm.click(width-400, 28), 'WM WEB WINDOW')
+    wait_mode(vm, width, height, False)
+    print(f'BUNDLE SCREEN PASS | {w}x{h} hint, {width}x{height} scanout, F11 and restore button')
+
+
+def run(tmp, mode='', idle_lock=False):
     sys.path.insert(0, str(ROOT))
     home = tmp / 'Home'
     home.mkdir()
@@ -167,6 +218,8 @@ def run(tmp, mode=''):
             vm.wait('ACCOUNT OPEN', 120)
             vm.wait('UNLOCK PASS', 120)
             vm.wait('READY desktop devices=0x2', 120)
+            if mode == '--zunder':
+                full_screen(vm, tmp, password if idle_lock and not new else None)
             vm.key('p', 'ctrl')
             vm.wait('WM PULSE')
             require(password not in vm.log(), 'Test passphrase in UART')
@@ -183,5 +236,9 @@ def run(tmp, mode=''):
 if __name__ == '__main__':
     if sys.argv[1:2] == ['--qemu']:
         qemu(sys.argv[2:])
+    idle_lock = '--idle-lock' in sys.argv[1:]
+    mode = ' '.join(arg for arg in sys.argv[1:] if arg != '--idle-lock')
+    if idle_lock and mode != '--zunder':
+        raise SystemExit('--idle-lock requires --zunder')
     with tempfile.TemporaryDirectory(prefix='luma-bundle-', dir='/tmp') as folder:
-        run(Path(folder).resolve(), mode=' '.join(sys.argv[1:]))
+        run(Path(folder).resolve(), mode, idle_lock)
